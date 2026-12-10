@@ -10,7 +10,8 @@
     "noUnusedLocals": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client"]
+    "types": ["vite/client", "node"]
   },
-  "include": ["src", "test", "e2e", "*.ts", "worker-configuration.d.ts"]
+  "include": ["src/client", "test/unit", "e2e", "*.ts"],
+  "exclude": ["worker-configuration.d.ts"]
 }
