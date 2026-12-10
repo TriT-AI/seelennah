@@ -11,7 +11,6 @@ export default defineConfig({
             miniflare: {
               bindings: {
                 MIGRATIONS: await readD1Migrations("./migrations"),
-                SIGNUP_CODE: "ma-dang-ky",
               },
             },
           })),

@@ -223,6 +223,8 @@ export class Room {
       }
       case "msg":
         await this.accept(input.m);
+        // App đang ẩn thì không xác nhận, để server gửi thông báo.
+        if (document.visibilityState === "visible") this.send({ t: "got", seq: input.m.seq });
         if (this.synced) this.cursor = Math.max(this.cursor, input.m.seq);
         return this.refresh();
       case "ack": {

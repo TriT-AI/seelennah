@@ -6,7 +6,7 @@ export class ApiError extends Error {
 }
 
 const CODES: Record<string, string> = {
-  signup_closed: "Cần mã đăng ký đúng để tạo tài khoản.",
+  signup_closed: "Hiện chưa nhận người dùng mới.",
   signup_full: "Hôm nay đã hết lượt đăng ký. Mai thử lại nhé.",
   slow_down: "Bạn thao tác hơi nhanh. Chờ một phút rồi thử lại.",
   already_paired: "Một trong hai người đang có cặp rồi.",

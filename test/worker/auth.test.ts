@@ -4,25 +4,19 @@ import { ORIGIN, b64, newUser, pairUp, request, Socket } from "./helpers";
 
 const post = (path: string, body: unknown, user?: any, e?: object) => request("POST", path, { body, user, env: e });
 
-test("đăng ký đóng: thiếu hoặc sai mã thì bị chặn", async () => {
-  expect((await post("/api/auth/signup/options", {})).status).toBe(403);
-  expect((await post("/api/auth/signup/options", { code: "sai" })).status).toBe(403);
-  expect((await post("/api/auth/signup/options", { code: "" }, undefined, { SIGNUP_CODE: "" })).status).toBe(403);
-  expect((await post("/api/auth/signup/options", {}, undefined, { SIGNUP_CODE: undefined })).status).toBe(403);
-});
+test("khóa đăng ký thì không ai tạo được tài khoản", async () =>
+  expect((await post("/api/auth/signup/options", {}, undefined, { SIGNUP_OPEN: "false" })).status).toBe(403));
 
-test("đăng ký đúng mã: passkey bắt buộc Face ID", async () => {
-  const res = await post("/api/auth/signup/options", { code: "ma-dang-ky" });
+test("đăng ký mở: không cần mã, passkey bắt buộc Face ID", async () => {
+  const res = await post("/api/auth/signup/options", {});
+  expect(res.status).toBe(200);
   const { options } = await res.json<any>();
   expect(options.authenticatorSelection).toMatchObject({ userVerification: "required", residentKey: "required" });
   expect(options.rp.id).toBe("app.test");
 });
 
-test("đăng ký mở thì không cần mã", async () =>
-  expect((await post("/api/auth/signup/options", {}, undefined, { SIGNUP_OPEN: "true" })).status).toBe(200));
-
 test("hết hạn mức đăng ký trong ngày", async () =>
-  expect((await post("/api/auth/signup/options", {}, undefined, { SIGNUP_OPEN: "true", DAILY_SIGNUPS: "0" })).status).toBe(429));
+  expect((await post("/api/auth/signup/options", {}, undefined, { DAILY_SIGNUPS: "0" })).status).toBe(429));
 
 test.each([{}, null, [], { flowId: "bịa", response: {} }, { flowId: 1 }, { flowId: crypto.randomUUID(), response: { id: "x" } }])(
   "dữ liệu rác %j bị từ chối", async (body) => {

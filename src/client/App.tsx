@@ -3,7 +3,6 @@ import { newRecoveryCode, saveEverywhere, syncWithBackup } from "./account";
 import { type Me, api } from "./api";
 import { ApiError } from "./errors";
 import { setSharing } from "./location";
-import { refreshPush } from "./push";
 import { ChatScreen } from "./screens/Chat";
 import { HomeScreen } from "./screens/Home";
 import { RecoveryCodeScreen } from "./screens/RecoveryCode";
@@ -60,7 +59,6 @@ export function App() {
       vault = (await loadVault()) ?? synced;
     }
     show({ at: "main", vault, me });
-    void refreshPush();
   }, []);
 
   useEffect(() => void reload(), [reload]);

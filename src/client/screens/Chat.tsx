@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
+import { PushPrompt } from "../PushPrompt";
 import { type Message, Room } from "../room";
 import { type Vault, updateVault } from "../vault";
 import { SettingsScreen } from "./Settings";
@@ -64,6 +65,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       {state.status === "replaced" && (
         <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
       )}
+      <PushPrompt />
       {location.error && <p className="banner" role="alert">{location.error}</p>}
       <MessageList messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />

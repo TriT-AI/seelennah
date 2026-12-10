@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { newRecoveryCode, recover, replacePasskey, withFreshSignIn } from "../account";
 import { api } from "../api";
-import { disablePush, enablePush, isPushOn } from "../push";
+import { disablePush, enablePush, syncPush } from "../push";
 import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
 import type { LocationSharing } from "./Chat";
@@ -15,7 +15,6 @@ type Ask = { title: string; text: string; action: string; run: () => Promise<unk
 
 export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props) {
   const { busy, error, run } = useAction();
-  const [pushKey, setPushKey] = useState<string | null>(null);
   const [pushOn, setPushOn] = useState(false);
   const [faceId, setFaceId] = useState<"no" | "code" | "ready">("no");
   const [code, setCode] = useState("");
@@ -23,8 +22,7 @@ export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props
   const [askLocation, setAskLocation] = useState(false);
 
   useEffect(() => {
-    void isPushOn().then(setPushOn).catch(() => undefined);
-    void api<{ publicKey: string | null }>("GET", "/push/key").then((r) => setPushKey(r.publicKey)).catch(() => undefined);
+    void syncPush().then(setPushOn);
   }, []);
 
   const problem = error && <p className="error" role="alert">{error}</p>;
@@ -101,7 +99,7 @@ export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props
           <h2>{vault.name}</h2>
           {pushOn
             ? <p className="hint">Thông báo đã bật.</p>
-            : <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await enablePush(pushKey); setPushOn(true); })}>Bật thông báo</button>}
+            : <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await enablePush(); setPushOn(true); })}>Bật thông báo</button>}
           <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => {
             const result = await newRecoveryCode();
             onNewCode(result.vault, result.code);

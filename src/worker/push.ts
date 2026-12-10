@@ -34,6 +34,8 @@ export async function notify(env: Bindings, userId: string, subject: string, sen
       redirect: "manual",
       headers: { Authorization: `vapid t=${jwt}, k=${env.VAPID_PUBLIC_KEY}`, TTL: "86400", Urgency: "high" },
     });
+    // Chỉ ghi mã lỗi, không ghi địa chỉ hay người nhận.
+    if (!res.ok) console.error("push", res.status);
     if (res.status === 404 || res.status === 410) {
       await env.DB.prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?").bind(userId, row.endpoint).run();
     }

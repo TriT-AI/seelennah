@@ -8,6 +8,7 @@ self.addEventListener("push", (event) => {
       body: "Bạn có tin nhắn mới",
       icon: "/icons/icon-192.png",
       tag: "message",
+      renotify: true, // tin sau vẫn phải reo, không lặng lẽ thay tin trước
     }),
   );
 });

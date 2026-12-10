@@ -3,7 +3,7 @@ import {
   generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import { type Context, Hono } from "hono";
-import { fromBase64Url, randomBytes, sha256, toBase64Url, utf8 } from "../crypto/encoding";
+import { fromBase64Url, randomBytes, toBase64Url, utf8 } from "../crypto/encoding";
 import { PATTERN, isObject, matches, readBody } from "./input";
 import { endSession, requireRecent, requireUser, startSession } from "./session";
 import type { AppEnv } from "./types";
@@ -67,16 +67,9 @@ const insertPasskey = (c: Ctx, userId: string, p: { id: string; publicKey: Uint8
   c.env.DB.prepare("INSERT INTO passkeys (id, user_id, public_key, counter) VALUES (?,?,?,?)")
     .bind(p.id, userId, toBase64Url(p.publicKey), p.counter);
 
-async function mayRegister(c: Ctx, code: unknown): Promise<boolean> {
-  if (c.env.SIGNUP_OPEN === "true") return true;
-  if (!c.env.SIGNUP_CODE || typeof code !== "string") return false;
-  const [a, b] = await Promise.all([sha256(utf8(code)), sha256(utf8(c.env.SIGNUP_CODE))]);
-  return crypto.subtle.timingSafeEqual(a, b);
-}
-
 export const auth = new Hono<AppEnv>()
   .post("/auth/signup/options", async (c) => {
-    if (!(await mayRegister(c, (await readBody(c)).code))) return c.json({ error: "signup_closed" }, 403);
+    if ((c.env.SIGNUP_OPEN as string) !== "true") return c.json({ error: "signup_closed" }, 403);
     const today = await c.env.DB.prepare("SELECT count(*) AS n FROM users WHERE created_at > ?")
       .bind(Date.now() - 86_400_000).first<{ n: number }>();
     if (today!.n >= Number(c.env.DAILY_SIGNUPS)) return c.json({ error: "signup_full" }, 429);

@@ -19,12 +19,7 @@ async function newPhone(browser: Browser, position: { latitude: number; longitud
 async function keepCode(page: Page): Promise<string> {
   await expect(page.locator(".code li")).toHaveCount(9);
   const groups = await page.locator(".code li").allTextContents();
-  await page.getByRole("button", { name: "Tôi đã cất mã" }).click();
-  for (const label of await page.locator("label").all()) {
-    const index = Number(/\d+/.exec((await label.textContent())!)![0]) - 1;
-    await label.locator("input").fill(groups[index]!.toLowerCase());
-  }
-  await page.getByRole("button", { name: "Xác nhận" }).click();
+  await page.getByRole("button", { name: "Tôi đã lưu mã" }).click();
   return groups.join("-");
 }
 

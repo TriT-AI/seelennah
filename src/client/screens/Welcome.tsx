@@ -10,7 +10,6 @@ type Props = { hasVault: boolean; onSignedUp: (vault: Vault, code: string) => vo
 export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
   const [step, setStep] = useState<"start" | "signup" | "signin" | "recover" | "passkey">("start");
   const [name, setName] = useState("");
-  const [signupCode, setSignupCode] = useState("");
   const [code, setCode] = useState("");
   const [recoveredName, setRecoveredName] = useState("");
   const { busy, error, run } = useAction();
@@ -36,14 +35,11 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
   if (step === "signup") {
     return (
       <Form title="Tạo tài khoản" onBack={() => setStep("start")} onSubmit={() => run(async () => {
-        const result = await signUp(name.trim(), signupCode.trim());
+        const result = await signUp(name.trim());
         onSignedUp(result.vault, result.code);
       })}>
         <label>Tên gọi
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="nickname" />
-        </label>
-        <label>Mã đăng ký (nếu có)
-          <input value={signupCode} onChange={(e) => setSignupCode(e.target.value)} maxLength={100} autoCapitalize="none" autoCorrect="off" />
         </label>
         {hasVault && <p className="warning">Máy này đang giữ khóa của một tài khoản. Tạo tài khoản mới sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục.</p>}
         <p className="hint">Không cần email hay mật khẩu. Bạn đăng nhập bằng Face ID.</p>

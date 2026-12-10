@@ -26,11 +26,11 @@ npm run e2e        # test hai người dùng thật từ đầu tới cuối
 ```bash
 npx wrangler login
 npm run deploy           # tự tạo database và deploy
-npm run secrets:make     # tạo mã đăng ký và khóa thông báo vào .env.deploy
+npm run secrets:make     # tạo khóa thông báo vào .env.deploy
 npm run secrets:upload
 ```
 
-Mặc định phải có mã đăng ký (`SIGNUP_CODE` trong `.env.deploy`). Muốn ai cũng đăng ký được thì đổi `SIGNUP_OPEN` thành `"true"` trong `wrangler.jsonc`.
+Ai cũng đăng ký được, tối đa `DAILY_SIGNUPS` người mỗi ngày. Muốn khóa đăng ký thì đổi `SIGNUP_OPEN` thành `"false"` trong `wrangler.jsonc`.
 
 **Chốt tên miền trước khi có người dùng:** passkey gắn với tên miền, đổi thì mọi người phải dùng mã khôi phục.
 

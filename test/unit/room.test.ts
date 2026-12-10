@@ -120,3 +120,15 @@ test("bị chặn vì gửi nhanh lúc mới vào: tự xin lại tin nhắn", a
   await vi.advanceTimersByTimeAsync(6000);
   expect(ws.count("sync")).toBe(2);
 });
+
+test("nhận tin mới lúc app đang hiện thì xác nhận, lúc ẩn thì không", async () => {
+  const { ws } = open();
+  ws.reply(page("latest", []));
+  ws.reply({ t: "msg", m: await wire(1) });
+  await settle();
+  expect(ws.sent.filter((m) => m.t === "got")).toEqual([{ t: "got", seq: 1 }]);
+  (document as any).visibilityState = "hidden";
+  ws.reply({ t: "msg", m: await wire(2) });
+  await settle();
+  expect(ws.count("got")).toBe(1);
+});

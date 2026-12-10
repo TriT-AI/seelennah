@@ -50,6 +50,12 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Thế nào:** chỉ chấp nhận đúng `https://web.push.apple.com`.
 - **Thử phá:** trong `src/worker/push.ts`, đổi `url.origin ===` thành `value.startsWith(`. URL nào lọt?
 
+## 8. An toàn mà khó dùng thì người ta lách
+
+- **Chuyện gì:** lúc tạo tài khoản, app từng bắt gõ lại hai nhóm của mã khôi phục. Rất phiền, nên người dùng dễ gõ cho xong rồi quên.
+- **Đổi lấy gì:** giờ chỉ cần một nút xác nhận. Ai chưa lưu thật thì mất máy là mất tin. Bù lại, vào Cài đặt tạo mã mới lúc nào cũng được.
+- **Lỗi im lặng:** thông báo không tới vì app nuốt lỗi đăng ký và nút bật nằm khuất. Đừng báo "đã bật" khi server chưa xác nhận.
+
 ---
 
 ## Vibe coding cho chuẩn

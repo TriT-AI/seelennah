@@ -98,7 +98,7 @@ Tên gọi không gửi lên server ở dạng đọc được; nó đi trong k�
 1. Trang giới thiệu hướng dẫn thêm app vào màn hình chính. Trên iPhone, chỉ tạo tài khoản được từ app đã thêm, để khóa không nằm nhầm trong Safari.
 2. Nhập tên gọi, xác nhận Face ID để tạo passkey.
 3. Máy tạo mã khôi phục **160 bit ngẫu nhiên**, hiển thị dạng base32 chia nhóm kèm ký tự kiểm tra.
-4. Người dùng nhập lại hai nhóm bất kỳ để xác nhận đã cất mã.
+4. Người dùng bấm xác nhận đã lưu mã. Không bắt gõ lại; quên lưu thì tạo mã mới trong Cài đặt.
 
 ### Khóa
 

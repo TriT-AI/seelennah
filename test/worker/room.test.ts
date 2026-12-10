@@ -242,3 +242,39 @@ test("báo thức kêu trúng lúc vừa khôi phục thì không xóa nhầm", 
   expect(left).toBe(1);
   expect(b).toBeDefined();
 });
+
+/** Thay việc gửi thông báo thật bằng bộ đếm. */
+const countAlerts = (room: string) => (runInDurableObject as any)(env.ROOMS.getByName(room), (o: any) => {
+  o.alerts = 0;
+  o.confirmMs = 100;
+  o.alert = async () => { o.alerts++; };
+});
+const alerts = (room: string) => (runInDurableObject as any)(env.ROOMS.getByName(room) as any, (o: any) => o.alerts as number);
+
+test("kết nối còn mở nhưng máy kia đã ngủ: vẫn gửi thông báo", async () => {
+  const { wa, wb, room } = await couple();
+  await countAlerts(room);
+  wa.send(msg());
+  await wb.next("msg"); // iPhone bị treo: không xác nhận
+  await new Promise((r) => setTimeout(r, 250));
+  expect(await alerts(room)).toBe(1);
+});
+
+test("máy kia đang mở app và xác nhận đã nhận: không gửi thông báo thừa", async () => {
+  const { wa, wb, room } = await couple();
+  await countAlerts(room);
+  wa.send(msg());
+  wb.send({ t: "got", seq: (await wb.next("msg")).m.seq });
+  await new Promise((r) => setTimeout(r, 250));
+  expect(await alerts(room)).toBe(0);
+});
+
+test("không nhận hộ được: người gửi tự xác nhận thì người kia vẫn được báo", async () => {
+  const { wa, wb, room } = await couple();
+  await countAlerts(room);
+  wa.send(msg());
+  wa.send({ t: "got", seq: (await wa.next("ack")).seq });
+  wb.send({ t: "got", seq: "1" });
+  await new Promise((r) => setTimeout(r, 250));
+  expect(await alerts(room)).toBe(1);
+});

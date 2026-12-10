@@ -6,6 +6,7 @@ import type { Bindings } from "./types";
 const PAGE = 50;
 const MAX_MESSAGES = 100_000;
 const ALIVE_MS = 60_000; // máy gửi "ping" mỗi 25 giây; im lâu hơn mức này coi như đã rời
+const CONFIRM_MS = 5_000; // máy đang mở app phải xác nhận đã nhận tin trong mức này
 const BURST = 60; // số lệnh tối đa mỗi 10 giây
 const MSG_ID = /^[\w-]{8,64}$/;
 const BOX = /^[\w-]{4,12000}$/;
@@ -16,6 +17,8 @@ type Message = { seq: number; id: string; from: string; at: number; box: string 
 /** Phòng riêng của một cặp. Chỉ chứa bản mã; server không có khóa để đọc. */
 export class RoomDO extends DurableObject<Bindings> {
   private recent = new Map<string, number[]>();
+  private got = new Map<string, number>(); // mỗi người đã xác nhận nhận tới tin số mấy
+  private confirmMs = CONFIRM_MS;
 
   constructor(ctx: DurableObjectState, env: Bindings) {
     super(ctx, env);
@@ -70,6 +73,11 @@ export class RoomDO extends DurableObject<Bindings> {
       this.sendTo(peer.partner, { t: "locoff", from: peer.user });
       return;
     }
+    // Xác nhận đã nhận tin cũng vậy: mỗi tin nhận được kèm đúng một lần xác nhận.
+    if (input.t === "got") {
+      if (Number.isSafeInteger(input.seq)) this.got.set(peer.user, Math.max(this.got.get(peer.user) ?? 0, input.seq as number));
+      return;
+    }
     if (this.tooFast(peer.user)) return reply({ t: "error", code: "slow_down" });
 
     switch (input.t) {
@@ -108,9 +116,21 @@ export class RoomDO extends DurableObject<Bindings> {
     const { seq } = sql.exec<{ seq: number }>("INSERT INTO messages (id, sender, at, box) VALUES (?,?,?,?) RETURNING seq", id, peer.user, at, box).one();
     reply({ t: "ack", id, seq, at });
     const message: Message = { seq, id, from: peer.user, at, box };
-    if (!this.sendTo(peer.partner, { t: "msg", m: message })) {
-      this.ctx.waitUntil(notify(this.env, peer.partner, peer.origin));
+    const online = this.sendTo(peer.partner, { t: "msg", m: message });
+    this.ctx.waitUntil(this.alertUnlessGot(peer, seq, online));
+  }
+
+  /** iPhone bị khóa thì kết nối vẫn tưởng còn mở, nên chỉ tin khi máy kia xác nhận đã nhận. */
+  private async alertUnlessGot(peer: Peer, seq: number, online: boolean) {
+    if (online) {
+      await new Promise((resolve) => setTimeout(resolve, this.confirmMs));
+      if ((this.got.get(peer.partner) ?? 0) >= seq) return;
     }
+    await this.alert(peer);
+  }
+
+  private async alert(peer: Peer) {
+    await notify(this.env, peer.partner, peer.origin);
   }
 
   private storeBlob(peer: Peer, kind: "loc" | "profile", box: string) {

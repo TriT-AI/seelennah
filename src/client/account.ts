@@ -18,8 +18,8 @@ async function createPasskey(options: RegistrationOptions, name: string) {
 const sealed = (vault: Pick<Vault, "name" | "rooms">, key: Uint8Array) =>
   sealBackup({ name: vault.name, rooms: vault.rooms }, key);
 
-export async function signUp(name: string, signupCode: string): Promise<{ vault: Vault; code: string }> {
-  const { flowId, options } = await api<Flow<RegistrationOptions>>("POST", "/auth/signup/options", { code: signupCode });
+export async function signUp(name: string): Promise<{ vault: Vault; code: string }> {
+  const { flowId, options } = await api<Flow<RegistrationOptions>>("POST", "/auth/signup/options", {});
   const response = await createPasskey(options, name);
   const code = await generateRecoveryCode();
   const keys = await deriveRecovery(await parseRecoveryCode(code));
