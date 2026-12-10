@@ -25,7 +25,6 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",
     "@playwright/test": "^1.66.0",
-    "@types/libsodium-wrappers": "^0.7.14",
     "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
