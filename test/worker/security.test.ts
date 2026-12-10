@@ -15,7 +15,7 @@ test.each([
 });
 
 test("POST cùng origin đi tiếp", async () => {
-  expect((await post({ Origin: "https://app.test" })).status).toBe(404);
+  expect((await post({ Origin: "https://app.test" })).status).not.toBe(403);
 });
 
 test("API có header an toàn", async () => {

@@ -1,0 +1,19 @@
+import type { Context } from "hono";
+
+export const PATTERN = {
+  key: /^[\w-]{43}$/, // 32 byte base64url
+  signature: /^[\w-]{86}$/,
+  backup: /^[\w-]{40,20000}$/,
+  uuid: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
+};
+
+/** Đọc JSON từ request; dữ liệu rác thì trả về object rỗng. */
+export async function readBody(c: Context): Promise<Record<string, unknown>> {
+  const body: unknown = await c.req.json().catch(() => null);
+  return isObject(body) ? body : {};
+}
+
+export const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+export const matches = (v: unknown, pattern: RegExp): v is string => typeof v === "string" && pattern.test(v);

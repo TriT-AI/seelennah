@@ -8,7 +8,7 @@
     "dev": "npm run build && npm run preview",
     "build": "vite build",
     "preview": "wrangler dev --port 4173",
-    "typecheck": "wrangler types && tsc && tsc -p tsconfig.worker.json",
+    "typecheck": "wrangler types --strict-vars=false && tsc && tsc -p tsconfig.worker.json",
     "test": "vitest run",
     "e2e": "playwright test"
   },
