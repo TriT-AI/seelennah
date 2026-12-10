@@ -1,8 +1,8 @@
 # Thiết kế: web app cho cặp đôi, mã hóa đầu cuối
 
 - Ngày: 2026-12-10
-- Trạng thái: chờ duyệt
-- Tên tạm: `couple-app`
+- Trạng thái: đã duyệt
+- Tên app: Seelennah, repo: `seelennah`
 
 Trong tài liệu này, **[Chủ dự án]** là điều chủ dự án đã quyết định. **[Đề xuất]** là điều người viết thiết kế tự chọn, có thể đổi khi duyệt.
 
