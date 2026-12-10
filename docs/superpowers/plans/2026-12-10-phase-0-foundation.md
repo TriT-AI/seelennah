@@ -59,7 +59,7 @@ docs/learning/           bài học từng giai đoạn
 - [ ] **Step 1: Tạo nhánh và cài gói**
 
 ```bash
-git switch -c phase-0
+git switch phase-0 2>/dev/null || git switch -c phase-0
 npm init -y
 npm i react react-dom hono
 npm i -D typescript vite @vitejs/plugin-react wrangler @cloudflare/vite-plugin 'vitest@^4.1' @cloudflare/vitest-pool-workers @playwright/test @types/react @types/react-dom
@@ -69,7 +69,7 @@ npm i -D typescript vite @vitejs/plugin-react wrangler @cloudflare/vite-plugin '
 
 - [ ] **Step 2: Cấu hình**
 
-`wrangler.jsonc`: `name: "couple-app"`, `main: "src/worker/index.ts"`, `compatibility_date: "2026-12-01"`, `observability.enabled: false`, `assets: { not_found_handling: "single-page-application", run_worker_first: ["/api/*"] }`. Kiểu `Env` sinh bằng `wrangler types`.
+`wrangler.jsonc`: `name: "seelennah"`, `main: "src/worker/index.ts"`, `compatibility_date: "2026-12-01"`, `observability.enabled: false`, `assets: { not_found_handling: "single-page-application", run_worker_first: ["/api/*"] }`. Kiểu `Env` sinh bằng `wrangler types`.
 
 `vitest.config.ts` có hai project: `worker` (`test/worker`, chạy trong workerd theo tài liệu hiện tại của pool-workers) và `unit` (`test/unit`, Node). `package.json` đặt `"private": true`, `"type": "module"`, `"license": "AGPL-3.0-only"`; `preview` chạy bản đã build ở cổng 4173.
 
@@ -94,7 +94,7 @@ test("API lạ trả JSON 404", async () => {
 ```
 
 - [ ] **Step 4: Chạy `npm test`.** Expected: FAIL vì chưa có `app`.
-- [ ] **Step 5: Viết `app` trong `app.ts`** với `GET /api/health` và `notFound`; `App.tsx` hiện tiêu đề "Couple App".
+- [ ] **Step 5: Viết `app` trong `app.ts`** với `GET /api/health` và `notFound`; `App.tsx` hiện tiêu đề "Seelennah".
 - [ ] **Step 6: Chạy `npm test && npm run typecheck && npm run build`.** Expected: tất cả qua.
 - [ ] **Step 7: Commit** `feat: scaffold worker and client`
 
@@ -161,7 +161,7 @@ test("CSP chặn script inline", async ({ page }) => {
 
 test("URL lạ vẫn mở app", async ({ page }) => {
   await page.goto("/duong-dan-la");
-  await expect(page.getByRole("heading", { name: "Couple App" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Seelennah" })).toBeVisible();
 });
 ```
 
@@ -247,7 +247,7 @@ for (const [width, height] of [[375, 667], [390, 844], [402, 874], [420, 912], [
 - [ ] **Step 1: Viết CI.** Job `test`: `npm ci`, typecheck, test, build, e2e và gitleaks quét toàn bộ lịch sử. Quyền mặc định `contents: read`. Mọi action ghim theo commit SHA. `deploy` dùng environment `production` với `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID`. Không dùng `pull_request_target`.
 - [ ] **Step 2: Viết tài liệu.** `LICENSE` là toàn văn AGPL-3.0. `SECURITY.md` hướng dẫn báo lỗi riêng qua GitHub Security Advisories và chép lời hứa ở mục 4 của spec. `CLAUDE.md` gồm lệnh, Global Constraints, và vòng làm việc ở mục 14 của spec.
 - [ ] **Step 3: Chạy local** `npm run typecheck && npm test && npm run build && npm run e2e`. Expected: PASS. Commit `ci: add checks and deploy workflow`.
-- [ ] **Step 4: [BẠN] duyệt tạo repo public** `TriT-AI/couple-app`. Kiểm tra trước: `git log --format=%ae | sort -u` chỉ có email noreply. Sau đó AI tạo repo, push `main` và `phase-0`.
+- [ ] **Step 4: [BẠN] duyệt tạo repo public** `TriT-AI/seelennah`. Kiểm tra trước: `git log --format=%ae | sort -u` chỉ có email noreply. Sau đó AI tạo repo, push `main` và `phase-0`.
 - [ ] **Step 5: [BẠN] tạo tài khoản Cloudflare free**, rồi chạy `npx wrangler login`.
 - [ ] **Step 6: Deploy lần đầu:** `npm run build && npx wrangler deploy`. Expected: `curl -s https://<url>/api/health` trả `{"ok":true}` và `curl -sI https://<url>/` có CSP.
 - [ ] **Step 7: [BẠN] tạo API token** theo mẫu "Edit Cloudflare Workers", giới hạn vào đúng tài khoản này, rồi dán trực tiếp vào GitHub Environment `production`. Không gửi token vào chat.

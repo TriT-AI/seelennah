@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { toBase64Url } from "../../src/crypto/encoding";
+import { sealBox } from "../../src/crypto/message";
+import { Room } from "../../src/client/room";
+
+const key = crypto.getRandomValues(new Uint8Array(32));
+let sockets: FakeSocket[] = [];
+
+class FakeSocket {
+  static OPEN = 1;
+  readyState = 1;
+  sent: any[] = [];
+  onopen?: () => void;
+  onmessage?: (e: { data: string }) => void;
+  onclose?: (e: { code: number }) => void;
+  constructor() { sockets.push(this); }
+  send(data: string) { this.sent.push(data === "ping" ? { t: "ping" } : JSON.parse(data)); }
+  close() { this.readyState = 3; }
+  reply(message: object) { this.onmessage!({ data: JSON.stringify(message) }); }
+  count(t: string) { return this.sent.filter((m) => m.t === t).length; }
+}
+
+const settle = async () => { for (let i = 0; i < 60; i++) await new Promise<void>((r) => setImmediate(r)); };
+const wire = async (seq: number, from = "binh", id = `id-${from}-${seq}`, n = seq) =>
+  ({ seq, id, from, at: seq, box: await sealBox(key, { room: "r", from, id, kind: "msg" }, { n, text: `tin ${seq}` }) });
+const wires = (from: number, to: number) => Promise.all(Array.from({ length: to - from + 1 }, (_, i) => wire(from + i)));
+const page = (dir: string, messages: object[], more = false, blobs: object[] = []) => ({ t: "page", dir, messages, more, blobs, online: true });
+
+function open() {
+  const room = new Room({ roomId: "r", key: toBase64Url(key), userId: "an", partnerId: "binh", name: "An", seen: {}, onSeen: () => {}, onClosed: () => {} });
+  room.start();
+  const ws = sockets.at(-1)!;
+  ws.onopen!();
+  return { room, ws };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  sockets = [];
+  const target = { addEventListener: () => {}, removeEventListener: () => {} };
+  vi.stubGlobal("document", { ...target, visibilityState: "visible" });
+  vi.stubGlobal("window", { ...target, setTimeout, clearTimeout, setInterval, clearInterval });
+  vi.stubGlobal("location", { origin: "https://app.test" });
+  vi.stubGlobal("WebSocket", FakeSocket);
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+async function reconnect() {
+  sockets.at(-1)!.onclose!({ code: 1006 });
+  await vi.advanceTimersByTimeAsync(3000);
+  const ws = sockets.at(-1)!;
+  ws.onopen!();
+  return ws;
+}
+
+test("người kia tắt vị trí lúc mình vắng mặt: nối lại là mất khoảng cách", async () => {
+  const { room, ws } = open();
+  const box = await sealBox(key, { room: "r", from: "binh", id: "loc", kind: "loc" }, { t: 1, lat: 1, lon: 2, acc: 3 });
+  ws.reply(page("latest", [], false, [{ from: "binh", kind: "loc", box }]));
+  await settle();
+  expect(room.getSnapshot().partnerLocation).not.toBeNull();
+  (await reconnect()).reply(page("after", []));
+  await settle();
+  expect(room.getSnapshot().partnerLocation).toBeNull();
+});
+
+test("lỡ hơn 50 tin, lại có tin mới chen giữa: không mất tin, không báo động giả", async () => {
+  const { room, ws } = open();
+  ws.reply(page("latest", await wires(1, 2)));
+  await settle();
+  const next = await reconnect();
+  next.reply({ t: "msg", m: await wire(81) });
+  next.reply(page("after", await wires(3, 52), true));
+  await settle();
+  expect(next.sent.filter((m) => m.t === "sync").at(-1)).toEqual({ t: "sync", after: 52 });
+  next.reply(page("after", await wires(53, 81)));
+  await settle();
+  expect(room.getSnapshot().messages).toHaveLength(81);
+  expect(room.getSnapshot().tampered).toBe(false);
+});
+
+test("mất hồi âm của tin đầu: tin sau vẫn được gửi ngay sau khi nối lại", async () => {
+  const { room, ws } = open();
+  ws.reply(page("latest", []));
+  await settle();
+  await room.sendText("một");
+  await room.sendText("hai");
+  await settle();
+  const first = ws.sent.find((m) => m.t === "msg");
+  const next = await reconnect();
+  next.reply(page("after", [{ seq: 1, id: first.id, from: "an", at: 1, box: first.box }]));
+  await settle();
+  expect(next.sent.filter((m) => m.t === "msg").at(-1).id).not.toBe(first.id);
+});
+
+test("mạng chết âm thầm: không thấy hồi âm thì tự nối lại", async () => {
+  const { ws } = open();
+  ws.reply(page("latest", []));
+  await settle();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(ws.count("ping")).toBeGreaterThan(0);
+  expect(sockets.length).toBeGreaterThan(1);
+});
+
+test("máy mới khôi phục: chưa biết số thứ tự của mình thì chưa cho gửi", async () => {
+  const { room, ws } = open();
+  ws.reply(page("latest", await wires(51, 100), true));
+  await settle();
+  expect(room.getSnapshot().ready).toBe(false);
+  expect(ws.sent.at(-1)).toEqual({ t: "sync", before: 51 });
+  ws.reply(page("before", [await wire(50, "an", "cu", 7)], true));
+  await settle();
+  expect(room.getSnapshot().ready).toBe(true);
+});
+
+test("bị chặn vì gửi nhanh lúc mới vào: tự xin lại tin nhắn", async () => {
+  const { ws } = open();
+  ws.reply({ t: "error", code: "slow_down" });
+  await settle();
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(ws.count("sync")).toBe(2);
+});
+
+test("nhận tin mới lúc app đang hiện thì xác nhận, lúc ẩn thì không", async () => {
+  const { ws } = open();
+  ws.reply(page("latest", []));
+  ws.reply({ t: "msg", m: await wire(1) });
+  await settle();
+  expect(ws.sent.filter((m) => m.t === "got")).toEqual([{ t: "got", seq: 1 }]);
+  (document as any).visibilityState = "hidden";
+  ws.reply({ t: "msg", m: await wire(2) });
+  await settle();
+  expect(ws.count("got")).toBe(1);
+});

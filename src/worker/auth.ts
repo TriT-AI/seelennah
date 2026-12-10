@@ -1,0 +1,197 @@
+import {
+  type AuthenticationResponseJSON, type RegistrationResponseJSON, generateAuthenticationOptions,
+  generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
+} from "@simplewebauthn/server";
+import { type Context, Hono } from "hono";
+import { fromBase64Url, randomBytes, toBase64Url, utf8 } from "../crypto/encoding";
+import { PATTERN, isObject, matches, readBody } from "./input";
+import { endSession, requireRecent, requireUser, startSession } from "./session";
+import type { AppEnv } from "./types";
+
+const CHALLENGE_MS = 5 * 60_000;
+type Kind = "signup" | "login" | "recover" | "passkey";
+type Ctx = Context<AppEnv>;
+
+const site = (c: Ctx) => {
+  const url = new URL(c.req.url);
+  return { origin: url.origin, rpID: url.hostname };
+};
+const invalid = (c: Ctx) => c.json({ error: "invalid" }, 400);
+
+async function saveChallenge(c: Ctx, kind: Kind, challenge: string, userId: string | null = null): Promise<string> {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM challenges WHERE expires_at < ?").bind(now),
+    c.env.DB.prepare("INSERT INTO challenges VALUES (?,?,?,?,?)").bind(id, kind, challenge, userId, now + CHALLENGE_MS),
+  ]);
+  return id;
+}
+
+/** Lấy ra là xóa luôn, nên mỗi challenge chỉ dùng được một lần. */
+async function takeChallenge(c: Ctx, kind: Kind, id: unknown) {
+  if (!matches(id, PATTERN.uuid)) return null;
+  return c.env.DB
+    .prepare("DELETE FROM challenges WHERE id = ? AND kind = ? AND expires_at > ? RETURNING challenge, user_id")
+    .bind(id, kind, Date.now())
+    .first<{ challenge: string; user_id: string | null }>();
+}
+
+const registrationOptions = (c: Ctx, userId: string) =>
+  generateRegistrationOptions({
+    rpName: "Seelennah",
+    rpID: site(c).rpID,
+    userID: utf8(userId),
+    userName: "Seelennah", // máy người dùng tự thay bằng tên thật, server không cần biết
+    attestationType: "none",
+    authenticatorSelection: { residentKey: "required", userVerification: "required" },
+  });
+
+async function checkRegistration(c: Ctx, response: unknown, challenge: string) {
+  if (!isObject(response)) return null;
+  try {
+    const result = await verifyRegistrationResponse({
+      response: response as unknown as RegistrationResponseJSON,
+      expectedChallenge: challenge,
+      expectedOrigin: site(c).origin,
+      expectedRPID: site(c).rpID,
+      requireUserVerification: true,
+    });
+    return result.verified ? result.registrationInfo.credential : null;
+  } catch {
+    return null;
+  }
+}
+
+const insertPasskey = (c: Ctx, userId: string, p: { id: string; publicKey: Uint8Array; counter: number }) =>
+  c.env.DB.prepare("INSERT INTO passkeys (id, user_id, public_key, counter) VALUES (?,?,?,?)")
+    .bind(p.id, userId, toBase64Url(p.publicKey), p.counter);
+
+export const auth = new Hono<AppEnv>()
+  .post("/auth/signup/options", async (c) => {
+    if ((c.env.SIGNUP_OPEN as string) !== "true") return c.json({ error: "signup_closed" }, 403);
+    const today = await c.env.DB.prepare("SELECT count(*) AS n FROM users WHERE created_at > ?")
+      .bind(Date.now() - 86_400_000).first<{ n: number }>();
+    if (today!.n >= Number(c.env.DAILY_SIGNUPS)) return c.json({ error: "signup_full" }, 429);
+    const userId = crypto.randomUUID();
+    const options = await registrationOptions(c, userId);
+    return c.json({ flowId: await saveChallenge(c, "signup", options.challenge, userId), options });
+  })
+
+  .post("/auth/signup/verify", async (c) => {
+    const body = await readBody(c);
+    const flow = await takeChallenge(c, "signup", body.flowId);
+    if (!flow?.user_id || !matches(body.recoveryPublicKey, PATTERN.key) || !matches(body.backup, PATTERN.backup)) return invalid(c);
+    const passkey = await checkRegistration(c, body.response, flow.challenge);
+    if (!passkey) return invalid(c);
+    await c.env.DB.batch([
+      c.env.DB.prepare("INSERT INTO users (id, recovery_public_key, backup, created_at) VALUES (?,?,?,?)")
+        .bind(flow.user_id, body.recoveryPublicKey, body.backup, Date.now()),
+      insertPasskey(c, flow.user_id, passkey),
+    ]);
+    await startSession(c, flow.user_id);
+    return c.json({ userId: flow.user_id });
+  })
+
+  .post("/auth/login/options", async (c) => {
+    const options = await generateAuthenticationOptions({ rpID: site(c).rpID, userVerification: "required" });
+    return c.json({ flowId: await saveChallenge(c, "login", options.challenge), options });
+  })
+
+  // Xác nhận lại trước việc nhạy cảm: chỉ nhận passkey của chính tài khoản đang đăng nhập.
+  .post("/auth/reauth/options", requireUser, async (c) => {
+    const { results } = await c.env.DB.prepare("SELECT id FROM passkeys WHERE user_id = ?").bind(c.get("userId")).all<{ id: string }>();
+    const options = await generateAuthenticationOptions({ rpID: site(c).rpID, userVerification: "required", allowCredentials: results });
+    return c.json({ flowId: await saveChallenge(c, "login", options.challenge, c.get("userId")), options });
+  })
+
+  .post("/auth/login/verify", async (c) => {
+    const body = await readBody(c);
+    const flow = await takeChallenge(c, "login", body.flowId);
+    if (!flow || !isObject(body.response) || typeof body.response.id !== "string") return invalid(c);
+    const passkey = await c.env.DB.prepare("SELECT id, user_id, public_key, counter FROM passkeys WHERE id = ?")
+      .bind(body.response.id).first<{ id: string; user_id: string; public_key: string; counter: number }>();
+    if (!passkey || (flow.user_id && flow.user_id !== passkey.user_id)) return invalid(c);
+    try {
+      const result = await verifyAuthenticationResponse({
+        response: body.response as unknown as AuthenticationResponseJSON,
+        expectedChallenge: flow.challenge,
+        expectedOrigin: site(c).origin,
+        expectedRPID: site(c).rpID,
+        requireUserVerification: true,
+        credential: { id: passkey.id, publicKey: fromBase64Url(passkey.public_key), counter: passkey.counter },
+      });
+      if (!result.verified) return invalid(c);
+      await c.env.DB.prepare("UPDATE passkeys SET counter = ? WHERE id = ?")
+        .bind(result.authenticationInfo.newCounter, passkey.id).run();
+    } catch {
+      return invalid(c);
+    }
+    await startSession(c, passkey.user_id);
+    return c.json({ userId: passkey.user_id });
+  })
+
+  .post("/auth/recover/options", async (c) => {
+    const challenge = toBase64Url(randomBytes(32));
+    return c.json({ flowId: await saveChallenge(c, "recover", challenge), challenge });
+  })
+
+  .post("/auth/recover/verify", async (c) => {
+    const { flowId, publicKey, signature } = await readBody(c);
+    const flow = await takeChallenge(c, "recover", flowId);
+    if (!flow || !matches(publicKey, PATTERN.key) || !matches(signature, PATTERN.signature)) return invalid(c);
+    const user = await c.env.DB.prepare("SELECT id FROM users WHERE recovery_public_key = ?")
+      .bind(publicKey).first<{ id: string }>();
+    if (!user) return invalid(c);
+    try {
+      const key = await crypto.subtle.importKey("raw", fromBase64Url(publicKey), "Ed25519", false, ["verify"]);
+      const message = utf8(`seelennah/recover/v1:${site(c).origin}:${flow.challenge}`);
+      if (!(await crypto.subtle.verify("Ed25519", key, fromBase64Url(signature), message))) return invalid(c);
+    } catch {
+      return invalid(c);
+    }
+    await startSession(c, user.id);
+    return c.json({ userId: user.id });
+  })
+
+  .post("/auth/logout", requireUser, async (c) => {
+    await endSession(c, c.get("userId"));
+    return c.json({ ok: true });
+  })
+
+  // Sau khi khôi phục: tạo passkey mới và thu hồi mọi passkey cũ.
+  .post("/passkeys/options", requireUser, requireRecent, async (c) => {
+    const options = await registrationOptions(c, c.get("userId"));
+    return c.json({ flowId: await saveChallenge(c, "passkey", options.challenge, c.get("userId")), options });
+  })
+
+  .post("/passkeys/verify", requireUser, requireRecent, async (c) => {
+    const body = await readBody(c);
+    const flow = await takeChallenge(c, "passkey", body.flowId);
+    if (!flow || flow.user_id !== c.get("userId")) return invalid(c);
+    const passkey = await checkRegistration(c, body.response, flow.challenge);
+    if (!passkey) return invalid(c);
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM passkeys WHERE user_id = ?").bind(c.get("userId")),
+      insertPasskey(c, c.get("userId"), passkey),
+    ]);
+    return c.json({ ok: true });
+  })
+
+  .put("/backup", requireUser, async (c) => {
+    const { backup, version } = await readBody(c);
+    if (!matches(backup, PATTERN.backup) || typeof version !== "number") return invalid(c);
+    const saved = await c.env.DB
+      .prepare("UPDATE users SET backup = ?, backup_version = backup_version + 1 WHERE id = ? AND backup_version = ? RETURNING backup_version")
+      .bind(backup, c.get("userId"), version).first<{ backup_version: number }>();
+    return saved ? c.json({ version: saved.backup_version }) : c.json({ error: "stale" }, 409);
+  })
+
+  .put("/recovery", requireUser, requireRecent, async (c) => {
+    const { recoveryPublicKey, backup, version } = await readBody(c);
+    if (!matches(recoveryPublicKey, PATTERN.key) || !matches(backup, PATTERN.backup) || typeof version !== "number") return invalid(c);
+    const saved = await c.env.DB
+      .prepare("UPDATE users SET recovery_public_key = ?, backup = ?, backup_version = backup_version + 1 WHERE id = ? AND backup_version = ? RETURNING backup_version")
+      .bind(recoveryPublicKey, backup, c.get("userId"), version).first<{ backup_version: number }>();
+    return saved ? c.json({ version: saved.backup_version }) : c.json({ error: "stale" }, 409);
+  });

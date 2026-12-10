@@ -1,0 +1,228 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Browser, type Page, expect, test } from "@playwright/test";
+
+test.describe.configure({ mode: "serial" });
+test.setTimeout(60_000);
+
+async function newPhone(browser: Browser, position: { latitude: number; longitude: number }) {
+  const context = await browser.newContext({ permissions: ["geolocation", "clipboard-read", "clipboard-write"], geolocation: position });
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  return page;
+}
+
+async function keepCode(page: Page): Promise<string> {
+  await expect(page.locator(".code li")).toHaveCount(9);
+  const groups = await page.locator(".code li").allTextContents();
+  await page.getByRole("button", { name: "Tôi đã lưu mã" }).click();
+  return groups.join("-");
+}
+
+async function signUp(page: Page, name: string): Promise<string> {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Bắt đầu" }).click();
+  await page.getByLabel("Tên gọi").fill(name);
+  await page.getByRole("button", { name: "Tạo bằng Face ID" }).click();
+  const code = await keepCode(page);
+  await expect(page.getByRole("heading", { name: `Chào ${name}` })).toBeVisible();
+  return code;
+}
+
+const say = async (page: Page, text: string) => {
+  await page.getByLabel("Tin nhắn mới").fill(text);
+  await page.getByRole("button", { name: "Gửi" }).click();
+};
+
+let an: Page, binh: Page, anCode: string;
+
+test.beforeAll(async ({ browser }) => {
+  an = await newPhone(browser, { latitude: 21.0285, longitude: 105.8542 });
+  binh = await newPhone(browser, { latitude: 21.0485, longitude: 105.8542 });
+});
+
+test("tạo tài khoản", async () => {
+  anCode = await signUp(an, "An Bí Danh");
+  await signUp(binh, "Bình Bí Danh");
+});
+
+test("ghép cặp, hai bên thấy cùng bốn hình", async () => {
+  await an.getByRole("button", { name: "Mời người ấy" }).click();
+  await expect(an.getByRole("img", { name: "Mã QR mời ghép cặp" })).toBeVisible();
+  const code = (await an.getByTestId("invite-code").textContent())!;
+  await binh.getByRole("button", { name: "Tôi có mã mời" }).click();
+  await binh.getByLabel("Hoặc dán mã").fill(code);
+  await binh.getByRole("button", { name: "Tiếp tục" }).click();
+  const emoji = (page: Page) => page.getByLabel("Bốn hình xác nhận").textContent();
+  expect(await emoji(an)).toBe(await emoji(binh));
+  await an.getByRole("button", { name: "Giống nhau" }).click();
+  await binh.getByRole("button", { name: "Giống nhau" }).click();
+  await expect(an.getByRole("heading", { name: "Bình Bí Danh" })).toBeVisible();
+  await expect(binh.getByRole("heading", { name: "An Bí Danh" })).toBeVisible();
+});
+
+test("nhắc bật thông báo trong chat; bỏ qua một lần thì chỉ còn trong Cài đặt", async () => {
+  const ask = an.getByText("Bạn chưa bật thông báo cho hội thoại này.");
+  await expect(ask).toBeVisible();
+  await expect(an.getByRole("button", { name: "Đồng ý" })).toBeVisible();
+  await an.getByRole("button", { name: "Bỏ qua" }).click();
+  await expect(ask).toHaveCount(0);
+  await an.reload();
+  await expect(an.getByRole("heading", { name: "Bình Bí Danh" })).toBeVisible();
+  await an.waitForTimeout(500); // lời nhắc hiện sau một nhịp, nên chờ rồi mới kết luận là không có
+  await expect(ask).toHaveCount(0);
+  await an.getByRole("button", { name: "Cài đặt" }).click();
+  await expect(an.getByRole("button", { name: "Bật thông báo" })).toBeVisible();
+  await an.getByRole("button", { name: "Quay lại" }).click();
+  await expect(binh.getByText("Bạn chưa bật thông báo cho hội thoại này.")).toBeVisible();
+});
+
+test("nhắn tin hai chiều, HTML chỉ là chữ", async () => {
+  await say(an, "Anh nhớ em BIMATDAYNE");
+  await expect(binh.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  await say(binh, "<img src=x onerror=\"window.hacked=1\"><b>đậm</b>");
+  await expect(an.getByText("<b>đậm</b>")).toBeVisible();
+  expect(await an.evaluate(() => "hacked" in window)).toBe(false);
+  for (let i = 1; i <= 5; i++) await say(an, `liên tiếp ${i}`);
+  await expect(binh.getByText("liên tiếp 5")).toBeVisible();
+  await expect(binh.getByRole("alert")).toHaveCount(0);
+});
+
+test("tải lại trang vẫn đọc được", async () => {
+  await binh.reload();
+  await expect(binh.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+});
+
+test("mất mạng: tin chờ, rồi tự gửi đúng thứ tự khi có lại", async () => {
+  let cut = true;
+  await an.routeWebSocket(/room\/ws/, (ws) => { if (cut) void ws.close({ code: 1011 }); else ws.connectToServer(); });
+  await an.reload();
+  await expect(an.getByText("Đang kết nối…")).toBeVisible();
+  await expect(an.getByRole("heading", { name: "Người ấy" })).toBeVisible();
+  cut = false;
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible({ timeout: 20_000 });
+  for (const n of [1, 2, 3]) await say(an, `sau khi có mạng ${n}`);
+  await expect(binh.getByText("sau khi có mạng 3")).toBeVisible();
+  await expect(binh.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
+});
+
+test("khoảng cách, rồi tắt", async () => {
+  for (const page of [an, binh]) {
+    await page.getByRole("button", { name: "Bật khoảng cách" }).click();
+    await page.getByRole("button", { name: "Bật khoảng cách" }).click();
+    await page.getByRole("button", { name: "Bật khoảng cách" }).click();
+  }
+  await expect(an.getByTestId("distance")).toContainText("2,2 km");
+  await expect(binh.getByTestId("distance")).toContainText("2,2 km");
+  await binh.getByRole("button", { name: "Cài đặt" }).click();
+  await binh.getByRole("button", { name: "Tắt chia sẻ khoảng cách" }).click();
+  await expect(an.getByTestId("distance")).toHaveCount(0);
+  await expect(an.getByText("Người ấy chưa bật")).toBeVisible();
+});
+
+test("dò toàn bộ dữ liệu server: không có nội dung, tên, tọa độ hay khóa", async () => {
+  const secrets = ["BIMATDAYNE", "Bí Danh", "105.8542", "21.0285", anCode, anCode.replaceAll("-", "")];
+  const files = readdirSync(".wrangler/e2e", { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
+  expect(files.length).toBeGreaterThan(3);
+  let sawUsers = false;
+  for (const file of files) {
+    const data = readFileSync(join(file.parentPath, file.name));
+    sawUsers ||= data.includes("recovery_public_key");
+    for (const secret of secrets) expect(data.includes(secret), `${file.name} chứa ${secret}`).toBe(false);
+  }
+  expect(sawUsers).toBe(true);
+});
+
+test("máy mới: khôi phục bằng mã, đọc lại tin cũ", async ({ browser }) => {
+  const old = an;
+  an = await newPhone(browser, { latitude: 21.0285, longitude: 105.8542 });
+  await an.goto("/");
+  await an.getByRole("button", { name: "Tôi đã có tài khoản" }).click();
+  await an.getByRole("button", { name: "Dùng mã khôi phục" }).click();
+  await an.getByLabel("Mã khôi phục").fill("SAI-MA");
+  await an.getByRole("button", { name: "Khôi phục" }).click();
+  await expect(an.getByRole("alert")).toContainText("chưa đúng");
+  await an.getByLabel("Mã khôi phục").fill(anCode.toLowerCase());
+  await an.getByRole("button", { name: "Khôi phục" }).click();
+  await an.getByRole("button", { name: "Bật Face ID" }).click();
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  await say(an, "từ máy mới");
+  await binh.reload();
+  await expect(binh.getByText("từ máy mới")).toBeVisible();
+  await expect(binh.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
+  await expect(old.getByRole("button", { name: "Đăng nhập lại" })).toBeVisible();
+});
+
+test("đổi mã ở máy khác: máy cũ phải nhập mã mới, không ghi đè bản sao", async ({ browser }) => {
+  const other = await newPhone(browser, { latitude: 21.0285, longitude: 105.8542 });
+  await other.goto("/");
+  await other.getByRole("button", { name: "Tôi đã có tài khoản" }).click();
+  await other.getByRole("button", { name: "Dùng mã khôi phục" }).click();
+  await other.getByLabel("Mã khôi phục").fill(anCode);
+  await other.getByRole("button", { name: "Khôi phục" }).click();
+  await other.getByRole("button", { name: "Để sau" }).click();
+  await other.getByRole("button", { name: "Cài đặt" }).click();
+  await other.getByRole("button", { name: "Tạo mã khôi phục mới" }).click();
+  const oldCode = anCode;
+  anCode = await keepCode(other);
+  expect(anCode).not.toBe(oldCode);
+
+  await an.getByRole("button", { name: "Đăng nhập lại" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByLabel("Mã khôi phục").fill(oldCode);
+  await an.getByRole("button", { name: "Mở khóa" }).click();
+  await expect(an.getByRole("alert")).toContainText("không thuộc tài khoản");
+  await an.getByLabel("Mã khôi phục").fill(anCode);
+  await an.getByRole("button", { name: "Mở khóa" }).click();
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  await other.context().close();
+});
+
+test("đặt lại Face ID bằng mã khôi phục", async () => {
+  await an.getByRole("button", { name: "Cài đặt" }).click();
+  await an.getByRole("button", { name: "Đặt lại Face ID" }).click();
+  await an.getByLabel("Mã khôi phục").fill(anCode);
+  await an.getByRole("button", { name: "Tiếp tục" }).click();
+  await an.getByRole("button", { name: "Bật Face ID" }).click();
+  await expect(an.getByRole("button", { name: "Đặt lại Face ID" })).toBeVisible();
+  await an.getByRole("button", { name: "Quay lại" }).click();
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+});
+
+test("hủy ghép rồi cùng khôi phục", async () => {
+  await an.getByRole("button", { name: "Cài đặt" }).click();
+  await an.getByRole("button", { name: "Hủy ghép cặp" }).click();
+  await an.getByRole("button", { name: "Hủy ghép cặp" }).click();
+  await expect(an.getByText("Cặp đã hủy")).toBeVisible();
+  await expect(binh.getByText("Cặp đã hủy")).toBeVisible();
+  await an.getByRole("button", { name: "Khôi phục" }).click();
+  await expect(an.getByText("Đang chờ người ấy đồng ý.")).toBeVisible();
+  await binh.reload();
+  await binh.getByRole("button", { name: "Người ấy muốn quay lại. Đồng ý" }).click();
+  await expect(binh.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  await an.getByRole("button", { name: "Kiểm tra lại" }).click();
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+});
+
+test("đăng xuất, đăng nhập lại cần mã", async () => {
+  await an.getByRole("button", { name: "Cài đặt" }).click();
+  await an.getByRole("button", { name: "Đăng xuất" }).click();
+  await an.getByRole("button", { name: "Đăng xuất" }).click();
+  await an.getByRole("button", { name: "Tôi đã có tài khoản" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByLabel("Mã khôi phục").fill(anCode);
+  await an.getByRole("button", { name: "Mở khóa" }).click();
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+});
+
+test("xóa tài khoản", async () => {
+  await an.getByRole("button", { name: "Cài đặt" }).click();
+  await an.getByRole("button", { name: "Xóa tài khoản" }).click();
+  await an.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
+  await expect(an.getByRole("button", { name: "Bắt đầu" })).toBeVisible();
+  await expect(binh.getByRole("button", { name: "Mời người ấy" })).toBeVisible();
+});

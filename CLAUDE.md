@@ -1,0 +1,29 @@
+# Seelennah
+
+App chat mã hóa đầu cuối cho cặp đôi. Chủ dự án làm để **học security**: giải thích vì sao, đừng chỉ đưa code.
+
+## Lệnh
+
+- `npm test`: đơn vị + tấn công server. `npm run e2e`: toàn bộ hành trình. `npm run typecheck`.
+- `npm run dev`: chạy tại http://localhost:4173.
+
+## Bố cục
+
+- `src/crypto`: mã hóa thuần, không đụng giao diện hay mạng. Đổi gì phải sửa `docs/protocol.md` trước.
+- `src/worker`: API Hono, `InviteDO` (ghép cặp), `RoomDO` (phòng chat). `src/client`: React.
+
+## Luật không được phá
+
+- Tin nhắn, tên, tọa độ, khóa, mã khôi phục không bao giờ tới server hay log ở dạng đọc được.
+- API mới mặc định phải đăng nhập (`requireUser`), và kiểm tra người gọi thuộc đúng cặp.
+- Không `dangerouslySetInnerHTML`, không nới CSP, không thêm script bên thứ ba.
+- Không tự viết thuật toán mã hóa.
+- Mọi thứ phải chạy được trên gói Cloudflare miễn phí.
+- Giao diện tiếng Việt, vừa iPhone 375–440 px.
+
+## Cách làm
+
+1. Nêu mối đe dọa: ai, muốn gì, làm cách nào.
+2. Viết test tấn công, chạy để thấy nó **hỏng**.
+3. Viết code chặn, chạy lại toàn bộ test.
+4. Nhánh nhỏ, PR nhỏ. Ghi bài học vào `docs/learning/`.

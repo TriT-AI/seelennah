@@ -1,0 +1,68 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "seelennah",
+	"main": "src/worker/index.ts",
+	"compatibility_date": "2026-12-01",
+	// Không lưu log request, để không vô tình giữ dữ liệu của người dùng.
+	"observability": {
+		"enabled": false
+	},
+	"assets": {
+		"directory": "./dist",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	// "true": ai cũng đăng ký được. Khác "true": khóa đăng ký, người cũ vẫn dùng bình thường.
+	"vars": {
+		"SIGNUP_OPEN": "true",
+		"DAILY_SIGNUPS": "50"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "seelennah",
+			"database_id": "eefa8c92-7040-433a-9c40-625b79e55e43"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "INVITES",
+				"class_name": "InviteDO"
+			},
+			{
+				"name": "ROOMS",
+				"class_name": "RoomDO"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"InviteDO",
+				"RoomDO"
+			]
+		}
+	],
+	"ratelimits": [
+		{
+			"name": "AUTH_LIMIT",
+			"namespace_id": "1001",
+			"simple": {
+				"limit": 20,
+				"period": 60
+			}
+		},
+		{
+			"name": "API_LIMIT",
+			"namespace_id": "1002",
+			"simple": {
+				"limit": 120,
+				"period": 60
+			}
+		}
+	]
+}
