@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "seelennah",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Không lưu log request, để không vô tình giữ dữ liệu của người dùng.
+  "observability": { "enabled": false },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  }
+}
