@@ -11,7 +11,7 @@ export const EMOJI = [
 ] as const;
 
 type KeyPair = { privateKey: Uint8Array; publicKey: Uint8Array };
-export type Invite = KeyPair & { secret: string; nonce: Uint8Array; commit: string };
+export type Invite = KeyPair & { secret: string; nonce: Uint8Array; commit: string; revealedTo?: string };
 export type JoinMessage = { publicKey: string; mac: string };
 export type Join = KeyPair & { message: JoinMessage };
 export type RevealMessage = { publicKey: string; nonce: string; mac: string };
@@ -91,6 +91,9 @@ export async function revealInvite(
   await sodium.ready;
   const pubB = bytes32(join.publicKey);
   requireEqual(join.mac, joinMac(invite.secret, id, invite.commit, pubB), "mac");
+  // Lộ khóa rồi thì không được đổi người nhận, nếu không cam kết ban đầu thành vô nghĩa.
+  if (invite.revealedTo && invite.revealedTo !== join.publicKey) throw new Error("Người nhận bị tráo");
+  invite.revealedTo = join.publicKey;
   const { publicKey: pubA, nonce } = invite;
   return {
     message: {

@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { recover, replacePasskey, signIn, signUp } from "../account";
+import { ApiError } from "../errors";
 import { isIPhone, isStandalone } from "../platform";
 import type { Vault } from "../vault";
 import { useAction } from "../useAction";
 
-type Props = { onSignedUp: (vault: Vault, code: string) => void; onSignedIn: () => Promise<void> };
+type Props = { hasVault: boolean; onSignedUp: (vault: Vault, code: string) => void; onSignedIn: () => Promise<void> };
 
-export function WelcomeScreen({ onSignedUp, onSignedIn }: Props) {
+export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
   const [step, setStep] = useState<"start" | "signup" | "signin" | "recover" | "passkey">("start");
   const [name, setName] = useState("");
   const [signupCode, setSignupCode] = useState("");
@@ -44,6 +45,7 @@ export function WelcomeScreen({ onSignedUp, onSignedIn }: Props) {
         <label>Mã đăng ký (nếu có)
           <input value={signupCode} onChange={(e) => setSignupCode(e.target.value)} maxLength={100} autoCapitalize="none" autoCorrect="off" />
         </label>
+        {hasVault && <p className="warning">Máy này đang giữ khóa của một tài khoản. Tạo tài khoản mới sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục.</p>}
         <p className="hint">Không cần email hay mật khẩu. Bạn đăng nhập bằng Face ID.</p>
         {problem}
         <button type="submit" disabled={busy || !name.trim()}>Tạo bằng Face ID</button>
@@ -81,7 +83,10 @@ export function WelcomeScreen({ onSignedUp, onSignedIn }: Props) {
   if (step === "passkey") {
     return (
       <Form title="Bật Face ID cho máy này" onSubmit={() => run(async () => {
-        await replacePasskey(recoveredName);
+        await replacePasskey(recoveredName).catch((e) => {
+          if (e instanceof ApiError && e.code === "reauth") setStep("recover"); // để quá lâu: nhập lại mã
+          throw e;
+        });
         await onSignedIn();
       })}>
         <p>Các máy cũ sẽ không đăng nhập được nữa.</p>
@@ -96,8 +101,17 @@ export function WelcomeScreen({ onSignedUp, onSignedIn }: Props) {
     <main className="page">
       <Intro />
       <div className="actions">
-        <button type="button" onClick={() => setStep("signup")}>Bắt đầu</button>
-        <button type="button" className="plain" onClick={() => setStep("signin")}>Tôi đã có tài khoản</button>
+        {hasVault ? (
+          <>
+            <button type="button" onClick={() => setStep("signin")}>Đăng nhập lại</button>
+            <button type="button" className="plain" onClick={() => setStep("signup")}>Tạo tài khoản khác</button>
+          </>
+        ) : (
+          <>
+            <button type="button" onClick={() => setStep("signup")}>Bắt đầu</button>
+            <button type="button" className="plain" onClick={() => setStep("signin")}>Tôi đã có tài khoản</button>
+          </>
+        )}
       </div>
     </main>
   );

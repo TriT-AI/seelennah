@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { newRecoveryCode, saveEverywhere } from "./account";
+import { newRecoveryCode, saveEverywhere, syncWithBackup } from "./account";
 import { type Me, api } from "./api";
 import { ApiError } from "./errors";
+import { setSharing } from "./location";
 import { refreshPush } from "./push";
 import { ChatScreen } from "./screens/Chat";
 import { HomeScreen } from "./screens/Home";
 import { RecoveryCodeScreen } from "./screens/RecoveryCode";
 import { UnlockScreen } from "./screens/Unlock";
 import { WelcomeScreen } from "./screens/Welcome";
-import { type Vault, loadVault, saveVault } from "./vault";
+import { type Vault, loadVault, saveVault, updateVault } from "./vault";
 import { useAction } from "./useAction";
 
 type View =
-  | { at: "loading" | "offline" | "welcome" }
-  | { at: "unlock"; me: Me }
+  | { at: "loading" | "offline" }
+  | { at: "welcome"; hasVault: boolean }
+  | { at: "unlock"; me: Me; saved: Vault | null }
   | { at: "code"; vault: Vault; code: string | null }
   | { at: "main"; vault: Vault; me: Me };
 
@@ -33,20 +35,31 @@ export function App() {
   const [view, setView] = useState<View>({ at: "loading" });
 
   const reload = useCallback(async () => {
-    const saved = await loadVault();
+    let saved: Vault | null = null;
     let me: Me;
     try {
+      saved = await loadVault();
       me = await api<Me>("GET", "/me");
     } catch (error) {
       const signedOut = error instanceof ApiError && error.status === 401;
       // Đang chat mà rớt mạng thì cứ ở lại, để không mất tin đang gửi dở.
-      return setView((now) => (signedOut ? { at: "welcome" } : now.at === "main" ? now : { at: "offline" }));
+      return setView((now) => (signedOut ? { at: "welcome", hasVault: saved !== null } : now.at === "main" ? now : { at: "offline" }));
     }
-    if (saved?.userId !== me.userId) return setView({ at: "unlock", me });
-    if (!saved.codeConfirmed) return setView({ at: "code", vault: saved, code: null });
-    const vault = withoutStaleKeys(saved, me);
-    if (vault !== saved) await saveEverywhere(vault).catch(() => undefined);
-    setView({ at: "main", vault, me });
+    // Cặp đã hủy thì tắt luôn vị trí trên máy này, để khôi phục cặp không tự bật lại.
+    for (const pair of me.frozen) setSharing(pair.id, false);
+    // Đang hiện mã khôi phục thì đừng giật mất màn hình đó.
+    const show = (next: View) => setView((now) => (now.at === "code" && now.code !== null ? now : next));
+
+    const synced = saved?.userId === me.userId ? await syncWithBackup(saved, me) : null;
+    if (!synced) return show({ at: "unlock", me, saved });
+    if (synced !== saved) await saveVault(synced);
+    if (!synced.codeConfirmed) return show({ at: "code", vault: synced, code: null });
+    let vault = synced;
+    if (withoutStaleKeys(synced, me) !== synced) {
+      await saveEverywhere((v) => withoutStaleKeys(v, me)).catch(() => undefined);
+      vault = (await loadVault()) ?? synced;
+    }
+    show({ at: "main", vault, me });
     void refreshPush();
   }, []);
 
@@ -64,17 +77,18 @@ export function App() {
         </main>
       );
     case "welcome":
-      return <WelcomeScreen onSignedUp={(vault, code) => setView({ at: "code", vault, code })} onSignedIn={reload} />;
+      return <WelcomeScreen hasVault={view.hasVault} onSignedUp={(vault, code) => setView({ at: "code", vault, code })} onSignedIn={reload} />;
     case "unlock":
-      return <UnlockScreen onDone={reload} onNewCode={(vault, code) => setView({ at: "code", vault, code })} hasRoom={view.me.room !== null} userId={view.me.userId} />;
+      return <UnlockScreen onDone={reload} onNewCode={(vault, code) => setView({ at: "code", vault, code })} roomId={view.me.room?.id ?? null} userId={view.me.userId} saved={view.saved} />;
     case "code":
       return view.code === null ? (
-        <MakeCode vault={view.vault} onDone={(vault, code) => setView({ at: "code", vault, code })} />
+        <MakeCode onDone={(vault, code) => setView({ at: "code", vault, code })} />
       ) : (
         <RecoveryCodeScreen
           code={view.code}
           onConfirmed={async () => {
-            await saveVault({ ...view.vault, codeConfirmed: true });
+            await updateVault((v) => ({ ...v, codeConfirmed: true }));
+            setView({ at: "loading" });
             await reload();
           }}
         />
@@ -91,7 +105,7 @@ export function App() {
 }
 
 /** Lần trước đóng app khi chưa cất mã: phải tạo mã mới, vì app không lưu mã cũ. */
-function MakeCode({ vault, onDone }: { vault: Vault; onDone: (vault: Vault, code: string) => void }) {
+function MakeCode({ onDone }: { onDone: (vault: Vault, code: string) => void }) {
   const { busy, error, run } = useAction();
   return (
     <main className="page page--center">
@@ -99,7 +113,7 @@ function MakeCode({ vault, onDone }: { vault: Vault; onDone: (vault: Vault, code
       <p>Bạn chưa cất mã khôi phục. Không có mã, mất máy là mất hết tin nhắn.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <button type="button" disabled={busy} onClick={() => run(async () => {
-        const result = await newRecoveryCode(vault);
+        const result = await newRecoveryCode();
         onDone(result.vault, result.code);
       })}>Tạo mã khôi phục</button>
     </main>

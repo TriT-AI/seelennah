@@ -141,3 +141,18 @@ test("gửi quá nhiều thì bị chặn", async () => {
   expect((await post("/api/auth/login/options", {}, undefined, { AUTH_LIMIT: full })).status).toBe(429);
   expect((await request("GET", "/api/me", { user: await newUser(), env: { API_LIMIT: full } })).status).toBe(429);
 });
+
+test("xác nhận lại chỉ chấp nhận passkey của chính mình", async () => {
+  const a = await newUser(), b = await newUser();
+  for (const u of [a, b]) await env.DB.prepare("INSERT INTO passkeys VALUES (?,?,?,0)").bind(`pk-${u.id}`, u.id, b64(60)).run();
+  expect((await post("/api/auth/reauth/options", {})).status).toBe(401);
+  const { options } = await (await post("/api/auth/reauth/options", {}, a)).json<any>();
+  expect(options.allowCredentials.map((c: any) => c.id)).toEqual([`pk-${a.id}`]);
+});
+
+test("đổi mã khôi phục không ghi đè bản sao mới hơn", async () => {
+  const u = await newUser();
+  const put = (version: number) => request("PUT", "/api/recovery", { user: u, body: { recoveryPublicKey: b64(32), backup: b64(60), version } });
+  expect((await put(0)).status).toBe(409);
+  expect((await put(1)).status).toBe(200);
+});

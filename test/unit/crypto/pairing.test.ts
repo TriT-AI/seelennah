@@ -69,3 +69,12 @@ test("khóa công khai toàn số 0 bị từ chối", async () => {
   const b = await joinInvite("id", a.secret, a.commit, new Uint8Array(32));
   await expect(revealInvite("id", a, b.message)).rejects.toThrow();
 });
+
+test("A chỉ lộ khóa cho đúng một người: server đổi người sau khi đã biết khóa thì bị chặn", async () => {
+  const a = await createInvite();
+  const first = await joinInvite("id", a.secret, a.commit);
+  const sent = await revealInvite("id", a, first.message);
+  expect((await revealInvite("id", a, first.message)).message).toEqual(sent.message); // gửi lại vì rớt mạng thì được
+  const second = await joinInvite("id", a.secret, a.commit);
+  await expect(revealInvite("id", a, second.message)).rejects.toThrow();
+});

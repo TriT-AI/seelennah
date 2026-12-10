@@ -58,6 +58,11 @@ export class Room {
   private retries = 0;
   private timer = 0;
   private heartbeat = 0;
+  private awaitingPong = false;
+  private inFlight: string | null = null;
+  private started = false; // đã tải trang đầu tiên
+  private synced = false; // đã đuổi kịp, không thiếu tin nào ở cuối
+  private cursor = 0; // mọi tin tới số này đều đã nhận đủ
   private stopped = false;
   private loadingOlder = false;
   private snapshot: Snapshot = {
@@ -79,14 +84,14 @@ export class Room {
   start() {
     this.stopped = false;
     document.addEventListener("visibilitychange", this.onVisibility);
-    window.addEventListener("online", this.onVisibility);
+    window.addEventListener("online", this.reconnect);
     this.connect();
   }
 
   stop() {
     this.stopped = true;
     document.removeEventListener("visibilitychange", this.onVisibility);
-    window.removeEventListener("online", this.onVisibility);
+    window.removeEventListener("online", this.reconnect);
     this.disconnect();
   }
 
@@ -96,13 +101,27 @@ export class Room {
     else if (!this.ws) this.connect();
   };
 
+  private reconnect = () => {
+    if (this.stopped) return;
+    this.disconnect();
+    this.connect();
+  };
+
   private disconnect() {
+    this.reset();
     clearTimeout(this.timer);
-    clearInterval(this.heartbeat);
     const ws = this.ws;
     this.ws = null;
     ws?.close(1000);
     this.update({ status: "offline", partnerOnline: false });
+  }
+
+  private reset() {
+    clearInterval(this.heartbeat);
+    clearTimeout(this.ackTimer);
+    this.inFlight = null;
+    this.synced = false;
+    this.loadingOlder = false;
   }
 
   private connect() {
@@ -114,20 +133,28 @@ export class Room {
     ws.onopen = () => {
       this.retries = 0;
       this.update({ status: "online" });
-      this.heartbeat = window.setInterval(() => ws.readyState === WebSocket.OPEN && ws.send("ping"), 25_000);
+      this.awaitingPong = false;
+      this.heartbeat = window.setInterval(() => {
+        // Mất sóng thì socket vẫn tưởng mình còn sống; không thấy hồi âm thì nối lại.
+        if (this.awaitingPong) return this.reconnect();
+        this.awaitingPong = true;
+        if (ws.readyState === WebSocket.OPEN) ws.send("ping");
+      }, 25_000);
       this.sync();
       void this.sealFor("profile", "profile", { name: this.options.name }).then((box) => this.send({ t: "profile", box }));
+      this.markPending("sending");
       this.pump();
       for (const listener of this.openListeners) listener();
     };
     ws.onmessage = (event) => {
+      this.awaitingPong = false;
       if (event.data === "pong") return;
       // Xử lý lần lượt: giải mã là bất đồng bộ, không được để tin sau vượt tin trước.
       this.queue = this.queue.then(() => this.handle(JSON.parse(event.data))).catch(() => undefined);
     };
     ws.onclose = (event) => {
       if (this.ws !== ws) return;
-      clearInterval(this.heartbeat);
+      this.reset();
       this.ws = null;
       this.update({ status: event.code === 4001 ? "replaced" : "offline", partnerOnline: false });
       if (event.code === 4001 || this.stopped) return;
@@ -159,8 +186,7 @@ export class Room {
     sealBox(this.key, this.header(this.options.userId, id, kind), content);
 
   private sync() {
-    const last = Math.max(0, ...[...this.messages.values()].map((m) => m.seq ?? 0));
-    this.send(this.snapshot.ready && last > 0 ? { t: "sync", after: last } : { t: "sync" });
+    this.send(this.started ? { t: "sync", after: this.cursor } : { t: "sync" });
   }
 
   loadOlder() {
@@ -172,22 +198,37 @@ export class Room {
   private async handle(input: any) {
     switch (input.t) {
       case "page": {
-        for (const wire of input.messages as Wire[]) await this.accept(wire);
+        const wires = input.messages as Wire[];
+        for (const wire of wires) await this.accept(wire);
+        if (input.dir !== "before") {
+          this.cursor = Math.max(this.cursor, wires.at(-1)?.seq ?? 0);
+          this.synced = input.dir === "latest" || !input.more;
+          this.started = true;
+        }
+        // Người kia tắt vị trí lúc mình vắng mặt: trang này không có vị trí nghĩa là đã tắt.
+        if (!(input.blobs as { from: string; kind: string }[]).some((b) => b.kind === "loc" && b.from === this.options.partnerId)) {
+          this.update({ partnerLocation: null });
+        }
         for (const blob of input.blobs as { from: string; kind: "loc" | "profile"; box: string }[]) await this.acceptBlob(blob.from, blob.kind, blob.box);
         this.loadingOlder = false;
-        this.update({ partnerOnline: input.online, ready: true, ...(input.dir !== "after" && { hasMore: input.more }) });
+        this.update({ partnerOnline: input.online, ...(input.dir !== "after" && { hasMore: input.more }) });
+        // Máy mới khôi phục: lật lại lịch sử tới khi biết mình đã đánh số tới đâu, rồi mới cho gửi.
+        const counterKnown = !this.snapshot.hasMore || this.highest(this.options.userId) > 0;
+        if (counterKnown) this.update({ ready: true });
         this.refresh();
         if (input.dir === "after" && input.more) this.sync();
-        // Máy mới khôi phục: lật lại lịch sử tới khi biết mình đã đánh số tới đâu.
-        if (this.snapshot.hasMore && this.highest(this.options.userId) === 0) this.loadOlder();
+        else if (!counterKnown) this.loadOlder();
+        if (this.inFlight && !this.boxes.has(this.inFlight)) this.pump();
         return;
       }
       case "msg":
         await this.accept(input.m);
+        if (this.synced) this.cursor = Math.max(this.cursor, input.m.seq);
         return this.refresh();
       case "ack": {
         const message = this.messages.get(`${this.options.userId}:${input.id}`);
         if (message) this.messages.set(`${message.from}:${message.id}`, { ...message, seq: input.seq, at: input.at, state: "sent" });
+        if (this.synced) this.cursor = Math.max(this.cursor, input.seq);
         this.refresh();
         if (this.boxes.delete(input.id)) this.pump();
         return;
@@ -200,6 +241,11 @@ export class Room {
       case "presence":
         return this.update({ partnerOnline: input.online });
       case "error":
+        this.loadingOlder = false;
+        if (input.code === "slow_down" && (!this.synced || !this.snapshot.ready)) {
+          clearTimeout(this.timer);
+          this.timer = window.setTimeout(() => (this.synced ? this.loadOlder() : this.sync()), 5000);
+        }
         if (input.code === "slow_down" || input.id) this.failPending();
     }
   }
@@ -241,7 +287,7 @@ export class Room {
   private refresh() {
     const list = [...this.messages.values()].sort((a, b) => (a.seq ?? Infinity) - (b.seq ?? Infinity) || a.n - b.n || 0);
     const stored = list.filter((m) => m.seq !== undefined);
-    const tampered = this.snapshot.ready && (stored.some((m) => m.text === null) || hasGap(stored, this.seen));
+    const tampered = this.snapshot.ready && (!this.synced ? this.snapshot.tampered : stored.some((m) => m.text === null) || hasGap(stored, this.seen));
     for (const m of stored) if (m.n > (this.seen[m.from] ?? 0)) this.seen[m.from] = m.n;
     this.update({ messages: list, tampered });
     this.options.onSeen({ ...this.seen });
@@ -270,9 +316,13 @@ export class Room {
   private pump() {
     clearTimeout(this.ackTimer);
     const next = this.boxes.entries().next().value;
+    this.inFlight = next?.[0] ?? null;
     if (!next) return;
     this.send({ t: "msg", id: next[0], box: next[1] });
-    this.ackTimer = window.setTimeout(() => this.failPending(), ACK_TIMEOUT_MS);
+    this.ackTimer = window.setTimeout(() => {
+      this.failPending();
+      this.reconnect();
+    }, ACK_TIMEOUT_MS);
   }
 
   private failPending() {

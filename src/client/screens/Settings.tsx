@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { newRecoveryCode, withFreshSignIn } from "../account";
+import { newRecoveryCode, recover, replacePasskey, withFreshSignIn } from "../account";
 import { api } from "../api";
-import { disablePush, enablePush } from "../push";
+import { disablePush, enablePush, isPushOn } from "../push";
 import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
 import type { LocationSharing } from "./Chat";
-import { Header } from "./Welcome";
+import { CodeInput, Form, Header } from "./Welcome";
 
 type Props = {
   vault: Vault; reload: () => Promise<void>; onBack: () => void; onNewCode: (vault: Vault, code: string) => void;
@@ -16,15 +16,39 @@ type Ask = { title: string; text: string; action: string; run: () => Promise<unk
 export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props) {
   const { busy, error, run } = useAction();
   const [pushKey, setPushKey] = useState<string | null>(null);
-  const [pushOn, setPushOn] = useState(() => "Notification" in window && Notification.permission === "granted");
+  const [pushOn, setPushOn] = useState(false);
+  const [faceId, setFaceId] = useState<"no" | "code" | "ready">("no");
+  const [code, setCode] = useState("");
   const [ask, setAsk] = useState<Ask | null>(null);
   const [askLocation, setAskLocation] = useState(false);
 
   useEffect(() => {
+    void isPushOn().then(setPushOn).catch(() => undefined);
     void api<{ publicKey: string | null }>("GET", "/push/key").then((r) => setPushKey(r.publicKey)).catch(() => undefined);
   }, []);
 
   const problem = error && <p className="error" role="alert">{error}</p>;
+
+  if (faceId !== "no") {
+    return (
+      <Form title="Đặt lại Face ID" onBack={() => { setFaceId("no"); void reload(); }} onSubmit={() => run(async () => {
+        if (faceId === "code") {
+          await recover(code);
+          setFaceId("ready");
+        } else {
+          await replacePasskey(vault.name);
+          setCode("");
+          setFaceId("no");
+          await reload();
+        }
+      })}>
+        <p>Máy này sẽ đăng nhập bằng Face ID. Các máy cũ không đăng nhập được nữa.</p>
+        {faceId === "code" && <CodeInput value={code} onChange={setCode} />}
+        {problem}
+        <button type="submit" disabled={busy || (faceId === "code" && !code.trim())}>{faceId === "code" ? "Tiếp tục" : "Bật Face ID"}</button>
+      </Form>
+    );
+  }
 
   if (askLocation && pair) {
     return (
@@ -79,9 +103,10 @@ export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props
             ? <p className="hint">Thông báo đã bật.</p>
             : <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await enablePush(pushKey); setPushOn(true); })}>Bật thông báo</button>}
           <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => {
-            const result = await newRecoveryCode(vault);
+            const result = await newRecoveryCode();
             onNewCode(result.vault, result.code);
           })}>Tạo mã khôi phục mới</button>
+          <button type="button" className="secondary" onClick={() => setFaceId("code")}>Đặt lại Face ID</button>
           <button type="button" className="secondary" onClick={() => setAsk({
             title: "Đăng xuất?",
             text: "Khóa giải mã trên máy này sẽ bị xóa. Lần sau đăng nhập, bạn cần mã khôi phục để đọc lại tin nhắn.",

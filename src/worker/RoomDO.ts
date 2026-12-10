@@ -5,11 +5,12 @@ import type { Bindings } from "./types";
 
 const PAGE = 50;
 const MAX_MESSAGES = 100_000;
-const BURST = 30; // số lệnh tối đa mỗi 10 giây
+const ALIVE_MS = 60_000; // máy gửi "ping" mỗi 25 giây; im lâu hơn mức này coi như đã rời
+const BURST = 60; // số lệnh tối đa mỗi 10 giây
 const MSG_ID = /^[\w-]{8,64}$/;
 const BOX = /^[\w-]{4,12000}$/;
 
-type Peer = { user: string; partner: string; origin: string };
+type Peer = { user: string; partner: string; origin: string; since: number };
 type Message = { seq: number; id: string; from: string; at: number; box: string };
 
 /** Phòng riêng của một cặp. Chỉ chứa bản mã; server không có khóa để đọc. */
@@ -41,6 +42,7 @@ export class RoomDO extends DurableObject<Bindings> {
       user: request.headers.get("X-User")!,
       partner: request.headers.get("X-Partner")!,
       origin: request.headers.get("X-Origin")!,
+      since: Date.now(),
     };
     for (const old of this.ctx.getWebSockets(peer.user)) old.close(4001, "replaced");
     const { 0: client, 1: server } = new WebSocketPair();
@@ -53,8 +55,7 @@ export class RoomDO extends DurableObject<Bindings> {
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
     const peer = ws.deserializeAttachment() as Peer;
     const reply = (message: object) => ws.send(JSON.stringify(message));
-    if (this.tooFast(peer.user)) return reply({ t: "error", code: "slow_down" });
-
+    if (await this.ctx.storage.get("frozen")) return ws.close(4003, "unpaired");
     let input: unknown;
     try {
       input = JSON.parse(data as string);
@@ -62,6 +63,14 @@ export class RoomDO extends DurableObject<Bindings> {
       return reply({ t: "error", code: "invalid" });
     }
     if (!isObject(input)) return reply({ t: "error", code: "invalid" });
+
+    // Lệnh tắt vị trí không bao giờ bị giới hạn tốc độ.
+    if (input.t === "locoff") {
+      this.ctx.storage.sql.exec("DELETE FROM blobs WHERE user = ? AND kind = 'loc'", peer.user);
+      this.sendTo(peer.partner, { t: "locoff", from: peer.user });
+      return;
+    }
+    if (this.tooFast(peer.user)) return reply({ t: "error", code: "slow_down" });
 
     switch (input.t) {
       case "sync":
@@ -74,10 +83,6 @@ export class RoomDO extends DurableObject<Bindings> {
       case "profile":
         if (!matches(input.box, BOX)) break;
         return this.storeBlob(peer, input.t, input.box);
-      case "locoff":
-        this.ctx.storage.sql.exec("DELETE FROM blobs WHERE user = ? AND kind = 'loc'", peer.user);
-        this.sendTo(peer.partner, { t: "locoff", from: peer.user });
-        return;
     }
     reply({ t: "error", code: "invalid", ...(matches(input.id, MSG_ID) && { id: input.id }) });
   }
@@ -86,6 +91,10 @@ export class RoomDO extends DurableObject<Bindings> {
     const peer = ws.deserializeAttachment() as Peer;
     const stillHere = this.ctx.getWebSockets(peer.user).some((s) => s !== ws && s.readyState === WebSocket.OPEN);
     if (!stillHere) this.sendTo(peer.partner, { t: "presence", online: false });
+  }
+
+  async webSocketError(ws: WebSocket) {
+    await this.webSocketClose(ws);
   }
 
   private receive(peer: Peer, id: string, box: string, reply: (m: object) => void) {
@@ -123,8 +132,15 @@ export class RoomDO extends DurableObject<Bindings> {
       messages,
       more: rows.length > PAGE,
       blobs: this.ctx.storage.sql.exec("SELECT user AS \"from\", kind, box FROM blobs").toArray(),
-      online: this.ctx.getWebSockets(peer.partner).some((s) => s.readyState === WebSocket.OPEN),
+      online: this.ctx.getWebSockets(peer.partner).some((s) => s.readyState === WebSocket.OPEN && this.isAlive(s)),
     };
+  }
+
+  /** Điện thoại mất sóng không kịp báo, nên phải xem lần cuối nó lên tiếng. */
+  private isAlive(ws: WebSocket): boolean {
+    const { since } = ws.deserializeAttachment() as Peer;
+    const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+    return Math.max(since, pinged) > Date.now() - ALIVE_MS;
   }
 
   private sendTo(user: string, message: object): boolean {
@@ -132,7 +148,7 @@ export class RoomDO extends DurableObject<Bindings> {
     for (const ws of this.ctx.getWebSockets(user)) {
       if (ws.readyState !== WebSocket.OPEN) continue;
       ws.send(JSON.stringify(message));
-      sent = true;
+      sent ||= this.isAlive(ws);
     }
     return sent;
   }
@@ -166,9 +182,9 @@ export class RoomDO extends DurableObject<Bindings> {
   async alarm() {
     const roomId = await this.ctx.storage.get<string>("roomId");
     if (!roomId) return;
-    const pair = await this.env.DB.prepare("SELECT status FROM pairs WHERE room_id = ?").bind(roomId).first<{ status: string }>();
-    if (pair?.status === "active") return; // đã được khôi phục
     await this.env.DB.prepare("DELETE FROM pairs WHERE room_id = ? AND status = 'frozen'").bind(roomId).run();
+    // Còn lại nghĩa là cặp vừa được khôi phục: không xóa.
+    if (await this.env.DB.prepare("SELECT 1 FROM pairs WHERE room_id = ?").bind(roomId).first()) return;
     await this.destroy();
   }
 

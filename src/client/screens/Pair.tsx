@@ -6,19 +6,18 @@ import {
 import { saveEverywhere } from "../account";
 import { api } from "../api";
 import { ApiError, errorText, userError } from "../errors";
-import { type Vault, loadVault } from "../vault";
 import { useAction } from "../useAction";
 import { QrCode, QrScanner } from "./Qr";
 import { Form, Header } from "./Welcome";
 
 type View = { commit: string; join?: JoinMessage; reveal?: RevealMessage; iConfirmed: boolean; done: boolean };
 type Session = { id: string; secret: string; invite?: Invite; join?: Join; commit: string };
-type Props = { mode: "invite" | "join"; vault: Vault; onDone: () => Promise<void>; onBack: () => void };
+type Props = { mode: "invite" | "join"; onDone: () => Promise<void>; onBack: () => void };
 
 const POLL_MS = 2000;
 const TAMPERED = "Mã mời có dấu hiệu bị can thiệp. Hãy tạo mã mới.";
 
-export function PairScreen({ mode, vault, onDone, onBack }: Props) {
+export function PairScreen({ mode, onDone, onBack }: Props) {
   const [session, setSession] = useState<Session | null>(null);
   const [result, setResult] = useState<PairResult | null>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -57,7 +56,7 @@ export function PairScreen({ mode, vault, onDone, onBack }: Props) {
       try {
         const view = await api<View>("GET", `/invites/${session.id}`);
         if (!alive) return;
-        if (view.done) return await onDone();
+        if (view.done) await onDone();
         if (!result && session.invite && view.join) {
           const { message, result: mine } = await revealInvite(session.id, session.invite, view.join).catch(() => { throw userError(TAMPERED); });
           if (!view.reveal) await api("POST", `/invites/${session.id}/reveal`, message);
@@ -87,8 +86,7 @@ export function PairScreen({ mode, vault, onDone, onBack }: Props) {
 
   const confirm = () => run(async () => {
     // Lưu khóa trước khi xác nhận: cặp vừa thành là đã đọc được tin.
-    const current = (await loadVault()) ?? vault;
-    await saveEverywhere({ ...current, rooms: { ...current.rooms, [session!.id]: { key: result!.key, savedAt: Date.now() } } });
+    await saveEverywhere((v) => ({ ...v, rooms: { ...v.rooms, [session!.id]: { key: result!.key, savedAt: Date.now() } } }));
     await api("POST", `/invites/${session!.id}/confirm`);
     setConfirmed(true);
   });

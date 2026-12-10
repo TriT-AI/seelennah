@@ -92,6 +92,8 @@ export const pairs = new Hono<AppEnv>()
         ...result.members.flatMap((user) => [
           c.env.DB.prepare("INSERT INTO pair_members (room_id, user_id) VALUES (?,?)").bind(room, user),
           c.env.DB.prepare("INSERT INTO active_members (user_id, room_id) VALUES (?,?)").bind(user, room),
+          // Có cặp mới nghĩa là không còn muốn khôi phục cặp cũ.
+          c.env.DB.prepare("UPDATE pair_members SET wants_restore = 0 WHERE user_id = ?").bind(user),
         ]),
       ]);
     } catch {
@@ -114,22 +116,37 @@ export const pairs = new Hono<AppEnv>()
     if (!active) return c.json({ error: "not_found" }, 404);
     const deleteAt = Date.now() + KEEP_MS;
     // Khóa phòng trước: nếu bước sau lỗi thì vị trí cũng đã ngừng chia sẻ.
-    await c.env.ROOMS.getByName(active.room_id).freeze(active.room_id, deleteAt);
+    const stub = c.env.ROOMS.getByName(active.room_id);
+    await stub.freeze(active.room_id, deleteAt);
     await c.env.DB.batch([
       c.env.DB.prepare("DELETE FROM active_members WHERE room_id = ?").bind(active.room_id),
       c.env.DB.prepare("UPDATE pairs SET status = 'frozen', delete_at = ? WHERE room_id = ?").bind(deleteAt, active.room_id),
       c.env.DB.prepare("UPDATE pair_members SET wants_restore = 0 WHERE room_id = ?").bind(active.room_id),
-    ]);
+    ]).catch(async (error) => {
+      await stub.unfreeze(); // chưa hủy được thì mở lại, đừng để hai bên kẹt
+      throw error;
+    });
+    return c.json({ ok: true });
+  })
+
+  .post("/pair/:id/withdraw", async (c) => {
+    await c.env.DB.prepare("UPDATE pair_members SET wants_restore = 0 WHERE room_id = ? AND user_id = ?")
+      .bind(c.req.param("id"), c.get("userId")).run();
     return c.json({ ok: true });
   })
 
   .post("/pair/:id/restore", async (c) => {
     const room = (await memberships(c)).find((r) => r.status === "frozen" && r.room_id === c.req.param("id"));
     if (!room) return c.json({ error: "not_found" }, 404);
-    if (await isPaired(c)) return c.json({ error: "already_paired" }, 409);
+    const paired = await c.env.DB.prepare("SELECT 1 FROM active_members WHERE user_id IN (?, ?)")
+      .bind(c.get("userId"), room.partner_id).first();
+    if (paired) return c.json({ error: "already_paired" }, 409);
     await c.env.DB.prepare("UPDATE pair_members SET wants_restore = 1 WHERE room_id = ? AND user_id = ?")
       .bind(room.room_id, c.get("userId")).run();
-    if (!room.theirs) return c.json({ restored: false });
+    // Đọc lại sau khi ghi: hai người bấm cùng lúc thì ít nhất một người thấy đủ hai phiếu.
+    const votes = await c.env.DB.prepare("SELECT sum(wants_restore) AS n FROM pair_members WHERE room_id = ?")
+      .bind(room.room_id).first<{ n: number }>();
+    if (votes!.n < 2) return c.json({ restored: false });
     const stub = c.env.ROOMS.getByName(room.room_id);
     await stub.unfreeze(); // database vẫn ghi "frozen" nên chưa ai vào được
     try {
@@ -139,6 +156,9 @@ export const pairs = new Hono<AppEnv>()
         c.env.DB.prepare("UPDATE pairs SET status = 'active', delete_at = NULL WHERE room_id = ?").bind(room.room_id),
       ]);
     } catch {
+      // Người kia bấm cùng lúc và đã mở được rồi thì coi như xong.
+      const pair = await c.env.DB.prepare("SELECT status FROM pairs WHERE room_id = ?").bind(room.room_id).first<{ status: string }>();
+      if (pair?.status === "active") return c.json({ restored: true });
       await stub.freeze(room.room_id, room.delete_at!);
       return c.json({ error: "already_paired" }, 409);
     }

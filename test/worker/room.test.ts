@@ -87,8 +87,18 @@ test("tin quá lớn bị từ chối", async () => {
 
 test("gửi quá nhanh bị chặn", async () => {
   const { wa } = await couple();
-  for (let i = 0; i < 40; i++) wa.send(msg());
+  for (let i = 0; i < 80; i++) wa.send(msg());
   expect(await wa.next("error")).toMatchObject({ code: "slow_down" });
+});
+
+test("tắt vị trí luôn có tác dụng, kể cả khi đang bị chặn vì gửi nhanh", async () => {
+  const { wa, wb, room } = await couple();
+  wa.send({ t: "loc", box: "AAAA" });
+  for (let i = 0; i < 80; i++) wa.send({ t: "sync" });
+  wa.send({ t: "locoff" });
+  await wb.next("locoff");
+  const rows = await runInDurableObject(env.ROOMS.getByName(room), (_o: any, s: DurableObjectState) => s.storage.sql.exec("SELECT * FROM blobs").toArray());
+  expect(rows).toEqual([]);
 });
 
 test("mở máy mới thì kết nối cũ bị ngắt", async () => {
@@ -173,4 +183,62 @@ test("sau 30 ngày dữ liệu bị xóa", async () => {
     return exists ? s.storage.sql.exec("SELECT * FROM messages").toArray().length : 0;
   });
   expect(tables).toBe(0);
+});
+
+test("hai người cùng bấm khôi phục một lúc thì không kẹt", async () => {
+  const { a, b, room } = await couple();
+  await unpair(a);
+  await Promise.all([restore(a, room), restore(b, room)]);
+  await env.DB.prepare("UPDATE pair_members SET wants_restore=1 WHERE room_id=?").bind(room).run();
+  await restore(a, room);
+  expect((await me(a)).room).toMatchObject({ id: room });
+});
+
+test("hai cờ đều bật mà phòng còn khóa: bấm lại là mở", async () => {
+  const { a, room } = await couple();
+  await unpair(a);
+  await env.DB.prepare("UPDATE pair_members SET wants_restore=1 WHERE room_id=?").bind(room).run();
+  expect(await (await restore(a, room)).json()).toEqual({ restored: true });
+});
+
+test("người kia đang có cặp mới thì không ghi nhận đồng ý", async () => {
+  const { a, b, room } = await couple();
+  await unpair(a);
+  await restore(a, room);
+  await pairUp(a, await newUser());
+  expect((await restore(b, room)).status).toBe(409);
+  expect((await me(b)).frozen[0]).toMatchObject({ iWantRestore: false, theyWantRestore: false });
+});
+
+test("rút lại đồng ý khôi phục", async () => {
+  const { a, b, room } = await couple();
+  await unpair(a);
+  await restore(a, room);
+  expect((await request("POST", `/api/pair/${room}/withdraw`, { user: a })).status).toBe(200);
+  expect(await (await restore(b, room)).json()).toEqual({ restored: false });
+});
+
+test("phòng đã khóa không nhận thêm vị trí", async () => {
+  const { room } = await couple();
+  const rows = await runInDurableObject(env.ROOMS.getByName(room), async (o: any, s: DurableObjectState) => {
+    const ws = s.getWebSockets()[0]!;
+    await s.storage.put("frozen", true);
+    await o.webSocketMessage(ws, JSON.stringify({ t: "loc", box: "AAAA" }));
+    return s.storage.sql.exec("SELECT * FROM blobs WHERE kind='loc'").toArray();
+  });
+  expect(rows).toEqual([]);
+});
+
+test("báo thức kêu trúng lúc vừa khôi phục thì không xóa nhầm", async () => {
+  const { a, b, wa, wb, room } = await couple();
+  wa.send(msg());
+  await wb.next("msg");
+  await unpair(a);
+  const left = await runInDurableObject(env.ROOMS.getByName(room), async (o: any, s: DurableObjectState) => {
+    await env.DB.prepare("UPDATE pairs SET status='active' WHERE room_id=?").bind(room).run();
+    await o.alarm();
+    return s.storage.sql.exec("SELECT * FROM messages").toArray().length;
+  });
+  expect(left).toBe(1);
+  expect(b).toBeDefined();
 });

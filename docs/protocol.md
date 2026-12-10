@@ -27,6 +27,8 @@ XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(2
 - `K` = HKDF-SHA256(X25519(của mình, của người kia) \|\| s, salt = SHA-256(transcript), info `seelennah/room-key/v1`)
 - Emoji = 24 bit đầu của HKDF cùng đầu vào, info `seelennah/emoji/v1`, chia bốn nhóm 6 bit.
 
+Sau bước 3, A chỉ chấp nhận đúng pubB đã lộ khóa cho. Server đổi sang pubB khác thì hủy.
+
 **Vì sao có cam kết?** Nếu A lộ pubA ngay ở bước 1, kẻ đứng giữa có `s` có thể thử hàng triệu khóa tới khi 4 emoji trùng. Có cam kết, họ phải chọn khóa trước khi biết pubA, nên chỉ có một lần đoán: 1/16.777.216.
 
 ## Tin nhắn, vị trí, tên

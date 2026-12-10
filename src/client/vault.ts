@@ -5,6 +5,10 @@ export type Vault = {
   userId: string;
   name: string;
   backupKey: string;
+  /** Phiên bản bản sao trên server mà máy này biết. */
+  backupVersion: number;
+  /** Khóa của mã khôi phục mới, khi chưa chắc server đã nhận. */
+  pendingBackupKey?: string;
   rooms: Record<string, { key: string; savedAt: number }>;
   /** Số thứ tự tin lớn nhất đã thấy của mỗi người, để phát hiện server giấu tin. */
   seen: Record<string, Record<string, number>>;
@@ -54,12 +58,29 @@ export async function loadVault(): Promise<Vault | null> {
   }
 }
 
-export async function saveVault(vault: Vault): Promise<void> {
+async function write(vault: Vault): Promise<void> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await wrappingKey(), utf8(JSON.stringify(vault)));
   await run("readwrite", (s) => s.put({ iv, data }, "data"));
 }
 
-export async function clearVault(): Promise<void> {
-  await run("readwrite", (s) => s.clear());
+// Mọi lần ghi xếp hàng, để việc ghi sau không vô tình trả lại dữ liệu cũ.
+let queue: Promise<unknown> = Promise.resolve();
+function locked<T>(action: () => Promise<T>): Promise<T> {
+  const next = queue.then(action, action);
+  queue = next.catch(() => undefined);
+  return next;
 }
+
+export const saveVault = (vault: Vault): Promise<void> => locked(() => write(vault));
+export const clearVault = (): Promise<unknown> => locked(() => run("readwrite", (s) => s.clear()));
+
+/** Sửa trên bản mới nhất đang lưu, không dựa vào bản cũ trong bộ nhớ. */
+export const updateVault = (change: (vault: Vault) => Vault): Promise<Vault> =>
+  locked(async () => {
+    const current = await loadVault();
+    if (!current) throw new Error("no vault");
+    const next = change(current);
+    if (next !== current) await write(next);
+    return next;
+  });

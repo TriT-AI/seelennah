@@ -5,6 +5,13 @@ import { isIPhone, isStandalone } from "./platform";
 
 export const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window;
 
+/** Máy này có đang thật sự nhận thông báo không? Có quyền thôi thì chưa đủ. */
+export async function isPushOn(): Promise<boolean> {
+  if (!pushSupported() || Notification.permission !== "granted") return false;
+  const worker = await navigator.serviceWorker.getRegistration();
+  return Boolean(await worker?.pushManager.getSubscription());
+}
+
 export async function registerWorker(): Promise<void> {
   if ("serviceWorker" in navigator) await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 }

@@ -12,6 +12,8 @@ const CODES: Record<string, string> = {
   already_paired: "Một trong hai người đang có cặp rồi.",
   not_found: "Lời mời không tồn tại hoặc đã hết hạn.",
   conflict: "Lời mời này đã có người dùng.",
+  stale: "Dữ liệu vừa đổi ở máy khác. Thử lại nhé.",
+  reauth: "Đã quá 5 phút. Hãy nhập lại mã khôi phục.",
   unauthorized: "Phiên đăng nhập đã hết. Đăng nhập lại nhé.",
 };
 

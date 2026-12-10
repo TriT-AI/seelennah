@@ -105,13 +105,20 @@ export const auth = new Hono<AppEnv>()
     return c.json({ flowId: await saveChallenge(c, "login", options.challenge), options });
   })
 
+  // Xác nhận lại trước việc nhạy cảm: chỉ nhận passkey của chính tài khoản đang đăng nhập.
+  .post("/auth/reauth/options", requireUser, async (c) => {
+    const { results } = await c.env.DB.prepare("SELECT id FROM passkeys WHERE user_id = ?").bind(c.get("userId")).all<{ id: string }>();
+    const options = await generateAuthenticationOptions({ rpID: site(c).rpID, userVerification: "required", allowCredentials: results });
+    return c.json({ flowId: await saveChallenge(c, "login", options.challenge, c.get("userId")), options });
+  })
+
   .post("/auth/login/verify", async (c) => {
     const body = await readBody(c);
     const flow = await takeChallenge(c, "login", body.flowId);
     if (!flow || !isObject(body.response) || typeof body.response.id !== "string") return invalid(c);
     const passkey = await c.env.DB.prepare("SELECT id, user_id, public_key, counter FROM passkeys WHERE id = ?")
       .bind(body.response.id).first<{ id: string; user_id: string; public_key: string; counter: number }>();
-    if (!passkey) return invalid(c);
+    if (!passkey || (flow.user_id && flow.user_id !== passkey.user_id)) return invalid(c);
     try {
       const result = await verifyAuthenticationResponse({
         response: body.response as unknown as AuthenticationResponseJSON,
@@ -184,14 +191,14 @@ export const auth = new Hono<AppEnv>()
     const saved = await c.env.DB
       .prepare("UPDATE users SET backup = ?, backup_version = backup_version + 1 WHERE id = ? AND backup_version = ? RETURNING backup_version")
       .bind(backup, c.get("userId"), version).first<{ backup_version: number }>();
-    return saved ? c.json({ version: saved.backup_version }) : c.json({ error: "conflict" }, 409);
+    return saved ? c.json({ version: saved.backup_version }) : c.json({ error: "stale" }, 409);
   })
 
   .put("/recovery", requireUser, requireRecent, async (c) => {
-    const { recoveryPublicKey, backup } = await readBody(c);
-    if (!matches(recoveryPublicKey, PATTERN.key) || !matches(backup, PATTERN.backup)) return invalid(c);
+    const { recoveryPublicKey, backup, version } = await readBody(c);
+    if (!matches(recoveryPublicKey, PATTERN.key) || !matches(backup, PATTERN.backup) || typeof version !== "number") return invalid(c);
     const saved = await c.env.DB
-      .prepare("UPDATE users SET recovery_public_key = ?, backup = ?, backup_version = backup_version + 1 WHERE id = ? RETURNING backup_version")
-      .bind(recoveryPublicKey, backup, c.get("userId")).first<{ backup_version: number }>();
-    return c.json({ version: saved!.backup_version });
+      .prepare("UPDATE users SET recovery_public_key = ?, backup = ?, backup_version = backup_version + 1 WHERE id = ? AND backup_version = ? RETURNING backup_version")
+      .bind(recoveryPublicKey, backup, c.get("userId"), version).first<{ backup_version: number }>();
+    return saved ? c.json({ version: saved.backup_version }) : c.json({ error: "stale" }, 409);
   });

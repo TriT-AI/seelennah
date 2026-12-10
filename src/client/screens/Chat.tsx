@@ -3,7 +3,7 @@ import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { type Message, Room } from "../room";
-import { type Vault, loadVault, saveVault } from "../vault";
+import { type Vault, updateVault } from "../vault";
 import { SettingsScreen } from "./Settings";
 
 type Props = {
@@ -25,9 +25,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       seen: vault.seen[room.id] ?? {},
       onSeen: (seen) => {
         clearTimeout(timer);
-        timer = window.setTimeout(async () => {
-          const current = await loadVault();
-          if (current?.rooms[room.id]) await saveVault({ ...current, seen: { ...current.seen, [room.id]: seen } });
+        timer = window.setTimeout(() => {
+          void updateVault((v) => (v.rooms[room.id] ? { ...v, seen: { ...v.seen, [room.id]: seen } } : v)).catch(() => undefined);
         }, 500);
       },
       onClosed: () => void reloadRef.current(),
@@ -101,16 +100,16 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
   useEffect(() => {
     if (!sharing || !visible) return;
     if (!navigator.geolocation) return setError(geoErrorText(2));
-    let last: { lat: number; lon: number; acc: number } | null = null;
+    let last: { lat: number; lon: number; acc: number; t: number } | null = null;
     let sentAt = 0;
     const send = () => {
       if (!last) return;
       sentAt = Date.now();
-      void connection.sendLocation({ ...last, t: Date.now() });
+      void connection.sendLocation(last);
     };
     const watch = navigator.geolocation.watchPosition(
-      ({ coords }) => {
-        last = { lat: coords.latitude, lon: coords.longitude, acc: Math.round(coords.accuracy) };
+      ({ coords, timestamp }) => {
+        last = { lat: coords.latitude, lon: coords.longitude, acc: Math.round(coords.accuracy), t: timestamp };
         setPoint(last);
         setError(null);
         if (Date.now() - sentAt >= LOCATION_MS) send();
