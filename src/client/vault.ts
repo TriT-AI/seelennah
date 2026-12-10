@@ -1,0 +1,65 @@
+import { fromUtf8, utf8 } from "../crypto/encoding";
+
+/** Dữ liệu bí mật trên máy này. Không bao giờ gửi lên server ở dạng đọc được. */
+export type Vault = {
+  userId: string;
+  name: string;
+  backupKey: string;
+  rooms: Record<string, { key: string; savedAt: number }>;
+  /** Số thứ tự tin lớn nhất đã thấy của mỗi người, để phát hiện server giấu tin. */
+  seen: Record<string, Record<string, number>>;
+  codeConfirmed: boolean;
+};
+
+function database(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("seelennah", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("vault");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await database();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction("vault", mode);
+      const req = action(tx.objectStore("vault"));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** Khóa này trình duyệt giữ hộ và không cho xuất ra, kể cả JavaScript của app. */
+async function wrappingKey(): Promise<CryptoKey> {
+  const saved = await run<CryptoKey | undefined>("readonly", (s) => s.get("key"));
+  if (saved) return saved;
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  await run("readwrite", (s) => s.put(key, "key"));
+  return key;
+}
+
+export async function loadVault(): Promise<Vault | null> {
+  const saved = await run<{ iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer } | undefined>("readonly", (s) => s.get("data"));
+  if (!saved) return null;
+  try {
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: saved.iv }, await wrappingKey(), saved.data);
+    return JSON.parse(fromUtf8(new Uint8Array(plain)));
+  } catch {
+    return null;
+  }
+}
+
+export async function saveVault(vault: Vault): Promise<void> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await wrappingKey(), utf8(JSON.stringify(vault)));
+  await run("readwrite", (s) => s.put({ iv, data }, "data"));
+}
+
+export async function clearVault(): Promise<void> {
+  await run("readwrite", (s) => s.clear());
+}

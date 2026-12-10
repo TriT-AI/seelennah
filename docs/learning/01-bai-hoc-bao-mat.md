@@ -1,0 +1,69 @@
+# Bài học bảo mật qua từng tính năng
+
+Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **tự thử phá**. Phá xong chạy `git checkout src` để trả lại code.
+
+## 1. Đăng nhập không mật khẩu (passkey)
+
+- **Chặn ai:** kẻ lừa bạn vào trang giả, kẻ lấy được database.
+- **Thế nào:** iPhone giữ khóa riêng, server chỉ giữ khóa công khai. Mỗi lần đăng nhập, server gửi một câu đố ngẫu nhiên (challenge), iPhone ký. Passkey gắn với tên miền nên trang giả không dùng được.
+- **Hỏng khi:** challenge dùng lại được. Khi đó kẻ nghe lén chữ ký cũ có thể gửi lại để vào (tấn công phát lại).
+- **Thử phá:** trong `src/worker/auth.ts`, hàm `takeChallenge`, đổi `DELETE FROM challenges … RETURNING` thành `SELECT challenge, user_id FROM challenges …`. Chạy `npm test`.
+
+## 2. Mã khôi phục
+
+- **Chặn ai:** người vận hành muốn đọc bản sao khóa.
+- **Thế nào:** từ một mã 160 bit, HKDF tạo hai khóa không liên quan: một để mã hóa bản sao, một để đăng nhập. Server chỉ thấy nửa công khai của khóa thứ hai.
+- **Vì sao không cho tự đặt mã?** Người ta hay chọn mã dễ đoán. 160 bit ngẫu nhiên thì đoán không nổi.
+- **Hỏng khi:** ai đó thấy mã. Mã đó **là** tài khoản.
+- **Thử phá:** trong `src/crypto/recovery.ts`, cho `signSeed` dùng chung `info` với `backupKey`. Test nào đỏ?
+
+## 3. Ghép cặp và kẻ đứng giữa
+
+- **Chặn ai:** server xấu đưa khóa giả cho cả hai, rồi ngồi giữa đọc hết.
+- **Thế nào:** mã QR chứa một bí mật server không thấy; mọi khóa gửi qua server đều kèm dấu niêm phong (MAC) làm từ bí mật đó. Bốn emoji bắt nốt trường hợp mã QR bị lộ.
+- **Hỏng khi:** hai bạn bấm "Giống nhau" mà không thật sự so.
+- **Thử phá:** trong `src/crypto/pairing.ts`, xóa dòng `requireEqual(commitTo(...))`. Kẻ tấn công vừa được thêm quyền gì?
+
+## 4. Tin nhắn
+
+- **Chặn ai:** server sửa, tráo, lặp, giấu hay đảo tin.
+- **Thế nào:** XChaCha20-Poly1305 phát hiện mọi thay đổi. Người gửi, phòng và id nằm trong AAD: không giấu nhưng không sửa được. Số thứ tự trong bản mã làm lộ tin bị giấu.
+- **Hỏng khi:** dùng lại nonce, hoặc quên kiểm tra quyền ở server.
+- **Thử phá:** trong `src/crypto/message.ts`, bỏ `h.from` khỏi AAD. Server giờ làm được gì?
+
+## 5. Phân quyền
+
+- **Chặn ai:** người dùng khác mò vào phòng của bạn (lỗi IDOR, phổ biến bậc nhất trên web).
+- **Thế nào:** `/api/room/ws` không nhận id phòng từ người dùng. Server tự tra bạn thuộc phòng nào.
+- **Hỏng khi:** một API mới tin vào id người dùng gửi lên.
+- **Thử phá:** trong `src/worker/pairs.ts`, bỏ `JOIN`/`WHERE me.user_id` và xem test nào đỏ.
+
+## 6. Vị trí và vòng đời dữ liệu
+
+- **Chặn ai:** người cũ còn theo dõi bạn.
+- **Thế nào:** hủy ghép thì khóa phòng và xóa vị trí **trước**, rồi mới ghi database. Lỗi giữa chừng thì lệch về phía an toàn (fail-safe).
+- **Thử phá:** đảo thứ tự hai bước trong `/pair/unpair` và tưởng tượng server sập ở giữa.
+
+## 7. SSRF
+
+- **Chặn ai:** kẻ đăng ký "địa chỉ nhận thông báo" là `http://169.254.169.254` để bắt server gọi vào mạng nội bộ.
+- **Thế nào:** chỉ chấp nhận đúng `https://web.push.apple.com`.
+- **Thử phá:** trong `src/worker/push.ts`, đổi `url.origin ===` thành `value.startsWith(`. URL nào lọt?
+
+---
+
+## Vibe coding cho chuẩn
+
+1. **Nói rõ muốn gì trước khi code.** Dự án này bắt đầu bằng phỏng vấn và bản thiết kế.
+2. **Bắt AI chứng minh.** "Chạy được rồi" không tính; test đỏ rồi xanh mới tính.
+3. **Test là hợp đồng.** Bạn không cần đọc hết code, nhưng phải đọc hết tên test.
+4. **Mỗi lần một việc nhỏ.** Lần này gộp cả app vào một PR là ngoại lệ, và khó review hơn hẳn.
+5. **Để một AI khác soi.** Người viết hay bỏ sót lỗi của chính mình.
+6. **Không giải thích được thì chưa merge.**
+
+## Trước khi mở cho mọi người
+
+- [ ] Tự làm hết các bài "thử phá" ở trên.
+- [ ] Hai iPhone thật dùng ổn trong một tuần.
+- [ ] Có trang quyền riêng tư và đã kiểm tra quy định về dữ liệu cá nhân.
+- [ ] Nhờ ít nhất một người khác đọc `src/crypto` và `src/worker`.
