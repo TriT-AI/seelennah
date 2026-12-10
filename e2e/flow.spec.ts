@@ -65,6 +65,22 @@ test("ghép cặp, hai bên thấy cùng bốn hình", async () => {
   await expect(binh.getByRole("heading", { name: "An Bí Danh" })).toBeVisible();
 });
 
+test("nhắc bật thông báo trong chat; bỏ qua một lần thì chỉ còn trong Cài đặt", async () => {
+  const ask = an.getByText("Bạn chưa bật thông báo cho hội thoại này.");
+  await expect(ask).toBeVisible();
+  await expect(an.getByRole("button", { name: "Đồng ý" })).toBeVisible();
+  await an.getByRole("button", { name: "Bỏ qua" }).click();
+  await expect(ask).toHaveCount(0);
+  await an.reload();
+  await expect(an.getByRole("heading", { name: "Bình Bí Danh" })).toBeVisible();
+  await an.waitForTimeout(500); // lời nhắc hiện sau một nhịp, nên chờ rồi mới kết luận là không có
+  await expect(ask).toHaveCount(0);
+  await an.getByRole("button", { name: "Cài đặt" }).click();
+  await expect(an.getByRole("button", { name: "Bật thông báo" })).toBeVisible();
+  await an.getByRole("button", { name: "Quay lại" }).click();
+  await expect(binh.getByText("Bạn chưa bật thông báo cho hội thoại này.")).toBeVisible();
+});
+
 test("nhắn tin hai chiều, HTML chỉ là chữ", async () => {
   await say(an, "Anh nhớ em BIMATDAYNE");
   await expect(binh.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();

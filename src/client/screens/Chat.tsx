@@ -65,7 +65,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       {state.status === "replaced" && (
         <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
       )}
-      <PushPrompt />
+      <PushPrompt roomId={room.id} />
       {location.error && <p className="banner" role="alert">{location.error}</p>}
       <MessageList messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />

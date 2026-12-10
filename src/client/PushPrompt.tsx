@@ -2,25 +2,27 @@ import { useEffect, useState } from "react";
 import { enablePush, pushSupported, syncPush } from "./push";
 import { useAction } from "./useAction";
 
-const LATER = "push-later";
+const SKIPPED = "push-skipped";
 
-/** Nhắc bật thông báo ngay ở màn hình chính, vì nút trong Cài đặt rất dễ bị bỏ sót. */
-export function PushPrompt() {
+/** Nhắc bật thông báo ngay trong chat. Bỏ qua một lần thì thôi; sau đó bật trong Cài đặt. */
+export function PushPrompt({ roomId }: { roomId: string }) {
   const [show, setShow] = useState(false);
   const { busy, error, run } = useAction();
 
   useEffect(() => {
     let gone = false;
-    if (pushSupported()) void syncPush().then((on) => { if (!gone) setShow(!on && localStorage.getItem(LATER) === null); });
+    if (pushSupported()) void syncPush().then((on) => { if (!gone) setShow(!on && localStorage.getItem(SKIPPED) !== roomId); });
     return () => { gone = true; };
-  }, []);
+  }, [roomId]);
 
   if (!show) return null;
   return (
-    <div className="banner">
-      {error ? <span role="alert">{error}</span> : "Bật thông báo để biết khi có tin mới."}{" "}
-      <button type="button" className="link" disabled={busy} onClick={() => run(async () => { await enablePush(); setShow(false); })}>{error ? "Thử lại" : "Bật thông báo"}</button>
-      <button type="button" className="link" onClick={() => { localStorage.setItem(LATER, "1"); setShow(false); }}>Để sau</button>
+    <div className="banner banner--ask">
+      <p role={error ? "alert" : undefined}>{error ?? "Bạn chưa bật thông báo cho hội thoại này."}</p>
+      <div>
+        <button type="button" disabled={busy} onClick={() => run(async () => { await enablePush(); setShow(false); })}>Đồng ý</button>
+        <button type="button" className="secondary" onClick={() => { localStorage.setItem(SKIPPED, roomId); setShow(false); }}>Bỏ qua</button>
+      </div>
     </div>
   );
 }
