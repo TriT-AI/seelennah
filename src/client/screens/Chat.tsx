@@ -10,6 +10,7 @@ import { type Message, Room, type SharedLocation } from "../room";
 import { Sheet } from "../Sheet";
 import { type Vault, updateVault } from "../vault";
 import { SettingsScreen } from "./Settings";
+import { Header } from "./Welcome";
 
 type Props = {
   vault: Vault; me: Me; room: { id: string; partnerId: string };
@@ -30,6 +31,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     return new Room({
       roomId: room.id, key: vault.rooms[room.id]!.key, userId: me.userId, partnerId: room.partnerId, name: vault.name,
       seen: vault.seen[room.id] ?? {},
+      outbox: vault.outbox?.[room.id],
+      onOutbox: (list) => void updateVault((v) => (v.rooms[room.id] ? { ...v, outbox: { ...v.outbox, [room.id]: list } } : v)).catch(() => undefined),
       onSeen: (seen) => {
         clearTimeout(timer);
         timer = window.setTimeout(() => {
@@ -48,6 +51,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const state = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
   const location = useLocationSharing(connection, room.id);
   const [settings, setSettings] = useState(false);
+  const [askLocation, setAskLocation] = useState(false);
+  const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
   const [sheet, setSheet] = useState<"none" | "distance" | "miss">("none");
   const [missPaused, setMissPaused] = useState(false);
   const partner = state.partnerName ?? "Người ấy";
@@ -66,6 +71,10 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       pair={{ partner, location }} />;
   }
 
+  if (askLocation) {
+    return <LocationConsent partner={partner} onYes={() => { location.set(true); setAskLocation(false); }} onNo={() => setAskLocation(false)} />;
+  }
+
   return (
     <main className="chat">
       <header className="chat__header">
@@ -75,7 +84,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
             {state.status === "replaced" ? "Đã mở ở nơi khác" : state.status !== "online" ? "Đang kết nối…" : state.partnerOnline ? "Đang mở app" : "Không hoạt động"}
           </p>
         </div>
-        <Distance mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} onOpen={() => (location.sharing ? setSheet("distance") : setSettings(true))} />
+        <Distance mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))} />
         <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setSettings(true)}>⋯</button>
       </header>
       {state.tampered && <p className="banner" role="alert">Có thể thiếu tin nhắn hoặc tin bị sửa trên server.</p>}
@@ -86,11 +95,25 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       {location.error && <p className="banner" role="alert">{location.error}</p>}
       <MessageList messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
-      <Composer disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text)}
+      <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text)}
         missPaused={missPaused} onMiss={() => { const miss = savedMiss(); if (miss) sendMiss(miss); else setSheet("miss"); }} />
       {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
       {sheet === "miss" && <MissSheet hint="Chạm để gửi. Lần sau bấm 💗 là gửi luôn câu này; đổi câu trong Cài đặt." onClose={() => setSheet("none")}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
+    </main>
+  );
+}
+
+export function LocationConsent({ partner, onYes, onNo }: { partner: string; onYes: () => void; onNo: () => void }) {
+  return (
+    <main className="page">
+      <Header title="Chia sẻ khoảng cách?" onBack={onNo} />
+      <div className="stack">
+        <p>Khi bạn mở app, vị trí được mã hóa rồi gửi cho {partner}. Máy chủ không đọc được.</p>
+        <p className="warning">App chỉ hiện khoảng cách, nhưng máy {partner} nhận được vị trí chính xác của bạn. Chỉ bật với người bạn tin.</p>
+        <button type="button" onClick={onYes}>Bật khoảng cách</button>
+        <button type="button" className="plain" onClick={onNo}>Không</button>
+      </div>
     </main>
   );
 }
@@ -227,11 +250,13 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
   return { sharing, point, error, sentAt, set, sendNow };
 }
 
-function Distance({ mine, theirs, sharing, onOpen }: { mine: Point | null; theirs: (Point & { t: number }) | null; sharing: boolean; onOpen: () => void }) {
+function Distance({ mine, theirs, sharing, ready, onOpen }: { mine: Point | null; theirs: (Point & { t: number }) | null; sharing: boolean; ready: boolean; onOpen: () => void }) {
   useTick();
   if (!sharing) return <button type="button" className="chip" onClick={onOpen}>Bật khoảng cách</button>;
-  if (!theirs) return <button type="button" className="chip chip--quiet" onClick={onOpen}>Người ấy chưa bật</button>;
-  if (!mine) return <button type="button" className="chip chip--quiet" onClick={onOpen}>Đang tìm bạn…</button>;
+  // Chưa tải xong thì chưa biết, đừng nói là người ấy chưa bật.
+  if (!ready) return <button type="button" className="chip chip--quiet" onClick={onOpen}>Đang tải…</button>;
+  if (!theirs) return <button type="button" className="chip chip--quiet" onClick={onOpen}><span>Bạn đang chia sẻ</span><small>Người ấy chưa bật</small></button>;
+  if (!mine) return <button type="button" className="chip chip--quiet" onClick={onOpen}>Đang tìm vị trí…</button>;
   return (
     <button type="button" className="chip" data-testid="distance" onClick={onOpen}>
       <b>{distanceText(distanceMeters(mine, theirs))}</b>
@@ -278,6 +303,7 @@ function MessageList({ messages, me, ready, hasMore, onOlder, onRetry }: ListPro
       if (el.scrollTop < 80 && hasMore) onOlder();
     }}>
       {hasMore && <button type="button" className="plain" onClick={onOlder}>Xem tin cũ hơn</button>}
+      {!ready && messages.length === 0 && <p className="hint messages__empty">Đang mở tin nhắn…</p>}
       {ready && messages.length === 0 && <p className="hint messages__empty">Gửi lời chào đầu tiên nhé.</p>}
       {messages.map((m, i) => {
         const newDay = i === 0 || day(messages[i - 1]!.at) !== day(m.at);
@@ -299,8 +325,7 @@ function MessageList({ messages, me, ready, hasMore, onOlder, onRetry }: ListPro
   );
 }
 
-function Composer({ disabled, onSend, missPaused, onMiss }: { disabled: boolean; onSend: (text: string) => void; missPaused: boolean; onMiss: () => void }) {
-  const [text, setText] = useState("");
+function Composer({ text, setText, disabled, onSend, missPaused, onMiss }: { text: string; setText: (text: string) => void; disabled: boolean; onSend: (text: string) => void; missPaused: boolean; onMiss: () => void }) {
   const area = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
