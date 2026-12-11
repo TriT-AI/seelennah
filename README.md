@@ -34,7 +34,12 @@ Ai cũng đăng ký được, tối đa `DAILY_SIGNUPS` người mỗi ngày. Mu
 
 **Chốt tên miền trước khi có người dùng:** passkey gắn với tên miền, đổi thì mọi người phải dùng mã khôi phục.
 
-Tự deploy từ GitHub: thêm secret `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID` vào environment `production`, rồi đặt biến `DEPLOY_ENABLED` = `true`.
+### Tự deploy từ GitHub
+
+Merge vào `main` là GitHub chạy test, qua hết thì sửa database rồi deploy. Chuẩn bị một lần:
+
+1. Environment `production`, chỉ cho nhánh `main`, có secret `CLOUDFLARE_ACCOUNT_ID` và `CLOUDFLARE_API_TOKEN`. Token chỉ cần quyền **Workers Scripts: Edit** và **D1: Edit**.
+2. Biến `DEPLOY_ENABLED` = `true`. Muốn ngừng tự deploy thì đổi thành `false`.
 
 ## Công nghệ
 
