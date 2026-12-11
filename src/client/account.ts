@@ -4,6 +4,7 @@ import { deriveRecovery, generateRecoveryCode, parseRecoveryCode, signRecovery }
 import { unwrapBackupKey, wrapBackupKey } from "../crypto/wrap";
 import { type Me, api } from "./api";
 import { ApiError, userError } from "./errors";
+import { setOwners, unlocked } from "./lock";
 import { type LoginOptions, type RegistrationOptions, createPasskey, scanPasskey } from "./passkey";
 import { syncPush } from "./push";
 import { type Vault, loadVault, saveVault, updateVault } from "./vault";
@@ -29,6 +30,7 @@ async function scan(path: string): Promise<Scan> {
   const { flowId, options } = await api<Flow<LoginOptions>>("POST", path);
   const { response, prf } = await scanPasskey(options);
   const { userId, wrappedKey } = await startSession<{ userId: string; wrappedKey: string | null }>("/auth/login/verify", { flowId, response });
+  unlocked();
   return { userId, id: response.id, prf, wrappedKey };
 }
 
@@ -45,6 +47,8 @@ export async function signUp(name: string): Promise<{ vault: Vault; code: string
   });
   const vault: Vault = { userId, name, backupKey: toBase64Url(keys.backupKey), backupVersion: 1, rooms: {}, seen: {}, codeConfirmed: false };
   await saveVault(vault);
+  setOwners([response.id]);
+  unlocked();
   return { vault, code };
 }
 
@@ -145,9 +149,20 @@ async function openVault(me: Me, backupKey: Bytes): Promise<Vault> {
 export async function unlock(code: string): Promise<Vault> {
   const keys = await keysFrom(code);
   const me = await api<Me>("GET", "/me");
-  return openVault(me, keys.backupKey).catch(() => {
+  const vault = await openVault(me, keys.backupKey).catch(() => {
     throw userError("Mã này không thuộc tài khoản đang đăng nhập.");
   });
+  unlocked();
+  return vault;
+}
+
+/** Mở màn khóa bằng mã khôi phục. Kiểm tra ngay trên máy, không cần mạng. */
+export async function unlockWithCode(code: string): Promise<void> {
+  const { backupKey } = await keysFrom(code);
+  const vault = await loadVault();
+  const key = toBase64Url(backupKey);
+  if (!vault || (key !== vault.backupKey && key !== vault.pendingBackupKey)) throw userError("Mã này không thuộc tài khoản trên máy.");
+  unlocked();
 }
 
 /** Đăng nhập chỉ bằng mã khôi phục, khi không còn passkey. */
@@ -165,7 +180,9 @@ export async function recover(code: string): Promise<Vault> {
 /** Tạo passkey trên máy này và thu hồi các passkey cũ. */
 export async function replacePasskey(name: string): Promise<void> {
   const { flowId, options } = await api<Flow<RegistrationOptions>>("POST", "/passkeys/options");
-  await api("POST", "/passkeys/verify", { flowId, response: await createPasskey(options, name) });
+  const response = await createPasskey(options, name);
+  await api("POST", "/passkeys/verify", { flowId, response });
+  setOwners([response.id]);
 }
 
 /** `fresh`: bắt đầu lại khi không còn mã cũ. */

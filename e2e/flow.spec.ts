@@ -5,6 +5,9 @@ import { type Browser, type Page, expect, test } from "@playwright/test";
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
 
+/** Face ID có nhận ra chủ máy không. Giả trong trang, vì passkey ảo quét sai vài lần là tự khóa hẳn. */
+const faceId = (page: Page, ok: boolean) => page.evaluate((value) => sessionStorage.setItem("face-id", value), ok ? "ok" : "no");
+
 async function newPhone(browser: Browser, position: { latitude: number; longitude: number }) {
   const context = await browser.newContext({ permissions: ["geolocation", "clipboard-read", "clipboard-write"], geolocation: position });
   const page = await context.newPage();
@@ -12,6 +15,13 @@ async function newPhone(browser: Browser, position: { latitude: number; longitud
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", hasPrf: true, transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  await page.addInitScript(() => {
+    const real = navigator.credentials.get.bind(navigator.credentials);
+    navigator.credentials.get = async (options) => {
+      if (sessionStorage.getItem("face-id") === "no") throw new DOMException("", "NotAllowedError");
+      return real(options);
+    };
   });
   return page;
 }
@@ -296,6 +306,65 @@ test("đổi mã khôi phục: Face ID không mở được bản sao nữa, t�
   await an.getByLabel("Mã khôi phục").fill(anCode);
   await an.getByRole("button", { name: "Mở khóa" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+});
+
+/** Giả việc rời app rồi quay lại. */
+const leave = (page: Page) => page.evaluate(() => {
+  for (const state of ["hidden", "visible"]) {
+    Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+});
+const locked = (page: Page) => page.getByRole("dialog", { name: "Seelennah đang khóa" });
+
+test("rời app rồi quay lại: phải Face ID, và còn nguyên tin đang soạn", async () => {
+  await an.getByLabel("Tin nhắn mới").fill("đang soạn dở");
+  await faceId(an, false);
+  await leave(an);
+  await expect(locked(an)).toBeVisible();
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).not.toBeVisible();
+  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
+  await expect(locked(an).getByRole("alert")).toBeVisible();
+  for (const _ of [1, 2, 3]) await an.keyboard.press("Escape");
+  await expect(locked(an)).toBeVisible();
+
+  await faceId(an, true);
+  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
+  await expect(locked(an)).toHaveCount(0);
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  await expect(an.getByLabel("Tin nhắn mới")).toHaveValue("đang soạn dở");
+  await say(an, "vừa mở khóa");
+  await expect(binh.getByText("vừa mở khóa")).toBeVisible();
+});
+
+test("bảng trượt đang mở không đè lên màn khóa", async () => {
+  await an.evaluate(() => localStorage.clear());
+  await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
+  const sheet = an.getByRole("dialog", { name: "Lời nhớ" });
+  await expect(sheet).toBeVisible();
+  await faceId(an, false);
+  await leave(an);
+  await expect(sheet).not.toBeVisible();
+  await expect(an.getByRole("button", { name: "Mở bằng Face ID" })).toBeEnabled();
+  await faceId(an, true);
+  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "Đóng" }).click();
+});
+
+test("tải lại trang không vượt được màn khóa; mở được bằng mã khôi phục", async () => {
+  await faceId(an, false);
+  await an.reload();
+  await expect(locked(an)).toBeVisible();
+  await expect(an.getByText("vừa mở khóa")).not.toBeVisible();
+  await locked(an).getByRole("button", { name: "Dùng mã khôi phục" }).click();
+  await an.getByLabel("Mã khôi phục").fill(anCode.split("-").reverse().join("-"));
+  await an.getByRole("button", { name: "Mở khóa" }).click();
+  await expect(an.getByRole("alert")).toContainText("chưa đúng");
+  await an.getByLabel("Mã khôi phục").fill(anCode);
+  await an.getByRole("button", { name: "Mở khóa" }).click();
+  await expect(an.getByText("vừa mở khóa")).toBeVisible();
+  await faceId(an, true);
 });
 
 test("xóa tài khoản", async () => {

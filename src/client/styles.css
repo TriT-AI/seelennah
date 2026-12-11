@@ -78,6 +78,11 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 600
 .scanner { display: grid; gap: 8px; }
 .scanner video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 18px; background: #000; }
 
+.guard { display: contents; }
+/* Trình duyệt tự cho hộp thoại modal hiện lại dù cha nó đã ẩn, nên phải ẩn đích danh. */
+.guard--locked, .guard--locked dialog, .covered #root, .covered dialog { visibility: hidden; }
+.lock { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--text); }
+
 .chat { height: var(--height); display: flex; flex-direction: column; }
 .chat__header {
   display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line);

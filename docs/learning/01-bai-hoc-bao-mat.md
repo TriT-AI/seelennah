@@ -76,6 +76,14 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Cái giá:** ai chiếm được iCloud và passkey của bạn cũng mở được. Tiện hơn thì thêm một đường vào, nên app bắt bạn tự bật.
 - **Thử phá:** trong `src/client/passkey.ts`, cho `withoutSecrets` trả về nguyên `response`. Test nào đỏ?
 
+## 12. "Quét đúng" phải là đúng người
+
+- **Chặn ai:** người cầm điện thoại đang mở của bạn. Họ cũng cài Seelennah, nên họ cũng có một passkey hợp lệ.
+- **Thế nào:** hộp thoại passkey cho chọn "dùng thiết bị khác". Họ quét QR bằng máy mình, và trình duyệt báo thành công. Nên app phải hỏi tiếp: passkey *của ai*, và có xác minh Face ID hay mật khẩu *thật* không.
+- **Ba cái bẫy:** danh sách passkey rỗng nghĩa là "nhận tất cả", không phải "không nhận ai". Bảng trượt nằm ở lớp trên cùng nên vẫn hiện dù phần tử cha đã ẩn. Và máy đang khóa mà vẫn báo "đã nhận tin" thì bạn mất luôn thông báo.
+- **Giới hạn:** đây là cánh cửa, không phải két sắt. Nó chặn người cầm máy, không chặn người rút được dữ liệu từ máy.
+- **Thử phá:** trong `src/client/lock.ts`, bỏ `!allowed.includes(found.id)`. Test nào đỏ, và nó kể câu chuyện gì?
+
 ---
 
 ## Vibe coding cho chuẩn
