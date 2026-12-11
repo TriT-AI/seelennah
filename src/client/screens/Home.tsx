@@ -7,6 +7,7 @@ import { useAction } from "../useAction";
 import type { Vault } from "../vault";
 import { PairScreen } from "./Pair";
 import { SettingsScreen } from "./Settings";
+import { StudyScreen } from "./Study";
 import { Header } from "./Welcome";
 
 type Props = { vault: Vault; me: Me; reload: () => Promise<void>; onNewCode: (vault: Vault, code: string) => void };
@@ -16,7 +17,7 @@ const daysLeft = (deleteAt: number) => Math.max(1, Math.ceil((deleteAt - Date.no
 
 /** Chưa có cặp. */
 export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
-  const [screen, setScreen] = useState<"home" | "invite" | "join" | "settings">("home");
+  const [screen, setScreen] = useState<"home" | "invite" | "join" | "settings" | "study">("home");
   const [ask, setAsk] = useState<Ask | null>(null);
   const { busy, error, run } = useAction();
 
@@ -51,6 +52,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
   if (screen === "settings") {
     return <SettingsScreen vault={vault} me={me} reload={reload} onBack={() => setScreen("home")} onNewCode={onNewCode} />;
   }
+  if (screen === "study") return <StudyScreen userId={me.userId} onBack={() => setScreen("home")} />;
   return (
     <main className="page">
       <Header title={`Chào ${vault.name}`} />
@@ -89,6 +91,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
           </>
         )}
         {error && <p className="error" role="alert">{error}</p>}
+        <button type="button" className="secondary" onClick={() => setScreen("study")}>Học tiếng Đức</button>
         <button type="button" className="plain" onClick={() => setScreen("settings")}>Cài đặt</button>
       </div>
     </main>

@@ -117,7 +117,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           <button type="button" className="secondary" onClick={() => setFaceId("code")}>Đặt lại Face ID</button>
           <button type="button" className="secondary" onClick={() => setAsk({
             title: "Đăng xuất?",
-            text: `Khóa giải mã trên máy này sẽ bị xóa. Lần sau, bạn cần ${faceIdOn(me) ? "Face ID hoặc mã khôi phục" : "mã khôi phục"} để đọc lại tin nhắn.`,
+            text: `Khóa giải mã trên máy này sẽ bị xóa. Lần sau, bạn cần ${faceIdOn(me) ? "Face ID hoặc mã khôi phục" : "mã khôi phục"} để đọc lại tin nhắn. Tiến độ học trên máy này cũng mất.`,
             action: "Đăng xuất",
             run: async () => { await api("POST", "/auth/logout"); await disablePush().catch(() => undefined); await clearVault(); await reload(); },
           })}>Đăng xuất</button>

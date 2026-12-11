@@ -302,6 +302,94 @@ test("server giấu một tin: cảnh báo, và giải thích được", async (
   await expect(an.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
 });
 
+test("học thẻ: chọn mạo từ, hoàn tác, thấy tin mới, thoát vẫn còn tiến độ", async () => {
+  await an.getByRole("button", { name: "Học", exact: true }).click();
+  await expect(an.getByRole("button", { name: "Học 10 từ mới" })).toBeVisible();
+  await shot("home");
+
+  // Chưa lật thì không chấm được.
+  await an.getByRole("button", { name: "Học 10 từ mới" }).click();
+  await expect(an.getByText("hallo", { exact: true })).toBeVisible();
+  await expect(an.getByText("xin chào", { exact: true })).toHaveCount(0);
+  await expect(an.getByRole("button", { name: "Dễ" })).toHaveCount(0);
+  await tap("Lật thẻ");
+  await expect(an.getByText("xin chào", { exact: true })).toBeVisible();
+  await shot("back");
+  await tap(/^Dễ/);
+  await expect(an.getByRole("progressbar")).toHaveAttribute("value", "1");
+
+  // Lỡ tay thì hoàn tác được.
+  await an.getByRole("button", { name: "Hoàn tác" }).click();
+  await expect(an.getByText("hallo", { exact: true })).toBeVisible();
+  await expect(an.getByRole("progressbar")).toHaveAttribute("value", "0");
+  // Quên thì phải gặp lại trong chính lượt này.
+  await tap("Lật thẻ");
+  await tap(/^Quên/);
+  for (let i = 0; i < 9; i++) {
+    await tap("Lật thẻ");
+    await tap(/^Dễ/);
+  }
+  await expect(an.getByText("hallo", { exact: true })).toBeVisible();
+  await tap("Lật thẻ");
+  await tap(/^Quên/);
+  await an.getByRole("button", { name: "Dừng học" }).click();
+  await expect(an.getByText("🔥 1 ngày liền")).toBeVisible();
+
+  // Danh từ: chọn sai mạo từ thì không được chấm Dễ.
+  await an.getByRole("button", { name: /Gia đình/ }).click();
+  await expect(an.getByText("Familie", { exact: true })).toBeVisible();
+  await shot("article");
+  await tap("der");
+  await expect(an.getByText("Chưa đúng, là die")).toBeVisible();
+  await expect(an.getByRole("button", { name: /^(Được|Dễ)/ })).toHaveCount(0);
+  await shot("wrong");
+  await tap(/^Khó/);
+
+  // Vừa mọi cỡ iPhone, nút đủ to.
+  await tap("Lật thẻ");
+  const size = an.viewportSize()!;
+  for (const width of [375, 440]) {
+    await an.setViewportSize({ width, height: 667 });
+    expect(await an.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    for (const button of await an.getByRole("button").all()) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+  await an.setViewportSize(size);
+
+  // Đang học mà có tin thì phải thấy, vì app đang mở nên không có thông báo.
+  await say(binh, "em đang học à");
+  await expect(an.getByRole("button", { name: "1 tin mới, về chat" })).toBeVisible();
+  await shot("news");
+  await an.getByRole("button", { name: "1 tin mới, về chat" }).click();
+  await expect(an.getByText("em đang học à")).toBeVisible();
+
+  // Mở lại app vẫn còn, và trên máy không nằm ở dạng đọc được.
+  await an.reload();
+  await an.getByRole("button", { name: "Học", exact: true }).click();
+  await expect(an.getByText("🔥 1 ngày liền")).toBeVisible();
+  await expect(an.getByRole("button", { name: /Gia đình/ })).toContainText("1/50");
+  const saved = await an.evaluate(() => new Promise<object>((done) => {
+    const open = indexedDB.open("seelennah");
+    open.onsuccess = () => { const get = open.result.transaction("vault").objectStore("vault").get("study"); get.onsuccess = () => done(Object.keys(get.result)); };
+  }));
+  expect(saved).toEqual(["iv", "data"]);
+  await an.getByRole("button", { name: "Quay lại" }).click();
+
+  async function tap(name: string | RegExp) {
+    await an.waitForTimeout(350); // nút bỏ qua cú chạm thừa ngay sau khi đổi màn
+    await an.getByRole("button", { name, ...(typeof name === "string" && { exact: true }) }).click();
+  }
+  async function shot(name: string) {
+    if (!process.env.SHOTS) return;
+    for (const colorScheme of ["light", "dark"] as const) {
+      await an.emulateMedia({ colorScheme });
+      await an.screenshot({ path: `${process.env.SHOTS}/${name}-${colorScheme}.png` });
+    }
+  }
+});
+
 test("đổi tên gọi: người kia thấy ngay", async () => {
   await binh.getByRole("button", { name: "Cài đặt" }).click();
   await binh.getByRole("button", { name: "Đổi tên gọi" }).click();
