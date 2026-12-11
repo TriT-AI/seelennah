@@ -194,11 +194,12 @@ export async function newRecoveryCode(fresh?: Vault): Promise<{ vault: Vault; co
   const code = await generateRecoveryCode();
   const keys = await deriveRecovery(await parseRecoveryCode(code));
   const key = toBase64Url(keys.backupKey);
-  // Ghi trước khi báo server: app có bị tắt giữa chừng thì lần sau vẫn biết mà bắt cất mã mới.
-  await saveVault({ ...base, pendingBackupKey: key, codeConfirmed: false });
+  // Ghi khóa trước khi báo server: app có bị tắt giữa chừng thì lần sau vẫn mở được bản sao.
+  // Chưa đụng tới codeConfirmed: server chưa nhận thì mã cũ vẫn đúng, đừng bắt cất mã mới.
+  await saveVault({ ...base, pendingBackupKey: key });
   const body = { recoveryPublicKey: keys.publicKey, backup: await sealed(base, keys.backupKey), version: base.backupVersion };
   const { version } = await withFreshSignIn(() => api<{ version: number }>("PUT", "/recovery", body));
-  const vault = await updateVault(({ pendingBackupKey: _done, ...v }) => ({ ...v, backupKey: key, backupVersion: version }));
+  const vault = await updateVault(({ pendingBackupKey: _done, ...v }) => ({ ...v, backupKey: key, backupVersion: version, codeConfirmed: false }));
   return { vault, code };
 }
 

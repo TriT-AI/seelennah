@@ -23,6 +23,7 @@ test("trong Safari thì hướng dẫn cài app trước", async ({ page }) => {
   await expect(page.getByText("Thêm vào MH chính")).toBeInViewport();
   await expect(page.getByRole("button", { name: "Tạo tài khoản mới" })).toHaveCount(0);
   await expect(page.getByText("Đã có tài khoản?")).toBeInViewport();
+  await expect(page.getByText("Đang xem trong Zalo hay Messenger?")).toBeInViewport();
 });
 
 test("ô nhập chữ đủ 16px để Safari không tự phóng to", async ({ page }) => {

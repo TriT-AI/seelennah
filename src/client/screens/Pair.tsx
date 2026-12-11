@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   type Invite, type Join, type JoinMessage, type PairResult, type RevealMessage,
   acceptReveal, createInvite, encodeInvite, joinInvite, parseInvite, revealInvite,
@@ -6,6 +6,7 @@ import {
 import { saveEverywhere } from "../account";
 import { api } from "../api";
 import { ApiError, errorText, userError } from "../errors";
+import { shareAppLink } from "../share";
 import { useAction } from "../useAction";
 import { QrCode, QrScanner } from "./Qr";
 import { Form, Header } from "./Welcome";
@@ -25,18 +26,14 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
   const [text, setText] = useState("");
   const [scanning, setScanning] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const { busy, error, run } = useAction();
-  const started = useRef(false);
 
-  useEffect(() => {
-    if (mode !== "invite" || started.current) return;
-    started.current = true;
-    void run(async () => {
-      const invite = await createInvite();
-      const { id } = await api<{ id: string }>("POST", "/invites", { commit: invite.commit });
-      setSession({ id, secret: invite.secret, commit: invite.commit, invite });
-    });
-  }, [mode]);
+  const invite = () => run(async () => {
+    const invite = await createInvite();
+    const { id } = await api<{ id: string }>("POST", "/invites", { commit: invite.commit });
+    setSession({ id, secret: invite.secret, commit: invite.commit, invite });
+  });
 
   const join = (code: string) => run(async () => {
     const parsed = parseInvite(code);
@@ -115,6 +112,22 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
               <button type="button" className="danger" onClick={leave}>Khác nhau, hủy</button>
             </>
           )}
+        </div>
+      </main>
+    );
+  }
+
+  if (mode === "invite" && !session) {
+    return (
+      <main className="page">
+        <Header title="Mời người ấy" onBack={onBack} />
+        <div className="stack">
+          <p>Người ấy đã cài Seelennah và tạo tài khoản chưa? Mã mời chỉ sống 10 phút, nên hãy làm việc đó trước.</p>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button type="button" disabled={busy} onClick={invite}>Tạo mã mời</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => setLinkCopied(await shareAppLink()))}>
+            {linkCopied ? "Đã sao chép link" : "Gửi link cài app"}
+          </button>
         </div>
       </main>
     );
