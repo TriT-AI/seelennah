@@ -36,6 +36,22 @@ export async function signIn(): Promise<void> {
   await api("POST", "/auth/login/verify", { flowId, response: await startAuthentication({ optionsJSON: options }) });
 }
 
+/**
+ * Thử vào tài khoản cũ trước khi tạo mới. Trình duyệt cố ý không cho biết "hủy" hay "không có passkey",
+ * để trang web không dò được ai từng dùng nó. Lỗi khác thì ném ra: mất mạng không có nghĩa là người mới.
+ */
+export async function findAccount(): Promise<boolean> {
+  try {
+    await signIn();
+    return true;
+  } catch (error) {
+    const deleted = error instanceof ApiError && error.code === "invalid";
+    const none = error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
+    if (deleted || none) return false;
+    throw error;
+  }
+}
+
 /** Face ID lại, và phải đúng tài khoản đang dùng. */
 async function confirmIdentity(): Promise<void> {
   const { flowId, options } = await api<Flow<LoginOptions>>("POST", "/auth/reauth/options");
