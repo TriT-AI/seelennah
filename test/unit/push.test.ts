@@ -61,6 +61,18 @@ test("đăng ký hỏng thì người dùng thấy lý do thật", async () => {
   await expect(enablePush()).rejects.toMatchObject({ name: "UserError", message: expect.stringContaining("AbortError") });
 });
 
+test("Brave chặn dịch vụ thông báo: chỉ đúng chỗ bật, không bảo mở lại app vô ích", async () => {
+  subscribeFails = true;
+  Object.assign(navigator, { brave: { isBrave: async () => true } });
+  await expect(enablePush()).rejects.toMatchObject({ name: "UserError", message: expect.stringMatching(/Brave.*push messaging/) });
+});
+
+test("Brave hỏng vì lý do khác: không đổ oan cho cài đặt", async () => {
+  Object.assign(navigator, { brave: { isBrave: async () => true } });
+  subscribe.mockRejectedValueOnce(Object.assign(new Error("x"), { name: "InvalidStateError" }));
+  await expect(enablePush()).rejects.toMatchObject({ message: expect.stringContaining("InvalidStateError") });
+});
+
 test("tắt thông báo: server quên máy này, mở lại app không tự bật", async () => {
   await enablePush();
   await turnOffPush();

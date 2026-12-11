@@ -47,7 +47,7 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 ## 7. SSRF
 
 - **Chặn ai:** kẻ đăng ký "địa chỉ nhận thông báo" là `http://169.254.169.254` để bắt server gọi vào mạng nội bộ.
-- **Thế nào:** chỉ chấp nhận đúng `https://web.push.apple.com`.
+- **Thế nào:** chỉ chấp nhận đúng `https://web.push.apple.com` và `https://fcm.googleapis.com/fcm/send/…`. Tên miền Google còn nhiều API khác nên phải soi cả đường dẫn.
 - **Thử phá:** trong `src/worker/push.ts`, đổi `url.origin ===` thành `value.startsWith(`. URL nào lọt?
 
 ## 8. An toàn mà khó dùng thì người ta lách
@@ -58,7 +58,7 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 
 ## 9. Màn hình khóa cũng là chỗ lộ tin
 
-- **Chặn ai:** người đứng cạnh nhìn điện thoại, và chính server, Apple.
+- **Chặn ai:** người đứng cạnh nhìn điện thoại, và chính server, Apple, Google.
 - **Thế nào:** push rỗng; máy nhận tự lấy bản mã và giải mã. Chỉ hiện câu trong danh sách chọn sẵn (allowlist), nên tin thường không bao giờ lọt ra.
 - **Thử phá:** trong `src/client/miss.ts`, đổi `Object.hasOwn(MISS, value)` thành `value in MISS`. Test nào đỏ, và vì sao?
 
@@ -105,6 +105,13 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Thế nào:** cảnh báo có nút "Nghĩa là gì?" và không tắt được. Tự tắt được thì kẻ tấn công chỉ cần chờ bạn bấm tắt.
 - **Tắt thông báo:** phải đợi server xóa địa chỉ nhận xong mới nói "đã tắt". Nói trước là nói dối.
 - **Thử phá:** trong `turnOffPush` (`src/client/push.ts`), đưa dòng `localStorage.setItem` lên đầu. Test nào đỏ?
+
+## 16. Trình duyệt riêng tư và câu báo lỗi sai bệnh
+
+- **Chuyện gì:** trên Brave, bật thông báo báo `AbortError` và app bảo "mở lại app". Làm bao nhiêu lần cũng vô ích: Brave cố ý tắt đường thông báo qua Google.
+- **Vì sao Brave tắt:** máy chủ thông báo biết máy bạn nhận thông báo lúc nào, dù không biết nội dung. Đó là siêu dữ liệu (metadata); bật hay không là quyền của người dùng, nên app chỉ chỉ chỗ.
+- **Hai lỗi chồng nhau:** bật xong vẫn hỏng, vì server chỉ nhận địa chỉ của Apple. Sửa xong lỗi đầu phải đi tiếp tới cuối đường.
+- **Thử phá:** trong `isAllowedPushEndpoint` (`src/worker/push.ts`), bỏ phần kiểm tra `url.pathname`. Test nào đỏ?
 
 ---
 
