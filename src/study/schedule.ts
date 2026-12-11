@@ -1,13 +1,13 @@
-import { type Card, type Grade, createEmptyCard, fsrs } from "ts-fsrs";
+import { type Card, type Grade, State, createEmptyCard, fsrs } from "ts-fsrs";
 
-/** 1 quên, 2 khó, 3 được, 4 dễ. */
-export type Rating = 1 | 2 | 3 | 4;
-export const RATINGS: Rating[] = [1, 2, 3, 4];
+/** 1 quên, 3 nhớ. FSRS có cả 2 và 4, nhưng bắt người học phân biệt bốn mức thì khó hiểu. */
+export type Rating = 1 | 3;
 
 /** Trạng thái ôn của một thẻ. Thời gian là mili giây, để cất dạng JSON. */
 export type CardState = Omit<Card, "due" | "last_review"> & { due: number; last: number };
 export type States = Record<string, CardState>;
 
+const SOON_MS = 20 * 60_000;
 const scheduler = fsrs({ enable_fuzz: false });
 
 function toCard(state: CardState | undefined, now: Date): Card {
@@ -21,15 +21,12 @@ export function grade(old: CardState | undefined, rating: Rating, now: Date): Ca
   return { ...rest, due: due.getTime(), last: now.getTime() };
 }
 
-/** Chấm mức này thì bao giờ gặp lại? */
-export const preview = (old: CardState | undefined, now: Date): Record<Rating, number> =>
-  Object.fromEntries(RATINGS.map((rating) => [rating, grade(old, rating, now).due])) as Record<Rating, number>;
+/** Phải gặp lại ngay trong lượt học này. */
+export const isSoon = (state: CardState, now: Date): boolean => state.due - now.getTime() < SOON_MS;
 
-export const isDue = (state: CardState, now: Date): boolean => state.due <= now.getTime();
+/** Mới học hoặc vừa quên, chưa vào lịch ôn dài ngày. */
+export const isLearning = (state: CardState): boolean => state.state !== State.Review;
 
-/** Hôm nay học gì: từ tới hạn (lâu nhất trước), rồi từ mới theo thứ tự bài. */
-export function plan(cards: { id: string }[], states: States, now: Date, newLimit: number): { due: string[]; fresh: string[] } {
-  const ids = cards.map((card) => card.id);
-  const due = ids.filter((id) => states[id] && isDue(states[id], now)).sort((a, b) => states[a]!.due - states[b]!.due);
-  return { due, fresh: ids.filter((id) => !states[id]).slice(0, Math.max(0, newLimit)) };
-}
+/** Tới hạn trong hôm nay. Tính theo ngày, vì tính theo phút thì cứ lát lát lại thêm một từ. */
+export const isDue = (state: CardState, now: Date): boolean =>
+  state.due < new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();

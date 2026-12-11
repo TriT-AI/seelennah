@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { faceIdOn } from "../FaceId";
+import { PasskeyHelp } from "../PasskeyHelp";
 import { newRecoveryCode, unlock, unlockWithFaceId } from "../account";
 import { type Me, api } from "../api";
 import { useAction } from "../useAction";
@@ -15,7 +16,7 @@ export function UnlockScreen({ me, saved, onDone, onNewCode }: Props) {
   const [code, setCode] = useState("");
   const [lost, setLost] = useState(false);
   const [name, setName] = useState("");
-  const { busy, error, run } = useAction();
+  const { busy, error, cause, run } = useAction();
   // Máy này từng mở tài khoản này thì vẫn giữ khóa cũ, đừng vứt đi.
   const kept = saved?.userId === userId ? saved.rooms : {};
   const losesRoom = roomId !== null && !kept[roomId];
@@ -49,8 +50,9 @@ export function UnlockScreen({ me, saved, onDone, onNewCode }: Props) {
       {replaces && <p className="warning">Máy này đang giữ khóa của tài khoản khác. Mở khóa ở đây sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục của nó.</p>}
       <CodeInput value={code} onChange={setCode} />
       {problem}
+      <PasskeyHelp error={cause} />
       <button type="submit" disabled={busy || !code.trim()}>Mở khóa</button>
-      {faceIdOn(me) && <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await unlockWithFaceId(); await onDone(); })}>Mở bằng Face ID</button>}
+      {faceIdOn(me) && <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await unlockWithFaceId(); await onDone(); })}>Mở bằng passkey</button>}
       <button type="button" className="plain" onClick={() => setLost(true)}>Tôi không còn mã</button>
       <button type="button" className="plain" disabled={busy} onClick={() => run(async () => { await api("POST", "/auth/logout"); await onDone(); })}>Đăng xuất</button>
     </Form>

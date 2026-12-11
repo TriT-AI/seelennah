@@ -2,14 +2,47 @@
 export const dayOf = (date: Date): string =>
   [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 
+const DAY_MS = 86_400_000;
 // Tính theo UTC để ngày đổi giờ mùa hè (23 hoặc 25 tiếng) không làm lệch.
-const before = (day: string) => new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
+const shift = (day: string, by: number) => new Date(Date.parse(day) + by * DAY_MS).toISOString().slice(0, 10);
 
-/** Số ngày học liền nhau, tới hôm nay hoặc hôm qua. */
-export function streak(days: string[], today: string): number {
+/** Một chuỗi ngày học liền nhau: ngày đầu và ngày cuối. So sánh được như chữ, vì viết năm trước. */
+export type Run = { from: string; to: string };
+
+/** Chuỗi đang giữ, tới hôm nay hoặc hôm qua. */
+export function runOf(days: string[], today: string): Run | null {
   const set = new Set(days);
-  let day = set.has(today) ? today : before(today);
-  let count = 0;
-  for (; set.has(day); day = before(day)) count++;
-  return count;
+  const to = set.has(today) ? today : shift(today, -1);
+  if (!set.has(to)) return null;
+  let from = to;
+  while (set.has(shift(from, -1))) from = shift(from, -1);
+  return { from, to };
+}
+
+export const lengthOf = (run: Run | null): number => (run ? Math.round((Date.parse(run.to) - Date.parse(run.from)) / DAY_MS) + 1 : 0);
+export const covers = (run: Run | null, day: string): boolean => run !== null && run.from <= day && day <= run.to;
+
+/** Nối hai đoạn của cùng một người. Rời nhau thì đoạn sau mới là chuỗi hiện tại. */
+export function joinRuns(a: Run | null, b: Run | null): Run | null {
+  if (!a || !b) return a ?? b;
+  const [first, last] = a.to <= b.to ? [a, b] : [b, a];
+  if (shift(first.to, 1) < last.from) return last;
+  return { from: first.from < last.from ? first.from : last.from, to: last.to };
+}
+
+/** Số ngày liền nhau cả hai cùng học. Mỗi bên chỉ cho biết chuỗi hiện tại, nên phần chung là đoạn giao nhau. */
+export function sharedStreak(a: Run | null, b: Run | null, today: string): number {
+  if (!a || !b) return 0;
+  const both = { from: a.from > b.from ? a.from : b.from, to: a.to < b.to ? a.to : b.to };
+  if (both.from > both.to || both.to < shift(today, -1)) return 0;
+  return lengthOf(both);
+}
+
+const isDay = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value) && value.length === 10 && !Number.isNaN(Date.parse(value)) && shift(value, 0) === value;
+
+/** Đọc chuỗi nhận từ ngoài. Không tin: sai dạng, ngày ngược, hay quá ngày mai thì bỏ. */
+export function parseRun(value: unknown, today: string): Run | null {
+  const { from, to } = (value ?? {}) as { from?: unknown; to?: unknown };
+  return isDay(from) && isDay(to) && from <= to && to <= shift(today, 1) ? { from, to } : null;
 }

@@ -329,3 +329,45 @@ test("người ngoài không lấy được tin mới nhất", async () => {
   await unpair(a);
   expect((await request("GET", "/api/room/last", { user: a })).status).toBe(404);
 });
+
+test("chuỗi học: tới đúng người kia, chỉ giữ bản mới nhất", async () => {
+  const { a, wa, wb } = await couple();
+  const [first, second] = [b64(300), b64(300)];
+  wa.send({ t: "streak", box: first });
+  expect(await wb.next("streak")).toEqual({ t: "streak", from: a.id, box: first });
+  wa.send({ t: "streak", box: second });
+  await wb.next("streak");
+  wb.send({ t: "sync" });
+  expect((await wb.next("page")).blobs).toEqual([{ from: a.id, kind: "streak", box: second }]);
+});
+
+test("tấn công: ghi chuỗi học hộ người kia, hoặc gửi rác", async () => {
+  const { a, b, wa, wb } = await couple();
+  wa.send({ t: "streak", box: b64(300), from: b.id, user: b.id });
+  expect((await wb.next("streak")).from).toBe(a.id);
+  for (const box of [undefined, 7, "", "!!", "A".repeat(13_000)]) {
+    wa.send({ t: "streak", box });
+    expect(await wa.next("error"), String(box).slice(0, 9)).toMatchObject({ code: "invalid" });
+  }
+});
+
+test("tấn công: chuỗi học không lọt sang cặp khác, và không tạo thông báo", async () => {
+  const x = await couple(), y = await couple();
+  await countAlerts(x.room);
+  x.wa.send({ t: "streak", box: b64(300) });
+  await x.wb.next("streak");
+  y.wa.send({ t: "sync" });
+  expect((await y.wa.next("page")).blobs).toEqual([]);
+  await new Promise((r) => setTimeout(r, 250));
+  expect(await alerts(x.room)).toBe(0);
+});
+
+test("tắt vị trí không xóa chuỗi học", async () => {
+  const { wa, wb } = await couple();
+  wa.send({ t: "streak", box: b64(300) });
+  wa.send({ t: "loc", box: "AAAA" });
+  wa.send({ t: "locoff" });
+  await wb.next("locoff");
+  wb.send({ t: "sync" });
+  expect((await wb.next("page")).blobs.map((blob: any) => blob.kind)).toEqual(["streak"]);
+});

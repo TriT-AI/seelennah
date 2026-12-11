@@ -1,6 +1,7 @@
 import { isActive, subscribe } from "./lock";
 import { fromBase64Url } from "../crypto/encoding";
-import { type BoxHeader, openBox, sealBox } from "../crypto/message";
+import { type BlobKind, type BoxHeader, openBox, sealBox } from "../crypto/message";
+import { type Run, dayOf, joinRuns, parseRun } from "../study/days";
 import type { Point } from "./distance";
 import { type Miss, isMiss } from "./miss";
 import type { Outgoing } from "./vault";
@@ -25,10 +26,15 @@ export type Snapshot = {
   partnerOnline: boolean;
   partnerName: string | null;
   partnerLocation: SharedLocation | null;
+  /** Chuỗi ngày học của mình và của người kia. */
+  myRun: Run | null;
+  partnerRun: Run | null;
 };
 type Wire = { seq: number; id: string; from: string; at: number; box: string };
 type Options = {
   roomId: string; key: string; userId: string; partnerId: string; name: string;
+  /** Ngày có phòng này. Học từ trước đó thì không kể cho người kia. */
+  since?: string;
   seen: Record<string, number>;
   onSeen: (seen: Record<string, number>) => void;
   /** Tin còn kẹt từ lần mở app trước. */
@@ -73,9 +79,14 @@ export class Room {
   private cursor = 0; // mọi tin tới số này đều đã nhận đủ
   private stopped = false;
   private loadingOlder = false;
+  private localRun: Run | null = null; // theo tiến độ trên máy này
+  private savedRun: Run | null = null; // bản mình từng gửi, server đang giữ
+  private sentRun = ""; // đã gửi gì trong lần nối mạng này
+  private paged = false; // lần nối mạng này đã nhận trang đầu, nên biết server đang giữ gì
+  private partnerRunAt = -Infinity;
   private snapshot: Snapshot = {
     status: "connecting", ready: false, messages: [], hasMore: false, tampered: false,
-    partnerOnline: false, partnerName: null, partnerLocation: null,
+    partnerOnline: false, partnerName: null, partnerLocation: null, myRun: null, partnerRun: null,
   };
 
   constructor(private options: Options) {
@@ -132,6 +143,8 @@ export class Room {
     clearTimeout(this.ackTimer);
     this.inFlight = null;
     this.synced = false;
+    this.paged = false;
+    this.sentRun = "";
     this.loadingOlder = false;
   }
 
@@ -220,7 +233,9 @@ export class Room {
         if (!(input.blobs as { from: string; kind: string }[]).some((b) => b.kind === "loc" && b.from === this.options.partnerId)) {
           this.update({ partnerLocation: null });
         }
-        for (const blob of input.blobs as { from: string; kind: "loc" | "profile"; box: string }[]) await this.acceptBlob(blob.from, blob.kind, blob.box);
+        for (const blob of input.blobs as { from: string; kind: BlobKind; box: string }[]) await this.acceptBlob(blob.from, blob.kind, blob.box);
+        this.paged = true;
+        this.shareRun();
         this.loadingOlder = false;
         this.update({ partnerOnline: input.online, ...(input.dir !== "after" && { hasMore: input.more }) });
         // Máy mới khôi phục: lật lại lịch sử tới khi biết mình đã đánh số tới đâu, rồi mới cho gửi.
@@ -249,6 +264,7 @@ export class Room {
       }
       case "loc":
       case "profile":
+      case "streak":
         return this.acceptBlob(input.from, input.t, input.box);
       case "locoff":
         return this.update({ partnerLocation: null });
@@ -280,8 +296,9 @@ export class Room {
     this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, text, n, miss, state: "sent" });
   }
 
-  private async acceptBlob(from: string, kind: "loc" | "profile", box: string) {
-    if (from !== this.options.partnerId) return;
+  private async acceptBlob(from: string, kind: BlobKind, box: string) {
+    const mine = from === this.options.userId;
+    if (mine ? kind !== "streak" : from !== this.options.partnerId) return;
     try {
       const content = (await openBox(this.key, this.header(from, kind, kind), box)) as any;
       if (kind === "profile" && typeof content.name === "string") this.update({ partnerName: content.name.slice(0, 40) });
@@ -289,9 +306,40 @@ export class Room {
       if (kind === "loc" && [content.lat, content.lon, content.t].every(Number.isFinite) && content.t >= (old?.t ?? 0)) {
         this.update({ partnerLocation: content });
       }
+      if (kind === "streak") this.acceptRun(mine, content);
     } catch {
       // Bỏ qua dữ liệu không giải mã được.
     }
+  }
+
+  private acceptRun(mine: boolean, content: { t?: unknown }) {
+    const run = parseRun(content, dayOf(new Date()));
+    if (!run || !Number.isFinite(content.t)) return;
+    if (mine) {
+      this.savedRun = run;
+      return this.shareRun();
+    }
+    if ((content.t as number) < this.partnerRunAt) return;
+    this.partnerRunAt = content.t as number;
+    this.update({ partnerRun: run });
+  }
+
+  /** Chuỗi ngày học theo tiến độ trên máy này. */
+  setRun(run: Run | null) {
+    const { since = "" } = this.options;
+    this.localRun = !run || run.to < since ? null : { from: run.from < since ? since : run.from, to: run.to };
+    this.shareRun();
+  }
+
+  /** Nối với bản server đang giữ rồi mới gửi, để máy mới không xóa chuỗi đang có. */
+  private shareRun() {
+    const run = joinRuns(this.localRun, this.savedRun);
+    this.update({ myRun: run });
+    if (!this.paged || !this.localRun || !run) return;
+    const key = `${run.from} ${run.to}`;
+    if (key === this.sentRun) return;
+    this.sentRun = key;
+    void this.sealFor("streak", "streak", { t: Date.now(), ...run }).then((box) => this.send({ t: "streak", box }));
   }
 
   private highest(from: string): number {

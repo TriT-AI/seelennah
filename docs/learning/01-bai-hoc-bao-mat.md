@@ -65,8 +65,9 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 ## 10. "Không biết" khác với "không có"
 
 - **Chặn ai:** không phải kẻ xấu, mà là chính app: tạo nhầm tài khoản thứ hai làm người dùng tưởng mất hết tin nhắn.
-- **Thế nào:** bấm tạo mới thì thử passkey cũ trước. Trình duyệt không nói "bạn hủy" hay "không có passkey", vì nếu nói thì web nào cũng dò được bạn từng dùng trang nào. Còn mất mạng thì app phải báo lỗi, không được coi là người mới.
-- **Thử phá:** trong `findAccount` (`src/client/account.ts`), thay `throw error` bằng `return false`. Test nào đỏ, và người dùng thật sẽ gặp chuyện gì?
+- **Thế nào:** trong lúc bạn nhập tên, bàn phím gợi ý passkey cũ nếu máy có. Web không hề biết gợi ý có hiện hay không, vì nếu biết thì web nào cũng dò được bạn từng dùng trang nào.
+- **Cách cũ, và vì sao bỏ:** xem bài 25.
+- **Thử phá:** trong `suggestAccount` (`src/client/account.ts`), bỏ dòng `if (stop.aborted) return false`. Test nào đỏ, và người dùng thật sẽ gặp chuyện gì?
 
 ## 11. "Bạn là ai" khác với "bạn mở được gì"
 
@@ -141,9 +142,9 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 
 ## 20. Cách bạn tải dữ liệu cũng kể chuyện về bạn
 
-- **Chuyện gì:** giọng đọc được thu sẵn thành 913 đoạn. Nếu mỗi từ một file thì nhanh, nhưng server thấy `brot.mp3` là biết bạn đang học từ Brot, dù tiến độ đã mã hóa.
+- **Chuyện gì:** giọng đọc được thu sẵn thành hơn 2.600 đoạn. Nếu mỗi từ một file thì nhanh, nhưng server thấy `brot.mp3` là biết bạn đang học từ Brot, dù tiến độ đã mã hóa.
 - **Thế nào:** gói cả ngôn ngữ vào một file và tải một lần. Server chỉ biết bạn học tiếng Đức.
-- **Cái giá:** tốn khoảng 7 MB thay vì vài KB. Riêng tư thường phải trả bằng thứ khác.
+- **Cái giá:** tốn khoảng 21 MB thay vì vài KB. Riêng tư thường phải trả bằng thứ khác.
 - **Giấy phép cũng là một loại rủi ro:** giọng AI "học" từ người thật. Phải xem nó học từ ai, và có được phép không.
 - **Thử phá:** trong `unpackAudio` (`src/study/audio.ts`), bỏ dòng kiểm tra `MAGIC`. Test có đỏ không? Vì sao? Gợi ý: đọc tiếp dòng `JSON.parse`.
 
@@ -155,7 +156,41 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Chữ nào không được bỏ:** mã khôi phục, vị trí chính xác, so bốn hình, xóa tài khoản. Icon dễ hiểu sai, mà hiểu sai ở đây là mất tin nhắn hoặc lộ vị trí.
 - **Thử phá:** thêm `<link>` tới một font của Google vào `index.html`, mở app và xem bảng Console. Dòng nào của CSP đã chặn?
 
-## 22. Đóng cửa chưa phải là thôi nghe
+## 22. Khóa API: dùng lúc làm, đừng mang theo lúc chạy
+
+- **Chuyện gì:** giọng đọc mới do AI của Microsoft tạo, gọi qua Vercel bằng một khóa tính tiền theo lượt. Ai lấy được khóa là tiêu tiền của bạn.
+- **Thế nào:** chỉ script trên máy bạn dùng khóa, rồi cất kết quả vào `de.bin`. App và server không hề biết có khóa, nên có bị hack cũng không lộ. Lúc học cũng không có gì gửi cho Vercel.
+- **Cái bẫy:** `npm run secrets:upload` đẩy **mọi dòng** trong `.env.deploy` lên Cloudflare. Để khóa ở đó thì sớm muộn cũng lên server. Vì vậy khóa để làm việc nằm ở file riêng, `.env.tts`.
+- **Xóa dòng chưa đủ:** khóa đã nằm trong file thì có thể còn trong bản sao lưu máy. Xong việc thì thu hồi khóa trên trang Vercel, và đặt hạn mức chi tiêu từ đầu.
+- **Thử phá:** chạy `npm run build`, rồi `grep -r VERCEL_AI dist`. Có thấy gì không? Nếu đổi tên khóa thành `VITE_...` và dùng trong `src/client` thì sao?
+
+## 23. Muốn khoe chuỗi ngày, không cần kể từng ngày
+
+- **Chuyện gì:** lửa chung cần biết người kia đã học những ngày nào. Cách dễ nhất là gửi cả danh sách, và bản thiết kế đầu cũng định vậy.
+- **Lộ gì:** người kia thấy hết ngày nào bạn lười. Server không đọc được, nhưng bản mã cứ dài dần ra, nên **nhìn cỡ là đoán được số ngày**.
+- **Thế nào:** chỉ gửi ngày đầu và ngày cuối của chuỗi. Phần chung là đoạn giao nhau, tính ra vẫn đúng. Gửi ít hơn thì vừa kín hơn vừa dễ code hơn.
+- **Bạn cũng có thể là kẻ tấn công:** người kia sửa app để khai đã học từ năm 1970. Nhưng đoạn giao không bao giờ dài hơn chuỗi của chính bạn, nên khai gian vô ích. Thiết kế tốt là khiến nói dối không được lợi gì.
+- **Vẫn lộ:** server thấy *lúc nào* có bản mới, nên đoán được giờ bạn học xong. Đó là metadata, mã hóa không giấu được.
+- **Cái bẫy đổi máy:** máy mới chưa có tiến độ mà vội gửi chuỗi rỗng là xóa mất lửa của cả hai. Nên phải đọc bản đang có trước, rồi mới ghi.
+- **Thử phá:** trong `shareRun` (`src/client/room.ts`), bỏ `!this.paged ||`. Rồi trong `parseRun` (`src/study/days.ts`), bỏ `&& to <= shift(today, 1)`. Test nào đỏ?
+
+## 24. Dữ liệu sai cũng là lỗi, dù code đúng
+
+- **Chuyện gì:** câu kiểm tra lấy ba nghĩa khác làm đáp án sai. Bộ thẻ có 56 nghĩa dùng chung, ví dụ "tạm biệt" là cả *tschüs* lẫn *Auf Wiedersehen*. Bốc bừa thì có câu hai đáp án đúng, và app mắng người trả lời đúng.
+- **Thế nào:** test chạy qua **mọi** thẻ, không chỉ vài thẻ ví dụ. Vài thẻ ví dụ thì lúc nào cũng đẹp.
+- **Liên hệ bảo mật:** kẻ tấn công luôn tìm đúng trường hợp bạn không thử. Thử được hết thì thử hết.
+- **Thử phá:** trong `sameMeaning` (`src/study/quiz.ts`), chỉ giữ `a === b`. Test nào đỏ, và từ nào bị bắt?
+
+## 25. Mã QR lạ: ai quét thì người đó đăng nhập
+
+- **Chuyện thật:** người mới tinh bấm "Tạo tài khoản mới" mà iPhone đòi quét QR. Lỗi do app: nó hỏi passkey cũ trước, mà máy chưa có passkey nào thì iPhone chỉ còn cách mời dùng máy khác.
+- **Chặn ai:** người quét hộ, kể cả người tốt. Quét lúc *tạo* thì passkey nằm trên máy họ, họ vào được tài khoản của bạn mãi. Quét lúc *đăng nhập* thì ngược lại: họ vừa đưa tài khoản của chính họ sang máy bạn.
+- **Thế nào:** lúc tạo, server chỉ xin passkey của chính máy này (`localDevice`). Lúc đăng nhập thì không tắt QR được, nên app dặn bằng lời.
+- **Giới hạn:** đây là lời *xin* trình duyệt, server không kiểm chứng được. Nó chặn người dùng thật lỡ tay, không chặn người tự sửa trình duyệt của mình, mà người đó cũng chỉ hại được chính mình.
+- **Bài học thêm:** chữa một lỗi (trùng tài khoản) bằng cách làm khó người mới là chữa sai chỗ. Và đoán không chắc thì chỉ nên hướng dẫn, đừng chặn.
+- **Thử phá:** trong `src/worker/auth.ts`, bỏ dòng `preferredAuthenticatorType`. Test nào đỏ?
+
+## 26. Đóng cửa chưa phải là thôi nghe
 
 - **Chuyện gì:** đăng xuất một máy thì server đóng kết nối của nó. Nhưng đóng chỉ nghĩa là server thôi *nói*; máy kia vẫn *gửi* tới được, và server vẫn làm theo.
 - **Chặn ai:** kẻ đang cầm máy bạn vừa đăng xuất từ xa. Họ sửa app để lờ đi tín hiệu đóng, rồi gửi tin, đổi tên, xóa vị trí dưới tên bạn.

@@ -43,20 +43,25 @@ Sau bước 3, A chỉ chấp nhận đúng pubB đã lộ khóa cho. Server đ�
 
 **Vì sao có cam kết?** Nếu A lộ pubA ngay ở bước 1, kẻ đứng giữa có `s` có thể thử hàng triệu khóa tới khi 4 emoji trùng. Có cam kết, họ phải chọn khóa trước khi biết pubA, nên chỉ có một lần đoán: 1/16.777.216.
 
-## Tin nhắn, vị trí, tên
+## Tin nhắn, vị trí, tên, chuỗi học
 
-XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc` hoặc `profile`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
+XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc`, `profile` hoặc `streak`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
 
 - `msg`: `{n, text}`; `n` là bộ đếm tăng dần của người gửi.
   Tin chưa gửi xong được cất trên máy dưới dạng bản mã. Mở lại app thì chờ tải tin mới nhất rồi mới gửi. Nếu `n` đã có tin khác dùng thì đánh số lại và dùng id mới.
 - `loc`: `{t, lat, lon, acc}`; máy nhận bỏ qua bản có `t` cũ hơn bản đã thấy.
 - `profile`: `{name}`.
+- `streak`: `{t, from, to}`; ngày đầu và ngày cuối của chuỗi ngày học hiện tại, dạng `2026-12-31`, theo giờ máy người gửi.
+  - Không gửi từng ngày hay từ nào đã học. `from` không sớm hơn ngày máy này có khóa phòng.
+  - Máy nhận bỏ qua bản có `t` cũ hơn, sai dạng, `from` sau `to`, hoặc `to` quá ngày mai. Chuỗi chung là đoạn giao của hai chuỗi, nên người kia khai gian cũng không dài hơn chuỗi của mình.
+  - Máy chỉ gửi **sau khi** nhận trang tin đầu tiên. Trang đó có bản mình từng gửi; máy nối nó với chuỗi trên máy, để máy mới không xóa chuỗi đang có.
 
 ## Giới hạn đã biết
 
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
 - Hai người cùng giữ `K`, nên một người cấu kết với server có thể giả tin của người kia.
-- Server biết ai ghép với ai, thời gian và cỡ tin (làm tròn 256 byte).
+- Server biết ai ghép với ai, thời gian và cỡ tin (làm tròn 256 byte). Bản `streak` mới thường tới lúc học xong, nên server đoán được giờ học.
+- Server trả bản `streak` cũ lúc vừa mở app thì máy không biết, nên lửa có thể hiện thiếu ngày.
 - Người deploy có thể phát tán code đã sửa.
 
 ## Thông báo

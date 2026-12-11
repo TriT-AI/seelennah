@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { toBase64Url } from "../../src/crypto/encoding";
-import { sealBox } from "../../src/crypto/message";
+import { openBox, sealBox } from "../../src/crypto/message";
 import { lockNow, unlocked } from "../../src/client/lock";
 import { Room } from "../../src/client/room";
 
@@ -28,8 +28,9 @@ const wire = async (seq: number, from = "binh", id = `id-${from}-${seq}`, n = se
 const wires = (from: number, to: number) => Promise.all(Array.from({ length: to - from + 1 }, (_, i) => wire(from + i)));
 const page = (dir: string, messages: object[], more = false, blobs: object[] = []) => ({ t: "page", dir, messages, more, blobs, online: true });
 
-function open() {
-  const room = new Room({ roomId: "r", key: toBase64Url(key), userId: "an", partnerId: "binh", name: "An", seen: {}, onSeen: () => {}, onClosed: () => {} });
+function open(more: { run?: { from: string; to: string }; since?: string } = {}) {
+  const room = new Room({ roomId: "r", key: toBase64Url(key), userId: "an", partnerId: "binh", name: "An", seen: {}, onSeen: () => {}, onClosed: () => {}, ...(more.since && { since: more.since }) });
+  if (more.run) room.setRun(more.run);
   rooms.push(room);
   room.start();
   const ws = sockets.at(-1)!;
@@ -233,4 +234,84 @@ test("máy khác đã dùng mất số thứ tự: đánh số lại, không bá
   await settle();
   expect(room.getSnapshot().messages.map((m) => m.n)).toEqual([1, 2]);
   expect(room.getSnapshot().tampered).toBe(false);
+});
+
+// Chuỗi học chung
+const D = (n: number) => `2026-12-${String(n).padStart(2, "0")}`;
+const streak = async (from: string, content: object, kind: "streak" | "loc" = "streak") =>
+  ({ from, kind: "streak", box: await sealBox(key, { room: "r", from, id: kind, kind }, content) });
+const sentRuns = (ws: FakeSocket) => Promise.all(ws.sent.filter((m) => m.t === "streak").map((m) =>
+  openBox(key, { room: "r", from: "an", id: "streak", kind: "streak" }, m.box) as Promise<any>));
+const noon = () => vi.setSystemTime(new Date(2026, 11, 11, 12));
+
+test("chuỗi học: nhận của người kia, gửi của mình sau khi tải trang đầu", async () => {
+  noon();
+  const { room, ws } = open({ run: { from: D(9), to: D(11) } });
+  await settle();
+  expect(ws.count("streak")).toBe(0);
+  ws.reply(page("latest", [], false, [await streak("binh", { t: 1, from: D(1), to: D(11) })]));
+  await settle();
+  expect(room.getSnapshot().partnerRun).toEqual({ from: D(1), to: D(11) });
+  expect(await sentRuns(ws)).toEqual([{ t: Date.now(), from: D(9), to: D(11) }]);
+});
+
+test("chuỗi học: vừa học xong là gửi; chưa học gì thì không gửi", async () => {
+  noon();
+  const { room, ws } = open();
+  ws.reply(page("latest", []));
+  await settle();
+  expect(ws.count("streak")).toBe(0);
+  room.setRun({ from: D(11), to: D(11) });
+  await settle();
+  room.setRun({ from: D(11), to: D(11) }); // không đổi thì không gửi lại
+  await settle();
+  expect(await sentRuns(ws)).toMatchObject([{ from: D(11), to: D(11) }]);
+});
+
+test("tấn công: máy mới chưa có tiến độ không xóa chuỗi đang có", async () => {
+  noon();
+  const { room, ws } = open();
+  ws.reply(page("latest", [], false, [await streak("an", { t: 1, from: D(1), to: D(10) })]));
+  await settle();
+  expect(ws.count("streak")).toBe(0);
+  expect(room.getSnapshot().myRun).toEqual({ from: D(1), to: D(10) });
+  room.setRun({ from: D(11), to: D(11) });
+  await settle();
+  expect(await sentRuns(ws)).toMatchObject([{ from: D(1), to: D(11) }]);
+  expect(room.getSnapshot().myRun).toEqual({ from: D(1), to: D(11) });
+});
+
+test("tấn công: server tráo người gửi, tráo loại, sửa bản mã, gửi ngày vô lý", async () => {
+  noon();
+  const { room, ws } = open({ run: { from: D(11), to: D(11) } });
+  const good = { t: 1, from: D(1), to: D(11) };
+  const mine = await streak("an", good), loc = await streak("binh", good, "loc"), theirs = await streak("binh", good);
+  ws.reply(page("latest", [], false, [
+    { ...mine, from: "binh" }, loc, { ...theirs, box: theirs.box.slice(0, -4) + "AAAA" }, { ...theirs, from: "la" },
+    await streak("binh", { t: 1, from: D(1), to: "2099-01-01" }), await streak("binh", { t: "x", from: D(1), to: D(11) }),
+  ]));
+  await settle();
+  expect(room.getSnapshot().partnerRun).toBeNull();
+  expect(room.getSnapshot().myRun).toEqual({ from: D(11), to: D(11) });
+});
+
+test("tấn công: server phát lại chuỗi cũ của người kia", async () => {
+  noon();
+  const { room, ws } = open();
+  ws.reply(page("latest", [], false, [await streak("binh", { t: 20, from: D(1), to: D(11) })]));
+  ws.reply({ t: "streak", from: "binh", box: (await streak("binh", { t: 10, from: D(1), to: D(5) })).box });
+  await settle();
+  expect(room.getSnapshot().partnerRun).toEqual({ from: D(1), to: D(11) });
+  ws.reply({ t: "streak", from: "binh", box: (await streak("binh", { t: 30, from: D(1), to: D(12) })).box });
+  await settle();
+  expect(room.getSnapshot().partnerRun).toEqual({ from: D(1), to: D(12) });
+});
+
+test("người mới ghép không thấy mình đã học từ trước khi quen", async () => {
+  noon();
+  const { room, ws } = open({ run: { from: D(1), to: D(11) }, since: D(8) });
+  ws.reply(page("latest", []));
+  await settle();
+  expect(await sentRuns(ws)).toMatchObject([{ from: D(8), to: D(11) }]);
+  expect(room.getSnapshot().myRun).toEqual({ from: D(8), to: D(11) });
 });

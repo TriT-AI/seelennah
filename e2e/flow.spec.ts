@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, type Page, expect, test } from "@playwright/test";
+import { deck } from "../src/study/decks/de";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
@@ -27,6 +28,8 @@ async function newPhone(browser: Browser, position: { latitude: number; longitud
   await page.addInitScript(() => {
     const real = navigator.credentials.get.bind(navigator.credentials);
     navigator.credentials.get = async (options) => {
+      const asked = JSON.parse(sessionStorage.getItem("asked") ?? "[]");
+      sessionStorage.setItem("asked", JSON.stringify([...asked, options?.mediation ?? "bắt buộc"]));
       if (sessionStorage.getItem("face-id") === "no") throw new DOMException("", "NotAllowedError");
       return real(options);
     };
@@ -46,7 +49,7 @@ async function signUp(page: Page, name: string): Promise<string> {
   await page.goto("/");
   await page.getByRole("button", { name: "Tạo tài khoản mới" }).click();
   await page.getByLabel("Tên gọi").fill(name);
-  await page.getByRole("button", { name: "Tạo bằng Face ID" }).click();
+  await page.getByRole("button", { name: "Tạo bằng passkey" }).click();
   const code = await keepCode(page);
   await expect(page.getByRole("heading", { name: `Chào ${name}` })).toBeVisible();
   return code;
@@ -67,6 +70,14 @@ test.beforeAll(async ({ browser }) => {
 test("tạo tài khoản", async () => {
   anCode = await signUp(an, "An Bí Danh");
   await signUp(binh, "Bình Bí Danh");
+});
+
+test("người mới tinh: không bao giờ bị mời quét QR hay cắm khóa USB", async () => {
+  // Máy chưa có passkey mà bị hỏi passkey thì hệ điều hành chỉ còn cách mời quét QR.
+  for (const page of [an, binh]) {
+    const asked: string[] = await page.evaluate(() => JSON.parse(sessionStorage.getItem("asked") ?? "[]"));
+    expect(asked).not.toContain("bắt buộc");
+  }
 });
 
 test("ghép cặp, hai bên thấy cùng bốn hình", async () => {
@@ -138,7 +149,7 @@ test("hủy đổi mã khôi phục giữa chừng: mở lại app vẫn vào đ
   await binh.route("**/api/recovery", (route) => route.fulfill({ status: 403, json: { error: "reauth" } }));
   await binh.evaluate(() => { navigator.credentials.get = () => Promise.reject(new DOMException("", "NotAllowedError")); });
   await binh.getByRole("button", { name: "Tạo mã mới" }).click();
-  await expect(binh.getByRole("alert")).toContainText("Bạn đã hủy");
+  await expect(binh.getByRole("alert")).toContainText("Chưa xác nhận được");
   await binh.unroute("**/api/recovery");
   await binh.reload();
   await expect(binh.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
@@ -326,92 +337,258 @@ test("server giấu một tin: cảnh báo, và giải thích được", async (
   await expect(an.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
 });
 
-test("học thẻ: chọn mạo từ, hoàn tác, thấy tin mới, thoát vẫn còn tiến độ", async () => {
+const dictionary = new Map(deck.lessons.flatMap((lesson) => lesson.cards).map((card) => [card.word, card]));
+/** Nút bỏ qua cú chạm thừa ngay sau khi đổi màn, nên tua đồng hồ rồi mới bấm. */
+async function tap(page: Page, name: string | RegExp) {
+  await page.clock.fastForward(350);
+  await page.getByRole("button", { name, ...(typeof name === "string" && { exact: true }) }).click();
+}
+async function shot(page: Page, name: string) {
+  if (!process.env.SHOTS) return;
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${process.env.SHOTS}/${name}-${colorScheme}.png` });
+  }
+}
+const isQuiz = (page: Page) => page.getByText("Kiểm tra nhanh").isVisible();
+const cardOf = async (page: Page) => {
+  const word = await page.locator(".study__word").innerText();
+  return (dictionary.get(word) ?? dictionary.get(word.replace(/^(der|die|das) /, "")))!; // "die Eltern" là cả từ
+};
+const bar = async (page: Page) => {
+  const el = page.getByRole("progressbar");
+  return Number(await el.getAttribute("aria-valuenow")) / Number(await el.getAttribute("aria-valuemax"));
+};
+/** Mở mặt sau của thẻ tự học, chọn đúng hết. */
+async function reveal(page: Page) {
+  const card = await cardOf(page);
+  if (!card.article) return tap(page, "Lật thẻ");
+  await tap(page, card.article);
+  if (await page.getByText("Số nhiều là gì?").isVisible()) await tap(page, card.plural!);
+}
+/** Làm đúng một thẻ, dù là thẻ gì, rồi chờ sang thẻ sau. */
+async function doCard(page: Page) {
+  await expect(page.locator(".study__meaning")).toHaveCount(0); // thẻ trước đã bay đi
+  const before = await bar(page);
+  if (await isQuiz(page)) await tap(page, (await cardOf(page)).meaning);
+  else {
+    await reveal(page);
+    await tap(page, /^Nhớ rồi/);
+  }
+  await page.clock.fastForward(1000); // khỏi chờ thẻ bay đi
+  // Thẻ nào xong thanh cũng phải nhích lên.
+  await expect.poll(() => bar(page)).toBeGreaterThan(before);
+  await expect(page.locator(".study__answer--right, .study__yes")).toHaveCount(0);
+}
+async function finishLesson(page: Page) {
+  for (let i = 0; i < 80 && (await page.locator(".study__word").isVisible()); i++) await doCard(page);
+}
+
+/** Ghi lại cao độ các tiếng app phát ra. */
+const listen = (page: Page) => page.evaluate(() => {
+  const heard: number[] = ((window as any).heard = []);
+  const ramp = AudioParam.prototype.exponentialRampToValueAtTime;
+  AudioParam.prototype.exponentialRampToValueAtTime = function (value, at) {
+    if (value > 1) heard.push(value); // dưới 1 là độ to
+    return ramp.call(this, value, at);
+  };
+});
+const heard = (page: Page): Promise<number[]> => page.evaluate(() => (window as any).heard.splice(0));
+
+test("học thẻ: tự học, kiểm tra, xong 10 từ thì app thôi nhắc", async () => {
   await an.getByRole("button", { name: "Học", exact: true }).click();
-  await expect(an.getByRole("button", { name: "Học 10 từ mới" })).toBeVisible();
-  await shot("home");
+  await expect(an.getByText("Cùng Bình Bí Danh nhóm lửa nhé")).toBeVisible();
+  await expect(an.getByRole("button", { name: "Học 10 từ hôm nay" })).toBeVisible();
+  await shot(an, "1-home");
   expect(await an.locator(".page").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0); // không tràn ngang
 
-  // Chưa lật thì không chấm được.
-  await an.getByRole("button", { name: "Học 10 từ mới" }).click();
+  // Chưa lật thì chưa thấy nghĩa, chưa chấm được.
+  await an.getByRole("button", { name: "Học 10 từ hôm nay" }).click();
   await expect(an.getByText("hallo", { exact: true })).toBeVisible();
   await expect(an.getByText("xin chào", { exact: true })).toHaveCount(0);
-  await expect(an.getByRole("button", { name: "Dễ" })).toHaveCount(0);
-  await tap("Lật thẻ");
+  await expect(an.getByRole("button", { name: /nhớ/i })).toHaveCount(0);
+  await shot(an, "2-front");
+  expect(await bar(an)).toBe(0);
+  await an.waitForTimeout(350);
+  await an.locator(".study__card").click(); // chạm đâu trên thẻ cũng lật
   await expect(an.getByText("xin chào", { exact: true })).toBeVisible();
-  await shot("back");
-  await tap(/^Dễ/);
-  await expect(an.getByRole("progressbar")).toHaveAttribute("value", "1");
+  await shot(an, "3-back");
 
-  // Lỡ tay thì hoàn tác được.
+  // Chưa nhớ cũng là xong một thẻ, nên thanh vẫn nhích. Lỡ tay thì hoàn tác.
+  const length = async () => (await an.locator(".bar span").boundingBox())!.width;
+  const short = await length();
+  await tap(an, /^Chưa nhớ/);
+  await expect(an.getByText("guten Morgen", { exact: false })).toBeVisible();
+  expect(await bar(an)).toBeGreaterThan(0);
+  await expect.poll(length).toBeGreaterThan(short + 5); // mắt phải thấy được
   await an.getByRole("button", { name: "Hoàn tác" }).click();
   await expect(an.getByText("hallo", { exact: true })).toBeVisible();
-  await expect(an.getByRole("progressbar")).toHaveAttribute("value", "0");
-  // Quên thì phải gặp lại trong chính lượt này.
-  await tap("Lật thẻ");
-  await tap(/^Quên/);
-  for (let i = 0; i < 9; i++) {
-    await tap("Lật thẻ");
-    await tap(/^Dễ/);
-  }
-  await expect(an.getByText("hallo", { exact: true })).toBeVisible();
-  await tap("Lật thẻ");
-  await tap(/^Quên/);
-  await an.getByRole("button", { name: "Dừng học" }).click();
-  await expect(an.getByText("🔥 1 ngày liền")).toBeVisible();
+  expect(await bar(an)).toBe(0);
 
-  // Danh từ: chọn sai mạo từ thì không được chấm Dễ.
+  // Vuốt phải là nhớ rồi; vuốt hụt thì thẻ về chỗ cũ.
+  await tap(an, "Lật thẻ");
+  await an.waitForTimeout(450);
+  await swipe(60);
+  await expect(an.getByText("hallo", { exact: true })).toBeVisible();
+  await swipe(150);
+  await expect(an.getByText("hallo", { exact: true })).toHaveCount(0);
+  await expect(an.getByText("lát mình kiểm tra nha")).toBeVisible();
+  await shot(an, "4-next");
+
+  // Một lát sau thì bị kiểm tra. Trả lời sai thì thấy đáp án, và phải học lại.
+  while (!(await isQuiz(an))) await doCard(an);
+  await shot(an, "5-quiz");
+  await listen(an);
+  const asked = await cardOf(an);
+  const choices = await an.getByRole("group", { name: "Nghĩa là gì?" }).getByRole("button").allInnerTexts();
+  expect(choices).toHaveLength(4);
+  const before = await bar(an);
+  await tap(an, choices.find((choice) => choice !== asked.meaning)!);
+  await expect(an.getByText("Nhớ lại nè")).toBeVisible();
+  const wrong = await heard(an);
+  await expect(an.getByText(asked.example)).toBeVisible();
+  expect(await bar(an)).toBeGreaterThan(before);
+  await shot(an, "6-quiz-wrong");
+  await tap(an, "Tiếp");
+
+  // Sai thì tiếng trầm xuống; đúng thì tiếng cao lên, khác hẳn nhau.
+  while (!(await isQuiz(an))) await doCard(an);
+  await heard(an);
+  await doCard(an);
+  const right = await heard(an);
+  expect(wrong.length).toBeGreaterThan(0);
+  expect(Math.min(...right)).toBeGreaterThan(Math.min(...wrong));
+
+  // Thoát giữa chừng rồi vào lại: còn đúng số từ chưa xong.
+  for (let i = 0; i < 5; i++) await doCard(an);
+  await an.getByRole("button", { name: "Dừng học" }).click();
+  const left = Number((await an.getByRole("button", { name: /^Học tiếp, còn/ }).innerText()).match(/\d+/)![0]);
+  expect(left).toBeGreaterThan(0);
+  expect(left).toBeLessThan(10);
+  await an.getByRole("button", { name: /^Học tiếp/ }).click();
+  await finishLesson(an);
+
+  await expect(an.getByText("Xong bài hôm nay")).toBeVisible();
+  await expect(an.getByText("Còn chờ Bình Bí Danh nữa")).toBeVisible();
+  await shot(an, "7-end");
+  await an.getByRole("button", { name: "Xong", exact: true }).click();
+  await expect(an.getByText("Bạn xong rồi, còn chờ Bình Bí Danh")).toBeVisible();
+  await expect(an.getByRole("button", { name: /^(Học 10|Học tiếp|Cứu lửa)/ })).toHaveCount(0);
+  await expect(an.getByRole("button", { name: "Học thêm" })).toBeVisible();
+  await shot(an, "8-home-done");
+
+  async function swipe(by: number) {
+    const box = (await an.locator(".study__card").boundingBox())!;
+    await an.mouse.move(box.x + 120, box.y + 90);
+    await an.mouse.down();
+    await an.mouse.move(box.x + 120 + by, box.y + 95, { steps: 6 });
+    await an.mouse.up();
+  }
+});
+
+test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở cả hai máy", async () => {
+  await an.getByRole("button", { name: "Chọc Bình Bí Danh" }).click();
+  await expect(an.getByRole("button", { name: "Đã chọc ✓" })).toBeDisabled();
+  await expect(binh.getByText("🔥 Giữ lửa với mình nha!")).toBeVisible();
+
+  await binh.getByRole("button", { name: "Học", exact: true }).click();
+  await expect(binh.getByText("An Bí Danh xong rồi, chờ bạn đó")).toBeVisible();
+  await shot(binh, "9-partner-waits");
+  await binh.getByRole("button", { name: "Học 10 từ hôm nay" }).click();
+  await finishLesson(binh);
+  await expect(binh.getByText("Hai bạn giữ được lửa rồi")).toBeVisible();
+  await shot(binh, "10-end-both");
+  await binh.getByRole("button", { name: "Xong", exact: true }).click();
+  await binh.getByRole("button", { name: "Quay lại" }).click();
+  await expect(binh.getByRole("button", { name: "Học, chuỗi 1 ngày" })).toBeVisible();
+
+  // An đang xem màn học thì thấy lửa cháy ngay.
+  await expect(an.getByText("Xong hôm nay rồi, mai gặp nhé")).toBeVisible();
+  await expect(an.getByText("Chuỗi 1 ngày")).toBeVisible();
+  await expect(an.getByRole("button", { name: /Chọc/ })).toHaveCount(0);
+  await shot(an, "11-home-both");
+});
+
+test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn thấy tin mới", async () => {
   await an.getByRole("button", { name: /Gia đình/ }).click();
   await expect(an.getByText("Familie", { exact: true })).toBeVisible();
-  await shot("article");
-  await tap("der");
-  await expect(an.getByText("Chưa đúng, là die")).toBeVisible();
-  await expect(an.getByRole("button", { name: /^(Được|Dễ)/ })).toHaveCount(0);
-  await shot("wrong");
-  await tap(/^Khó/);
+  await shot(an, "12-article");
+  await tap(an, "der");
+  await expect(an.getByText("Chưa đúng, là die Familie")).toBeVisible();
+  await expect(an.getByRole("button", { name: /nhớ/i })).toHaveCount(0);
+  await shot(an, "13-article-wrong");
+  await tap(an, "Học lại");
 
-  // Vừa mọi cỡ iPhone, nút đủ to.
-  await tap("Lật thẻ");
-  const size = an.viewportSize()!;
-  for (const width of [375, 440]) {
-    await an.setViewportSize({ width, height: 667 });
-    expect(await an.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    for (const button of await an.getByRole("button").all()) {
-      await expect(button).toBeInViewport({ ratio: 1 });
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    }
-  }
-  await an.setViewportSize(size);
+  // Gặp lại thì đố thêm số nhiều.
+  while (!(await an.getByText("Familie", { exact: true }).isVisible())) await doCard(an);
+  await tap(an, "die");
+  await expect(an.getByText("Số nhiều là gì?")).toBeVisible();
+  await shot(an, "14-plural");
+  await tap(an, "Familien");
+  await expect(an.getByText("Đúng rồi ✓")).toBeVisible();
+  await expect(an.getByText("die Familien", { exact: true })).toBeVisible();
+  await shot(an, "15-plural-back");
+
+  // Vừa mọi cỡ iPhone, nút đủ to: mặt sau của thẻ, rồi thẻ kiểm tra.
+  await fits();
+  await tap(an, /^Nhớ rồi/);
+  while (!(await isQuiz(an))) await doCard(an);
+  await fits();
 
   // Đang học mà có tin thì phải thấy, vì app đang mở nên không có thông báo.
   await say(binh, "em đang học à");
   await expect(an.getByRole("button", { name: "1 tin mới, về chat" })).toBeVisible();
-  await shot("news");
+  await shot(an, "16-news");
   await an.getByRole("button", { name: "1 tin mới, về chat" }).click();
   await expect(an.getByText("em đang học à")).toBeVisible();
+  await shot(an, "17-chat");
 
   // Mở lại app vẫn còn, và trên máy không nằm ở dạng đọc được.
   await an.reload();
-  await an.getByRole("button", { name: "Học", exact: true }).click();
-  await expect(an.getByText("🔥 1 ngày liền")).toBeVisible();
-  await expect(an.getByRole("button", { name: /Gia đình/ })).toContainText("1/50");
+  await an.getByRole("button", { name: "Học, chuỗi 1 ngày" }).click();
+  await expect(an.getByRole("button", { name: /Gia đình/ })).toContainText(/\d+ trên 1\d\d từ/);
   const saved = await an.evaluate(() => new Promise<object>((done) => {
     const open = indexedDB.open("seelennah");
     open.onsuccess = () => { const get = open.result.transaction("vault").objectStore("vault").get("study"); get.onsuccess = () => done(Object.keys(get.result)); };
   }));
   expect(saved).toEqual(["iv", "data"]);
+
+  // Qua ngày mới mà app vẫn mở: lại có bài, chuỗi hôm qua vẫn còn.
+  await expect(an.getByRole("button", { name: /^Học 10 từ/ })).toHaveCount(0);
+  const now = await an.evaluate(() => Date.now());
+  await an.clock.setSystemTime(now + 86_400_000);
+  await an.clock.fastForward(31_000);
+  await expect(an.getByRole("button", { name: /^(Học 10 từ|Cứu lửa)/ })).toBeVisible();
+  await expect(an.getByText("Chuỗi 1 ngày")).toBeVisible();
+  await an.clock.setSystemTime(now);
+  await an.clock.fastForward(31_000);
+
+  // Tắt âm thanh thì nhớ luôn.
+  await an.getByRole("button", { name: "Tắt âm thanh" }).click();
+  await an.reload();
+  await an.getByRole("button", { name: /^Học,/ }).click();
+  await listen(an);
+  await an.getByRole("button", { name: /Nhà ở/ }).click();
+  await reveal(an);
+  expect(await heard(an)).toEqual([]);
+  await an.getByRole("button", { name: "Dừng học" }).click();
+  await an.getByRole("button", { name: "Bật âm thanh" }).click();
+  expect((await heard(an)).length).toBeGreaterThan(0);
   await an.getByRole("button", { name: "Quay lại" }).click();
 
-  async function tap(name: string | RegExp) {
-    await an.clock.fastForward(350); // nút bỏ qua cú chạm thừa ngay sau khi đổi màn
-    await an.getByRole("button", { name, ...(typeof name === "string" && { exact: true }) }).click();
-  }
-  async function shot(name: string) {
-    if (!process.env.SHOTS) return;
-    for (const colorScheme of ["light", "dark"] as const) {
-      await an.emulateMedia({ colorScheme });
-      await an.screenshot({ path: `${process.env.SHOTS}/${name}-${colorScheme}.png` });
+  async function fits() {
+    const size = an.viewportSize()!;
+    await an.waitForTimeout(500);
+    for (const width of [375, 440]) {
+      await an.setViewportSize({ width, height: 667 });
+      expect(await an.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      for (const button of await an.getByRole("button").all()) {
+        await expect(button).toBeInViewport({ ratio: 1 });
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
     }
+    await an.setViewportSize(size);
   }
 });
 
@@ -421,10 +598,10 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
   const asked: string[] = [];
   an.on("request", (r) => { if (!r.url().startsWith("blob:")) asked.push(r.url()); });
   const packed = an.waitForResponse(/\.bin$/);
-  await an.getByRole("button", { name: "Học", exact: true }).click();
+  await an.getByRole("button", { name: /^Học/ }).click();
   expect((await packed).ok()).toBe(true);
   await (await packed).finished();
-  await an.getByRole("button", { name: /Gia đình/ }).click();
+  await an.getByRole("button", { name: /Mua đồ/ }).click();
   await an.evaluate(() => {
     const play = HTMLMediaElement.prototype.play;
     (window as any).played = [];
@@ -439,7 +616,7 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
   const played = () => an.evaluate(() => (window as any).played);
   await an.getByRole("button", { name: "Nghe từ" }).click();
   await expect.poll(played).toHaveLength(1); // bấm tiếp quá sớm là ngắt tiếng đang phát
-  await an.getByRole("button", { name: "die", exact: true }).or(an.getByRole("button", { name: "Lật thẻ" })).click();
+  await an.getByRole("button", { name: /^(die|Lật thẻ)$/ }).click();
   await an.clock.fastForward(350);
   await an.getByRole("button", { name: "Nghe câu" }).click();
   await expect.poll(played).toEqual([["blob:", expect.any(Number)], ["blob:", expect.any(Number)]]);
@@ -483,13 +660,13 @@ test("máy mới: khôi phục bằng mã, đọc lại tin cũ", async ({ brows
   await expect(an.getByRole("alert")).toContainText("chưa đúng");
   await an.getByLabel("Mã khôi phục").fill(anCode.toLowerCase());
   await an.getByRole("button", { name: "Khôi phục" }).click();
-  await an.getByRole("button", { name: "Bật Face ID" }).click();
+  await an.getByRole("button", { name: "Tạo passkey" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
   await say(an, "từ máy mới");
   await binh.reload();
   await expect(binh.getByText("từ máy mới")).toBeVisible();
   await expect(binh.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
-  await expect(old.getByRole("button", { name: "Đăng nhập bằng Face ID" })).toBeVisible();
+  await expect(old.getByRole("button", { name: "Đăng nhập bằng passkey" })).toBeVisible();
   await expect(old.getByText("Bạn đã bị đăng xuất")).toBeVisible();
 });
 
@@ -507,7 +684,7 @@ test("đổi mã ở máy khác: máy cũ phải nhập mã mới, không ghi đ
   anCode = await keepCode(other);
   expect(anCode).not.toBe(oldCode);
 
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await an.getByLabel("Mã khôi phục").fill(oldCode);
   await an.getByRole("button", { name: "Mở khóa" }).click();
   await expect(an.getByRole("alert")).toContainText("không thuộc tài khoản");
@@ -517,13 +694,13 @@ test("đổi mã ở máy khác: máy cũ phải nhập mã mới, không ghi đ
   await other.context().close();
 });
 
-test("đặt lại Face ID bằng mã khôi phục", async () => {
+test("đặt lại passkey bằng mã khôi phục", async () => {
   await an.getByRole("button", { name: "Cài đặt" }).click();
-  await an.getByRole("button", { name: "Đặt lại Face ID" }).click();
+  await an.getByRole("button", { name: "Đặt lại passkey" }).click();
   await an.getByLabel("Mã khôi phục").fill(anCode);
   await an.getByRole("button", { name: "Tiếp tục" }).click();
-  await an.getByRole("button", { name: "Bật Face ID" }).click();
-  await expect(an.getByRole("button", { name: "Đặt lại Face ID" })).toBeVisible();
+  await an.getByRole("button", { name: "Tạo passkey" }).click();
+  await expect(an.getByRole("button", { name: "Đặt lại passkey" })).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
 });
@@ -552,7 +729,7 @@ test("đăng xuất, đăng nhập lại cần mã", async () => {
   await an.getByRole("button", { name: "Cài đặt" }).click();
   await an.getByRole("button", { name: "Đăng xuất" }).click();
   await an.getByRole("button", { name: "Đăng xuất" }).click();
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await an.getByLabel("Mã khôi phục").fill(anCode);
   await an.getByRole("button", { name: "Mở khóa" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
@@ -565,18 +742,18 @@ async function signOut(page: Page) {
   await expect(page.getByRole("button", { name: "Tạo tài khoản mới" })).toBeVisible();
 }
 
-test("bật Face ID cho máy mới: đọc lại tin cũ không cần mã, PRF không rời máy", async () => {
+test("bật passkey cho máy mới: đọc lại tin cũ không cần mã, PRF không rời máy", async () => {
   // Riêng máy này đăng nhập quá 20 lần một phút, nên đổi sang mạng khác.
   await an.context().setExtraHTTPHeaders({ "CF-Connecting-IP": "192.0.2.99" });
   const sent: string[] = [];
   an.on("request", (r) => sent.push(r.postData() ?? ""));
   await an.getByRole("button", { name: "Cài đặt" }).click();
-  await an.getByRole("button", { name: "Đọc tin ở máy mới bằng Face ID" }).click();
-  await an.getByRole("button", { name: "Bật Face ID" }).click();
-  await expect(an.getByText("Face ID đọc được tin ở máy mới.")).toBeVisible();
+  await an.getByRole("button", { name: "Đọc tin ở máy mới bằng passkey" }).click();
+  await an.getByRole("button", { name: "Bật bằng passkey" }).click();
+  await expect(an.getByText("Passkey đọc được tin ở máy mới.")).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
   await signOut(an); // xóa sạch khóa trên máy, giống một máy mới
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
   expect(sent.some((body) => body.includes("wrappedKey"))).toBe(true);
   expect(sent.join()).not.toContain("prf");
@@ -589,22 +766,22 @@ test("đã có passkey mà bấm tạo mới: vào lại tài khoản cũ", asyn
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
 });
 
-test("máy còn phiên nhưng mất khóa: mở bằng Face ID", async () => {
+test("máy còn phiên nhưng mất khóa: mở bằng passkey", async () => {
   await an.evaluate(() => new Promise((done) => { indexedDB.deleteDatabase("seelennah").onsuccess = done; }));
   await an.reload();
-  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Mở bằng passkey" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
 });
 
-test("đổi mã khôi phục: Face ID không mở được bản sao nữa, tới khi bật lại", async () => {
+test("đổi mã khôi phục: passkey không mở được bản sao nữa, tới khi bật lại", async () => {
   await an.getByRole("button", { name: "Cài đặt" }).click();
   await an.getByRole("button", { name: "Tạo mã khôi phục mới" }).click();
   await an.getByRole("button", { name: "Tạo mã mới" }).click();
   anCode = await keepCode(an);
   await signOut(an);
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await expect(an.getByRole("heading", { name: "Mở khóa tin nhắn" })).toBeVisible();
-  await expect(an.getByRole("button", { name: "Mở bằng Face ID" })).toHaveCount(0);
+  await expect(an.getByRole("button", { name: "Mở bằng passkey" })).toHaveCount(0);
   await an.getByLabel("Mã khôi phục").fill(anCode);
   await an.getByRole("button", { name: "Mở khóa" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
@@ -667,6 +844,6 @@ test("xóa tài khoản", async () => {
   await an.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
   await expect(an.getByRole("button", { name: "Tạo tài khoản mới" })).toBeVisible();
   await expect(binh.getByRole("button", { name: "Mời người ấy" })).toBeVisible();
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await expect(an.getByRole("alert")).toContainText("không còn tài khoản");
 });

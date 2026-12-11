@@ -5,6 +5,8 @@ export type Card = {
   /** der, die, das. Chỉ danh từ mới có. */
   article?: string;
   plural?: string;
+  /** Động từ: ngôi er và Perfekt, ví dụ "er spricht, er hat gesprochen". */
+  forms?: string;
   meaning: string;
   example: string;
   exampleMeaning: string;
