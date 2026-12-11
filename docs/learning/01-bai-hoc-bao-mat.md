@@ -62,6 +62,12 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Thế nào:** push rỗng; máy nhận tự lấy bản mã và giải mã. Chỉ hiện câu trong danh sách chọn sẵn (allowlist), nên tin thường không bao giờ lọt ra.
 - **Thử phá:** trong `src/client/miss.ts`, đổi `Object.hasOwn(MISS, value)` thành `value in MISS`. Test nào đỏ, và vì sao?
 
+## 10. "Không biết" khác với "không có"
+
+- **Chặn ai:** không phải kẻ xấu, mà là chính app: tạo nhầm tài khoản thứ hai làm người dùng tưởng mất hết tin nhắn.
+- **Thế nào:** bấm tạo mới thì thử passkey cũ trước. Trình duyệt không nói "bạn hủy" hay "không có passkey", vì nếu nói thì web nào cũng dò được bạn từng dùng trang nào. Còn mất mạng thì app phải báo lỗi, không được coi là người mới.
+- **Thử phá:** trong `findAccount` (`src/client/account.ts`), thay `throw error` bằng `return false`. Test nào đỏ, và người dùng thật sẽ gặp chuyện gì?
+
 ---
 
 ## Vibe coding cho chuẩn

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { recover, replacePasskey, signIn, signUp } from "../account";
+import { findAccount, recover, replacePasskey, signIn, signUp } from "../account";
 import { ApiError } from "../errors";
 import { isIPhone, isStandalone } from "../platform";
 import type { Vault } from "../vault";
@@ -8,10 +8,11 @@ import { useAction } from "../useAction";
 type Props = { hasVault: boolean; onSignedUp: (vault: Vault, code: string) => void; onSignedIn: () => Promise<void> };
 
 export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
-  const [step, setStep] = useState<"start" | "signup" | "signin" | "recover" | "passkey">("start");
+  const [step, setStep] = useState<"start" | "signup" | "recover" | "passkey">("start");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [recoveredName, setRecoveredName] = useState("");
+  const [checking, setChecking] = useState(false);
   const { busy, error, run } = useAction();
   const problem = error && <p className="error" role="alert">{error}</p>;
 
@@ -27,6 +28,7 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
             <li>Chọn <b>Thêm vào MH chính</b></li>
             <li>Mở Seelennah từ màn hình chính</li>
           </ol>
+          <p className="hint">Đã có tài khoản? Cài app xong, đăng nhập bằng Face ID.</p>
         </div>
       </main>
     );
@@ -49,22 +51,9 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
     );
   }
 
-  if (step === "signin") {
-    return (
-      <Form title="Đăng nhập" onBack={() => setStep("start")} onSubmit={() => run(async () => {
-        await signIn();
-        await onSignedIn();
-      })}>
-        {problem}
-        <button type="submit" disabled={busy}>Đăng nhập bằng Face ID</button>
-        <button type="button" className="plain" onClick={() => setStep("recover")}>Dùng mã khôi phục</button>
-      </Form>
-    );
-  }
-
   if (step === "recover") {
     return (
-      <Form title="Khôi phục tài khoản" onBack={() => setStep("signin")} onSubmit={() => run(async () => {
+      <Form title="Khôi phục tài khoản" onBack={() => setStep("start")} onSubmit={() => run(async () => {
         const vault = await recover(code);
         setRecoveredName(vault.name);
         setStep("passkey");
@@ -97,17 +86,22 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
     <main className="page">
       <Intro />
       <div className="actions">
-        {hasVault ? (
-          <>
-            <button type="button" onClick={() => setStep("signin")}>Đăng nhập lại</button>
-            <button type="button" className="plain" onClick={() => setStep("signup")}>Tạo tài khoản khác</button>
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={() => setStep("signup")}>Bắt đầu</button>
-            <button type="button" className="plain" onClick={() => setStep("signin")}>Tôi đã có tài khoản</button>
-          </>
-        )}
+        {problem}
+        {checking && <p className="hint" role="status">Kiểm tra bạn đã có tài khoản chưa…</p>}
+        <button type="button" disabled={busy} onClick={() => run(async () => {
+          await signIn();
+          await onSignedIn();
+        })}>Đăng nhập bằng Face ID</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => setStep("recover")}>Dùng mã khôi phục</button>
+        <button type="button" className="plain" disabled={busy} onClick={() => run(async () => {
+          setChecking(true);
+          try {
+            if (await findAccount()) await onSignedIn();
+            else setStep("signup");
+          } finally {
+            setChecking(false);
+          }
+        })}>Tạo tài khoản mới</button>
       </div>
     </main>
   );
