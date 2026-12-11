@@ -89,6 +89,7 @@ export class RoomDO extends DurableObject<Bindings> {
         return this.receive(peer, input.id, input.box, reply);
       case "loc":
       case "profile":
+      case "streak":
         if (!matches(input.box, BOX)) break;
         return this.storeBlob(peer, input.t, input.box);
     }
@@ -133,7 +134,7 @@ export class RoomDO extends DurableObject<Bindings> {
     await notify(this.env, peer.partner, peer.origin);
   }
 
-  private storeBlob(peer: Peer, kind: "loc" | "profile", box: string) {
+  private storeBlob(peer: Peer, kind: "loc" | "profile" | "streak", box: string) {
     const at = Date.now();
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO blobs (user, kind, at, box) VALUES (?,?,?,?)", peer.user, kind, at, box);
     this.sendTo(peer.partner, { t: kind, from: peer.user, box });

@@ -4,7 +4,9 @@ import { fromUtf8, utf8 } from "./encoding";
 
 const BLOCK = 256;
 
-export type BoxHeader = { room: string; from: string; id: string; kind: "msg" | "loc" | "profile" };
+/** Mỗi người chỉ có một bản mới nhất của mỗi loại này. */
+export type BlobKind = "loc" | "profile" | "streak";
+export type BoxHeader = { room: string; from: string; id: string; kind: "msg" | BlobKind };
 
 const aad = (h: BoxHeader) => JSON.stringify(["seelennah/box/v1", h.room, h.from, h.id, h.kind]);
 
