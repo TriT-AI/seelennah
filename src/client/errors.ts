@@ -27,6 +27,17 @@ export function errorText(error: unknown): string {
   return "Có lỗi xảy ra. Thử lại nhé.";
 }
 
+/** Lỗi lúc đăng nhập: nói rõ nên làm gì tiếp, thay vì chỉ "thử lại". */
+export function signInError(error: unknown): unknown {
+  if (error instanceof ApiError && error.code === "invalid") {
+    return userError("Passkey này không còn tài khoản nào. Dùng mã khôi phục, hoặc tạo tài khoản mới nhé.");
+  }
+  if (error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError")) {
+    return userError("Chưa đăng nhập được. Nếu chưa có tài khoản, bấm “Tạo tài khoản mới”.");
+  }
+  return error;
+}
+
 /** Lỗi có câu chữ dành cho người dùng. */
 export function userError(message: string): Error {
   return Object.assign(new Error(message), { name: "UserError" });

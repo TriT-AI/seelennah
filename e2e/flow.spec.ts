@@ -84,9 +84,9 @@ test("ghép cặp, hai bên thấy cùng bốn hình", async () => {
 });
 
 test("nhắc bật thông báo trong chat; bỏ qua một lần thì chỉ còn trong Cài đặt", async () => {
-  const ask = an.getByText("Bạn chưa bật thông báo cho hội thoại này.");
+  const ask = an.getByText("Bật thông báo để biết khi người ấy nhắn.");
   await expect(ask).toBeVisible();
-  await expect(an.getByRole("button", { name: "Đồng ý" })).toBeVisible();
+  await expect(an.getByRole("button", { name: "Bật", exact: true })).toBeVisible();
   await an.getByRole("button", { name: "Bỏ qua" }).click();
   await expect(ask).toHaveCount(0);
   await an.reload();
@@ -96,7 +96,7 @@ test("nhắc bật thông báo trong chat; bỏ qua một lần thì chỉ còn 
   await an.getByRole("button", { name: "Cài đặt" }).click();
   await expect(an.getByRole("button", { name: "Bật thông báo" })).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
-  await expect(binh.getByText("Bạn chưa bật thông báo cho hội thoại này.")).toBeVisible();
+  await expect(binh.getByText("Bật thông báo để biết khi người ấy nhắn.")).toBeVisible();
 });
 
 test("nhắn tin hai chiều, HTML chỉ là chữ", async () => {
@@ -222,6 +222,50 @@ test("khoảng cách, rồi tắt", async () => {
   await expect(an.getByTestId("distance")).toHaveCount(0);
   await expect(an.getByText("Người ấy chưa bật")).toBeVisible();
   await expect(an.getByText("Bạn đang chia sẻ")).toBeVisible();
+});
+
+test("đang đọc tin cũ mà có tin mới thì được báo", async () => {
+  await binh.getByRole("button", { name: "Quay lại" }).click();
+  await binh.locator(".messages").hover();
+  await binh.mouse.wheel(0, -3000);
+  await binh.waitForTimeout(300);
+  await say(an, "tin mới toanh");
+  await binh.getByRole("button", { name: "Tin mới ↓" }).click();
+  await expect(binh.getByText("tin mới toanh")).toBeInViewport();
+  await expect(binh.getByRole("button", { name: "Tin mới ↓" })).toHaveCount(0);
+  // Trình đọc màn hình biết ai nói.
+  await expect(binh.locator(".bubble").last()).toContainText("An Bí Danh:");
+});
+
+test("server giấu một tin: cảnh báo, và giải thích được", async () => {
+  await an.routeWebSocket(/room\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((data) => {
+      const message = JSON.parse(String(data) === "pong" ? "{}" : String(data));
+      if (message.t === "page") message.messages.splice(3, 1);
+      ws.send(message.t ? JSON.stringify(message) : data);
+    });
+  });
+  await an.reload();
+  await expect(an.getByText("Có thể thiếu tin nhắn")).toBeVisible();
+  await an.getByRole("button", { name: "Nghĩa là gì?" }).click();
+  await expect(an.getByRole("dialog")).toContainText("số thứ tự");
+  await an.getByRole("button", { name: "Đóng" }).click();
+  await expect(an.getByText("Có thể thiếu tin nhắn")).toBeVisible();
+  await an.routeWebSocket(/room\/ws/, (ws) => void ws.connectToServer());
+  await an.reload();
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  await expect(an.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
+});
+
+test("đổi tên gọi: người kia thấy ngay", async () => {
+  await binh.getByRole("button", { name: "Cài đặt" }).click();
+  await binh.getByRole("button", { name: "Đổi tên gọi" }).click();
+  await binh.getByLabel("Tên gọi").fill("Bình Mới Bí Danh");
+  await binh.getByRole("button", { name: "Lưu" }).click();
+  await expect(binh.getByRole("heading", { name: "Bình Mới Bí Danh" })).toBeVisible();
+  await binh.getByRole("button", { name: "Quay lại" }).click();
+  await expect(an.getByRole("heading", { name: "Bình Mới Bí Danh" })).toBeVisible();
 });
 
 test("dò toàn bộ dữ liệu server: không có nội dung, tên, tọa độ hay khóa", async () => {
@@ -437,4 +481,6 @@ test("xóa tài khoản", async () => {
   await an.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
   await expect(an.getByRole("button", { name: "Tạo tài khoản mới" })).toBeVisible();
   await expect(binh.getByRole("button", { name: "Mời người ấy" })).toBeVisible();
+  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await expect(an.getByRole("alert")).toContainText("không còn tài khoản");
 });

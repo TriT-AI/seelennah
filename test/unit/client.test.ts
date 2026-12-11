@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import { expect, test } from "vitest";
 import { ageText, distanceMeters, distanceText } from "../../src/client/distance";
-import { errorText } from "../../src/client/errors";
+import { ApiError, errorText, signInError } from "../../src/client/errors";
 import { hasGap } from "../../src/client/room";
 import { decodeQr } from "../../src/client/qr";
 import { geoErrorText } from "../../src/client/location";
@@ -50,3 +50,9 @@ test("đọc được QR mã mời, ảnh trắng trả null", () => {
   expect(decodeQr(data, width, width)).toBe(text);
   expect(decodeQr(blank(), width, width)).toBeNull();
 });
+
+test.each([
+  ["passkey của tài khoản đã xóa", new ApiError(400, "invalid"), "không còn tài khoản"],
+  ["không có passkey, hoặc hủy", Object.assign(new Error(), { name: "NotAllowedError" }), "Tạo tài khoản mới"],
+  ["mất mạng", new TypeError(), "Kiểm tra mạng"],
+])("đăng nhập hỏng: %s", (_n, error, text) => expect(errorText(signInError(error))).toContain(text));

@@ -1,16 +1,20 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { enablePush, syncPush } from "../../src/client/push";
+import { enablePush, pushTurnedOff, syncPush, turnOffPush } from "../../src/client/push";
 
 const endpoint = "https://web.push.apple.com/abc";
-let permission = "granted", saved: { endpoint: string } | null = null, putStatus = 200, subscribeFails = false;
+let permission = "granted", saved: { endpoint: string; unsubscribe?: () => Promise<void> } | null = null, putStatus = 200, subscribeFails = false;
 const puts: unknown[] = [];
+const deletes: string[] = [];
+let storage = new Map<string, string>();
 const subscribe = vi.fn(async () => {
   if (subscribeFails) throw Object.assign(new Error("x"), { name: "AbortError" });
-  return (saved = { endpoint });
+  return (saved = { endpoint, unsubscribe: async () => { saved = null; } });
 });
 
 beforeEach(() => {
-  permission = "granted"; saved = null; putStatus = 200; subscribeFails = false; puts.length = 0; subscribe.mockClear();
+  permission = "granted"; saved = null; putStatus = 200; subscribeFails = false; puts.length = 0; deletes.length = 0; storage = new Map();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) });
+  subscribe.mockClear();
   const worker = { pushManager: { getSubscription: async () => saved, subscribe } };
   vi.stubGlobal("navigator", { userAgent: "test", serviceWorker: { register: async () => worker, ready: Promise.resolve(worker), getRegistration: async () => worker } });
   const Notification = { get permission() { return permission; }, requestPermission: async () => permission };
@@ -18,6 +22,10 @@ beforeEach(() => {
   vi.stubGlobal("window", { PushManager: class {}, Notification });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (String(url).endsWith("/push/key")) return Response.json({ publicKey: "AAAA" });
+    if (init.method === "DELETE") {
+      deletes.push(String(url));
+      return Response.json({}, { status: putStatus });
+    }
     puts.push(JSON.parse(init.body as string));
     return Response.json({}, { status: putStatus });
   });
@@ -51,4 +59,27 @@ test("đăng ký hỏng thì người dùng thấy lý do thật", async () => {
   subscribeFails = true;
   expect(await syncPush()).toBe(false);
   await expect(enablePush()).rejects.toMatchObject({ name: "UserError", message: expect.stringContaining("AbortError") });
+});
+
+test("tắt thông báo: server quên máy này, mở lại app không tự bật", async () => {
+  await enablePush();
+  await turnOffPush();
+  expect(deletes).toEqual(["/api/push"]);
+  expect(saved).toBeNull();
+  puts.length = 0;
+  expect(await syncPush()).toBe(false);
+  expect(puts).toEqual([]);
+});
+
+test("tắt rồi bật lại được", async () => {
+  await turnOffPush();
+  await enablePush();
+  expect(pushTurnedOff()).toBe(false);
+  expect(await syncPush()).toBe(true);
+});
+
+test("tắt mà server không nghe: báo lỗi, không nói dối là đã tắt", async () => {
+  putStatus = 500;
+  await expect(turnOffPush()).rejects.toThrow();
+  expect(pushTurnedOff()).toBe(false);
 });

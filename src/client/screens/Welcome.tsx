@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { findAccount, recover, replacePasskey, signIn, signUp } from "../account";
-import { ApiError } from "../errors";
+import { ApiError, signInError } from "../errors";
 import { isIPhone, isStandalone } from "../platform";
 import type { Vault } from "../vault";
 import { useAction } from "../useAction";
@@ -97,7 +97,7 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
         {problem}
         {checking && <p className="hint" role="status">Kiểm tra bạn đã có tài khoản chưa…</p>}
         <button type="button" disabled={busy} onClick={() => run(async () => {
-          await signIn();
+          await signIn().catch((e) => { throw signInError(e); });
           await onSignedIn();
         })}>Đăng nhập bằng Face ID</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => setStep("recover")}>Dùng mã khôi phục</button>
