@@ -66,7 +66,7 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 
 - **Chặn ai:** không phải kẻ xấu, mà là chính app: tạo nhầm tài khoản thứ hai làm người dùng tưởng mất hết tin nhắn.
 - **Thế nào:** trong lúc bạn nhập tên, bàn phím gợi ý passkey cũ nếu máy có. Web không hề biết gợi ý có hiện hay không, vì nếu biết thì web nào cũng dò được bạn từng dùng trang nào.
-- **Cách cũ, và vì sao bỏ:** xem bài 23.
+- **Cách cũ, và vì sao bỏ:** xem bài 25.
 - **Thử phá:** trong `suggestAccount` (`src/client/account.ts`), bỏ dòng `if (stop.aborted) return false`. Test nào đỏ, và người dùng thật sẽ gặp chuyện gì?
 
 ## 11. "Bạn là ai" khác với "bạn mở được gì"
@@ -181,9 +181,7 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Liên hệ bảo mật:** kẻ tấn công luôn tìm đúng trường hợp bạn không thử. Thử được hết thì thử hết.
 - **Thử phá:** trong `sameMeaning` (`src/study/quiz.ts`), chỉ giữ `a === b`. Test nào đỏ, và từ nào bị bắt?
 
----
-
-## 23. Mã QR lạ: ai quét thì người đó đăng nhập
+## 25. Mã QR lạ: ai quét thì người đó đăng nhập
 
 - **Chuyện thật:** người mới tinh bấm "Tạo tài khoản mới" mà iPhone đòi quét QR. Lỗi do app: nó hỏi passkey cũ trước, mà máy chưa có passkey nào thì iPhone chỉ còn cách mời dùng máy khác.
 - **Chặn ai:** người quét hộ, kể cả người tốt. Quét lúc *tạo* thì passkey nằm trên máy họ, họ vào được tài khoản của bạn mãi. Quét lúc *đăng nhập* thì ngược lại: họ vừa đưa tài khoản của chính họ sang máy bạn.
@@ -191,6 +189,16 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Giới hạn:** đây là lời *xin* trình duyệt, server không kiểm chứng được. Nó chặn người dùng thật lỡ tay, không chặn người tự sửa trình duyệt của mình, mà người đó cũng chỉ hại được chính mình.
 - **Bài học thêm:** chữa một lỗi (trùng tài khoản) bằng cách làm khó người mới là chữa sai chỗ. Và đoán không chắc thì chỉ nên hướng dẫn, đừng chặn.
 - **Thử phá:** trong `src/worker/auth.ts`, bỏ dòng `preferredAuthenticatorType`. Test nào đỏ?
+
+## 26. Đóng cửa chưa phải là thôi nghe
+
+- **Chuyện gì:** đăng xuất một máy thì server đóng kết nối của nó. Nhưng đóng chỉ nghĩa là server thôi *nói*; máy kia vẫn *gửi* tới được, và server vẫn làm theo.
+- **Chặn ai:** kẻ đang cầm máy bạn vừa đăng xuất từ xa. Họ sửa app để lờ đi tín hiệu đóng, rồi gửi tin, đổi tên, xóa vị trí dưới tên bạn.
+- **Thế nào:** kết nối không còn mở thì bỏ qua mọi thứ nó gửi, kiểm tra ngay dòng đầu, trước khi đọc nội dung.
+- **Manh mối:** một dòng lỗi vô hại trong log CI, "send() after close()". Vá bằng `try/catch` thì hết lỗi nhưng lỗ hổng còn nguyên. Lỗi lạ là để hỏi vì sao, không phải để giấu.
+- **Thử phá:** trong `webSocketMessage` (`src/worker/RoomDO.ts`), bỏ dòng kiểm tra `readyState`. Test nào đỏ?
+
+---
 
 ## Vibe coding cho chuẩn
 

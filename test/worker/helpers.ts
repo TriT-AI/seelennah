@@ -46,15 +46,16 @@ export async function pairUp(a: User, b: User): Promise<string> {
 export class Socket {
   inbox: any[] = [];
   closed: number | null = null;
-  private constructor(readonly ws: WebSocket) {
+  private constructor(readonly ws: WebSocket, stubborn: boolean) {
     ws.addEventListener("message", (e) => { if (e.data !== "pong") this.inbox.push(JSON.parse(e.data as string)); });
     ws.addEventListener("close", (e) => { this.closed = e.code; });
-    ws.accept();
+    ws.accept({ allowHalfOpen: stubborn });
   }
-  static async open(user: User): Promise<Socket> {
+  /** `stubborn`: máy bị sửa, server đóng kết nối rồi mà vẫn gửi tiếp. */
+  static async open(user: User, stubborn = false): Promise<Socket> {
     const res = await request("GET", "/api/room/ws", { user, headers: { Upgrade: "websocket" } });
     if (!res.webSocket) throw new Error(`status ${res.status}`);
-    return new Socket(res.webSocket);
+    return new Socket(res.webSocket, stubborn);
   }
   send(data: unknown) { this.ws.send(typeof data === "string" ? data : JSON.stringify(data)); }
   async next(type: string): Promise<any> {

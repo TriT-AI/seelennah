@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { Socket, b64, newUser, pairUp, request } from "./helpers";
@@ -105,6 +105,33 @@ test("mở máy mới thì kết nối cũ bị ngắt", async () => {
   const { a, wa } = await couple();
   await Socket.open(a);
   expect(await wa.waitClosed()).toBe(4001);
+});
+
+test.each([
+  ["đã đăng xuất", 4002, false],
+  ["đã đăng xuất, phòng vừa ngủ dậy", 4002, true],
+  ["đã bị máy mới thay", 4001, false],
+  ["đã bị máy mới thay, phòng vừa ngủ dậy", 4001, true],
+])("máy %s mà vẫn cố gửi: không gì lọt vào phòng", async (_name, code, asleep) => {
+  const a = await newUser(), b = await newUser();
+  const room = await pairUp(a, b);
+  const thief = await Socket.open(a, true), wb = await Socket.open(b);
+  thief.send({ t: "loc", box: "AAAA" });
+  await wb.next("loc");
+  if (code === 4002) await request("POST", "/api/auth/logout", { user: a, body: {} });
+  else await Socket.open(a);
+  expect(await thief.waitClosed()).toBe(code);
+  if (asleep) await evictDurableObject(env.ROOMS.getByName(room));
+
+  for (const attack of [msg(), { t: "loc", box: "BBBB" }, { t: "profile", box: "BBBB" }, { t: "locoff" }, { t: "sync" }, "không phải json"]) thief.send(attack);
+  await new Promise((r) => setTimeout(r, 100));
+
+  const saved = await runInDurableObject(env.ROOMS.getByName(room), (_o: any, s: DurableObjectState) => ({
+    messages: s.storage.sql.exec("SELECT id FROM messages").toArray(),
+    blobs: s.storage.sql.exec("SELECT kind, box FROM blobs").toArray(),
+  }));
+  expect(saved).toEqual({ messages: [], blobs: [{ kind: "loc", box: "AAAA" }] });
+  expect(wb.inbox.filter((m) => m.t !== "presence")).toEqual([]);
 });
 
 test("vị trí: chỉ giữ bản mới nhất, tắt là xóa", async () => {
