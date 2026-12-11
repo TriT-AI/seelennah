@@ -11,14 +11,16 @@ concurrency:
 env:
   WRANGLER_SEND_METRICS: "false"
 jobs:
-  test:
+  unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -26,11 +28,45 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm test
-      - run: npx playwright install --with-deps webkit chromium
-      - run: npm run e2e
+
+  # Không dùng --with-deps: nó tải 177 MB qua apt, có hôm treo 10 phút. Chromium đã đủ thư viện sẵn trên runner.
+  e2e-chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci
+      - run: npx playwright install --no-shell chromium
+      - run: npx playwright test --project chromium
+
+  # WebKit thiếu nhiều thư viện, nên chạy trong image có sẵn của Playwright, đúng phiên bản trong package-lock.
+  e2e-webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci
+      - run: |
+          version=$(node -p 'require("@playwright/test/package.json").version')
+          docker run --rm --init --ipc=host --user "$(id -u):$(id -g)" -e CI -e HOME=/tmp -e WRANGLER_SEND_METRICS \
+            -v "$PWD:$PWD" -w "$PWD" "mcr.microsoft.com/playwright:v$version-resolute" npx playwright test --project webkit
+
+  # Luật của nhánh main chỉ nhìn tên "test". Phải là always(): job bị bỏ qua được GitHub tính là xanh.
+  test:
+    if: always()
+    needs: [unit, e2e-chromium, e2e-webkit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - if: join(needs.*.result) != 'success,success,success'
+        run: exit 1
 
   secrets:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
