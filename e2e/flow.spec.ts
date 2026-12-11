@@ -123,8 +123,10 @@ test("khoảng cách, rồi tắt", async () => {
   const sheet = an.getByRole("dialog");
   await expect(sheet).toContainText("Bình Bí Danh gửi vị trí: vừa xong");
   await expect(sheet).toContainText("Bạn gửi vị trí: vừa xong");
+  // Đứng yên một lúc rồi mới bấm: GPS không báo gì mới nhưng vẫn phải gửi được.
+  await an.waitForTimeout(11_000);
   await sheet.getByRole("button", { name: "Gửi vị trí của tôi ngay" }).click();
-  await expect(sheet.getByText("Đã gửi ✓")).toBeVisible();
+  await expect(sheet.getByText("Đã gửi ✓")).toBeVisible({ timeout: 15_000 });
   await sheet.getByRole("button", { name: "Đóng" }).click();
   await expect(sheet).toHaveCount(0);
 
