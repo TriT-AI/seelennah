@@ -15,6 +15,12 @@ test("đăng ký mở: không cần mã, passkey bắt buộc Face ID", async ()
   expect(options.rp.id).toBe("app.test");
 });
 
+test("tạo passkey: chỉ trên máy này, không nhờ máy người khác quét QR", async () => {
+  const { options } = await (await post("/api/auth/signup/options", {})).json<any>();
+  expect(options.authenticatorSelection.authenticatorAttachment).toBe("platform");
+  expect(options.hints).toEqual(["client-device"]);
+});
+
 test("hết hạn mức đăng ký trong ngày", async () =>
   expect((await post("/api/auth/signup/options", {}, undefined, { DAILY_SIGNUPS: "0" })).status).toBe(429));
 
