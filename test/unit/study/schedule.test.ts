@@ -1,37 +1,30 @@
 import { expect, test } from "vitest";
-import { type CardState, grade, isDue, plan, preview } from "../../../src/study/schedule";
+import { type CardState, grade, isDue, isSoon } from "../../../src/study/schedule";
 
-const now = new Date("2026-12-11T10:00:00Z");
+const now = new Date(2026, 11, 11, 10, 0);
 const later = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
-const cards = ["a", "b", "c", "d"].map((id) => ({ id }));
+const known = grade(grade(undefined, 3, now), 3, now);
 
-test("càng dễ thì càng lâu mới gặp lại", () => {
-  const { 1: again, 2: hard, 3: good, 4: easy } = preview(undefined, now);
-  expect(again < hard && hard < good && good < easy).toBe(true);
-  expect(grade(undefined, 4, now).due).toBe(easy);
-});
-
-test("quên thì gặp lại ngay trong lượt học", () => {
-  const state = grade(undefined, 1, now);
-  expect(isDue(state, now)).toBe(false);
-  expect(isDue(state, later(5))).toBe(true);
+test("nhớ thì lâu mới gặp lại, quên thì gặp lại ngay trong lượt học", () => {
+  expect(isSoon(grade(undefined, 1, now), now)).toBe(true);
+  expect(isSoon(grade(undefined, 3, now), now)).toBe(true); // từ mới phải qua thêm một lần nữa
+  expect(isSoon(known, now)).toBe(false);
+  expect(grade(known, 3, later(60 * 24 * 3)).due).toBeGreaterThan(grade(known, 1, later(60 * 24 * 3)).due);
 });
 
 test("trạng thái cất đi lấy lại vẫn y nguyên", () => {
-  const state = grade(grade(undefined, 4, now), 1, later(60 * 24 * 10));
+  const state = grade(known, 1, later(60 * 24 * 10));
   const copy = JSON.parse(JSON.stringify(state)) as CardState;
   expect(grade(copy, 3, later(60 * 24 * 11))).toEqual(grade(state, 3, later(60 * 24 * 11)));
 });
 
-test("từ tới hạn lâu nhất lên trước, từ mới theo thứ tự bài và có giới hạn", () => {
-  const states = { b: grade(undefined, 1, later(-10)), c: grade(undefined, 1, later(-60)) };
-  expect(plan(cards, states, now, 1)).toEqual({ due: ["c", "b"], fresh: ["a"] });
-  expect(plan(cards, states, now, 0).fresh).toEqual([]);
-  expect(plan(cards, states, now, -3).fresh).toEqual([]);
+test("tới hạn tính theo ngày: sáng có từ nào thì cả ngày có từ đó, không lát lát lại thêm một từ", () => {
+  const state = { ...known, due: new Date(2026, 11, 13, 22, 15).getTime() };
+  expect(isDue(state, new Date(2026, 11, 12, 23, 59))).toBe(false);
+  expect(isDue(state, new Date(2026, 11, 13, 0, 1))).toBe(true);
 });
 
-test("từ chưa tới hạn thì không bắt ôn", () =>
-  expect(plan(cards, { a: grade(undefined, 4, now) }, now, 0).due).toEqual([]));
-
-test("từ sẽ tới hạn trong hôm nay chưa tính, để không hiện con số sắp tới", () =>
-  expect(plan(cards, { a: grade(undefined, 3, now) }, later(1), 0).due).toEqual([]));
+test("trạng thái chấm Khó, Dễ của bản cũ vẫn dùng được", () => {
+  const old = grade(undefined, 4 as never, now);
+  expect(grade(old, 3, later(60 * 24 * 8)).due).toBeGreaterThan(later(60 * 24 * 8).getTime());
+});
