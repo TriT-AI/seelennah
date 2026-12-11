@@ -163,6 +163,23 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Xóa dòng chưa đủ:** khóa đã nằm trong file thì có thể còn trong bản sao lưu máy. Xong việc thì thu hồi khóa trên trang Vercel, và đặt hạn mức chi tiêu từ đầu.
 - **Thử phá:** chạy `npm run build`, rồi `grep -r VERCEL_AI dist`. Có thấy gì không? Nếu đổi tên khóa thành `VITE_...` và dùng trong `src/client` thì sao?
 
+## 23. Muốn khoe chuỗi ngày, không cần kể từng ngày
+
+- **Chuyện gì:** lửa chung cần biết người kia đã học những ngày nào. Cách dễ nhất là gửi cả danh sách, và bản thiết kế đầu cũng định vậy.
+- **Lộ gì:** người kia thấy hết ngày nào bạn lười. Server không đọc được, nhưng bản mã cứ dài dần ra, nên **nhìn cỡ là đoán được số ngày**.
+- **Thế nào:** chỉ gửi ngày đầu và ngày cuối của chuỗi. Phần chung là đoạn giao nhau, tính ra vẫn đúng. Gửi ít hơn thì vừa kín hơn vừa dễ code hơn.
+- **Bạn cũng có thể là kẻ tấn công:** người kia sửa app để khai đã học từ năm 1970. Nhưng đoạn giao không bao giờ dài hơn chuỗi của chính bạn, nên khai gian vô ích. Thiết kế tốt là khiến nói dối không được lợi gì.
+- **Vẫn lộ:** server thấy *lúc nào* có bản mới, nên đoán được giờ bạn học xong. Đó là metadata, mã hóa không giấu được.
+- **Cái bẫy đổi máy:** máy mới chưa có tiến độ mà vội gửi chuỗi rỗng là xóa mất lửa của cả hai. Nên phải đọc bản đang có trước, rồi mới ghi.
+- **Thử phá:** trong `shareRun` (`src/client/room.ts`), bỏ `!this.paged ||`. Rồi trong `parseRun` (`src/study/days.ts`), bỏ `&& to <= shift(today, 1)`. Test nào đỏ?
+
+## 24. Dữ liệu sai cũng là lỗi, dù code đúng
+
+- **Chuyện gì:** câu kiểm tra lấy ba nghĩa khác làm đáp án sai. Bộ thẻ có 56 nghĩa dùng chung, ví dụ "tạm biệt" là cả *tschüs* lẫn *Auf Wiedersehen*. Bốc bừa thì có câu hai đáp án đúng, và app mắng người trả lời đúng.
+- **Thế nào:** test chạy qua **mọi** thẻ, không chỉ vài thẻ ví dụ. Vài thẻ ví dụ thì lúc nào cũng đẹp.
+- **Liên hệ bảo mật:** kẻ tấn công luôn tìm đúng trường hợp bạn không thử. Thử được hết thì thử hết.
+- **Thử phá:** trong `sameMeaning` (`src/study/quiz.ts`), chỉ giữ `a === b`. Test nào đỏ, và từ nào bị bắt?
+
 ---
 
 ## Vibe coding cho chuẩn

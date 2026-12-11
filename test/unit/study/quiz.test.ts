@@ -17,6 +17,19 @@ test("thẻ nào cũng ra bốn nghĩa, đúng một nghĩa đúng", () => {
   }
 });
 
+test("mọi thẻ: đáp án sai không bao giờ là một nghĩa của chính từ đó", () => {
+  // Cố ý không dùng sameMeaning, để hàm đó hỏng thì test này vẫn bắt được.
+  const senses = (meaning: string) => meaning.replace(/ *\(.*?\)/g, "").split(/[;,] */).map((sense) => sense.trim()).filter(Boolean);
+  for (const { cards: pool } of lessons) {
+    for (const card of pool) {
+      for (let i = 0; i < 20; i++) {
+        const wrong = quizChoices(card, pool).filter((choice) => choice !== card.meaning);
+        expect(wrong.flatMap(senses).filter((sense) => senses(card.meaning).includes(sense)), card.word).toEqual([]);
+      }
+    }
+  }
+});
+
 test("nghĩa viết khác nhau mà vẫn là một thì không đem ra làm đáp án sai", () => {
   expect(sameMeaning("tạm biệt (thân mật)", "tạm biệt (lịch sự)")).toBe(true);
   expect(sameMeaning("vợ, phụ nữ", "vợ")).toBe(true);

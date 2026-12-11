@@ -375,6 +375,17 @@ async function finishLesson(page: Page) {
   for (let i = 0; i < 80 && (await page.locator(".study__word").isVisible()); i++) await doCard(page);
 }
 
+/** Ghi lại cao độ các tiếng app phát ra. */
+const listen = (page: Page) => page.evaluate(() => {
+  const heard: number[] = ((window as any).heard = []);
+  const ramp = AudioParam.prototype.exponentialRampToValueAtTime;
+  AudioParam.prototype.exponentialRampToValueAtTime = function (value, at) {
+    if (value > 1) heard.push(value); // dưới 1 là độ to
+    return ramp.call(this, value, at);
+  };
+});
+const heard = (page: Page): Promise<number[]> => page.evaluate(() => (window as any).heard.splice(0));
+
 test("học thẻ: tự học, kiểm tra, xong 10 từ thì app thôi nhắc", async () => {
   await an.getByRole("button", { name: "Học", exact: true }).click();
   await expect(an.getByText("Cùng Bình Bí Danh nhóm lửa nhé")).toBeVisible();
@@ -418,19 +429,29 @@ test("học thẻ: tự học, kiểm tra, xong 10 từ thì app thôi nhắc", 
   // Một lát sau thì bị kiểm tra. Trả lời sai thì thấy đáp án, và phải học lại.
   while (!(await isQuiz(an))) await doCard(an);
   await shot(an, "5-quiz");
+  await listen(an);
   const asked = await cardOf(an);
   const choices = await an.getByRole("group", { name: "Nghĩa là gì?" }).getByRole("button").allInnerTexts();
   expect(choices).toHaveLength(4);
   const before = await bar(an);
   await tap(an, choices.find((choice) => choice !== asked.meaning)!);
   await expect(an.getByText("Nhớ lại nè")).toBeVisible();
+  const wrong = await heard(an);
   await expect(an.getByText(asked.example)).toBeVisible();
   expect(await bar(an)).toBeGreaterThan(before);
   await shot(an, "6-quiz-wrong");
   await tap(an, "Tiếp");
 
+  // Sai thì tiếng trầm xuống; đúng thì tiếng cao lên, khác hẳn nhau.
+  while (!(await isQuiz(an))) await doCard(an);
+  await heard(an);
+  await doCard(an);
+  const right = await heard(an);
+  expect(wrong.length).toBeGreaterThan(0);
+  expect(Math.min(...right)).toBeGreaterThan(Math.min(...wrong));
+
   // Thoát giữa chừng rồi vào lại: còn đúng số từ chưa xong.
-  for (let i = 0; i < 8; i++) await doCard(an);
+  for (let i = 0; i < 5; i++) await doCard(an);
   await an.getByRole("button", { name: "Dừng học" }).click();
   const left = Number((await an.getByRole("button", { name: /^Học tiếp, còn/ }).innerText()).match(/\d+/)![0]);
   expect(left).toBeGreaterThan(0);
@@ -537,7 +558,13 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
   await an.getByRole("button", { name: "Tắt âm thanh" }).click();
   await an.reload();
   await an.getByRole("button", { name: /^Học,/ }).click();
+  await listen(an);
+  await an.getByRole("button", { name: /Nhà ở/ }).click();
+  await reveal(an);
+  expect(await heard(an)).toEqual([]);
+  await an.getByRole("button", { name: "Dừng học" }).click();
   await an.getByRole("button", { name: "Bật âm thanh" }).click();
+  expect((await heard(an)).length).toBeGreaterThan(0);
   await an.getByRole("button", { name: "Quay lại" }).click();
 
   async function fits() {

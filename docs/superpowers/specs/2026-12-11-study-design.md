@@ -1,7 +1,7 @@
 # Thiết kế: học ngoại ngữ cho hai người
 
 - Ngày: 2026-12-11
-- Trạng thái: đã duyệt
+- Trạng thái: đã duyệt. Chấm thẻ, màn hình học và cách gửi streak nay theo [bản mới](2026-12-11-study-ux-design.md).
 
 **[Chủ dự án]** là điều chủ dự án đã quyết định. **[Đề xuất]** là điều người viết thiết kế tự chọn, có thể đổi khi duyệt.
 
