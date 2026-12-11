@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { type Ask, AskScreen } from "../Ask";
 import { newRecoveryCode, recover, replacePasskey, withFreshSignIn } from "../account";
 import { FaceIdScreen, faceIdOn } from "../FaceId";
 import { type Me, api } from "../api";
@@ -6,14 +7,13 @@ import { disablePush, enablePush, syncPush } from "../push";
 import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
 import { saveMiss } from "../miss";
-import { type LocationSharing, MissSheet } from "./Chat";
+import { LocationConsent, type LocationSharing, MissSheet } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
 
 type Props = {
   vault: Vault; me: Me; reload: () => Promise<void>; onBack: () => void; onNewCode: (vault: Vault, code: string) => void;
   pair?: { partner: string; location: LocationSharing };
 };
-type Ask = { title: string; text: string; action: string; run: () => Promise<unknown> };
 
 export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: Props) {
   const { busy, error, run } = useAction();
@@ -55,32 +55,10 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
   if (askFaceId) return <FaceIdScreen userId={me.userId} onDone={async () => { await reload(); setAskFaceId(false); }} />;
 
   if (askLocation && pair) {
-    return (
-      <main className="page">
-        <Header title="Chia sẻ khoảng cách?" onBack={() => setAskLocation(false)} />
-        <div className="stack">
-          <p>Khi bạn mở app, vị trí được mã hóa rồi gửi cho {pair.partner}. Máy chủ không đọc được.</p>
-          <p className="warning">App chỉ hiện khoảng cách, nhưng máy {pair.partner} nhận được vị trí chính xác của bạn. Chỉ bật với người bạn tin.</p>
-          <button type="button" onClick={() => { pair.location.set(true); setAskLocation(false); onBack(); }}>Bật khoảng cách</button>
-          <button type="button" className="plain" onClick={() => setAskLocation(false)}>Không</button>
-        </div>
-      </main>
-    );
+    return <LocationConsent partner={pair.partner} onYes={() => { pair.location.set(true); onBack(); }} onNo={() => setAskLocation(false)} />;
   }
 
-  if (ask) {
-    return (
-      <main className="page">
-        <Header title={ask.title} onBack={() => setAsk(null)} />
-        <div className="stack">
-          <p>{ask.text}</p>
-          {problem}
-          <button type="button" className="danger" disabled={busy} onClick={() => run(ask.run)}>{ask.action}</button>
-          <button type="button" className="plain" onClick={() => setAsk(null)}>Không</button>
-        </div>
-      </main>
-    );
-  }
+  if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
 
   return (
     <main className="page">

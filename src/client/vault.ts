@@ -1,5 +1,8 @@
 import { fromUtf8, utf8 } from "../crypto/encoding";
 
+/** Tin chưa gửi xong, đã mã hóa bằng khóa cặp. */
+export type Outgoing = { id: string; box: string };
+
 /** Dữ liệu bí mật trên máy này. Không bao giờ gửi lên server ở dạng đọc được. */
 export type Vault = {
   userId: string;
@@ -13,6 +16,8 @@ export type Vault = {
   /** Số thứ tự tin lớn nhất đã thấy của mỗi người, để phát hiện server giấu tin. */
   seen: Record<string, Record<string, number>>;
   codeConfirmed: boolean;
+  /** Tin chưa gửi xong của mỗi phòng, để app có bị tắt cũng không mất. */
+  outbox?: Record<string, Outgoing[]>;
 };
 
 function database(): Promise<IDBDatabase> {

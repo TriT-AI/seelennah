@@ -180,3 +180,57 @@ test("khóa giữa chừng: ngắt kết nối và không báo đã nhận tin",
   expect(ws.count("got")).toBe(0);
   room.stop();
 });
+
+const mine = async (id: string, n: number, text: string) => ({ id, box: await sealBox(key, { room: "r", from: "an", id, kind: "msg" }, { n, text }) });
+function reopen(outbox: { id: string; box: string }[]) {
+  const saved: { id: string; box: string }[][] = [];
+  const room = new Room({ roomId: "r", key: toBase64Url(key), userId: "an", partnerId: "binh", name: "An", seen: {}, onSeen: () => {}, onClosed: () => {}, outbox, onOutbox: (list) => saved.push(list) });
+  room.start();
+  const ws = sockets.at(-1)!;
+  ws.onopen!();
+  return { room, ws, saved };
+}
+
+test("tin chưa gửi được cất lại, gửi xong mới bỏ", async () => {
+  const { room, ws, saved } = reopen([]);
+  ws.reply(page("latest", []));
+  await settle();
+  await room.sendText("đừng mất nhé");
+  const { id, box } = ws.sent.find((m) => m.t === "msg");
+  expect(saved.at(-1)).toEqual([{ id, box }]);
+  ws.reply({ t: "ack", id, seq: 1, at: 1 });
+  await settle();
+  expect(saved.at(-1)).toEqual([]);
+});
+
+test("app bị tắt giữa chừng: mở lại thì tự gửi tin còn kẹt, đúng thứ tự", async () => {
+  const { room, ws } = reopen([await mine("id-ket-1", 1, "một"), await mine("id-ket-2", 2, "hai")]);
+  expect(ws.count("msg")).toBe(0); // chưa biết server có gì thì chưa gửi
+  ws.reply(page("latest", []));
+  await settle();
+  expect(new Set(ws.sent.filter((m) => m.t === "msg").map((m) => m.id))).toEqual(new Set(["id-ket-1"])); // tin hai chờ tin một
+  ws.reply({ t: "ack", id: "id-ket-1", seq: 1, at: 1 });
+  await settle();
+  expect(ws.sent.filter((m) => m.t === "msg").at(-1).id).toBe("id-ket-2");
+  expect(room.getSnapshot().messages.map((m) => [m.text, m.n])).toEqual([["một", 1], ["hai", 2]]);
+});
+
+test("server đã nhận tin kẹt từ trước: không gửi lần hai", async () => {
+  const { ws, saved } = reopen([await mine("id-an-1", 1, "một")]);
+  ws.reply(page("latest", [await wire(1, "an", "id-an-1", 1)]));
+  await settle();
+  expect(ws.count("msg")).toBe(0);
+  expect(saved.at(-1)).toEqual([]);
+});
+
+test("máy khác đã dùng mất số thứ tự: đánh số lại, không báo động giả", async () => {
+  const { room, ws } = reopen([await mine("id-ket-1", 1, "một")]);
+  ws.reply(page("latest", [await wire(1, "an", "id-may-khac", 1)]));
+  await settle();
+  const sent = ws.sent.find((m) => m.t === "msg");
+  expect(sent.id).not.toBe("id-ket-1"); // id cũ mà server từng nhận thì số mới sẽ bị lệch
+  ws.reply({ t: "ack", id: sent.id, seq: 2, at: 2 });
+  await settle();
+  expect(room.getSnapshot().messages.map((m) => m.n)).toEqual([1, 2]);
+  expect(room.getSnapshot().tampered).toBe(false);
+});

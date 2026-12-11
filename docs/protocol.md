@@ -48,6 +48,7 @@ Sau bước 3, A chỉ chấp nhận đúng pubB đã lộ khóa cho. Server đ�
 XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc` hoặc `profile`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
 
 - `msg`: `{n, text}`; `n` là bộ đếm tăng dần của người gửi.
+  Tin chưa gửi xong được cất trên máy dưới dạng bản mã. Mở lại app thì chờ tải tin mới nhất rồi mới gửi. Nếu `n` đã có tin khác dùng thì đánh số lại và dùng id mới.
 - `loc`: `{t, lat, lon, acc}`; máy nhận bỏ qua bản có `t` cũ hơn bản đã thấy.
 - `profile`: `{name}`.
 

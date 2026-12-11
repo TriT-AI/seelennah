@@ -12,11 +12,22 @@ import { QrCode, QrScanner } from "./Qr";
 import { Form, Header } from "./Welcome";
 
 type View = { commit: string; join?: JoinMessage; reveal?: RevealMessage; iConfirmed: boolean; done: boolean };
-type Session = { id: string; secret: string; invite?: Invite; join?: Join; commit: string };
+type Session = { id: string; secret: string; invite?: Invite; join?: Join; commit: string; endsAt?: number };
 type Props = { mode: "invite" | "join"; onDone: () => Promise<void>; onBack: () => void };
 
 const POLL_MS = 2000;
+const LIFETIME_MS = 10 * 60_000; // khớp với InviteDO; tính theo giờ máy này, phòng khi lệch giờ server
 const TAMPERED = "Mã mời có dấu hiệu bị can thiệp. Hãy tạo mã mới.";
+
+function Countdown({ endsAt }: { endsAt: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.max(0, Math.ceil((endsAt - now) / 1000));
+  return <b>Còn {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</b>;
+}
 
 export function PairScreen({ mode, onDone, onBack }: Props) {
   const [session, setSession] = useState<Session | null>(null);
@@ -32,7 +43,7 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
   const invite = () => run(async () => {
     const invite = await createInvite();
     const { id } = await api<{ id: string }>("POST", "/invites", { commit: invite.commit });
-    setSession({ id, secret: invite.secret, commit: invite.commit, invite });
+    setSession({ id, secret: invite.secret, commit: invite.commit, invite, endsAt: Date.now() + LIFETIME_MS });
   });
 
   const join = (code: string) => run(async () => {
@@ -144,7 +155,7 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
             <>
               <QrCode text={code} />
               <p>Người ấy mở Seelennah, chọn <b>Tôi có mã mời</b> rồi quét.</p>
-              <p className="hint">Mã dùng một lần, hết hạn sau 10 phút. Giữ màn hình này mở.</p>
+              <p className="hint">Mã dùng một lần. Đừng tắt hẳn app, tắt là phải tạo mã khác. <Countdown endsAt={session.endsAt!} /></p>
               <button type="button" className="plain" onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied(true))}>
                 {copied ? "Đã sao chép" : "Sao chép mã"}
               </button>
@@ -160,7 +171,7 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
     return (
       <main className="page page--center" aria-busy="true">
         <h1>Đang kết nối…</h1>
-        <p>Người ấy cần giữ màn hình mã mời mở.</p>
+        <p>Người ấy cần giữ màn hình mã mời mở. Chờ lâu quá thì nhờ họ tạo mã mới.</p>
         <button type="button" className="plain" onClick={leave}>Hủy</button>
       </main>
     );

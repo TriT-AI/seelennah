@@ -70,6 +70,7 @@ test("ghép cặp, hai bên thấy cùng bốn hình", async () => {
   expect(await an.evaluate(() => navigator.clipboard.readText())).toBe("http://localhost:4173");
   await an.getByRole("button", { name: "Tạo mã mời" }).click();
   await expect(an.getByRole("img", { name: "Mã QR mời ghép cặp" })).toBeVisible();
+  await expect(an.getByText(/Còn (10:00|9:\d\d)/)).toBeVisible();
   const code = (await an.getByTestId("invite-code").textContent())!;
   await binh.getByRole("button", { name: "Tôi có mã mời" }).click();
   await binh.getByLabel("Hoặc dán mã").fill(code);
@@ -132,6 +133,7 @@ test("mất mạng: tin chờ, rồi tự gửi đúng thứ tự khi có lại"
   await an.routeWebSocket(/room\/ws/, (ws) => { if (cut) void ws.close({ code: 1011 }); else ws.connectToServer(); });
   await an.reload();
   await expect(an.getByText("Đang kết nối…")).toBeVisible();
+  await expect(an.getByText("Đang mở tin nhắn…")).toBeVisible();
   await expect(an.getByRole("heading", { name: "Người ấy" })).toBeVisible();
   cut = false;
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible({ timeout: 20_000 });
@@ -140,13 +142,48 @@ test("mất mạng: tin chờ, rồi tự gửi đúng thứ tự khi có lại"
   await expect(binh.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
 });
 
+test("app bị tắt khi tin chưa gửi: mở lại thì tự gửi", async () => {
+  let swallow = true;
+  await an.routeWebSocket(/room\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((data) => { if (!(swallow && String(data).includes('"t":"msg"'))) server.send(data); });
+  });
+  await an.reload();
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  await say(an, "tin bị kẹt");
+  await expect(an.getByText("Đang gửi…")).toBeVisible();
+  await an.waitForTimeout(300);
+  swallow = false;
+  await an.reload();
+  await expect(binh.getByText("tin bị kẹt")).toBeVisible();
+  await expect(an.getByText("tin bị kẹt")).toHaveCount(1);
+  await expect(binh.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
+});
+
+test("mở Cài đặt rồi quay lại: không mất tin đang soạn", async () => {
+  await an.getByLabel("Tin nhắn mới").fill("đang viết dở");
+  await an.getByRole("button", { name: "Cài đặt" }).click();
+  await an.getByRole("button", { name: "Quay lại" }).click();
+  await expect(an.getByLabel("Tin nhắn mới")).toHaveValue("đang viết dở");
+  await an.getByLabel("Tin nhắn mới").fill("");
+});
+
 test("khoảng cách, rồi tắt", async () => {
   for (const page of [an, binh]) {
     await page.getByRole("button", { name: "Bật khoảng cách" }).click();
-    await page.getByRole("button", { name: "Bật khoảng cách" }).click();
+    await expect(page.getByText("nhận được vị trí chính xác của bạn")).toBeVisible();
     await page.getByRole("button", { name: "Bật khoảng cách" }).click();
   }
   await expect(an.getByTestId("distance")).toContainText("2,2 km");
+
+  // Chưa nối được thì chưa biết, không được nói là người ấy chưa bật.
+  let cut = true;
+  await an.routeWebSocket(/room\/ws/, (ws) => { if (cut) void ws.close({ code: 1011 }); else ws.connectToServer(); });
+  await an.reload();
+  await expect(an.getByText("Đang tải…")).toBeVisible();
+  await expect(an.getByText("Người ấy chưa bật")).toHaveCount(0);
+  cut = false;
+  await expect(an.getByTestId("distance")).toContainText("2,2 km", { timeout: 20_000 });
   await expect(binh.getByTestId("distance")).toContainText("2,2 km");
 
   await an.getByTestId("distance").click();
@@ -184,6 +221,7 @@ test("khoảng cách, rồi tắt", async () => {
   await binh.getByRole("button", { name: "Tắt chia sẻ khoảng cách" }).click();
   await expect(an.getByTestId("distance")).toHaveCount(0);
   await expect(an.getByText("Người ấy chưa bật")).toBeVisible();
+  await expect(an.getByText("Bạn đang chia sẻ")).toBeVisible();
 });
 
 test("dò toàn bộ dữ liệu server: không có nội dung, tên, tọa độ hay khóa", async () => {
@@ -216,6 +254,7 @@ test("máy mới: khôi phục bằng mã, đọc lại tin cũ", async ({ brows
   await expect(binh.getByText("từ máy mới")).toBeVisible();
   await expect(binh.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
   await expect(old.getByRole("button", { name: "Đăng nhập bằng Face ID" })).toBeVisible();
+  await expect(old.getByText("Bạn đã bị đăng xuất")).toBeVisible();
 });
 
 test("đổi mã ở máy khác: máy cũ phải nhập mã mới, không ghi đè bản sao", async ({ browser }) => {
@@ -261,11 +300,14 @@ test("hủy ghép rồi cùng khôi phục", async () => {
   await expect(binh.getByText("Cặp đã hủy")).toBeVisible();
   await an.getByRole("button", { name: "Khôi phục" }).click();
   await expect(an.getByText("Đang chờ người ấy đồng ý.")).toBeVisible();
-  await binh.reload();
-  await binh.getByRole("button", { name: "Người ấy muốn quay lại. Đồng ý" }).click();
+  // Ghép mới thì mất đường quay lại, nên phải hỏi trước.
+  await an.getByRole("button", { name: "Mời người ấy" }).click();
+  await expect(an.getByText("không khôi phục được cặp cũ")).toBeVisible();
+  await an.getByRole("button", { name: "Không", exact: true }).click();
+  // Không ai phải tải lại trang.
+  await binh.getByRole("button", { name: "Người ấy muốn quay lại. Đồng ý" }).click({ timeout: 20_000 });
   await expect(binh.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
-  await an.getByRole("button", { name: "Kiểm tra lại" }).click();
-  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible({ timeout: 20_000 });
 });
 
 test("đăng xuất, đăng nhập lại cần mã", async () => {
@@ -304,6 +346,7 @@ test("bật Face ID cho máy mới: đọc lại tin cũ không cần mã, PRF k
 
 test("đã có passkey mà bấm tạo mới: vào lại tài khoản cũ", async () => {
   await signOut(an);
+  await expect(an.getByText("Bạn đã bị đăng xuất")).toHaveCount(0); // tự đăng xuất thì không hù dọa
   await an.getByRole("button", { name: "Tạo tài khoản mới" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
 });

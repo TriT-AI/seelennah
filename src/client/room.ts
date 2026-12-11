@@ -3,6 +3,7 @@ import { fromBase64Url } from "../crypto/encoding";
 import { type BoxHeader, openBox, sealBox } from "../crypto/message";
 import type { Point } from "./distance";
 import { type Miss, isMiss } from "./miss";
+import type { Outgoing } from "./vault";
 
 export type Message = {
   id: string;
@@ -30,6 +31,9 @@ type Options = {
   roomId: string; key: string; userId: string; partnerId: string; name: string;
   seen: Record<string, number>;
   onSeen: (seen: Record<string, number>) => void;
+  /** Tin còn kẹt từ lần mở app trước. */
+  outbox?: Outgoing[];
+  onOutbox?: (outbox: Outgoing[]) => void;
   /** Phòng không còn dùng được: đã hủy ghép, bị đăng xuất… */
   onClosed: () => void;
 };
@@ -54,6 +58,7 @@ export class Room {
   private messages = new Map<string, Message>();
   // Tin chưa gửi xong. Gửi lần lượt từng tin, vì số thứ tự trong bản mã phải liền mạch.
   private boxes = new Map<string, string>();
+  private restoring: Outgoing[]; // tin kẹt từ lần trước, chờ biết server có gì rồi mới gửi
   private sealing: Promise<unknown> = Promise.resolve();
   private ackTimer = 0;
   private seen: Record<string, number>;
@@ -76,6 +81,7 @@ export class Room {
   constructor(private options: Options) {
     this.key = fromBase64Url(options.key);
     this.seen = { ...options.seen };
+    this.restoring = [...(options.outbox ?? [])];
   }
 
   subscribe = (listener: () => void) => {
@@ -224,6 +230,7 @@ export class Room {
         if (input.dir === "after" && input.more) this.sync();
         else if (!counterKnown) this.loadOlder();
         if (this.inFlight && !this.boxes.has(this.inFlight)) this.pump();
+        if (this.snapshot.ready && this.synced) await this.restore();
         return;
       }
       case "msg":
@@ -237,7 +244,7 @@ export class Room {
         if (message) this.messages.set(`${message.from}:${message.id}`, { ...message, seq: input.seq, at: input.at, state: "sent" });
         if (this.synced) this.cursor = Math.max(this.cursor, input.seq);
         this.refresh();
-        if (this.boxes.delete(input.id)) this.pump();
+        if (this.dropBox(input.id)) this.pump();
         return;
       }
       case "loc":
@@ -269,7 +276,7 @@ export class Room {
     } catch {
       // Bản mã bị sửa: vẫn hiện ra để người dùng biết.
     }
-    if (wire.from === this.options.userId) this.boxes.delete(wire.id);
+    if (wire.from === this.options.userId) this.dropBox(wire.id);
     this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, text, n, miss, state: "sent" });
   }
 
@@ -301,14 +308,42 @@ export class Room {
     this.options.onSeen({ ...this.seen });
   }
 
-  async sendText(text: string, extra: { miss?: Miss; far?: string } = {}): Promise<void> {
+  private saveOutbox() {
+    this.options.onOutbox?.([...this.restoring, ...[...this.boxes].map(([id, box]) => ({ id, box }))]);
+  }
+
+  private dropBox(id: string): boolean {
+    const dropped = this.boxes.delete(id);
+    if (dropped) this.saveOutbox();
+    return dropped;
+  }
+
+  /** Gửi nốt tin kẹt từ lần mở app trước. Chỉ gọi khi đã tải xong tin mới nhất. */
+  private async restore() {
+    for (let saved = this.restoring[0]; saved; saved = this.restoring[0]) {
+      const { id, box } = saved;
+      if (!this.messages.has(`${this.options.userId}:${id}`)) {
+        try {
+          const { n, text, ...extra } = (await openBox(this.key, this.header(this.options.userId, id, "msg"), box)) as { n: number; text: string; miss?: Miss; far?: string };
+          // Số đã có tin khác dùng: có thể server từng nhận tin này rồi. Dùng id mới để số không bị lệch.
+          await this.sendText(text, extra, n > this.highest(this.options.userId) ? id : crypto.randomUUID());
+        } catch {
+          // Không mở được nữa thì bỏ.
+        }
+      }
+      this.restoring.shift();
+      this.saveOutbox();
+    }
+  }
+
+  async sendText(text: string, extra: { miss?: Miss; far?: string } = {}, id: string = crypto.randomUUID()): Promise<void> {
     if (this.boxes.size > 0) this.retry();
-    const id = crypto.randomUUID();
     const n = this.highest(this.options.userId) + 1;
     this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), text, n, miss: extra.miss !== undefined, state: "sending" });
     this.refresh();
     this.sealing = this.sealing.then(async () => {
       this.boxes.set(id, await this.sealFor(id, "msg", { n, text, ...extra }));
+      this.saveOutbox();
       if (this.boxes.size === 1) this.pump();
     });
     await this.sealing;

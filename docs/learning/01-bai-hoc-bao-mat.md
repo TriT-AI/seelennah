@@ -91,6 +91,14 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Bài học thêm:** link mời chỉ là địa chỉ app. Bí mật ghép cặp mà nằm trong link thì ai đọc được tin nhắn Zalo cũng có.
 - **Thử phá:** trong `newRecoveryCode` (`src/client/account.ts`), thêm `codeConfirmed: false` vào lệnh `saveVault`. Test nào đỏ?
 
+## 14. Im lặng cũng là một lỗ hổng
+
+- **Chặn ai:** kẻ có mã khôi phục của bạn đăng nhập ở máy khác. Trước đây máy bạn chỉ lẳng lặng về màn chào, nhìn như app bị lỗi.
+- **Thế nào:** máy còn khóa mà hết phiên thì nói rõ "Bạn đã bị đăng xuất" và cách xử lý. Phát hiện được tấn công cũng quan trọng như chặn nó.
+- **Gửi lại tin kẹt:** tin chưa gửi cất ở dạng bản mã. Gửi lại bừa thì số thứ tự bị lệch và app tự báo động giả; báo giả nhiều lần thì lúc thật chẳng ai tin.
+- **Hỏng khi:** kẻ đó nhanh tay đổi mã khôi phục và Face ID trước bạn.
+- **Thử phá:** trong `restore` (`src/client/room.ts`), luôn dùng `id` cũ. Test nào đỏ?
+
 ---
 
 ## Vibe coding cho chuẩn

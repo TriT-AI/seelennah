@@ -87,6 +87,13 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
     <main className="page">
       <Intro />
       <div className="actions">
+        {/* Còn khóa mà hết phiên nghĩa là không phải người dùng tự đăng xuất. */}
+        {hasVault && !error && (
+          <div className="warning" role="status">
+            <p><b>Bạn đã bị đăng xuất.</b> Có thể vì đã quá 30 ngày, hoặc tài khoản vừa đăng nhập ở máy khác.</p>
+            <p>Nếu máy khác đó không phải của bạn: vào lại ngay, rồi tạo mã khôi phục mới và đặt lại Face ID trong Cài đặt.</p>
+          </div>
+        )}
         {problem}
         {checking && <p className="hint" role="status">Kiểm tra bạn đã có tài khoản chưa…</p>}
         <button type="button" disabled={busy} onClick={() => run(async () => {
