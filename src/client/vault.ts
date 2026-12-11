@@ -18,6 +18,8 @@ export type Vault = {
   codeConfirmed: boolean;
   /** Tin chưa gửi xong của mỗi phòng, để app có bị tắt cũng không mất. */
   outbox?: Record<string, Outgoing[]>;
+  /** Lời nhớ tự viết. Để ở đây chứ không ở localStorage, vì đây là chữ riêng tư. */
+  missPhrase?: string;
 };
 
 function database(): Promise<IDBDatabase> {

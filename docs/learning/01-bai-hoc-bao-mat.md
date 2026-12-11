@@ -106,6 +106,14 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Tắt thông báo:** phải đợi server xóa địa chỉ nhận xong mới nói "đã tắt". Nói trước là nói dối.
 - **Thử phá:** trong `turnOffPush` (`src/client/push.ts`), đưa dòng `localStorage.setItem` lên đầu. Test nào đỏ?
 
+## 16. Thêm tính năng mà không nới luật cũ
+
+- **Chuyện gì:** lời nhớ giờ tự viết được. Nhưng lời nhớ được hiện trên màn hình khóa, và luật ở bài 9 là chỉ hiện câu có sẵn.
+- **Cách dễ mà sai:** cho hiện luôn câu tự viết. Khi đó người gửi (hoặc một lỗi trong app) đặt được chữ bất kỳ lên màn hình khóa của bạn, ai đứng cạnh cũng đọc được.
+- **Cách đã chọn:** tin chỉ mang nhãn `rieng`; màn hình khóa đổi nhãn đó thành một câu chung. Câu thật chỉ hiện trong chat, sau màn khóa.
+- **Cất ở đâu:** câu tự viết nằm trong kho mã hóa của máy, không ở `localStorage`, để đăng xuất là mất theo.
+- **Thử phá:** trong `src/client/notice.ts`, truyền nội dung tin làm tham số thứ ba của `missText`. Test nào đỏ?
+
 ---
 
 ## Vibe coding cho chuẩn

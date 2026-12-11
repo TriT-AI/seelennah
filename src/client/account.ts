@@ -141,6 +141,8 @@ async function openVault(me: Me, backupKey: Bytes): Promise<Vault> {
   const data = await openBackup(me.backup, backupKey);
   const rooms = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
   const vault: Vault = { userId: me.userId, name: data.name, backupKey: toBase64Url(backupKey), backupVersion: me.backupVersion, rooms, seen: {}, codeConfirmed: true };
+  const saved = await loadVault();
+  if (saved?.userId === me.userId && saved.missPhrase) vault.missPhrase = saved.missPhrase;
   await saveVault(vault);
   return vault;
 }
