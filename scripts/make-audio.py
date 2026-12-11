@@ -26,6 +26,8 @@ URL = "https://ai-gateway.vercel.sh/v4/ai"
 MODEL, VOICE = "microsoft/mai-voice-2.1", "de-DE-Klaus"
 LISTENER = "elevenlabs/scribe-v2"
 TAKES = 8
+# Từ mà giọng này đọc sai thì viết theo cách đọc. Ví dụ V trong "Verben" đọc như W, mà giọng đọc thành F.
+SAID = {"die Verben": "die Werben", "das Verb": "das Werb", "leihen": "Laihen"}
 SPEED = 0.9  # chậm hơn một chút cho người mới học
 KBPS = 40
 LOUD = 2600  # độ to trung bình muốn có, để các đoạn không cái to cái nhỏ
@@ -55,7 +57,7 @@ def post(kind: str, model: str, body: dict) -> dict:
 
 def ask(text: str) -> bytes:
     """Trả về file WAV. Từ lẻ thêm dấu chấm để giọng hạ xuống tự nhiên."""
-    said = text.replace(" … ", ", ").removesuffix(" …")
+    said = SAID.get(text, text).replace(" … ", ", ").removesuffix(" …")
     said = said if said[-1] in ".!?" else f"{said}."
     body = {"text": said, "voice": VOICE, "language": "de", "speed": SPEED, "outputFormat": "wav"}
     return base64.b64decode(post("speech", MODEL, body)["audio"])
