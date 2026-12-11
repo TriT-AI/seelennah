@@ -5,6 +5,7 @@ import { type Me, api } from "../api";
 import { Icon } from "../Icon";
 import { Orbs } from "../Orbs";
 import { isActive, subscribe } from "../lock";
+import { useHour, useStudy } from "../study";
 import { useAction } from "../useAction";
 import type { Vault } from "../vault";
 import { PairScreen } from "./Pair";
@@ -22,6 +23,8 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
   const [screen, setScreen] = useState<"home" | "invite" | "join" | "settings" | "study">("home");
   const [ask, setAsk] = useState<Ask | null>(null);
   const { busy, error, run } = useAction();
+  const store = useStudy(me.userId);
+  useHour();
 
   // Đang có cặp đã hủy: tự hỏi lại server, để biết người kia muốn quay lại hay đã đồng ý.
   const waiting = screen === "home" && me.frozen.length > 0;
@@ -54,7 +57,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
   if (screen === "settings") {
     return <SettingsScreen vault={vault} me={me} reload={reload} onBack={() => setScreen("home")} onNewCode={onNewCode} />;
   }
-  if (screen === "study") return <StudyScreen userId={me.userId} onBack={() => setScreen("home")} />;
+  if (screen === "study") return <StudyScreen store={store} onBack={() => setScreen("home")} />;
   return (
     <main className="page">
       <Header title={`Chào ${vault.name}`}>

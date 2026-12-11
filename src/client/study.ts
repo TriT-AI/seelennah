@@ -55,6 +55,17 @@ export function recorded(study: Study, { id, finished, state, level }: Entry, no
 
 export type StudyStore = { study: Study | null; save: (study: Study) => void; /** Không đọc được. */ broken: boolean; /** Lần lưu cuối bị hỏng. */ unsaved: boolean };
 
+/** Vẽ lại khi sang giờ khác, để app mở qua đêm không còn hiện chuyện hôm qua. */
+export function useHour(): void {
+  const [, setHour] = useState("");
+  useEffect(() => {
+    const look = () => setHour(`${dayOf(new Date())} ${new Date().getHours()}`);
+    look();
+    const timer = window.setInterval(look, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+}
+
 /** Tiến độ trên máy. Để ở màn ngoài cùng, vì đầu màn chat cũng cần biết hôm nay học chưa. */
 export function useStudy(userId: string): StudyStore {
   const [study, setStudy] = useState<Study | null>(null);
