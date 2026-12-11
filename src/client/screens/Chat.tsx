@@ -55,8 +55,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     setMissPaused(true);
     window.setTimeout(() => setMissPaused(false), MISS_PAUSE_MS);
     const fresh = location.point && theirs && Date.now() - theirs.t < FRESH_MS;
-    const meters = fresh ? distanceMeters(location.point!, theirs) : 0;
-    const far = meters >= 50 ? distanceText(meters) : undefined;
+    const far = fresh ? distanceText(distanceMeters(location.point!, theirs)) : undefined;
     void connection.sendText(missText(miss, far), { miss, ...(far && { far }) });
   };
 

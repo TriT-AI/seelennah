@@ -19,6 +19,9 @@ test("lời nhớ: hiện tên và câu chọn sẵn", async () =>
 test("lời nhớ kèm khoảng cách", async () =>
   expect((await noticeFor(await last({ n: 1, text: "x", miss: "anh", far: "2,2 km" }), vault)).body).toBe("Em nhớ anh quá 💗 Đang cách nhau 2,2 km"));
 
+test("lời nhớ khi đang ở cạnh nhau", async () =>
+  expect((await noticeFor(await last({ n: 1, text: "x", miss: "em", far: "Ngay cạnh nhau" }), vault)).body).toBe("Anh nhớ em quá 💗 Đang ngay cạnh nhau"));
+
 test.each([
   ["tin thường không lộ ra màn hình khóa", { n: 1, text: "BÍ MẬT" }],
   ["câu lạ", { n: 1, text: "BÍ MẬT", miss: "BÍ MẬT" }],

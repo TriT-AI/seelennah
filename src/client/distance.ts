@@ -11,8 +11,10 @@ export function distanceMeters(a: Point, b: Point): number {
 
 const number = (value: number, digits: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: digits });
 
+export const NEARBY = "Ngay cạnh nhau";
+
 export function distanceText(meters: number): string {
-  if (meters < 50) return "Ngay cạnh nhau";
+  if (meters < 50) return NEARBY;
   if (meters < 995) return `${Math.round(meters / 10) * 10} m`;
   return `${number(meters / 1000, meters < 10_000 ? 1 : 0)} km`;
 }
