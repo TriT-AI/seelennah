@@ -1,3 +1,4 @@
+import { isActive, subscribe } from "./lock";
 import { fromBase64Url } from "../crypto/encoding";
 import { type BoxHeader, openBox, sealBox } from "../crypto/message";
 import type { Point } from "./distance";
@@ -85,21 +86,23 @@ export class Room {
 
   start() {
     this.stopped = false;
-    document.addEventListener("visibilitychange", this.onVisibility);
+    this.unwatch = subscribe(this.onActive);
     window.addEventListener("online", this.reconnect);
     this.connect();
   }
 
   stop() {
     this.stopped = true;
-    document.removeEventListener("visibilitychange", this.onVisibility);
+    this.unwatch();
     window.removeEventListener("online", this.reconnect);
     this.disconnect();
   }
 
-  private onVisibility = () => {
-    // Ẩn app thì ngắt, để server biết mà gửi thông báo.
-    if (document.visibilityState === "hidden") this.disconnect();
+  private unwatch = () => {};
+
+  private onActive = () => {
+    // Ẩn hoặc khóa app thì ngắt, để server biết mà gửi thông báo.
+    if (!isActive()) this.disconnect();
     else if (!this.ws) this.connect();
   };
 
@@ -127,7 +130,7 @@ export class Room {
   }
 
   private connect() {
-    if (this.stopped || this.snapshot.status === "replaced" || document.visibilityState === "hidden") return;
+    if (this.stopped || this.snapshot.status === "replaced" || !isActive()) return;
     clearTimeout(this.timer);
     this.update({ status: "connecting" });
     const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/room/ws`);
@@ -225,8 +228,8 @@ export class Room {
       }
       case "msg":
         await this.accept(input.m);
-        // App đang ẩn thì không xác nhận, để server gửi thông báo.
-        if (document.visibilityState === "visible") this.send({ t: "got", seq: input.m.seq });
+        // App đang ẩn hoặc khóa thì không xác nhận, để server gửi thông báo.
+        if (isActive()) this.send({ t: "got", seq: input.m.seq });
         if (this.synced) this.cursor = Math.max(this.cursor, input.m.seq);
         return this.refresh();
       case "ack": {

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { toBase64Url } from "../../src/crypto/encoding";
 import { sealBox } from "../../src/crypto/message";
+import { lockNow, unlocked } from "../../src/client/lock";
 import { Room } from "../../src/client/room";
 
 const key = crypto.getRandomValues(new Uint8Array(32));
 let sockets: FakeSocket[] = [];
+let rooms: Room[] = [];
 
 class FakeSocket {
   static OPEN = 1;
@@ -28,6 +30,7 @@ const page = (dir: string, messages: object[], more = false, blobs: object[] = [
 
 function open() {
   const room = new Room({ roomId: "r", key: toBase64Url(key), userId: "an", partnerId: "binh", name: "An", seen: {}, onSeen: () => {}, onClosed: () => {} });
+  rooms.push(room);
   room.start();
   const ws = sockets.at(-1)!;
   ws.onopen!();
@@ -42,8 +45,10 @@ beforeEach(() => {
   vi.stubGlobal("window", { ...target, setTimeout, clearTimeout, setInterval, clearInterval });
   vi.stubGlobal("location", { origin: "https://app.test" });
   vi.stubGlobal("WebSocket", FakeSocket);
+  unlocked();
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+// Phòng chưa dừng sẽ tự nối lại khi test sau mở khóa app.
+afterEach(() => { for (const room of rooms.splice(0)) room.stop(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 async function reconnect() {
   sockets.at(-1)!.onclose!({ code: 1006 });
@@ -152,4 +157,26 @@ test("gửi vị trí: mất mạng thì báo là chưa gửi", async () => {
   expect(await room.sendLocation(here)).toBe(true);
   ws.readyState = 3;
   expect(await room.sendLocation(here)).toBe(false);
+});
+
+test("app đang khóa: không nối, để server gửi thông báo; mở khóa thì nối", () => {
+  lockNow();
+  const room = new Room({ roomId: "r", key: toBase64Url(key), userId: "an", partnerId: "binh", name: "An", seen: {}, onSeen: () => {}, onClosed: () => {} });
+  room.start();
+  expect(sockets).toHaveLength(0);
+  unlocked();
+  expect(sockets).toHaveLength(1);
+  room.stop();
+});
+
+test("khóa giữa chừng: ngắt kết nối và không báo đã nhận tin", async () => {
+  const { room, ws } = open();
+  ws.reply(page("latest", []));
+  await settle();
+  lockNow();
+  expect(ws.readyState).toBe(3);
+  ws.reply({ t: "msg", m: await wire(1) });
+  await settle();
+  expect(ws.count("got")).toBe(0);
+  room.stop();
 });

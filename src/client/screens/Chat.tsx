@@ -4,6 +4,7 @@ import { type Point, ageText, distanceMeters, distanceText } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { MISS, type Miss, missText, saveMiss, savedMiss } from "../miss";
 import { FaceIdPrompt } from "../FaceId";
+import { isActive, subscribe } from "../lock";
 import { PushPrompt } from "../PushPrompt";
 import { type Message, Room, type SharedLocation } from "../room";
 import { Sheet } from "../Sheet";
@@ -152,7 +153,7 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
   const [sentAt, setSentAt] = useState<number | null>(null);
   const sharingNow = useRef(sharing);
   const latest = useRef<SharedLocation | null>(null);
-  const [visible, setVisible] = useState(() => document.visibilityState === "visible");
+  const active = useSyncExternalStore(subscribe, isActive);
 
   const set = useCallback((on: boolean) => {
     sharingNow.current = on;
@@ -166,17 +167,11 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
     }
   }, [roomId]);
 
-  useEffect(() => {
-    const update = () => setVisible(document.visibilityState === "visible");
-    document.addEventListener("visibilitychange", update);
-    return () => document.removeEventListener("visibilitychange", update);
-  }, []);
-
   // Đang tắt thì mỗi lần có mạng lại nhắc server xóa, để không sót vị trí cũ.
   useEffect(() => (sharing ? undefined : connection.onOpen(() => connection.stopLocation())), [connection, sharing]);
 
   useEffect(() => {
-    if (!sharing || !visible) return;
+    if (!sharing || !active) return;
     if (!navigator.geolocation) return setError(geoErrorText(2));
     let last: { lat: number; lon: number; acc: number; t: number } | null = null;
     let sentAt = 0;
@@ -211,7 +206,7 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
       clearInterval(timer);
       off();
     };
-  }, [connection, roomId, sharing, visible]);
+  }, [connection, roomId, sharing, active]);
 
   const sendNow = useCallback(async (): Promise<string | null> => {
     const found = await new Promise<GeolocationPosition | number>((resolve) =>

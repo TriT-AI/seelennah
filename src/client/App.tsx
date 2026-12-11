@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { FaceIdScreen } from "./FaceId";
 import { newRecoveryCode, saveEverywhere, signInSettled, syncWithBackup } from "./account";
 import { type Me, api } from "./api";
 import { ApiError } from "./errors";
 import { setSharing } from "./location";
+import { isLocked, setOwners, subscribe } from "./lock";
 import { ChatScreen } from "./screens/Chat";
 import { HomeScreen } from "./screens/Home";
+import { LockScreen } from "./screens/Lock";
 import { RecoveryCodeScreen } from "./screens/RecoveryCode";
 import { UnlockScreen } from "./screens/Unlock";
 import { WelcomeScreen } from "./screens/Welcome";
@@ -47,6 +49,7 @@ export function App() {
       // Đang chat mà rớt mạng thì cứ ở lại, để không mất tin đang gửi dở.
       return setView((now) => (signedOut ? { at: "welcome", hasVault: saved !== null } : now.at === "main" ? now : { at: "offline" }));
     }
+    setOwners(me.passkeys.map((p) => p.id));
     // Cặp đã hủy thì tắt luôn vị trí trên máy này, để khôi phục cặp không tự bật lại.
     for (const pair of me.frozen) setSharing(pair.id, false);
     // Đang hiện mã khôi phục thì đừng giật mất màn hình đó.
@@ -66,6 +69,17 @@ export function App() {
 
   useEffect(() => void reload(), [reload]);
 
+  // Chỉ khóa màn có nội dung riêng. Màn bên dưới bị ẩn chứ không bị gỡ, để không mất tin đang soạn hay lời mời đang gửi.
+  const locked = useSyncExternalStore(subscribe, isLocked) && (view.at === "main" || view.at === "code" || view.at === "faceId");
+  return (
+    <>
+      <div className={locked ? "guard guard--locked" : "guard"}><Screen view={view} setView={setView} reload={reload} /></div>
+      {locked && <LockScreen />}
+    </>
+  );
+}
+
+function Screen({ view, setView, reload }: { view: View; setView: (view: View) => void; reload: () => Promise<void> }) {
   switch (view.at) {
     case "loading":
       return <main className="page page--center" aria-busy="true" />;
