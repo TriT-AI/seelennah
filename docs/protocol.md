@@ -45,3 +45,10 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
 - Hai người cùng giữ `K`, nên một người cấu kết với server có thể giả tin của người kia.
 - Server biết ai ghép với ai, thời gian và cỡ tin (làm tròn 256 byte).
 - Người deploy có thể phát tán code đã sửa.
+
+## Thông báo
+
+- Push của Apple không mang nội dung. Khi nhận push, service worker gọi `GET /api/room/last` (phải đăng nhập, đúng cặp), lấy bản mã tin mới nhất của người kia rồi tự giải mã trên máy.
+- Tin thường: luôn hiện "Bạn có tin nhắn mới". Lời nhớ là tin có thêm trường `miss` trong bản mã: hiện tên người gửi và câu chọn sẵn, kèm khoảng cách nếu hai người đang chia sẻ. Không bao giờ hiện chữ tự do.
+- Server không phân biệt được lời nhớ với tin thường. Lỗi hay quá 5 giây thì hiện câu chung chung.
+- Máy đang mở app trả lời `{t: "got", seq}` khi nhận tin; không có thì sau 5 giây server gửi push.

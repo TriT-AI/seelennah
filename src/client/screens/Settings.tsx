@@ -4,7 +4,8 @@ import { api } from "../api";
 import { disablePush, enablePush, syncPush } from "../push";
 import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
-import type { LocationSharing } from "./Chat";
+import { saveMiss } from "../miss";
+import { type LocationSharing, MissSheet } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
 
 type Props = {
@@ -20,6 +21,7 @@ export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props
   const [code, setCode] = useState("");
   const [ask, setAsk] = useState<Ask | null>(null);
   const [askLocation, setAskLocation] = useState(false);
+  const [pickMiss, setPickMiss] = useState(false);
 
   useEffect(() => {
     void syncPush().then(setPushOn);
@@ -87,6 +89,9 @@ export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props
             {pair.location.sharing
               ? <button type="button" className="secondary" onClick={() => pair.location.set(false)}>Tắt chia sẻ khoảng cách</button>
               : <button type="button" onClick={() => setAskLocation(true)}>Bật khoảng cách</button>}
+            <button type="button" className="secondary" onClick={() => setPickMiss(true)}>Đổi lời nhớ 💗</button>
+            {pickMiss && <MissSheet hint="Câu được gửi khi bấm 💗 trong chat." onClose={() => setPickMiss(false)}
+              onPick={(miss) => { saveMiss(miss); setPickMiss(false); }} />}
             <button type="button" className="danger" onClick={() => setAsk({
               title: "Hủy ghép cặp?",
               text: "Chat khóa và vị trí ngừng chia sẻ ngay cho cả hai. Trong 30 ngày, hai bạn cùng đồng ý thì khôi phục được. Sau đó tin nhắn bị xóa hẳn.",

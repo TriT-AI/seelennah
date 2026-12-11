@@ -182,6 +182,15 @@ export class RoomDO extends DurableObject<Bindings> {
     return false;
   }
 
+  /** Tin mới nhất người này gửi, để máy người kia tự giải mã khi có thông báo. */
+  last(sender: string) {
+    const sql = this.ctx.storage.sql;
+    const message = sql.exec<{ id: string; box: string }>("SELECT id, box FROM messages WHERE sender = ? ORDER BY seq DESC LIMIT 1", sender).toArray()[0];
+    if (!message) return null;
+    const profile = sql.exec<{ box: string }>("SELECT box FROM blobs WHERE user = ? AND kind = 'profile'", sender).toArray()[0];
+    return { from: sender, id: message.id, box: message.box, profile: profile?.box ?? null };
+  }
+
   kick(user: string) {
     for (const ws of this.ctx.getWebSockets(user)) ws.close(4002, "signed_out");
   }

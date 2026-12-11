@@ -56,6 +56,12 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Đổi lấy gì:** giờ chỉ cần một nút xác nhận. Ai chưa lưu thật thì mất máy là mất tin. Bù lại, vào Cài đặt tạo mã mới lúc nào cũng được.
 - **Lỗi im lặng:** thông báo không tới vì app nuốt lỗi đăng ký và nút bật nằm khuất. Đừng báo "đã bật" khi server chưa xác nhận.
 
+## 9. Màn hình khóa cũng là chỗ lộ tin
+
+- **Chặn ai:** người đứng cạnh nhìn điện thoại, và chính server, Apple.
+- **Thế nào:** push rỗng; máy nhận tự lấy bản mã và giải mã. Chỉ hiện câu trong danh sách chọn sẵn (allowlist), nên tin thường không bao giờ lọt ra.
+- **Thử phá:** trong `src/client/miss.ts`, đổi `Object.hasOwn(MISS, value)` thành `value in MISS`. Test nào đỏ, và vì sao?
+
 ---
 
 ## Vibe coding cho chuẩn

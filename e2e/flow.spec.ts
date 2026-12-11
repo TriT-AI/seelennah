@@ -35,7 +35,7 @@ async function signUp(page: Page, name: string): Promise<string> {
 
 const say = async (page: Page, text: string) => {
   await page.getByLabel("Tin nhắn mới").fill(text);
-  await page.getByRole("button", { name: "Gửi" }).click();
+  await page.getByRole("button", { name: "Gửi", exact: true }).click();
 };
 
 let an: Page, binh: Page, anCode: string;
@@ -118,6 +118,36 @@ test("khoảng cách, rồi tắt", async () => {
   }
   await expect(an.getByTestId("distance")).toContainText("2,2 km");
   await expect(binh.getByTestId("distance")).toContainText("2,2 km");
+
+  await an.getByTestId("distance").click();
+  const sheet = an.getByRole("dialog");
+  await expect(sheet).toContainText("Bình Bí Danh gửi vị trí: vừa xong");
+  await expect(sheet).toContainText("Bạn gửi vị trí: vừa xong");
+  await sheet.getByRole("button", { name: "Gửi vị trí của tôi ngay" }).click();
+  await expect(sheet.getByText("Đã gửi ✓")).toBeVisible();
+  await sheet.getByRole("button", { name: "Đóng" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Một chạm là gửi lời nhớ, kèm khoảng cách.
+  await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
+  await an.getByRole("dialog").getByRole("button", { name: "Anh nhớ em quá" }).click();
+  await expect(binh.getByText("Anh nhớ em quá 💗 Đang cách nhau 2,2 km")).toBeVisible();
+  await expect(an.getByRole("button", { name: "Gửi lời nhớ" })).toBeEnabled({ timeout: 10_000 });
+  await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
+  await expect(binh.getByText("Anh nhớ em quá 💗 Đang cách nhau 2,2 km")).toHaveCount(2);
+  await expect(binh.getByText("Anh nhớ em quá 💗 Đang cách nhau 2,2 km").last()).toBeInViewport();
+
+  // Điện thoại khóa: service worker tự giải mã và hiện đúng câu.
+  await binh.context().grantPermissions(["notifications", "geolocation"]);
+  const cdp = await binh.context().newCDPSession(binh);
+  const registered = new Promise<string>((resolve) => cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => { if (e.registrations[0]) resolve(e.registrations[0].registrationId); }));
+  await cdp.send("ServiceWorker.enable");
+  await cdp.send("ServiceWorker.deliverPushMessage", { origin: new URL(binh.url()).origin, registrationId: await registered, data: "" });
+  await expect.poll(() => binh.evaluate(async () => {
+    const list = await (await navigator.serviceWorker.ready).getNotifications();
+    return list.map((n) => `${n.title}: ${n.body}`);
+  })).toEqual(["An Bí Danh: Anh nhớ em quá 💗 Đang cách nhau 2,2 km"]);
+
   await binh.getByRole("button", { name: "Cài đặt" }).click();
   await binh.getByRole("button", { name: "Tắt chia sẻ khoảng cách" }).click();
   await expect(an.getByTestId("distance")).toHaveCount(0);

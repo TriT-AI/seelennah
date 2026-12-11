@@ -5,10 +5,16 @@ import { App } from "./App";
 import { registerWorker } from "./push";
 
 // iPhone không tự thu nhỏ trang khi bàn phím hiện, nên tự đo chiều cao còn lại.
+// Không so với innerHeight: app trên màn hình chính có thể thu cả innerHeight theo bàn phím.
+let tallest = 0, width = 0;
 const fit = () => {
   const view = window.visualViewport!;
-  document.documentElement.style.setProperty("--height", `${view.height * view.scale}px`);
-  document.documentElement.classList.toggle("keyboard", window.innerHeight - view.height * view.scale > 120);
+  const height = view.height * view.scale;
+  if (width !== window.innerWidth) tallest = 0; // vừa xoay máy
+  width = window.innerWidth;
+  tallest = Math.max(tallest, height, window.innerHeight);
+  document.documentElement.style.setProperty("--height", `${height}px`);
+  document.documentElement.classList.toggle("keyboard", tallest - height > 120);
   window.scrollTo(0, 0);
 };
 window.visualViewport?.addEventListener("resize", fit);

@@ -1,6 +1,7 @@
 import { fromBase64Url } from "../crypto/encoding";
 import { type BoxHeader, openBox, sealBox } from "../crypto/message";
 import type { Point } from "./distance";
+import { type Miss, isMiss } from "./miss";
 
 export type Message = {
   id: string;
@@ -8,6 +9,7 @@ export type Message = {
   at: number;
   text: string | null; // null: không giải mã được
   n: number;
+  miss?: boolean; // lời nhớ gửi bằng một chạm
   seq?: number;
   state: "sent" | "sending" | "failed";
 };
@@ -253,18 +255,19 @@ export class Room {
   }
 
   private async accept(wire: Wire) {
-    let text: string | null = null, n = 0;
+    let text: string | null = null, n = 0, miss = false;
     try {
-      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown };
+      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown };
       if (typeof content.text === "string" && Number.isSafeInteger(content.n)) {
         text = content.text;
         n = content.n as number;
+        miss = isMiss(content.miss);
       }
     } catch {
       // Bản mã bị sửa: vẫn hiện ra để người dùng biết.
     }
     if (wire.from === this.options.userId) this.boxes.delete(wire.id);
-    this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, text, n, state: "sent" });
+    this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, text, n, miss, state: "sent" });
   }
 
   private async acceptBlob(from: string, kind: "loc" | "profile", box: string) {
@@ -295,14 +298,14 @@ export class Room {
     this.options.onSeen({ ...this.seen });
   }
 
-  async sendText(text: string): Promise<void> {
+  async sendText(text: string, extra: { miss?: Miss; far?: string } = {}): Promise<void> {
     if (this.boxes.size > 0) this.retry();
     const id = crypto.randomUUID();
     const n = this.highest(this.options.userId) + 1;
-    this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), text, n, state: "sending" });
+    this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), text, n, miss: extra.miss !== undefined, state: "sending" });
     this.refresh();
     this.sealing = this.sealing.then(async () => {
-      this.boxes.set(id, await this.sealFor(id, "msg", { n, text }));
+      this.boxes.set(id, await this.sealFor(id, "msg", { n, text, ...extra }));
       if (this.boxes.size === 1) this.pump();
     });
     await this.sealing;
@@ -341,8 +344,8 @@ export class Room {
     this.refresh();
   }
 
-  async sendLocation(location: SharedLocation): Promise<void> {
-    this.send({ t: "loc", box: await this.sealFor("loc", "loc", location) });
+  async sendLocation(location: SharedLocation): Promise<boolean> {
+    return this.send({ t: "loc", box: await this.sealFor("loc", "loc", location) });
   }
 
   stopLocation() {
