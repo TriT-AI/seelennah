@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { type Ask, AskScreen } from "../Ask";
-import { newRecoveryCode, recover, replacePasskey, withFreshSignIn } from "../account";
+import { newRecoveryCode, recover, replacePasskey, saveEverywhere, withFreshSignIn } from "../account";
 import { FaceIdScreen, faceIdOn } from "../FaceId";
 import { type Me, api } from "../api";
-import { disablePush, enablePush, syncPush } from "../push";
+import { disablePush, enablePush, syncPush, turnOffPush } from "../push";
 import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
 import { saveMiss } from "../miss";
@@ -22,6 +22,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
   const [code, setCode] = useState("");
   const [ask, setAsk] = useState<Ask | null>(null);
   const [askLocation, setAskLocation] = useState(false);
+  const [name, setName] = useState<string | null>(null); // khác null: đang đổi tên
   const [pickMiss, setPickMiss] = useState(false);
   const [askFaceId, setAskFaceId] = useState(false);
 
@@ -54,6 +55,23 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
 
   if (askFaceId) return <FaceIdScreen userId={me.userId} onDone={async () => { await reload(); setAskFaceId(false); }} />;
 
+  if (name !== null) {
+    return (
+      <Form title="Đổi tên gọi" onBack={() => setName(null)} onSubmit={() => run(async () => {
+        await saveEverywhere((v) => ({ ...v, name: name.trim() }));
+        await reload();
+        setName(null);
+      })}>
+        <label>Tên gọi
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="nickname" />
+        </label>
+        <p className="hint">Người ấy sẽ thấy tên này.</p>
+        {problem}
+        <button type="submit" disabled={busy || !name.trim()}>Lưu</button>
+      </Form>
+    );
+  }
+
   if (askLocation && pair) {
     return <LocationConsent partner={pair.partner} onYes={() => { pair.location.set(true); onBack(); }} onNo={() => setAskLocation(false)} />;
   }
@@ -84,8 +102,9 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
         )}
         <section className="card">
           <h2>{vault.name}</h2>
+          <button type="button" className="secondary" onClick={() => setName(vault.name)}>Đổi tên gọi</button>
           {pushOn
-            ? <p className="hint">Thông báo đã bật.</p>
+            ? <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await turnOffPush(); setPushOn(false); })}>Tắt thông báo</button>
             : <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await enablePush(); setPushOn(true); })}>Bật thông báo</button>}
           <button type="button" className="secondary" onClick={() => setAsk({
             title: "Tạo mã khôi phục mới?",

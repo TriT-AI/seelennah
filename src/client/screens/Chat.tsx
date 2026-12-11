@@ -48,12 +48,14 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     return () => connection.stop();
   }, [connection]);
 
+  useEffect(() => connection.rename(vault.name), [connection, vault.name]);
+
   const state = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
   const location = useLocationSharing(connection, room.id);
   const [settings, setSettings] = useState(false);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
-  const [sheet, setSheet] = useState<"none" | "distance" | "miss">("none");
+  const [sheet, setSheet] = useState<"none" | "distance" | "miss" | "tampered">("none");
   const [missPaused, setMissPaused] = useState(false);
   const partner = state.partnerName ?? "Người ấy";
   const theirs = state.partnerLocation;
@@ -87,16 +89,23 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         <Distance mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))} />
         <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setSettings(true)}>⋯</button>
       </header>
-      {state.tampered && <p className="banner" role="alert">Có thể thiếu tin nhắn hoặc tin bị sửa trên server.</p>}
+      {state.tampered && <p className="banner" role="alert">Có thể thiếu tin nhắn hoặc tin bị sửa trên server. <button type="button" className="link" onClick={() => setSheet("tampered")}>Nghĩa là gì?</button></p>}
       {state.status === "replaced" && (
         <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
       )}
       <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => setSettings(true)} />} />
       {location.error && <p className="banner" role="alert">{location.error}</p>}
-      <MessageList messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
+      <MessageList partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
       <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text)}
         missPaused={missPaused} onMiss={() => { const miss = savedMiss(); if (miss) sendMiss(miss); else setSheet("miss"); }} />
+      {sheet === "tampered" && (
+        <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>
+          <p>Mỗi tin có một số thứ tự được mã hóa. Máy bạn thấy số bị thiếu, bị lặp, hoặc có tin không giải mã được.</p>
+          <p>Có thể máy chủ gặp lỗi, hoặc có người cố giấu hay sửa tin. Nội dung các tin khác vẫn an toàn.</p>
+          <p>Hãy tắt app rồi mở lại. Nếu vẫn còn cảnh báo, hỏi {partner} xem tin có khớp không, và đừng nhắn chuyện quan trọng cho tới khi rõ.</p>
+        </Sheet>
+      )}
       {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
       {sheet === "miss" && <MissSheet hint="Chạm để gửi. Lần sau bấm 💗 là gửi luôn câu này; đổi câu trong Cài đặt." onClose={() => setSheet("none")}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
@@ -265,15 +274,17 @@ function Distance({ mine, theirs, sharing, ready, onOpen }: { mine: Point | null
   );
 }
 
-type ListProps = { messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void };
+type ListProps = { partner: string; messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void };
 
-function MessageList({ messages, me, ready, hasMore, onOlder, onRetry }: ListProps) {
+function MessageList({ partner, messages, me, ready, hasMore, onOlder, onRetry }: ListProps) {
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const lastTop = useRef(0);
   const before = useRef({ first: "", height: 0 });
   const first = messages[0] ? messages[0].from + messages[0].id : "";
   const last = messages.at(-1);
+  const [unseen, setUnseen] = useState(false);
+  const newest = useRef("");
   const lastMine = last?.from === me && last.state === "sending";
 
   useLayoutEffect(() => {
@@ -282,6 +293,9 @@ function MessageList({ messages, me, ready, hasMore, onOlder, onRetry }: ListPro
     if (prepended) el.scrollTop += el.scrollHeight - before.current.height; // giữ nguyên chỗ đang đọc
     else if (atBottom.current || lastMine) el.scrollTop = el.scrollHeight;
     before.current = { first, height: el.scrollHeight };
+    const id = last ? last.from + last.id : "";
+    if (newest.current && newest.current !== id && last!.from !== me && !atBottom.current) setUnseen(true);
+    newest.current = id;
   }, [messages]);
 
   useEffect(() => {
@@ -293,12 +307,16 @@ function MessageList({ messages, me, ready, hasMore, onOlder, onRetry }: ListPro
 
   const day = (at: number) => new Date(at).toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" });
   return (
+    <div className="messages__frame">
     <div className="messages" ref={box} role="log" aria-label="Tin nhắn" tabIndex={0} onScroll={(e) => {
       const el = e.currentTarget;
       // Khung bị thu nhỏ (bàn phím, lời nhắc) cũng làm xa đáy; chỉ tính là rời đáy khi người dùng tự cuộn lên.
       const up = el.scrollTop < lastTop.current;
       lastTop.current = el.scrollTop;
-      if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) atBottom.current = true;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) {
+        atBottom.current = true;
+        setUnseen(false);
+      }
       else if (up) atBottom.current = false;
       if (el.scrollTop < 80 && hasMore) onOlder();
     }}>
@@ -312,6 +330,7 @@ function MessageList({ messages, me, ready, hasMore, onOlder, onRetry }: ListPro
           <div key={m.from + m.id} className="messages__row">
             {newDay && <p className="messages__day">{day(m.at)}</p>}
             <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""}`}>
+              <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
               <p>{m.text ?? "Không giải mã được tin này."}</p>
               <time dateTime={new Date(m.at).toISOString()}>
                 {m.state === "sending" ? "Đang gửi…" : new Date(m.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
@@ -321,6 +340,8 @@ function MessageList({ messages, me, ready, hasMore, onOlder, onRetry }: ListPro
           </div>
         );
       })}
+    </div>
+    {unseen && <button type="button" className="messages__new" onClick={() => { box.current!.scrollTop = box.current!.scrollHeight; }}>Tin mới ↓</button>}
     </div>
   );
 }

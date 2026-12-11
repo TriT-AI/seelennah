@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { enablePush, pushSupported, syncPush } from "./push";
+import { enablePush, pushSupported, pushTurnedOff, syncPush } from "./push";
 import { useAction } from "./useAction";
 
 const SKIPPED = "push-skipped";
@@ -12,7 +12,7 @@ export function PushPrompt({ roomId, otherwise }: { roomId: string; otherwise: R
   useEffect(() => {
     let gone = false;
     if (!pushSupported()) setShow(false);
-    else void syncPush().then((on) => { if (!gone) setShow(!on && localStorage.getItem(SKIPPED) !== roomId); });
+    else void syncPush().then((on) => { if (!gone) setShow(!on && !pushTurnedOff() && localStorage.getItem(SKIPPED) !== roomId); });
     return () => { gone = true; };
   }, [roomId]);
 
@@ -20,9 +20,9 @@ export function PushPrompt({ roomId, otherwise }: { roomId: string; otherwise: R
   if (!show) return otherwise; // mỗi lúc chỉ nhắc một việc
   return (
     <div className="banner banner--ask">
-      <p role={error ? "alert" : undefined}>{error ?? "Bạn chưa bật thông báo cho hội thoại này."}</p>
+      <p role={error ? "alert" : undefined}>{error ?? "Bật thông báo để biết khi người ấy nhắn."}</p>
       <div>
-        <button type="button" disabled={busy} onClick={() => run(async () => { await enablePush(); setShow(false); })}>Đồng ý</button>
+        <button type="button" disabled={busy} onClick={() => run(async () => { await enablePush(); setShow(false); })}>Bật</button>
         <button type="button" className="secondary" onClick={() => { localStorage.setItem(SKIPPED, roomId); setShow(false); }}>Bỏ qua</button>
       </div>
     </div>

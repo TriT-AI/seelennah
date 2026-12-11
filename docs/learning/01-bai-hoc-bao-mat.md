@@ -99,6 +99,13 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Hỏng khi:** kẻ đó nhanh tay đổi mã khôi phục và Face ID trước bạn.
 - **Thử phá:** trong `restore` (`src/client/room.ts`), luôn dùng `id` cũ. Test nào đỏ?
 
+## 15. Cảnh báo phải hiểu được mới có ích
+
+- **Chặn ai:** server giấu hay sửa tin, và thói quen "thấy cảnh báo là bỏ qua".
+- **Thế nào:** cảnh báo có nút "Nghĩa là gì?" và không tắt được. Tự tắt được thì kẻ tấn công chỉ cần chờ bạn bấm tắt.
+- **Tắt thông báo:** phải đợi server xóa địa chỉ nhận xong mới nói "đã tắt". Nói trước là nói dối.
+- **Thử phá:** trong `turnOffPush` (`src/client/push.ts`), đưa dòng `localStorage.setItem` lên đầu. Test nào đỏ?
+
 ---
 
 ## Vibe coding cho chuẩn

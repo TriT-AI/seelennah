@@ -3,6 +3,10 @@ import { api } from "./api";
 import { ApiError, userError } from "./errors";
 import { isIPhone, isStandalone } from "./platform";
 
+// Người dùng tự tắt trong app. Quyền của iPhone vẫn còn, nên phải nhớ để lần mở sau không tự bật lại.
+const OFF = "push-off";
+export const pushTurnedOff = () => localStorage.getItem(OFF) === "yes";
+
 export const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window;
 
 export async function registerWorker(): Promise<void> {
@@ -33,11 +37,19 @@ export async function enablePush(): Promise<void> {
     if (e instanceof ApiError || e?.name === "UserError") throw e;
     throw userError(`Chưa bật được thông báo (${e?.name ?? "lỗi lạ"}). Tắt hẳn app, mở lại rồi thử nhé.`);
   });
+  localStorage.removeItem(OFF);
+}
+
+/** Server quên máy này trước đã; server chưa nghe thì chưa được nói là đã tắt. */
+export async function turnOffPush(): Promise<void> {
+  await api("DELETE", "/push");
+  localStorage.setItem(OFF, "yes");
+  await disablePush().catch(() => undefined);
 }
 
 /** Đăng ký lại mỗi lần mở app. Trả về true chỉ khi server thật sự đã biết máy này. */
 export async function syncPush(): Promise<boolean> {
-  if (!pushSupported() || Notification.permission !== "granted") return false;
+  if (!pushSupported() || pushTurnedOff() || Notification.permission !== "granted") return false;
   return subscribe().then(() => true, () => false);
 }
 

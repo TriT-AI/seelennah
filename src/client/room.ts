@@ -152,7 +152,7 @@ export class Room {
         if (ws.readyState === WebSocket.OPEN) ws.send("ping");
       }, 25_000);
       this.sync();
-      void this.sealFor("profile", "profile", { name: this.options.name }).then((box) => this.send({ t: "profile", box }));
+      this.sendName();
       this.markPending("sending");
       this.pump();
       for (const listener of this.openListeners) listener();
@@ -384,6 +384,17 @@ export class Room {
 
   async sendLocation(location: SharedLocation): Promise<boolean> {
     return this.send({ t: "loc", box: await this.sealFor("loc", "loc", location) });
+  }
+
+  /** Đổi tên gọi. Đang mất mạng thì lần nối sau tự gửi. */
+  rename(name: string) {
+    if (name === this.options.name) return;
+    this.options.name = name;
+    this.sendName();
+  }
+
+  private sendName() {
+    void this.sealFor("profile", "profile", { name: this.options.name }).then((box) => this.send({ t: "profile", box }));
   }
 
   stopLocation() {
