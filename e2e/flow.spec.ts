@@ -390,6 +390,39 @@ test("học thẻ: chọn mạo từ, hoàn tác, thấy tin mới, thoát vẫn
   }
 });
 
+test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => {
+  await an.reload(); // bỏ gói đã tải, để đếm lại từ đầu
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  const asked: string[] = [];
+  an.on("request", (r) => { if (!r.url().startsWith("blob:")) asked.push(r.url()); });
+  const packed = an.waitForResponse(/\.bin$/);
+  await an.getByRole("button", { name: "Học", exact: true }).click();
+  expect((await packed).ok()).toBe(true);
+  await (await packed).finished();
+  await an.getByRole("button", { name: /Gia đình/ }).click();
+  await an.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    (window as any).played = [];
+    HTMLMediaElement.prototype.play = function () {
+      const done = play.call(this);
+      done.then(() => (window as any).played.push([this.src.slice(0, 5), this.duration]), (e) => (window as any).played.push(String(e)));
+      return done;
+    };
+  });
+  asked.length = 0;
+  await an.waitForTimeout(350);
+  await an.getByRole("button", { name: "Nghe từ" }).click();
+  await an.getByRole("button", { name: "die", exact: true }).or(an.getByRole("button", { name: "Lật thẻ" })).click();
+  await an.waitForTimeout(350);
+  await an.getByRole("button", { name: "Nghe câu" }).click();
+  await expect.poll(() => an.evaluate(() => (window as any).played)).toEqual([["blob:", expect.any(Number)], ["blob:", expect.any(Number)]]);
+  // Trình duyệt tự lấy icon app cho bảng điều khiển nhạc; lần nào cũng như nhau nên không lộ từ nào.
+  expect(asked.filter((url) => !url.endsWith("/icons/icon-192.png"))).toEqual([]);
+  if (process.env.SHOTS) await an.screenshot({ path: `${process.env.SHOTS}/audio.png` });
+  await an.getByRole("button", { name: "Dừng học" }).click();
+  await an.getByRole("button", { name: "Quay lại" }).click();
+});
+
 test("đổi tên gọi: người kia thấy ngay", async () => {
   await binh.getByRole("button", { name: "Cài đặt" }).click();
   await binh.getByRole("button", { name: "Đổi tên gọi" }).click();

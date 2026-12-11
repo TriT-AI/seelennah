@@ -139,6 +139,14 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Dùng chung máy:** tiến độ ghi kèm mã tài khoản, nên người đăng nhập sau không thấy của người trước.
 - **Thử phá:** trong `src/client/speech.ts`, bỏ `.filter((voice) => voice.localService)`. Test nào đỏ?
 
+## 20. Cách bạn tải dữ liệu cũng kể chuyện về bạn
+
+- **Chuyện gì:** giọng đọc được thu sẵn thành 913 đoạn. Nếu mỗi từ một file thì nhanh, nhưng server thấy `brot.mp3` là biết bạn đang học từ Brot, dù tiến độ đã mã hóa.
+- **Thế nào:** gói cả ngôn ngữ vào một file và tải một lần. Server chỉ biết bạn học tiếng Đức.
+- **Cái giá:** tốn khoảng 7 MB thay vì vài KB. Riêng tư thường phải trả bằng thứ khác.
+- **Giấy phép cũng là một loại rủi ro:** giọng AI "học" từ người thật. Phải xem nó học từ ai, và có được phép không.
+- **Thử phá:** trong `unpackAudio` (`src/study/audio.ts`), bỏ dòng kiểm tra `MAGIC`. Test có đỏ không? Vì sao? Gợi ý: đọc tiếp dòng `JSON.parse`.
+
 ---
 
 ## Vibe coding cho chuẩn
