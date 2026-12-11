@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { type Ask, AskScreen } from "../Ask";
 import { FaceIdPrompt } from "../FaceId";
 import { type Me, api } from "../api";
+import { Icon } from "../Icon";
+import { Orbs } from "../Orbs";
 import { isActive, subscribe } from "../lock";
 import { useAction } from "../useAction";
 import type { Vault } from "../vault";
@@ -55,8 +57,13 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
   if (screen === "study") return <StudyScreen userId={me.userId} onBack={() => setScreen("home")} />;
   return (
     <main className="page">
-      <Header title={`Chào ${vault.name}`} />
+      <Header title={`Chào ${vault.name}`}>
+        <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setScreen("settings")}><Icon name="settings" /></button>
+      </Header>
       <FaceIdPrompt me={me} onOpen={() => setScreen("settings")} />
+      <div className="intro">
+        <Orbs big gap={0.2} left={{ tone: "warm", name: vault.name }} right={{ tone: "cool", name: "?", state: "empty" }} />
+      </div>
       <div className="stack">
         {me.room && (
           <div className="card">
@@ -72,9 +79,9 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
         {!me.room && me.frozen.map((pair) => (
           <div className="card" key={pair.id}>
             <h2>Cặp đã hủy</h2>
-            <p>Một trong hai bạn đã hủy ghép cặp. Tin nhắn sẽ bị xóa hẳn sau {daysLeft(pair.deleteAt)} ngày.</p>
+            <p className="note"><Icon name="clock" />Tin nhắn bị xóa hẳn sau {daysLeft(pair.deleteAt)} ngày.</p>
             {!vault.rooms[pair.id] ? <p className="hint">Máy này không có khóa của cặp này.</p>
-              : pair.iWantRestore && !pair.theyWantRestore ? <p className="hint" role="status">Đang chờ người ấy đồng ý. Màn hình này tự cập nhật.</p>
+              : pair.iWantRestore && !pair.theyWantRestore ? <p className="hint" role="status">Đang chờ người ấy đồng ý.</p>
               : <button type="button" disabled={busy} onClick={() => run(async () => { await api("POST", `/pair/${pair.id}/restore`); await reload(); })}>
                   {pair.theyWantRestore ? "Người ấy muốn quay lại. Đồng ý" : "Khôi phục"}
                 </button>}
@@ -85,14 +92,13 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
         ))}
         {!me.room && (
           <>
-            <p>Ghép với người ấy để bắt đầu. Tốt nhất là khi hai bạn ở cạnh nhau hoặc đang gọi điện.</p>
-            <button type="button" className={restorable.length > 0 ? "secondary" : ""} onClick={() => pairUp("invite")}>Mời người ấy</button>
-            <button type="button" className="secondary" onClick={() => pairUp("join")}>Tôi có mã mời</button>
+            <p className="hint">Nên ghép khi ở cạnh nhau hoặc đang gọi điện.</p>
+            <button type="button" className={restorable.length > 0 ? "secondary" : ""} onClick={() => pairUp("invite")}><Icon name="heart" />Mời người ấy</button>
+            <button type="button" className="secondary" onClick={() => pairUp("join")}><Icon name="scan" />Tôi có mã mời</button>
           </>
         )}
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="button" className="secondary" onClick={() => setScreen("study")}>Học tiếng Đức</button>
-        <button type="button" className="plain" onClick={() => setScreen("settings")}>Cài đặt</button>
+        <button type="button" className="secondary" onClick={() => setScreen("study")}><Icon name="study" />Học tiếng Đức</button>
       </div>
     </main>
   );

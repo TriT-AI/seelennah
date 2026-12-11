@@ -45,7 +45,7 @@ export function UnlockScreen({ me, saved, onDone, onNewCode }: Props) {
       await unlock(code);
       await onDone();
     })}>
-      <p>Máy này chưa có khóa mới nhất. Nhập mã khôi phục để đọc tin nhắn.</p>
+      <p>Máy này chưa có khóa để đọc tin nhắn.</p>
       {replaces && <p className="warning">Máy này đang giữ khóa của tài khoản khác. Mở khóa ở đây sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục của nó.</p>}
       <CodeInput value={code} onChange={setCode} />
       {problem}

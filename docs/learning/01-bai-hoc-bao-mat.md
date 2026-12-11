@@ -147,6 +147,13 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Giấy phép cũng là một loại rủi ro:** giọng AI "học" từ người thật. Phải xem nó học từ ai, và có được phép không.
 - **Thử phá:** trong `unpackAudio` (`src/study/audio.ts`), bỏ dòng kiểm tra `MAGIC`. Test có đỏ không? Vì sao? Gợi ý: đọc tiếp dòng `JSON.parse`.
 
+## 21. Giao diện đẹp cũng có thể làm yếu bảo mật
+
+- **Chuyện gì:** làm lại UI cho ít chữ, nhiều hình. Cách tiện nhất là tải font và bộ icon từ trang khác, nhưng phải nới CSP và cho trang đó biết ai đang mở app.
+- **Thế nào:** dùng font có sẵn của iPhone (`ui-rounded`), icon tự vẽ nằm trong code. CSP không đổi.
+- **Chữ nào không được bỏ:** mã khôi phục, vị trí chính xác, so bốn hình, xóa tài khoản. Icon dễ hiểu sai, mà hiểu sai ở đây là mất tin nhắn hoặc lộ vị trí.
+- **Thử phá:** thêm `<link>` tới một font của Google vào `index.html`, mở app và xem bảng Console. Dòng nào của CSP đã chặn?
+
 ---
 
 ## Vibe coding cho chuẩn

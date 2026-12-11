@@ -26,3 +26,11 @@ export function ageText(ms: number): string {
   if (minutes < 1440) return `${Math.floor(minutes / 60)} giờ trước`;
   return `${Math.floor(minutes / 1440)} ngày trước`;
 }
+
+const FARTHEST = 2_000_000;
+
+/** Hai vòng tròn cách nhau bao xa: 0 là chồng lên nhau, 1 là hai đầu màn hình. Theo log, để 2 km và 20 km nhìn khác nhau. */
+export function orbGap(meters: number): number {
+  if (meters < 50) return 0;
+  return Math.min(1, 0.3 + (0.7 * Math.log(meters / 50)) / Math.log(FARTHEST / 50));
+}

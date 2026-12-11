@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Me } from "../api";
-import { type Point, ageText, distanceMeters, distanceText } from "../distance";
+import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { CUSTOM, MISS, type Miss, cleanPhrase, missText, saveMiss, savedMiss } from "../miss";
 import { FaceIdPrompt } from "../FaceId";
+import { Icon } from "../Icon";
+import { Orbs, type Tone, other, toneOf } from "../Orbs";
 import { isActive, subscribe } from "../lock";
 import { PushPrompt } from "../PushPrompt";
 import { type Message, Room, type SharedLocation, type Snapshot } from "../room";
@@ -24,6 +26,7 @@ const MAX_LENGTH = 2000;
 const MISS_PAUSE_MS = 3_000; // chặn bấm liền tay
 const HOLD_MS = 500; // nhấn giữ tym bao lâu thì mở bảng đổi lời nhớ
 const MISS_TIP = "miss-tip";
+const GROUP_MS = 5 * 60_000;
 const FRESH_MS = 3_600_000; // vị trí cũ hơn thì không kèm khoảng cách
 
 export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
@@ -68,6 +71,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const [missPaused, setMissPaused] = useState(false);
   const partner = state.partnerName ?? "Người ấy";
   const theirs = state.partnerLocation;
+  const tone = toneOf(me.userId, room.partnerId);
 
   const closeTip = () => {
     localStorage.setItem(MISS_TIP, "seen");
@@ -109,19 +113,21 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   }
 
   return (
-    <main className="chat">
+    <main className={`chat chat--${tone}`}>
       <header className="chat__header">
+        <button type="button" className="icon" aria-label="Học" onClick={() => setStudy(true)}><Icon name="study" /></button>
         <div className="chat__who">
           <h1>{partner}</h1>
-          <p className="hint" role="status">
+          {/* Vòng tròn sáng hay mờ đã cho biết người ấy có đang mở app; chữ dành cho trình đọc màn hình. */}
+          <p className={state.status === "online" ? "visually-hidden" : "hint"} role="status">
             {state.status === "replaced" ? "Đã mở ở nơi khác" : state.status !== "online" ? "Đang kết nối…" : state.partnerOnline ? "Đang mở app" : "Không hoạt động"}
           </p>
         </div>
-        <Distance mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))} />
-        <button type="button" className="chip" onClick={() => setStudy(true)}>Học</button>
-        <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setSettings(true)}>⋯</button>
+        <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setSettings(true)}><Icon name="settings" /></button>
+        <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
+          mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))} />
       </header>
-      {state.tampered && <p className="banner" role="alert">Có thể thiếu tin nhắn hoặc tin bị sửa trên server. <button type="button" className="link" onClick={() => setSheet("tampered")}>Nghĩa là gì?</button></p>}
+      {state.tampered && <p className="banner" role="alert">⚠️ Có thể thiếu tin nhắn, hoặc tin bị sửa. <button type="button" className="link" onClick={() => setSheet("tampered")}>Nghĩa là gì?</button></p>}
       {state.status === "replaced" && (
         <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
       )}
@@ -142,10 +148,10 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         </Sheet>
       )}
       {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
-      {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Chạm để gửi. Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
+      {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
         onWrite={() => { setSheet("none"); setWriting("send"); }}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
-      {sheet === "changeMiss" && <MissSheet title="Đổi lời nhớ" hint={`Câu bạn gửi khi bấm 💗. ${partner} có câu riêng của họ.`} phrase={phrase} onClose={() => setSheet("none")}
+      {sheet === "changeMiss" && <MissSheet title="Đổi lời nhớ" phrase={phrase} onClose={() => setSheet("none")}
         onWrite={() => { setSheet("none"); setWriting("save"); }}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); }} />}
     </main>
@@ -157,9 +163,11 @@ export function LocationConsent({ partner, onYes, onNo }: { partner: string; onY
     <main className="page">
       <Header title="Chia sẻ khoảng cách?" onBack={onNo} />
       <div className="stack">
-        <p>Khi bạn mở app, vị trí được mã hóa rồi gửi cho {partner}. Máy chủ không đọc được.</p>
-        <p className="warning">App chỉ hiện khoảng cách, nhưng máy {partner} nhận được vị trí chính xác của bạn. Chỉ bật với người bạn tin.</p>
-        <button type="button" onClick={onYes}>Bật khoảng cách</button>
+        <Orbs gap={0.5} />
+        <p className="note"><Icon name="lock" />Mã hóa. Máy chủ không đọc được.</p>
+        <p className="note"><Icon name="clock" />Chỉ gửi khi bạn đang mở app.</p>
+        <p className="warning">Máy {partner} nhận được vị trí chính xác của bạn. Chỉ bật với người bạn tin.</p>
+        <button type="button" onClick={onYes}><Icon name="pin" />Bật khoảng cách</button>
         <button type="button" className="plain" onClick={onNo}>Không</button>
       </div>
     </main>
@@ -173,18 +181,18 @@ export type LocationSharing = {
   sendNow: () => Promise<string | null>;
 };
 
-type MissSheetProps = { title: string; hint: string; phrase: string; onPick: (miss: Miss) => void; onWrite: () => void; onClose: () => void };
+type MissSheetProps = { title: string; hint?: string; phrase: string; onPick: (miss: Miss) => void; onWrite: () => void; onClose: () => void };
 
 function MissSheet({ title, hint, phrase, onPick, onWrite, onClose }: MissSheetProps) {
   const current = savedMiss(phrase);
   const choices: [Miss, string][] = [...(Object.entries(MISS) as [Miss, string][]), ...(phrase ? [[CUSTOM, phrase] as [Miss, string]] : [])];
   return (
     <Sheet title={title} onClose={onClose}>
-      <p className="hint">{hint}</p>
+      {hint && <p className="hint">{hint}</p>}
       {choices.map(([miss, text]) => (
         <button key={miss} type="button" className="secondary choice" aria-pressed={miss === current} onClick={() => onPick(miss)}>{text} 💗</button>
       ))}
-      <button type="button" className="secondary" onClick={onWrite}>{phrase ? "Sửa câu tự viết" : "Tự viết"}</button>
+      <button type="button" className="secondary" onClick={onWrite}><Icon name="pen" />{phrase ? "Sửa câu tự viết" : "Tự viết"}</button>
     </Sheet>
   );
 }
@@ -198,8 +206,8 @@ function MissForm({ phrase, action, onSave, onBack }: { phrase: string; action: 
       <label>Câu của bạn
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="Nhớ em xỉu" autoComplete="off" />
       </label>
-      <p className="hint">Trong chat: <b>{clean || "…"} 💗</b></p>
-      <p className="hint">Màn hình khóa chỉ hiện “Đang nhớ bạn 💗”, để người bên cạnh không đọc được câu riêng của hai bạn.</p>
+      <div className="bubble bubble--miss preview"><p>{clean || "…"} 💗</p></div>
+      <p className="hint note"><Icon name="lock" />Màn hình khóa chỉ hiện “Đang nhớ bạn 💗”.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <button type="submit" disabled={busy || !clean}>{action}</button>
     </Form>
@@ -214,16 +222,16 @@ function DistanceSheet({ partner, location, theirs, onClose }: { partner: string
   useTick();
   return (
     <Sheet title={location.point && theirs ? distanceText(distanceMeters(location.point, theirs)) : "Khoảng cách"} onClose={onClose}>
-      <p>{theirs ? `${partner} gửi vị trí: ${whenText(theirs.t)}` : `${partner} chưa bật chia sẻ vị trí.`}</p>
-      <p>{location.sentAt ? `Bạn gửi vị trí: ${whenText(location.sentAt)}` : "Bạn chưa gửi vị trí trong lần mở app này."}</p>
-      <p className="hint">Khi app đang mở, vị trí tự gửi mỗi phút. Đóng app thì ngừng gửi.</p>
+      <p className="seen"><Icon name="pin" /><span><b>{partner}</b> <span className="visually-hidden">gửi vị trí: </span>{theirs ? whenText(theirs.t) : "chưa bật"}</span></p>
+      <p className="seen"><Icon name="pin" /><span><b>Bạn</b> <span className="visually-hidden">gửi vị trí: </span>{location.sentAt ? whenText(location.sentAt) : "chưa gửi"}</span></p>
+      <p className="hint">Đóng app là ngừng gửi.</p>
       {(error ?? location.error) && <p className="error" role="alert">{error ?? location.error}</p>}
       <button type="button" disabled={sending === "busy" || !location.sharing} onClick={async () => {
         setSending("busy");
         const problem = await location.sendNow();
         setError(problem);
         setSending(problem ? "no" : "done");
-      }}>{sending === "busy" ? "Đang gửi…" : sending === "done" ? "Đã gửi ✓" : "Gửi vị trí của tôi ngay"}</button>
+      }}>{sending === "busy" ? "Đang gửi…" : sending === "done" ? "Đã gửi ✓" : <><Icon name="send" />Gửi vị trí của tôi ngay</>}</button>
       <button type="button" className="secondary" onClick={() => { location.set(false); onClose(); }}>Tắt chia sẻ khoảng cách</button>
     </Sheet>
   );
@@ -331,17 +339,34 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
   return { sharing, point, error, sentAt, set, sendNow };
 }
 
-function Distance({ mine, theirs, sharing, ready, onOpen }: { mine: Point | null; theirs: (Point & { t: number }) | null; sharing: boolean; ready: boolean; onOpen: () => void }) {
+type StageProps = {
+  tone: Tone; myName: string; partner: string; online: boolean; last: Message | undefined; me: string;
+  mine: Point | null; theirs: (Point & { t: number }) | null; sharing: boolean; ready: boolean; onOpen: () => void;
+};
+
+const STALE_MS = 5 * 60_000; // vị trí cũ hơn mức này mới đáng ghi tuổi
+const FLY_MS = 10_000;
+
+/** Hai vòng tròn: mỗi người một màu, càng xa càng cách nhau. Chạm vào để xem khoảng cách. */
+function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing, ready, onOpen }: StageProps) {
   useTick();
-  if (!sharing) return <button type="button" className="chip" onClick={onOpen}>Bật khoảng cách</button>;
-  // Chưa tải xong thì chưa biết, đừng nói là người ấy chưa bật.
-  if (!ready) return <button type="button" className="chip chip--quiet" onClick={onOpen}>Đang tải…</button>;
-  if (!theirs) return <button type="button" className="chip chip--quiet" onClick={onOpen}><span>Bạn đang chia sẻ</span><small>Người ấy chưa bật</small></button>;
-  if (!mine) return <button type="button" className="chip chip--quiet" onClick={onOpen}>Đang tìm vị trí…</button>;
+  const meters = sharing && ready && mine && theirs ? distanceMeters(mine, theirs) : null;
+  const age = theirs ? Date.now() - theirs.t : 0;
+  const fly = last?.miss && Date.now() - last.at < FLY_MS;
   return (
-    <button type="button" className="chip" data-testid="distance" onClick={onOpen}>
-      <b>{distanceText(distanceMeters(mine, theirs))}</b>
-      <small>{ageText(Date.now() - theirs.t)}</small>
+    <button type="button" className="stage" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}
+      aria-label={sharing ? undefined : "Bật khoảng cách"}>
+      <Orbs gap={meters === null ? 0.75 : orbGap(meters)} left={{ tone, name: myName }} right={{ tone: other(tone), name: partner, state: online ? "on" : "off" }}>
+        {fly && <span key={last.from + last.id} className={`orbs__heart ${last.from === me ? "" : "orbs__heart--in"}`}>💗</span>}
+      </Orbs>
+      <span className="stage__label">
+        {!sharing ? <><Icon name="pin" />? km</>
+          // Chưa tải xong thì chưa biết, đừng nói là người ấy chưa bật.
+          : !ready ? <><span className="stage__dots" aria-hidden="true">•••</span><span className="visually-hidden">Đang tải…</span></>
+          : !theirs ? <><Icon name="pin" /><span className="visually-hidden">Bạn đang chia sẻ</span><small>Người ấy chưa bật</small></>
+          : meters === null ? <><span className="stage__dots" aria-hidden="true">•••</span><span className="visually-hidden">Đang tìm vị trí…</span></>
+          : <><span>{distanceText(meters)}</span><small className={age < STALE_MS ? "visually-hidden" : ""}>{ageText(age)}</small></>}
+      </span>
     </button>
   );
 }
@@ -398,16 +423,19 @@ function MessageList({ partner, messages, me, ready, hasMore, onOlder, onRetry }
       {messages.map((m, i) => {
         const newDay = i === 0 || day(messages[i - 1]!.at) !== day(m.at);
         const mine = m.from === me;
+        const next = messages[i + 1];
+        // Tin liền nhau của một người thì gộp lại, chỉ tin cuối mới hiện giờ.
+        const end = !next || next.from !== m.from || next.at - m.at > GROUP_MS || day(next.at) !== day(m.at);
         return (
-          <div key={m.from + m.id} className="messages__row">
+          <div key={m.from + m.id} className={`messages__row ${end ? "messages__row--end" : ""}`}>
             {newDay && <p className="messages__day">{day(m.at)}</p>}
             <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""}`}>
               <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
               <p>{m.text ?? "Không giải mã được tin này."}</p>
-              <time dateTime={new Date(m.at).toISOString()}>
-                {m.state === "sending" ? "Đang gửi…" : new Date(m.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
-              </time>
             </div>
+            {m.state === "sending"
+              ? <time><Icon name="clock" /><span className="visually-hidden">Đang gửi…</span></time>
+              : <time className={end ? "" : "visually-hidden"} dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</time>}
             {m.state === "failed" && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa gửi, thử lại</button>}
           </div>
         );
@@ -454,7 +482,7 @@ function Composer({ text, setText, disabled, onSend, missPaused, onMiss, onHoldM
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !("ontouchstart" in window)) { e.preventDefault(); send(); }
         }} />
       {/* Giữ bàn phím không bị đóng khi bấm gửi. */}
-      <button type="submit" aria-label="Gửi" disabled={disabled || !text.trim()} onPointerDown={(e) => e.preventDefault()}>↑</button>
+      <button type="submit" aria-label="Gửi" disabled={disabled || !text.trim()} onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>
     </form>
   );
 }

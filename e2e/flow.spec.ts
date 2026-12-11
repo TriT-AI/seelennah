@@ -175,6 +175,11 @@ test("khoảng cách, rồi tắt", async () => {
     await page.getByRole("button", { name: "Bật khoảng cách" }).click();
   }
   await expect(an.getByTestId("distance")).toContainText("2,2 km");
+  // Cách nhau 2,2 km thì hai vòng tròn phải rời nhau.
+  await expect.poll(async () => {
+    const [left, right] = await Promise.all([0, 1].map((i) => an.locator(".stage .orb").nth(i).boundingBox()));
+    return right!.x - (left!.x + left!.width);
+  }).toBeGreaterThan(10);
 
   // Chưa nối được thì chưa biết, không được nói là người ấy chưa bật.
   let cut = true;
@@ -306,6 +311,7 @@ test("học thẻ: chọn mạo từ, hoàn tác, thấy tin mới, thoát vẫn
   await an.getByRole("button", { name: "Học", exact: true }).click();
   await expect(an.getByRole("button", { name: "Học 10 từ mới" })).toBeVisible();
   await shot("home");
+  expect(await an.locator(".page").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0); // không tràn ngang
 
   // Chưa lật thì không chấm được.
   await an.getByRole("button", { name: "Học 10 từ mới" }).click();

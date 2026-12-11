@@ -5,6 +5,8 @@ import { type Me, api } from "./api";
 import { ApiError } from "./errors";
 import { setSharing } from "./location";
 import { isLocked, setOwners, subscribe } from "./lock";
+import { Icon } from "./Icon";
+import { Orbs } from "./Orbs";
 import { ChatScreen } from "./screens/Chat";
 import { HomeScreen } from "./screens/Home";
 import { LockScreen } from "./screens/Lock";
@@ -83,13 +85,13 @@ export function App() {
 function Screen({ view, setView, reload }: { view: View; setView: (view: View) => void; reload: () => Promise<void> }) {
   switch (view.at) {
     case "loading":
-      return <main className="page page--center" aria-busy="true" />;
+      return <main className="page page--center" aria-busy="true"><Orbs big /></main>;
     case "offline":
       return (
         <main className="page page--center">
+          <Orbs big gap={1} left={{ tone: "warm", state: "off" }} right={{ tone: "cool", state: "off" }} />
           <h1>Chưa có mạng</h1>
-          <p>Seelennah cần kết nối để mở tin nhắn.</p>
-          <button type="button" onClick={() => void reload()}>Thử lại</button>
+          <button type="button" onClick={() => void reload()}><Icon name="undo" />Thử lại</button>
         </main>
       );
     case "welcome":
@@ -127,7 +129,7 @@ function MakeCode({ onDone }: { onDone: (vault: Vault, code: string) => void }) 
   return (
     <main className="page page--center">
       <h1>Còn một bước nữa</h1>
-      <p>Bạn chưa cất mã khôi phục. Không có mã, mất máy là mất hết tin nhắn.</p>
+      <p>Chưa cất mã khôi phục. Không có mã, mất máy là mất hết tin nhắn.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <button type="button" disabled={busy} onClick={() => run(async () => {
         const result = await newRecoveryCode();

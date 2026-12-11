@@ -3,6 +3,7 @@ import { type Ask, AskScreen } from "../Ask";
 import { newRecoveryCode, recover, replacePasskey, saveEverywhere, withFreshSignIn } from "../account";
 import { FaceIdScreen, faceIdOn } from "../FaceId";
 import { type Me, api } from "../api";
+import { Icon } from "../Icon";
 import { disablePush, enablePush, syncPush, turnOffPush } from "../push";
 import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
@@ -43,7 +44,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           await reload();
         }
       })}>
-        <p>Máy này sẽ đăng nhập bằng Face ID. Các máy cũ không đăng nhập được nữa.</p>
+        <p>Các máy cũ không đăng nhập được nữa.</p>
         {faceId === "code" && <CodeInput value={code} onChange={setCode} />}
         {problem}
         <button type="submit" disabled={busy || (faceId === "code" && !code.trim())}>{faceId === "code" ? "Tiếp tục" : "Bật Face ID"}</button>
@@ -82,27 +83,27 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
       <div className="stack">
         {problem}
         {pair && (
-          <section className="card">
+          <section className="rows">
             <h2>{pair.partner}</h2>
             {pair.location.sharing
-              ? <button type="button" className="secondary" onClick={() => pair.location.set(false)}>Tắt chia sẻ khoảng cách</button>
-              : <button type="button" onClick={() => setAskLocation(true)}>Bật khoảng cách</button>}
-            <button type="button" className="secondary" onClick={pair.changeMiss}>Đổi lời nhớ 💗</button>
-            <button type="button" className="danger" onClick={() => setAsk({
+              ? <button type="button" className="row" aria-label="Tắt chia sẻ khoảng cách" onClick={() => pair.location.set(false)}><Icon name="pin" />Khoảng cách<span className="switch switch--on" /></button>
+              : <button type="button" className="row" aria-label="Bật khoảng cách" onClick={() => setAskLocation(true)}><Icon name="pin" />Khoảng cách<span className="switch" /></button>}
+            <button type="button" className="row" aria-label="Đổi lời nhớ" onClick={pair.changeMiss}><Icon name="heart" />Lời nhớ<Icon name="next" /></button>
+            <button type="button" className="row row--danger" onClick={() => setAsk({
               title: "Hủy ghép cặp?",
               text: "Chat khóa và vị trí ngừng chia sẻ ngay cho cả hai. Trong 30 ngày, hai bạn cùng đồng ý thì khôi phục được. Sau đó tin nhắn bị xóa hẳn.",
               action: "Hủy ghép cặp",
               run: async () => { pair.location.set(false); await api("POST", "/pair/unpair"); await reload(); },
-            })}>Hủy ghép cặp</button>
+            })}><Icon name="unlink" />Hủy ghép cặp</button>
           </section>
         )}
-        <section className="card">
+        <section className="rows">
           <h2>{vault.name}</h2>
-          <button type="button" className="secondary" onClick={() => setName(vault.name)}>Đổi tên gọi</button>
+          <button type="button" className="row" aria-label="Đổi tên gọi" onClick={() => setName(vault.name)}><Icon name="pen" />Tên gọi<Icon name="next" /></button>
           {pushOn
-            ? <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await turnOffPush(); setPushOn(false); })}>Tắt thông báo</button>
-            : <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await enablePush(); setPushOn(true); })}>Bật thông báo</button>}
-          <button type="button" className="secondary" onClick={() => setAsk({
+            ? <button type="button" className="row" aria-label="Tắt thông báo" disabled={busy} onClick={() => run(async () => { await turnOffPush(); setPushOn(false); })}><Icon name="bell" />Thông báo<span className="switch switch--on" /></button>
+            : <button type="button" className="row" aria-label="Bật thông báo" disabled={busy} onClick={() => run(async () => { await enablePush(); setPushOn(true); })}><Icon name="bell" />Thông báo<span className="switch" /></button>}
+          <button type="button" className="row" onClick={() => setAsk({
             title: "Tạo mã khôi phục mới?",
             text: "Mã cũ hết hiệu lực ngay. Chỉ nên đổi khi bạn làm mất mã, hoặc nghi có người khác biết.",
             action: "Tạo mã mới",
@@ -110,18 +111,18 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
               const result = await newRecoveryCode();
               onNewCode(result.vault, result.code);
             },
-          })}>Tạo mã khôi phục mới</button>
+          })}><Icon name="key" />Tạo mã khôi phục mới</button>
           {faceIdOn(me)
-            ? <p className="hint">Face ID đọc được tin ở máy mới.</p>
-            : <button type="button" className="secondary" onClick={() => setAskFaceId(true)}>Đọc tin ở máy mới bằng Face ID</button>}
-          <button type="button" className="secondary" onClick={() => setFaceId("code")}>Đặt lại Face ID</button>
-          <button type="button" className="secondary" onClick={() => setAsk({
+            ? <p className="row"><Icon name="check" />Face ID đọc được tin ở máy mới.</p>
+            : <button type="button" className="row" onClick={() => setAskFaceId(true)}><Icon name="face" />Đọc tin ở máy mới bằng Face ID</button>}
+          <button type="button" className="row" onClick={() => setFaceId("code")}><Icon name="face" />Đặt lại Face ID</button>
+          <button type="button" className="row" onClick={() => setAsk({
             title: "Đăng xuất?",
             text: `Khóa giải mã trên máy này sẽ bị xóa. Lần sau, bạn cần ${faceIdOn(me) ? "Face ID hoặc mã khôi phục" : "mã khôi phục"} để đọc lại tin nhắn. Tiến độ học trên máy này cũng mất.`,
             action: "Đăng xuất",
             run: async () => { await api("POST", "/auth/logout"); await disablePush().catch(() => undefined); await clearVault(); await reload(); },
-          })}>Đăng xuất</button>
-          <button type="button" className="danger" onClick={() => setAsk({
+          })}><Icon name="leave" />Đăng xuất</button>
+          <button type="button" className="row row--danger" onClick={() => setAsk({
             title: "Xóa tài khoản?",
             text: "Tài khoản và toàn bộ tin nhắn bị xóa ngay, cho cả hai người. Không khôi phục được.",
             action: "Xóa vĩnh viễn",
@@ -131,10 +132,10 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
               await clearVault();
               await reload();
             },
-          })}>Xóa tài khoản</button>
+          })}><Icon name="trash" />Xóa tài khoản</button>
         </section>
         <details className="card">
-          <summary>Quyền riêng tư</summary>
+          <summary><Icon name="shield" />Quyền riêng tư</summary>
           <p>Tin nhắn, tên và vị trí được mã hóa trên máy bạn. Máy chủ chỉ biết: ai ghép với ai, lúc nào nhắn và tin dài khoảng bao nhiêu.</p>
           <p>Khi dữ liệu bị xóa, nhà cung cấp máy chủ có thể còn giữ bản sao đã mã hóa thêm một thời gian ngắn.</p>
           <p>Người vận hành không đọc được tin, nhưng về lý thuyết có thể phát hành bản app đã bị sửa. Mã nguồn công khai để ai cũng kiểm tra được.</p>

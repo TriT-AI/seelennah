@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { enableFaceId } from "./account";
 import type { Me } from "./api";
+import { Icon } from "./Icon";
+import { Orbs } from "./Orbs";
 import { Form } from "./screens/Welcome";
 import { useAction } from "./useAction";
 
@@ -13,8 +15,9 @@ export function FaceIdScreen({ userId, onDone }: { userId: string; onDone: () =>
   const { busy, error, run } = useAction();
   return (
     <Form title="Bật Face ID cho máy mới" onSubmit={() => run(async () => { await enableFaceId(); await onDone(); })}>
-      <p>Khi đổi máy, bạn chỉ cần Face ID để đọc lại tin nhắn. Mã khôi phục vẫn dùng được.</p>
-      <p className="warning">Ai chiếm được tài khoản iCloud hoặc Google đang giữ passkey của bạn cũng sẽ đọc được hết. Hãy bật xác thực hai lớp cho tài khoản đó.</p>
+      <Orbs big gap={0} />
+      <p className="note"><Icon name="face" />Đổi máy, chỉ cần Face ID là đọc lại được tin nhắn.</p>
+      <p className="warning">Ai chiếm được iCloud hoặc Google giữ passkey của bạn cũng đọc được hết. Nhớ bật xác thực hai lớp ở đó.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <button type="submit" disabled={busy}>Bật Face ID</button>
       <button type="button" className="plain" disabled={busy} onClick={() => run(async () => {
@@ -31,11 +34,10 @@ export function FaceIdPrompt({ me, onOpen }: { me: Me; onOpen: () => void }) {
   if (skipped || faceIdOn(me)) return null;
   return (
     <div className="banner banner--ask">
-      <p>Đổi máy mà chỉ cần Face ID là đọc lại được tin nhắn?</p>
-      <div>
-        <button type="button" onClick={onOpen}>Xem cách bật</button>
-        <button type="button" className="secondary" onClick={() => { localStorage.setItem(SKIPPED, me.userId); setSkipped(true); }}>Để sau</button>
-      </div>
+      <Icon name="face" />
+      <p>Đổi máy, chỉ cần Face ID</p>
+      <button type="button" aria-label="Xem cách bật" onClick={onOpen}>Bật</button>
+      <button type="button" className="icon" aria-label="Để sau" onClick={() => { localStorage.setItem(SKIPPED, me.userId); setSkipped(true); }}><Icon name="close" /></button>
     </div>
   );
 }
