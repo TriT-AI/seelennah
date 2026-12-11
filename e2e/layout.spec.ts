@@ -7,7 +7,7 @@ for (const [width, height] of [[375, 667], [390, 844], [402, 874], [420, 912], [
       await page.emulateMedia({ colorScheme });
       await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
       await page.goto("/");
-      await expect(page.getByRole("button")).toHaveText(["Đăng nhập bằng Face ID", "Dùng mã khôi phục", "Tạo tài khoản mới"]);
+      await expect(page.getByRole("button")).toHaveText(["Đăng nhập bằng passkey", "Tạo tài khoản mới", "Dùng mã khôi phục"]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       for (const button of await page.getByRole("button").all()) {
         const box = await button.boundingBox();
@@ -50,5 +50,21 @@ for (const colorScheme of ["light", "dark"] as const) {
     const hex = (await page.locator(`meta[name="theme-color"][media*="${colorScheme}"]`).getAttribute("content"))!;
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     expect(edge).toEqual({ position: "fixed", backgroundColor: `rgb(${r}, ${g}, ${b})`, top: 0, full: true, tall: true });
+  });
+}
+
+for (const ready of [true, false]) {
+  test(`máy ${ready ? "đã" : "chưa"} có passkey: ${ready ? "không làm phiền" : "chỉ cách bật, nhưng vẫn cho tạo"}`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.addInitScript((value) => {
+      Object.defineProperty(navigator, "standalone", { value: true });
+      Object.defineProperty(window, "PublicKeyCredential", { value: { isUserVerifyingPlatformAuthenticatorAvailable: async () => value } });
+    }, ready);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Tạo tài khoản mới" }).tap();
+    await page.getByLabel("Tên gọi").fill("An");
+    await expect(page.getByText("Đồng bộ hóa iPhone này")).toBeVisible({ visible: !ready });
+    await expect(page.getByRole("button", { name: "Tạo bằng passkey" })).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
   });
 }

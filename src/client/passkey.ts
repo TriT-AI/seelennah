@@ -1,4 +1,4 @@
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import { WebAuthnAbortService, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import type { Bytes } from "../crypto/encoding";
 import { PRF_INPUT } from "../crypto/wrap";
 
@@ -18,10 +18,14 @@ function readPrf(results: unknown): Bytes | null {
   return bytes.length === 32 ? bytes : null;
 }
 
-/** Quét Face ID. `prf` là null nếu máy không hỗ trợ; nó không bao giờ được rời máy. */
-export async function scanPasskey(options: LoginOptions) {
+/**
+ * Quét passkey. `prf` là null nếu máy không hỗ trợ; nó không bao giờ được rời máy.
+ * `suggest`: chỉ gợi ý trên bàn phím, máy chưa có passkey thì không hiện gì. Không có nó, iPhone sẽ mời quét QR.
+ */
+export async function scanPasskey(options: LoginOptions, suggest = false) {
   const result = await startAuthentication({
     optionsJSON: options,
+    useBrowserAutofill: suggest,
     // Đầu vào PRF do app đặt, đè lên mọi thứ server gửi.
     overrideGetOptions: (o) => ({ ...o, publicKey: { ...o.publicKey!, extensions: { prf: { eval: { first: PRF_INPUT } } } } }),
   });
@@ -35,4 +39,15 @@ export async function createPasskey(options: RegistrationOptions, name: string) 
     // Một số máy chỉ bật được PRF ngay lúc tạo.
     overrideCreateOptions: (o) => ({ ...o, publicKey: { ...o.publicKey!, extensions: { prf: {} } } }),
   }));
+}
+
+export const stopScan = () => WebAuthnAbortService.cancelCeremony();
+
+/**
+ * Máy nói rõ là chưa dùng được passkey. Chỉ để hướng dẫn, đừng dựa vào đây mà chặn:
+ * iPhone cũ luôn báo "có", còn vài trình duyệt trên iPhone từng báo nhầm là "không".
+ */
+export async function passkeyMissing(): Promise<boolean> {
+  if (typeof PublicKeyCredential === "undefined") return true;
+  return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then((ok) => !ok, () => false);
 }

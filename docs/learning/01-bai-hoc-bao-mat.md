@@ -65,8 +65,9 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 ## 10. "Không biết" khác với "không có"
 
 - **Chặn ai:** không phải kẻ xấu, mà là chính app: tạo nhầm tài khoản thứ hai làm người dùng tưởng mất hết tin nhắn.
-- **Thế nào:** bấm tạo mới thì thử passkey cũ trước. Trình duyệt không nói "bạn hủy" hay "không có passkey", vì nếu nói thì web nào cũng dò được bạn từng dùng trang nào. Còn mất mạng thì app phải báo lỗi, không được coi là người mới.
-- **Thử phá:** trong `findAccount` (`src/client/account.ts`), thay `throw error` bằng `return false`. Test nào đỏ, và người dùng thật sẽ gặp chuyện gì?
+- **Thế nào:** trong lúc bạn nhập tên, bàn phím gợi ý passkey cũ nếu máy có. Web không hề biết gợi ý có hiện hay không, vì nếu biết thì web nào cũng dò được bạn từng dùng trang nào.
+- **Cách cũ, và vì sao bỏ:** xem bài 23.
+- **Thử phá:** trong `suggestAccount` (`src/client/account.ts`), bỏ dòng `if (stop.aborted) return false`. Test nào đỏ, và người dùng thật sẽ gặp chuyện gì?
 
 ## 11. "Bạn là ai" khác với "bạn mở được gì"
 
@@ -181,6 +182,15 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Thử phá:** trong `sameMeaning` (`src/study/quiz.ts`), chỉ giữ `a === b`. Test nào đỏ, và từ nào bị bắt?
 
 ---
+
+## 23. Mã QR lạ: ai quét thì người đó đăng nhập
+
+- **Chuyện thật:** người mới tinh bấm "Tạo tài khoản mới" mà iPhone đòi quét QR. Lỗi do app: nó hỏi passkey cũ trước, mà máy chưa có passkey nào thì iPhone chỉ còn cách mời dùng máy khác.
+- **Chặn ai:** người quét hộ, kể cả người tốt. Quét lúc *tạo* thì passkey nằm trên máy họ, họ vào được tài khoản của bạn mãi. Quét lúc *đăng nhập* thì ngược lại: họ vừa đưa tài khoản của chính họ sang máy bạn.
+- **Thế nào:** lúc tạo, server chỉ xin passkey của chính máy này (`localDevice`). Lúc đăng nhập thì không tắt QR được, nên app dặn bằng lời.
+- **Giới hạn:** đây là lời *xin* trình duyệt, server không kiểm chứng được. Nó chặn người dùng thật lỡ tay, không chặn người tự sửa trình duyệt của mình, mà người đó cũng chỉ hại được chính mình.
+- **Bài học thêm:** chữa một lỗi (trùng tài khoản) bằng cách làm khó người mới là chữa sai chỗ. Và đoán không chắc thì chỉ nên hướng dẫn, đừng chặn.
+- **Thử phá:** trong `src/worker/auth.ts`, bỏ dòng `preferredAuthenticatorType`. Test nào đỏ?
 
 ## Vibe coding cho chuẩn
 

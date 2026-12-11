@@ -45,6 +45,8 @@ const registrationOptions = (c: Ctx, userId: string) =>
     userName: "Seelennah", // máy người dùng tự thay bằng tên thật, server không cần biết
     attestationType: "none",
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
+    // Không mời quét QR: ai quét hộ thì passkey nằm trên máy họ, và họ vào được tài khoản này mãi.
+    preferredAuthenticatorType: "localDevice",
   });
 
 async function checkRegistration(c: Ctx, response: unknown, challenge: string) {

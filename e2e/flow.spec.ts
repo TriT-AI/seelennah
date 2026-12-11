@@ -28,6 +28,8 @@ async function newPhone(browser: Browser, position: { latitude: number; longitud
   await page.addInitScript(() => {
     const real = navigator.credentials.get.bind(navigator.credentials);
     navigator.credentials.get = async (options) => {
+      const asked = JSON.parse(sessionStorage.getItem("asked") ?? "[]");
+      sessionStorage.setItem("asked", JSON.stringify([...asked, options?.mediation ?? "bắt buộc"]));
       if (sessionStorage.getItem("face-id") === "no") throw new DOMException("", "NotAllowedError");
       return real(options);
     };
@@ -47,7 +49,7 @@ async function signUp(page: Page, name: string): Promise<string> {
   await page.goto("/");
   await page.getByRole("button", { name: "Tạo tài khoản mới" }).click();
   await page.getByLabel("Tên gọi").fill(name);
-  await page.getByRole("button", { name: "Tạo bằng Face ID" }).click();
+  await page.getByRole("button", { name: "Tạo bằng passkey" }).click();
   const code = await keepCode(page);
   await expect(page.getByRole("heading", { name: `Chào ${name}` })).toBeVisible();
   return code;
@@ -68,6 +70,14 @@ test.beforeAll(async ({ browser }) => {
 test("tạo tài khoản", async () => {
   anCode = await signUp(an, "An Bí Danh");
   await signUp(binh, "Bình Bí Danh");
+});
+
+test("người mới tinh: không bao giờ bị mời quét QR hay cắm khóa USB", async () => {
+  // Máy chưa có passkey mà bị hỏi passkey thì hệ điều hành chỉ còn cách mời quét QR.
+  for (const page of [an, binh]) {
+    const asked: string[] = await page.evaluate(() => JSON.parse(sessionStorage.getItem("asked") ?? "[]"));
+    expect(asked).not.toContain("bắt buộc");
+  }
 });
 
 test("ghép cặp, hai bên thấy cùng bốn hình", async () => {
@@ -139,7 +149,7 @@ test("hủy đổi mã khôi phục giữa chừng: mở lại app vẫn vào đ
   await binh.route("**/api/recovery", (route) => route.fulfill({ status: 403, json: { error: "reauth" } }));
   await binh.evaluate(() => { navigator.credentials.get = () => Promise.reject(new DOMException("", "NotAllowedError")); });
   await binh.getByRole("button", { name: "Tạo mã mới" }).click();
-  await expect(binh.getByRole("alert")).toContainText("Bạn đã hủy");
+  await expect(binh.getByRole("alert")).toContainText("Chưa xác nhận được");
   await binh.unroute("**/api/recovery");
   await binh.reload();
   await expect(binh.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
@@ -650,13 +660,13 @@ test("máy mới: khôi phục bằng mã, đọc lại tin cũ", async ({ brows
   await expect(an.getByRole("alert")).toContainText("chưa đúng");
   await an.getByLabel("Mã khôi phục").fill(anCode.toLowerCase());
   await an.getByRole("button", { name: "Khôi phục" }).click();
-  await an.getByRole("button", { name: "Bật Face ID" }).click();
+  await an.getByRole("button", { name: "Tạo passkey" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
   await say(an, "từ máy mới");
   await binh.reload();
   await expect(binh.getByText("từ máy mới")).toBeVisible();
   await expect(binh.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
-  await expect(old.getByRole("button", { name: "Đăng nhập bằng Face ID" })).toBeVisible();
+  await expect(old.getByRole("button", { name: "Đăng nhập bằng passkey" })).toBeVisible();
   await expect(old.getByText("Bạn đã bị đăng xuất")).toBeVisible();
 });
 
@@ -674,7 +684,7 @@ test("đổi mã ở máy khác: máy cũ phải nhập mã mới, không ghi đ
   anCode = await keepCode(other);
   expect(anCode).not.toBe(oldCode);
 
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await an.getByLabel("Mã khôi phục").fill(oldCode);
   await an.getByRole("button", { name: "Mở khóa" }).click();
   await expect(an.getByRole("alert")).toContainText("không thuộc tài khoản");
@@ -684,13 +694,13 @@ test("đổi mã ở máy khác: máy cũ phải nhập mã mới, không ghi đ
   await other.context().close();
 });
 
-test("đặt lại Face ID bằng mã khôi phục", async () => {
+test("đặt lại passkey bằng mã khôi phục", async () => {
   await an.getByRole("button", { name: "Cài đặt" }).click();
-  await an.getByRole("button", { name: "Đặt lại Face ID" }).click();
+  await an.getByRole("button", { name: "Đặt lại passkey" }).click();
   await an.getByLabel("Mã khôi phục").fill(anCode);
   await an.getByRole("button", { name: "Tiếp tục" }).click();
-  await an.getByRole("button", { name: "Bật Face ID" }).click();
-  await expect(an.getByRole("button", { name: "Đặt lại Face ID" })).toBeVisible();
+  await an.getByRole("button", { name: "Tạo passkey" }).click();
+  await expect(an.getByRole("button", { name: "Đặt lại passkey" })).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
 });
@@ -719,7 +729,7 @@ test("đăng xuất, đăng nhập lại cần mã", async () => {
   await an.getByRole("button", { name: "Cài đặt" }).click();
   await an.getByRole("button", { name: "Đăng xuất" }).click();
   await an.getByRole("button", { name: "Đăng xuất" }).click();
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await an.getByLabel("Mã khôi phục").fill(anCode);
   await an.getByRole("button", { name: "Mở khóa" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
@@ -732,18 +742,18 @@ async function signOut(page: Page) {
   await expect(page.getByRole("button", { name: "Tạo tài khoản mới" })).toBeVisible();
 }
 
-test("bật Face ID cho máy mới: đọc lại tin cũ không cần mã, PRF không rời máy", async () => {
+test("bật passkey cho máy mới: đọc lại tin cũ không cần mã, PRF không rời máy", async () => {
   // Riêng máy này đăng nhập quá 20 lần một phút, nên đổi sang mạng khác.
   await an.context().setExtraHTTPHeaders({ "CF-Connecting-IP": "192.0.2.99" });
   const sent: string[] = [];
   an.on("request", (r) => sent.push(r.postData() ?? ""));
   await an.getByRole("button", { name: "Cài đặt" }).click();
-  await an.getByRole("button", { name: "Đọc tin ở máy mới bằng Face ID" }).click();
-  await an.getByRole("button", { name: "Bật Face ID" }).click();
-  await expect(an.getByText("Face ID đọc được tin ở máy mới.")).toBeVisible();
+  await an.getByRole("button", { name: "Đọc tin ở máy mới bằng passkey" }).click();
+  await an.getByRole("button", { name: "Bật bằng passkey" }).click();
+  await expect(an.getByText("Passkey đọc được tin ở máy mới.")).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
   await signOut(an); // xóa sạch khóa trên máy, giống một máy mới
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
   expect(sent.some((body) => body.includes("wrappedKey"))).toBe(true);
   expect(sent.join()).not.toContain("prf");
@@ -756,22 +766,22 @@ test("đã có passkey mà bấm tạo mới: vào lại tài khoản cũ", asyn
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
 });
 
-test("máy còn phiên nhưng mất khóa: mở bằng Face ID", async () => {
+test("máy còn phiên nhưng mất khóa: mở bằng passkey", async () => {
   await an.evaluate(() => new Promise((done) => { indexedDB.deleteDatabase("seelennah").onsuccess = done; }));
   await an.reload();
-  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Mở bằng passkey" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
 });
 
-test("đổi mã khôi phục: Face ID không mở được bản sao nữa, tới khi bật lại", async () => {
+test("đổi mã khôi phục: passkey không mở được bản sao nữa, tới khi bật lại", async () => {
   await an.getByRole("button", { name: "Cài đặt" }).click();
   await an.getByRole("button", { name: "Tạo mã khôi phục mới" }).click();
   await an.getByRole("button", { name: "Tạo mã mới" }).click();
   anCode = await keepCode(an);
   await signOut(an);
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await expect(an.getByRole("heading", { name: "Mở khóa tin nhắn" })).toBeVisible();
-  await expect(an.getByRole("button", { name: "Mở bằng Face ID" })).toHaveCount(0);
+  await expect(an.getByRole("button", { name: "Mở bằng passkey" })).toHaveCount(0);
   await an.getByLabel("Mã khôi phục").fill(anCode);
   await an.getByRole("button", { name: "Mở khóa" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
@@ -834,6 +844,6 @@ test("xóa tài khoản", async () => {
   await an.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
   await expect(an.getByRole("button", { name: "Tạo tài khoản mới" })).toBeVisible();
   await expect(binh.getByRole("button", { name: "Mời người ấy" })).toBeVisible();
-  await an.getByRole("button", { name: "Đăng nhập bằng Face ID" }).click();
+  await an.getByRole("button", { name: "Đăng nhập bằng passkey" }).click();
   await expect(an.getByRole("alert")).toContainText("không còn tài khoản");
 });

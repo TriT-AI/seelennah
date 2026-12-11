@@ -46,6 +46,8 @@
 
 ## 4. PR 1: màn hình đăng nhập
 
+> Phần "Tạo tài khoản mới" đã được thay bằng `2026-12-11-passkey-signup-design.md`.
+
 ```
           Seelennah
  [   Đăng nhập bằng Face ID   ]
