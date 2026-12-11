@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FaceIdPrompt } from "../FaceId";
 import { type Me, api } from "../api";
 import { useAction } from "../useAction";
 import type { Vault } from "../vault";
@@ -17,11 +18,12 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
     return <PairScreen mode={screen} onDone={reload} onBack={() => { setScreen("home"); void reload(); }} />;
   }
   if (screen === "settings") {
-    return <SettingsScreen vault={vault} reload={reload} onBack={() => setScreen("home")} onNewCode={onNewCode} />;
+    return <SettingsScreen vault={vault} me={me} reload={reload} onBack={() => setScreen("home")} onNewCode={onNewCode} />;
   }
   return (
     <main className="page">
       <Header title={`Chào ${vault.name}`} />
+      <FaceIdPrompt me={me} onOpen={() => setScreen("settings")} />
       <div className="stack">
         {me.room && (
           <div className="card">

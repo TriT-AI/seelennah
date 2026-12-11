@@ -138,7 +138,7 @@ test("gửi quá nhiều thì bị chặn", async () => {
 
 test("xác nhận lại chỉ chấp nhận passkey của chính mình", async () => {
   const a = await newUser(), b = await newUser();
-  for (const u of [a, b]) await env.DB.prepare("INSERT INTO passkeys VALUES (?,?,?,0)").bind(`pk-${u.id}`, u.id, b64(60)).run();
+  for (const u of [a, b]) await env.DB.prepare("INSERT INTO passkeys (id, user_id, public_key, counter) VALUES (?,?,?,0)").bind(`pk-${u.id}`, u.id, b64(60)).run();
   expect((await post("/api/auth/reauth/options", {})).status).toBe(401);
   const { options } = await (await post("/api/auth/reauth/options", {}, a)).json<any>();
   expect(options.allowCredentials.map((c: any) => c.id)).toEqual([`pk-${a.id}`]);

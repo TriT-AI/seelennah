@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { newRecoveryCode, saveEverywhere, syncWithBackup } from "./account";
+import { FaceIdScreen } from "./FaceId";
+import { newRecoveryCode, saveEverywhere, signInSettled, syncWithBackup } from "./account";
 import { type Me, api } from "./api";
 import { ApiError } from "./errors";
 import { setSharing } from "./location";
@@ -16,6 +17,7 @@ type View =
   | { at: "welcome"; hasVault: boolean }
   | { at: "unlock"; me: Me; saved: Vault | null }
   | { at: "code"; vault: Vault; code: string | null }
+  | { at: "faceId"; userId: string }
   | { at: "main"; vault: Vault; me: Me };
 
 const STALE_KEY_MS = 3_600_000;
@@ -37,6 +39,7 @@ export function App() {
     let saved: Vault | null = null;
     let me: Me;
     try {
+      await signInSettled();
       saved = await loadVault();
       me = await api<Me>("GET", "/me");
     } catch (error) {
@@ -77,7 +80,7 @@ export function App() {
     case "welcome":
       return <WelcomeScreen hasVault={view.hasVault} onSignedUp={(vault, code) => setView({ at: "code", vault, code })} onSignedIn={reload} />;
     case "unlock":
-      return <UnlockScreen onDone={reload} onNewCode={(vault, code) => setView({ at: "code", vault, code })} roomId={view.me.room?.id ?? null} userId={view.me.userId} saved={view.saved} />;
+      return <UnlockScreen onDone={reload} onNewCode={(vault, code) => setView({ at: "code", vault, code })} me={view.me} saved={view.saved} />;
     case "code":
       return view.code === null ? (
         <MakeCode onDone={(vault, code) => setView({ at: "code", vault, code })} />
@@ -85,12 +88,13 @@ export function App() {
         <RecoveryCodeScreen
           code={view.code}
           onConfirmed={async () => {
-            await updateVault((v) => ({ ...v, codeConfirmed: true }));
-            setView({ at: "loading" });
-            await reload();
+            const vault = await updateVault((v) => ({ ...v, codeConfirmed: true }));
+            setView({ at: "faceId", userId: vault.userId });
           }}
         />
       );
+    case "faceId":
+      return <FaceIdScreen userId={view.userId} onDone={reload} />;
     case "main":
       return view.me.room && view.vault.rooms[view.me.room.id] ? (
         <ChatScreen key={view.me.room.id} vault={view.vault} me={view.me} room={view.me.room} reload={reload}

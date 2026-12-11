@@ -34,12 +34,15 @@ export const pairs = new Hono<AppEnv>()
   .get("/me", async (c) => {
     const user = await c.env.DB.prepare("SELECT backup, backup_version FROM users WHERE id = ?")
       .bind(c.get("userId")).first<{ backup: string; backup_version: number }>();
+    const { results: passkeys } = await c.env.DB.prepare("SELECT id, wrapped_key IS NOT NULL AS has_key FROM passkeys WHERE user_id = ?")
+      .bind(c.get("userId")).all<{ id: string; has_key: number }>();
     const rows = await memberships(c);
     const active = rows.find((r) => r.status === "active");
     return c.json({
       userId: c.get("userId"),
       backup: user!.backup,
       backupVersion: user!.backup_version,
+      passkeys: passkeys.map((p) => ({ id: p.id, hasKey: p.has_key === 1 })),
       room: active ? { id: active.room_id, partnerId: active.partner_id } : null,
       frozen: rows.filter((r) => r.status === "frozen").map((r) => ({
         id: r.room_id, partnerId: r.partner_id, deleteAt: r.delete_at,

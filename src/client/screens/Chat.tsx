@@ -3,6 +3,7 @@ import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { MISS, type Miss, missText, saveMiss, savedMiss } from "../miss";
+import { FaceIdPrompt } from "../FaceId";
 import { PushPrompt } from "../PushPrompt";
 import { type Message, Room, type SharedLocation } from "../room";
 import { Sheet } from "../Sheet";
@@ -60,7 +61,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   };
 
   if (settings) {
-    return <SettingsScreen vault={vault} reload={reload} onBack={() => setSettings(false)} onNewCode={onNewCode}
+    return <SettingsScreen vault={vault} me={me} reload={reload} onBack={() => setSettings(false)} onNewCode={onNewCode}
       pair={{ partner, location }} />;
   }
 
@@ -80,7 +81,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       {state.status === "replaced" && (
         <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
       )}
-      <PushPrompt roomId={room.id} />
+      <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => setSettings(true)} />} />
       {location.error && <p className="banner" role="alert">{location.error}</p>}
       <MessageList messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />

@@ -1,14 +1,17 @@
 import { useState } from "react";
-import { newRecoveryCode, unlock } from "../account";
-import { api } from "../api";
+import { faceIdOn } from "../FaceId";
+import { newRecoveryCode, unlock, unlockWithFaceId } from "../account";
+import { type Me, api } from "../api";
 import { useAction } from "../useAction";
 import type { Vault } from "../vault";
 import { CodeInput, Form } from "./Welcome";
 
-type Props = { userId: string; roomId: string | null; saved: Vault | null; onDone: () => Promise<void>; onNewCode: (vault: Vault, code: string) => void };
+type Props = { me: Me; saved: Vault | null; onDone: () => Promise<void>; onNewCode: (vault: Vault, code: string) => void };
 
 /** Đã đăng nhập nhưng máy này chưa có khóa giải mã. */
-export function UnlockScreen({ userId, roomId, saved, onDone, onNewCode }: Props) {
+export function UnlockScreen({ me, saved, onDone, onNewCode }: Props) {
+  const { userId } = me;
+  const roomId = me.room?.id ?? null;
   const [code, setCode] = useState("");
   const [lost, setLost] = useState(false);
   const [name, setName] = useState("");
@@ -47,6 +50,7 @@ export function UnlockScreen({ userId, roomId, saved, onDone, onNewCode }: Props
       <CodeInput value={code} onChange={setCode} />
       {problem}
       <button type="submit" disabled={busy || !code.trim()}>Mở khóa</button>
+      {faceIdOn(me) && <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await unlockWithFaceId(); await onDone(); })}>Mở bằng Face ID</button>}
       <button type="button" className="plain" onClick={() => setLost(true)}>Tôi không còn mã</button>
       <button type="button" className="plain" disabled={busy} onClick={() => run(async () => { await api("POST", "/auth/logout"); await onDone(); })}>Đăng xuất</button>
     </Form>

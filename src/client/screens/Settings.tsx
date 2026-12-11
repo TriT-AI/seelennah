@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { newRecoveryCode, recover, replacePasskey, withFreshSignIn } from "../account";
-import { api } from "../api";
+import { FaceIdScreen, faceIdOn } from "../FaceId";
+import { type Me, api } from "../api";
 import { disablePush, enablePush, syncPush } from "../push";
 import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
@@ -9,12 +10,12 @@ import { type LocationSharing, MissSheet } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
 
 type Props = {
-  vault: Vault; reload: () => Promise<void>; onBack: () => void; onNewCode: (vault: Vault, code: string) => void;
+  vault: Vault; me: Me; reload: () => Promise<void>; onBack: () => void; onNewCode: (vault: Vault, code: string) => void;
   pair?: { partner: string; location: LocationSharing };
 };
 type Ask = { title: string; text: string; action: string; run: () => Promise<unknown> };
 
-export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props) {
+export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: Props) {
   const { busy, error, run } = useAction();
   const [pushOn, setPushOn] = useState(false);
   const [faceId, setFaceId] = useState<"no" | "code" | "ready">("no");
@@ -22,6 +23,7 @@ export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props
   const [ask, setAsk] = useState<Ask | null>(null);
   const [askLocation, setAskLocation] = useState(false);
   const [pickMiss, setPickMiss] = useState(false);
+  const [askFaceId, setAskFaceId] = useState(false);
 
   useEffect(() => {
     void syncPush().then(setPushOn);
@@ -49,6 +51,8 @@ export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props
       </Form>
     );
   }
+
+  if (askFaceId) return <FaceIdScreen userId={me.userId} onDone={async () => { await reload(); setAskFaceId(false); }} />;
 
   if (askLocation && pair) {
     return (
@@ -109,10 +113,13 @@ export function SettingsScreen({ vault, reload, onBack, onNewCode, pair }: Props
             const result = await newRecoveryCode();
             onNewCode(result.vault, result.code);
           })}>Tạo mã khôi phục mới</button>
+          {faceIdOn(me)
+            ? <p className="hint">Face ID đọc được tin ở máy mới.</p>
+            : <button type="button" className="secondary" onClick={() => setAskFaceId(true)}>Đọc tin ở máy mới bằng Face ID</button>}
           <button type="button" className="secondary" onClick={() => setFaceId("code")}>Đặt lại Face ID</button>
           <button type="button" className="secondary" onClick={() => setAsk({
             title: "Đăng xuất?",
-            text: "Khóa giải mã trên máy này sẽ bị xóa. Lần sau đăng nhập, bạn cần mã khôi phục để đọc lại tin nhắn.",
+            text: `Khóa giải mã trên máy này sẽ bị xóa. Lần sau, bạn cần ${faceIdOn(me) ? "Face ID hoặc mã khôi phục" : "mã khôi phục"} để đọc lại tin nhắn.`,
             action: "Đăng xuất",
             run: async () => { await api("POST", "/auth/logout"); await disablePush().catch(() => undefined); await clearVault(); await reload(); },
           })}>Đăng xuất</button>
