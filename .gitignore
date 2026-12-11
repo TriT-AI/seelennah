@@ -8,3 +8,4 @@ playwright-report
 .DS_Store
 .superpowers
 worker-configuration.d.ts
+.claude/worktrees
