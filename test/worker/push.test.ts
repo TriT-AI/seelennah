@@ -10,9 +10,19 @@ const makeKeys = async () => {
 
 test("chấp nhận Apple", () => expect(isAllowedPushEndpoint("https://web.push.apple.com/abc")).toBe(true));
 
+test("chấp nhận Google, nơi Chrome và Brave nhận thông báo", async () => {
+  const endpoint = "https://fcm.googleapis.com/fcm/send/cv_x-1:APA91b_Z-9";
+  expect(isAllowedPushEndpoint(endpoint)).toBe(true);
+  expect((await request("PUT", "/api/push", { user: await newUser(), body: { endpoint } })).status).toBe(200);
+});
+
 test.each([
   "http://web.push.apple.com/abc", "https://web.push.apple.com.evil.test/abc", "https://web.push.apple.com@evil.test/abc",
   "https://u:p@web.push.apple.com/abc", "https://web.push.apple.com:8443/abc", "https://127.0.0.1/", "http://169.254.169.254/", "không phải url", "",
+  "http://fcm.googleapis.com/fcm/send/a", "https://fcm.googleapis.com.evil.test/fcm/send/a", "https://fcm.googleapis.com@evil.test/fcm/send/a",
+  "https://u:p@fcm.googleapis.com/fcm/send/a", "https://fcm.googleapis.com:8443/fcm/send/a", "https://storage.googleapis.com/fcm/send/a",
+  "https://fcm.googleapis.com/v1/projects/x/messages:send", "https://fcm.googleapis.com/fcm/send/", "https://fcm.googleapis.com/fcm/send/../../v1/x",
+  "https://fcm.googleapis.com/fcm/send/..%2f..%2fv1", "https://fcm.googleapis.com/fcm/send/a?x=1",
 ])("chặn SSRF %s", async (endpoint) => {
   expect(isAllowedPushEndpoint(endpoint)).toBe(false);
   expect((await request("PUT", "/api/push", { user: await newUser(), body: { endpoint } })).status).toBe(400);

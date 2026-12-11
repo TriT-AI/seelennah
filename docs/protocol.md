@@ -61,7 +61,7 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
 
 ## Thông báo
 
-- Push của Apple không mang nội dung. Khi nhận push, service worker gọi `GET /api/room/last` (phải đăng nhập, đúng cặp), lấy bản mã tin mới nhất của người kia rồi tự giải mã trên máy.
+- Push (qua Apple, hoặc Google nếu dùng Chrome, Brave) không mang nội dung. Khi nhận push, service worker gọi `GET /api/room/last` (phải đăng nhập, đúng cặp), lấy bản mã tin mới nhất của người kia rồi tự giải mã trên máy.
 - Tin thường: luôn hiện "Bạn có tin nhắn mới". Lời nhớ là tin có thêm trường `miss` trong bản mã: hiện tên người gửi và câu chọn sẵn, kèm khoảng cách nếu hai người đang chia sẻ. Không bao giờ hiện chữ tự do: lời nhớ tự viết có `miss` = `rieng`, và màn hình khóa chỉ hiện "Đang nhớ bạn 💗".
 - Server không phân biệt được lời nhớ với tin thường. Lỗi hay quá 5 giây thì hiện câu chung chung.
 - Máy đang mở app trả lời `{t: "got", seq}` khi nhận tin; không có thì sau 5 giây server gửi push.

@@ -5,13 +5,16 @@ import { requireUser } from "./session";
 import type { AppEnv, Bindings } from "./types";
 
 /**
- * Chỉ gửi tới máy chủ thông báo của Apple. Nếu nhận URL bất kỳ, kẻ xấu có thể
+ * Chỉ gửi tới máy chủ thông báo của Apple (Safari) và Google (Chrome, Brave). Nếu nhận URL bất kỳ, kẻ xấu có thể
  * bắt server của ta gọi vào nơi chúng muốn (SSRF).
  */
 export function isAllowedPushEndpoint(value: string): boolean {
   if (value.length > 1000 || !URL.canParse(value)) return false;
   const url = new URL(value);
-  return url.origin === "https://web.push.apple.com" && url.username === "" && url.password === "";
+  if (url.username !== "" || url.password !== "") return false;
+  if (url.origin === "https://web.push.apple.com") return true;
+  // Tên miền này của Google còn nhiều API khác, nên phải đúng cả đường dẫn.
+  return url.origin === "https://fcm.googleapis.com" && /^\/fcm\/send\/[\w:-]+$/.test(url.pathname) && url.search === "";
 }
 
 export async function createVapidJwt(endpoint: string, subject: string, privateJwk: JsonWebKey, nowSeconds: number): Promise<string> {
@@ -22,7 +25,7 @@ export async function createVapidJwt(endpoint: string, subject: string, privateJ
   return `${body}.${toBase64Url(new Uint8Array(signature))}`;
 }
 
-/** Báo "có tin mới". Không gửi kèm nội dung, nên Apple cũng không biết gì hơn. */
+/** Báo "có tin mới". Không gửi kèm nội dung, nên Apple hay Google cũng không biết gì hơn. */
 export async function notify(env: Bindings, userId: string, subject: string, send: typeof fetch = fetch): Promise<void> {
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_JWK) return;
   const row = await env.DB.prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ?").bind(userId).first<{ endpoint: string }>();
