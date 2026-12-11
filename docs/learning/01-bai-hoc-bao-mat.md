@@ -106,7 +106,15 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Tắt thông báo:** phải đợi server xóa địa chỉ nhận xong mới nói "đã tắt". Nói trước là nói dối.
 - **Thử phá:** trong `turnOffPush` (`src/client/push.ts`), đưa dòng `localStorage.setItem` lên đầu. Test nào đỏ?
 
-## 16. Trình duyệt riêng tư và câu báo lỗi sai bệnh
+## 16. Thêm tính năng mà không nới luật cũ
+
+- **Chuyện gì:** lời nhớ giờ tự viết được. Nhưng lời nhớ được hiện trên màn hình khóa, và luật ở bài 9 là chỉ hiện câu có sẵn.
+- **Cách dễ mà sai:** cho hiện luôn câu tự viết. Khi đó người gửi (hoặc một lỗi trong app) đặt được chữ bất kỳ lên màn hình khóa của bạn, ai đứng cạnh cũng đọc được.
+- **Cách đã chọn:** tin chỉ mang nhãn `rieng`; màn hình khóa đổi nhãn đó thành một câu chung. Câu thật chỉ hiện trong chat, sau màn khóa.
+- **Cất ở đâu:** câu tự viết nằm trong kho mã hóa của máy, không ở `localStorage`, để đăng xuất là mất theo.
+- **Thử phá:** trong `src/client/notice.ts`, truyền nội dung tin làm tham số thứ ba của `missText`. Test nào đỏ?
+
+## 17. Trình duyệt riêng tư và câu báo lỗi sai bệnh
 
 - **Chuyện gì:** trên Brave, bật thông báo báo `AbortError` và app bảo "mở lại app". Làm bao nhiêu lần cũng vô ích: Brave cố ý tắt đường thông báo qua Google.
 - **Vì sao Brave tắt:** máy chủ thông báo biết máy bạn nhận thông báo lúc nào, dù không biết nội dung. Đó là siêu dữ liệu (metadata); bật hay không là quyền của người dùng, nên app chỉ chỉ chỗ.

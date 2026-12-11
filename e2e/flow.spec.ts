@@ -204,6 +204,10 @@ test("khoảng cách, rồi tắt", async () => {
   await expect(an.getByRole("button", { name: "Gửi lời nhớ" })).toBeEnabled({ timeout: 10_000 });
   await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
   await expect(binh.getByText("Anh nhớ em quá 💗 Đang cách nhau 2,2 km")).toHaveCount(2);
+  // Mẹo chỉ hiện tới khi người dùng đã hiểu.
+  await expect(an.getByText("Nhấn giữ 💗 để đổi câu")).toBeVisible();
+  await an.getByRole("button", { name: "Đã hiểu" }).click();
+  await expect(an.getByText("Nhấn giữ 💗 để đổi câu")).toHaveCount(0);
   await expect(binh.getByText("Anh nhớ em quá 💗 Đang cách nhau 2,2 km").last()).toBeInViewport();
 
   // Điện thoại khóa: service worker tự giải mã và hiện đúng câu.
@@ -235,6 +239,46 @@ test("đang đọc tin cũ mà có tin mới thì được báo", async () => {
   await expect(binh.getByRole("button", { name: "Tin mới ↓" })).toHaveCount(0);
   // Trình đọc màn hình biết ai nói.
   await expect(binh.locator(".bubble").last()).toContainText("An Bí Danh:");
+});
+
+/** Nhấn giữ nút tym. */
+async function hold(page: Page) {
+  await page.getByRole("button", { name: "Gửi lời nhớ" }).hover();
+  await page.mouse.down();
+  await expect(page.getByRole("dialog", { name: "Đổi lời nhớ" })).toBeVisible();
+  await page.mouse.up();
+  await page.waitForTimeout(200); // nhả tay không được làm đóng bảng hay gửi tin
+  await expect(page.getByRole("dialog", { name: "Đổi lời nhớ" })).toBeVisible();
+}
+
+test("nhấn giữ tym để đổi lời nhớ; mỗi người một câu, tự viết được", async () => {
+  const before = await an.locator(".bubble").count();
+  await hold(an);
+  await an.getByRole("button", { name: "Tự viết" }).click();
+  await an.getByLabel("Câu của bạn").fill("Nhớ em xỉu BIMATDAYNE");
+  await an.getByRole("button", { name: "Lưu" }).click();
+  await expect(an.locator(".bubble")).toHaveCount(before); // đổi câu thì không gửi
+
+  await hold(binh);
+  await binh.getByRole("button", { name: "Em nhớ anh quá" }).click();
+
+  await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
+  await expect(binh.getByText("Nhớ em xỉu BIMATDAYNE 💗")).toBeVisible();
+  await binh.getByRole("button", { name: "Gửi lời nhớ" }).click();
+  await expect(an.getByText("Em nhớ anh quá 💗")).toBeVisible();
+
+  // Câu riêng tư: mở lại app vẫn nhớ, nhưng không nằm ở chỗ ai cũng đọc được trên máy.
+  expect(await an.evaluate(() => JSON.stringify(localStorage))).not.toContain("xỉu");
+  await an.reload();
+  await expect(an.getByRole("button", { name: "Gửi lời nhớ" })).toBeEnabled({ timeout: 10_000 });
+  await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
+  await expect(binh.getByText("Nhớ em xỉu BIMATDAYNE 💗")).toHaveCount(2);
+
+  // Không biết nhấn giữ thì vào Cài đặt vẫn đổi được.
+  await an.getByRole("button", { name: "Cài đặt" }).click();
+  await an.getByRole("button", { name: "Đổi lời nhớ" }).click();
+  await expect(an.getByRole("dialog", { name: "Đổi lời nhớ" })).toBeVisible();
+  await an.getByRole("button", { name: "Đóng" }).click();
 });
 
 test("server giấu một tin: cảnh báo, và giải thích được", async () => {

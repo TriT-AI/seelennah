@@ -22,6 +22,12 @@ test("lời nhớ kèm khoảng cách", async () =>
 test("lời nhớ khi đang ở cạnh nhau", async () =>
   expect((await noticeFor(await last({ n: 1, text: "x", miss: "em", far: "Ngay cạnh nhau" }), vault)).body).toBe("Anh nhớ em quá 💗 Đang ngay cạnh nhau"));
 
+test("lời nhớ tự viết: màn hình khóa chỉ hiện câu chung, không hiện chữ của người gửi", async () => {
+  const body = async (content: object) => (await noticeFor(await last({ n: 1, text: "BÍ MẬT 💗", miss: "rieng", ...content }), vault));
+  expect(await body({})).toEqual({ title: "Bình", body: "Đang nhớ bạn 💗" });
+  expect(await body({ far: "2,2 km", phrase: "BÍ MẬT" })).toEqual({ title: "Bình", body: "Đang nhớ bạn 💗 Đang cách nhau 2,2 km" });
+});
+
 test.each([
   ["tin thường không lộ ra màn hình khóa", { n: 1, text: "BÍ MẬT" }],
   ["câu lạ", { n: 1, text: "BÍ MẬT", miss: "BÍ MẬT" }],
