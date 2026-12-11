@@ -28,6 +28,7 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
             <li>Chọn <b>Thêm vào MH chính</b></li>
             <li>Mở Seelennah từ màn hình chính</li>
           </ol>
+          <p className="hint">Đang xem trong Zalo hay Messenger? Mở link này bằng Safari trước.</p>
           <p className="hint">Đã có tài khoản? Cài app xong, đăng nhập bằng Face ID.</p>
         </div>
       </main>

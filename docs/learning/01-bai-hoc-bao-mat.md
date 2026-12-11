@@ -84,6 +84,13 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Giới hạn:** đây là cánh cửa, không phải két sắt. Nó chặn người cầm máy, không chặn người rút được dữ liệu từ máy.
 - **Thử phá:** trong `src/client/lock.ts`, bỏ `!allowed.includes(found.id)`. Test nào đỏ, và nó kể câu chuyện gì?
 
+## 13. Việc chưa xong thì đừng ghi là đã xong
+
+- **Chặn ai:** chính app. Trước đây bấm đổi mã khôi phục rồi hủy Face ID thì app đã ghi "mã cũ bỏ rồi", dù server chưa hề đổi. Lần sau mở app bị chặn, máy không có passkey thì kẹt luôn.
+- **Thế nào:** chỉ ghi "chưa cất mã mới" sau khi server nhận. Nếu app tắt đúng lúc đó, phiên bản bản sao trên server cho biết sự thật.
+- **Bài học thêm:** link mời chỉ là địa chỉ app. Bí mật ghép cặp mà nằm trong link thì ai đọc được tin nhắn Zalo cũng có.
+- **Thử phá:** trong `newRecoveryCode` (`src/client/account.ts`), thêm `codeConfirmed: false` vào lệnh `saveVault`. Test nào đỏ?
+
 ---
 
 ## Vibe coding cho chuẩn

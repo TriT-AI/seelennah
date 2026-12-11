@@ -109,9 +109,14 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           {pushOn
             ? <p className="hint">Thông báo đã bật.</p>
             : <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await enablePush(); setPushOn(true); })}>Bật thông báo</button>}
-          <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => {
-            const result = await newRecoveryCode();
-            onNewCode(result.vault, result.code);
+          <button type="button" className="secondary" onClick={() => setAsk({
+            title: "Tạo mã khôi phục mới?",
+            text: "Mã cũ hết hiệu lực ngay. Chỉ nên đổi khi bạn làm mất mã, hoặc nghi có người khác biết.",
+            action: "Tạo mã mới",
+            run: async () => {
+              const result = await newRecoveryCode();
+              onNewCode(result.vault, result.code);
+            },
           })}>Tạo mã khôi phục mới</button>
           {faceIdOn(me)
             ? <p className="hint">Face ID đọc được tin ở máy mới.</p>
