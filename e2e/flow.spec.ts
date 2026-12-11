@@ -365,13 +365,34 @@ test("học thẻ: chọn mạo từ, hoàn tác, thấy tin mới, thoát vẫn
   await expect(an.getByText("Familie", { exact: true })).toBeVisible();
   await shot("article");
   await tap("der");
-  await expect(an.getByText("Chưa đúng, là die")).toBeVisible();
+  await expect(an.getByText("Chưa đúng, là die Familie")).toBeVisible();
   await expect(an.getByRole("button", { name: /^(Được|Dễ)/ })).toHaveCount(0);
   await shot("wrong");
-  await tap(/^Khó/);
+  await tap(/^Quên/);
+
+  // Gặp lại thì đố thêm số nhiều. Các thẻ giữa chừng: bài Gia đình có từ lật thẳng và có danh từ.
+  while (!(await an.getByText("Familie", { exact: true }).isVisible())) {
+    await an.waitForTimeout(350);
+    const flip = an.getByRole("button", { name: "Lật thẻ", exact: true });
+    await (await flip.isVisible() ? flip : an.getByRole("button", { name: "die", exact: true })).click();
+    const easy = an.getByRole("button", { name: /^Dễ/ });
+    await tap((await easy.isVisible()) ? /^Dễ/ : /^Khó/);
+  }
+  await tap("die");
+  await expect(an.getByText("Số nhiều là gì?")).toBeVisible();
+  await shot("plural");
+  await tap("Familien");
+  await expect(an.getByText("Đúng rồi ✓")).toBeVisible();
+  await expect(an.getByText("die Familien", { exact: true })).toBeVisible();
+  await shot("plural-back");
+  await tap(/^Được/);
+  await an.getByRole("button", { name: "Dừng học" }).click();
+  await an.getByRole("button", { name: /Gia đình/ }).click();
 
   // Vừa mọi cỡ iPhone, nút đủ to.
-  await tap("Lật thẻ");
+  await an.waitForTimeout(350);
+  const flip = an.getByRole("button", { name: "Lật thẻ", exact: true });
+  await (await flip.isVisible() ? flip : an.getByRole("button", { name: "die", exact: true })).click();
   const size = an.viewportSize()!;
   for (const width of [375, 440]) {
     await an.setViewportSize({ width, height: 667 });
@@ -394,7 +415,7 @@ test("học thẻ: chọn mạo từ, hoàn tác, thấy tin mới, thoát vẫn
   await an.reload();
   await an.getByRole("button", { name: "Học", exact: true }).click();
   await expect(an.getByText("🔥 1 ngày liền")).toBeVisible();
-  await expect(an.getByRole("button", { name: /Gia đình/ })).toContainText("1/50");
+  await expect(an.getByRole("button", { name: /Gia đình/ })).toContainText(/10\/1\d\d/);
   const saved = await an.evaluate(() => new Promise<object>((done) => {
     const open = indexedDB.open("seelennah");
     open.onsuccess = () => { const get = open.result.transaction("vault").objectStore("vault").get("study"); get.onsuccess = () => done(Object.keys(get.result)); };

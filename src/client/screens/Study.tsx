@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { spoken } from "../../study/audio";
+import { spoken, spokenPlural } from "../../study/audio";
 import { dayOf, streak } from "../../study/days";
 import { DECKS } from "../../study/decks";
+import { pluralChoices } from "../../study/plural";
 import { RATINGS, type Rating, grade, plan, preview } from "../../study/schedule";
 import type { Card, Deck } from "../../study/types";
 import { Icon } from "../Icon";
@@ -112,7 +113,7 @@ function StudyHome({ deck, study, news, problem, onBack, onStart }: HomeProps) {
       </ul>
       <details className="card">
         <summary>Học thế nào?</summary>
-        <p>Nhìn từ, nhớ nghĩa, rồi lật thẻ. Danh từ thì chọn der, die hay das trước.</p>
+        <p>Nhìn từ, nhớ nghĩa, rồi lật thẻ. Danh từ thì chọn der, die hay das trước; gặp lại thì chọn thêm số nhiều.</p>
         <p>Sau đó tự chấm. Chấm càng dễ thì càng lâu mới gặp lại, nên cứ chấm thật lòng.</p>
       </details>
     </main>
@@ -125,6 +126,7 @@ function SessionScreen({ deck, study, session, speech, save, news, problem, onBa
   const [{ queue, done }, setProgress] = useState<{ queue: string[]; done: number }>(session);
   const [flipped, setFlipped] = useState(false);
   const [guess, setGuess] = useState<string | null>(null);
+  const [pluralGuess, setPluralGuess] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ study: Study; queue: string[]; done: number } | null>(null);
   const changedAt = useRef(0);
   const cards = useMemo(() => new Map(deck.lessons.flatMap((l) => l.cards).map((card) => [card.id, card])), [deck]);
@@ -135,7 +137,9 @@ function SessionScreen({ deck, study, session, speech, save, news, problem, onBa
   const show = (next: boolean) => {
     changedAt.current = Date.now();
     setFlipped(next);
-    if (!next) setGuess(null);
+    if (next) return;
+    setGuess(null);
+    setPluralGuess(null);
   };
   const tapped = (action: () => void) => () => {
     if (Date.now() - changedAt.current > DOUBLE_TAP_MS) action();
@@ -185,21 +189,35 @@ function SessionScreen({ deck, study, session, speech, save, news, problem, onBa
     );
   }
 
-  const right = guess === null || guess === card.article;
+  const right = (guess === null || guess === card.article) && (pluralGuess === null || pluralGuess === card.plural);
+  // Từ chưa gặp bao giờ thì số nhiều chỉ là đoán mò, nên chỉ đố từ lần sau.
+  const asksPlural = card.plural !== undefined && study.cards[card.id] !== undefined;
+  const choosing = !flipped && guess !== null; // đã chọn mạo từ, đang chọn số nhiều
+  const answer = [spoken(card), pluralGuess !== null && spokenPlural(card)].filter(Boolean).join(", ");
+  const chooseArticle = (article: string) => {
+    setGuess(article);
+    if (asksPlural) changedAt.current = Date.now();
+    else show(true);
+  };
+  const choosePlural = (plural: string) => {
+    setPluralGuess(plural);
+    show(true);
+  };
   const waits = preview(study.cards[card.id], now);
   return (
     <main className="page">
       {bar}
       {problem}
       <div className="study__card" role="status">
-        {flipped && guess !== null && <p className={right ? "study__right" : "error"}>{right ? "Đúng rồi ✓" : `Chưa đúng, là ${card.article}`}</p>}
+        {flipped && guess !== null && <p className={right ? "study__right" : "error"}>{right ? "Đúng rồi ✓" : `Chưa đúng, là ${answer}`}</p>}
         <div className="study__line">
           <p className="study__word" lang={deck.speech}>
-            {flipped && card.article && <span className={`article--${deck.articles.indexOf(card.article) + 1}`}>{card.article} </span>}{card.word}
+            {(flipped || choosing) && card.article && <span className={`article--${deck.articles.indexOf(card.article) + 1}`}>{card.article} </span>}{card.word}
           </p>
           <Listen label="Nghe từ" text={flipped ? spoken(card) : card.word} speech={speech} />
         </div>
-        {flipped && card.plural && <p className="hint">số nhiều: <span lang={deck.speech}>{card.plural}</span></p>}
+        {flipped && card.plural && <Forms label="Nghe số nhiều" note="số nhiều: " text={spokenPlural(card)!} deck={deck} speech={speech} />}
+        {flipped && card.forms && <Forms label="Nghe các dạng" text={card.forms} deck={deck} speech={speech} />}
         {flipped && (
           <>
             <p className="study__meaning">{card.meaning}</p>
@@ -213,11 +231,17 @@ function SessionScreen({ deck, study, session, speech, save, news, problem, onBa
           </>
         )}
       </div>
-      {!flipped && card.article && <p className="hint study__ask">der, die hay das?</p>}
-      {!flipped && card.article ? (
+      {!flipped && card.article && <p className="hint study__ask">{choosing ? "Số nhiều là gì?" : "der, die hay das?"}</p>}
+      {choosing ? (
+        <div className="study__actions" role="group" aria-label="Số nhiều nào?">
+          {pluralChoices(card.word, card.plural!).map((plural) => (
+            <button key={plural} type="button" className="secondary study__plural" lang={deck.speech} onClick={tapped(() => choosePlural(plural))}>{plural}</button>
+          ))}
+        </div>
+      ) : !flipped && card.article ? (
         <div className="study__actions" role="group" aria-label="Mạo từ nào?">
           {deck.articles.map((article, i) => (
-            <button key={article} type="button" className={`secondary article--${i + 1}`} lang={deck.speech} onClick={tapped(() => { setGuess(article); show(true); })}>{article}</button>
+            <button key={article} type="button" className={`secondary article--${i + 1}`} lang={deck.speech} onClick={tapped(() => chooseArticle(article))}>{article}</button>
           ))}
         </div>
       ) : !flipped ? (
@@ -234,6 +258,16 @@ function SessionScreen({ deck, study, session, speech, save, news, problem, onBa
         </div>
       )}
     </main>
+  );
+}
+
+/** Số nhiều của danh từ, hoặc các dạng của động từ. */
+function Forms({ label, note, text, deck, speech }: { label: string; note?: string; text: string; deck: Deck; speech: Speech }) {
+  return (
+    <div className="study__line">
+      <p className="hint">{note}<span lang={deck.speech}>{text}</span></p>
+      <Listen label={label} text={text} speech={speech} />
+    </div>
   );
 }
 

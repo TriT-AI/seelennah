@@ -141,9 +141,9 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 
 ## 20. Cách bạn tải dữ liệu cũng kể chuyện về bạn
 
-- **Chuyện gì:** giọng đọc được thu sẵn thành 913 đoạn. Nếu mỗi từ một file thì nhanh, nhưng server thấy `brot.mp3` là biết bạn đang học từ Brot, dù tiến độ đã mã hóa.
+- **Chuyện gì:** giọng đọc được thu sẵn thành hơn 2.600 đoạn. Nếu mỗi từ một file thì nhanh, nhưng server thấy `brot.mp3` là biết bạn đang học từ Brot, dù tiến độ đã mã hóa.
 - **Thế nào:** gói cả ngôn ngữ vào một file và tải một lần. Server chỉ biết bạn học tiếng Đức.
-- **Cái giá:** tốn khoảng 7 MB thay vì vài KB. Riêng tư thường phải trả bằng thứ khác.
+- **Cái giá:** tốn khoảng 21 MB thay vì vài KB. Riêng tư thường phải trả bằng thứ khác.
 - **Giấy phép cũng là một loại rủi ro:** giọng AI "học" từ người thật. Phải xem nó học từ ai, và có được phép không.
 - **Thử phá:** trong `unpackAudio` (`src/study/audio.ts`), bỏ dòng kiểm tra `MAGIC`. Test có đỏ không? Vì sao? Gợi ý: đọc tiếp dòng `JSON.parse`.
 
@@ -154,6 +154,14 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Một dòng HTML cũng có giá:** muốn app tràn lên tai thỏ, mẹo phổ biến là thêm thẻ `black-translucent`. Nhưng thẻ này chỉ có tác dụng khi xóa app cài lại, mà xóa app có thể mất khóa giải mã. Nên chỉ đổi màu bằng CSS.
 - **Chữ nào không được bỏ:** mã khôi phục, vị trí chính xác, so bốn hình, xóa tài khoản. Icon dễ hiểu sai, mà hiểu sai ở đây là mất tin nhắn hoặc lộ vị trí.
 - **Thử phá:** thêm `<link>` tới một font của Google vào `index.html`, mở app và xem bảng Console. Dòng nào của CSP đã chặn?
+
+## 22. Khóa API: dùng lúc làm, đừng mang theo lúc chạy
+
+- **Chuyện gì:** giọng đọc mới do AI của Microsoft tạo, gọi qua Vercel bằng một khóa tính tiền theo lượt. Ai lấy được khóa là tiêu tiền của bạn.
+- **Thế nào:** chỉ script trên máy bạn dùng khóa, rồi cất kết quả vào `de.bin`. App và server không hề biết có khóa, nên có bị hack cũng không lộ. Lúc học cũng không có gì gửi cho Vercel.
+- **Cái bẫy:** `npm run secrets:upload` đẩy **mọi dòng** trong `.env.deploy` lên Cloudflare. Để khóa ở đó thì sớm muộn cũng lên server. Vì vậy khóa để làm việc nằm ở file riêng, `.env.tts`.
+- **Xóa dòng chưa đủ:** khóa đã nằm trong file thì có thể còn trong bản sao lưu máy. Xong việc thì thu hồi khóa trên trang Vercel, và đặt hạn mức chi tiêu từ đầu.
+- **Thử phá:** chạy `npm run build`, rồi `grep -r VERCEL_AI dist`. Có thấy gì không? Nếu đổi tên khóa thành `VITE_...` và dùng trong `src/client` thì sao?
 
 ---
 

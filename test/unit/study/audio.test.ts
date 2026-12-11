@@ -22,6 +22,8 @@ test("đoạn nào cũng là mp3 thật và không rỗng", () => {
 test("danh từ có bản không mạo từ, để mặt trước không lộ đáp án", () => {
   expect(spokenTexts(deck)).toContain("Brot");
   expect(spokenTexts(deck)).toContain("das Brot");
+  expect(spokenTexts(deck)).toContain("die Brote"); // số nhiều và các dạng động từ cũng nghe được
+  expect(spokenTexts(deck)).toContain("er spricht, er hat gesprochen");
 });
 
 test("file hỏng hoặc trang HTML thay cho âm thanh: báo lỗi chứ không phát bừa", () => {

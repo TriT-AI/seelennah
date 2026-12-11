@@ -4,7 +4,7 @@ const ONLY_PLURAL = "nur Plural";
 
 /**
  * Đọc bộ thẻ viết dạng bảng. `# mã | tên` mở một bài, mỗi dòng sau là một thẻ:
- * mã | từ | số nhiều | nghĩa | ví dụ | nghĩa ví dụ
+ * mã | từ | số nhiều (động từ: các dạng) | nghĩa | ví dụ | nghĩa ví dụ
  */
 export function parseLessons(lang: string, articles: string[], text: string): Lesson[] {
   const lessons: Lesson[] = [];
@@ -25,7 +25,7 @@ export function parseLessons(lang: string, articles: string[], text: string): Le
       card.article = article;
       card.word = word.slice(article.length + 1);
       if (plural) card.plural = plural;
-    }
+    } else if (plural && !article) card.forms = plural;
     lessons.at(-1)!.cards.push(card);
   }
   return lessons;
