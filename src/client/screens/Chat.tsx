@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { dayOf, runOf } from "../../study/days";
 import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { CUSTOM, MISS, type Miss, cleanPhrase, missText, saveMiss, savedMiss } from "../miss";
 import { FaceIdPrompt } from "../FaceId";
+import { Flame } from "../Flame";
 import { Icon } from "../Icon";
 import { Orbs, type Tone, other, toneOf } from "../Orbs";
 import { isActive, subscribe } from "../lock";
 import { PushPrompt } from "../PushPrompt";
 import { type Message, Room, type SharedLocation, type Snapshot } from "../room";
 import { Sheet } from "../Sheet";
+import { useHour, useStudy } from "../study";
 import { useAction } from "../useAction";
 import { type Vault, updateVault } from "../vault";
 import { SettingsScreen } from "./Settings";
-import { StudyScreen } from "./Study";
+import { StudyScreen, todayFor } from "./Study";
 import { Form, Header } from "./Welcome";
 
 type Props = {
@@ -26,6 +29,7 @@ const MAX_LENGTH = 2000;
 const MISS_PAUSE_MS = 3_000; // chặn bấm liền tay
 const HOLD_MS = 500; // nhấn giữ tym bao lâu thì mở bảng đổi lời nhớ
 const MISS_TIP = "miss-tip";
+const POKE = "🔥 Giữ lửa với mình nha!";
 const GROUP_MS = 5 * 60_000;
 const FRESH_MS = 3_600_000; // vị trí cũ hơn thì không kèm khoảng cách
 
@@ -37,6 +41,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     let timer = 0;
     return new Room({
       roomId: room.id, key: vault.rooms[room.id]!.key, userId: me.userId, partnerId: room.partnerId, name: vault.name,
+      since: dayOf(new Date(vault.rooms[room.id]!.savedAt)),
       seen: vault.seen[room.id] ?? {},
       outbox: vault.outbox?.[room.id],
       onOutbox: (list) => void updateVault((v) => (v.rooms[room.id] ? { ...v, outbox: { ...v.outbox, [room.id]: list } } : v)).catch(() => undefined),
@@ -62,6 +67,10 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const [settings, setSettings] = useState(false);
   const [study, setStudy] = useState(false);
   const unread = useUnread(state, room.partnerId, study);
+  const store = useStudy(me.userId);
+  useHour();
+  const run = store.study && runOf(store.study.days, dayOf(new Date()));
+  useEffect(() => connection.setRun(run), [connection, run?.from, run?.to]);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
   const [sheet, setSheet] = useState<"none" | "distance" | "miss" | "changeMiss" | "tampered">("none");
@@ -96,7 +105,12 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       pair={{ partner, location, changeMiss: () => { setSettings(false); changeMiss(); } }} />;
   }
 
-  if (study) return <StudyScreen userId={me.userId} unread={unread} onBack={() => setStudy(false)} />;
+  const runs = { myRun: state.myRun, partnerRun: state.partnerRun };
+  if (study) {
+    return <StudyScreen store={store} unread={unread} onBack={() => setStudy(false)}
+      couple={{ ...runs, me: vault.name, partner, tone, ready: state.ready, onPoke: () => void connection.sendText(POKE) }} />;
+  }
+  const fire = store.study && todayFor(store.study, runs);
 
   if (askLocation) {
     return <LocationConsent partner={partner} onYes={() => { location.set(true); setAskLocation(false); }} onNo={() => setAskLocation(false)} />;
@@ -115,7 +129,9 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   return (
     <main className={`chat chat--${tone}`}>
       <header className="chat__header">
-        <button type="button" className="icon" aria-label="Học" onClick={() => setStudy(true)}><Icon name="study" /></button>
+        <button type="button" className="icon" aria-label={fire?.streak ? `Học, chuỗi ${fire.streak} ngày` : "Học"} onClick={() => setStudy(true)}>
+          {fire?.streak ? <span className="streak" aria-hidden="true"><Flame mood={fire.mood} streak={fire.streak} /><b>{fire.streak}</b></span> : <Icon name="study" />}
+        </button>
         <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
           mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))}>
           {/* Vòng tròn sáng hay mờ đã cho biết người ấy có đang mở app; chữ dành cho trình đọc màn hình. */}

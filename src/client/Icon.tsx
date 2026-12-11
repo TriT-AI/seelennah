@@ -24,6 +24,7 @@ const PATHS = {
   trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14",
   undo: "M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-2",
   sound: "M4 9v6h4l5 4V5L8 9H4zM17 9c1.5 2 1.5 4 0 6",
+  soundOff: "M4 9v6h4l5 4V5L8 9H4zM17 10l4 4M21 10l-4 4",
   shield: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6l8-3zM9 12l2 2 4-4",
   check: "M5 12.5l5 5L20 7",
   pen: "M4 20l1-5L16 4l4 4L9 19l-5 1z",

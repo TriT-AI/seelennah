@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { dayOf, streak } from "../../../src/study/days";
+import { dayOf, lengthOf, runOf } from "../../../src/study/days";
+
+const streak = (days: string[], today: string) => lengthOf(runOf(days, today));
 
 test("ngày tính theo giờ trên máy", () => {
   expect(dayOf(new Date(2026, 0, 5, 0, 1))).toBe("2026-01-05");
