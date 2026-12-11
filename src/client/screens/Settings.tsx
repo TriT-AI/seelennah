@@ -6,13 +6,12 @@ import { type Me, api } from "../api";
 import { disablePush, enablePush, syncPush, turnOffPush } from "../push";
 import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
-import { saveMiss } from "../miss";
-import { LocationConsent, type LocationSharing, MissSheet } from "./Chat";
+import { LocationConsent, type LocationSharing } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
 
 type Props = {
   vault: Vault; me: Me; reload: () => Promise<void>; onBack: () => void; onNewCode: (vault: Vault, code: string) => void;
-  pair?: { partner: string; location: LocationSharing };
+  pair?: { partner: string; location: LocationSharing; changeMiss: () => void };
 };
 
 export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: Props) {
@@ -23,7 +22,6 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
   const [ask, setAsk] = useState<Ask | null>(null);
   const [askLocation, setAskLocation] = useState(false);
   const [name, setName] = useState<string | null>(null); // khác null: đang đổi tên
-  const [pickMiss, setPickMiss] = useState(false);
   const [askFaceId, setAskFaceId] = useState(false);
 
   useEffect(() => {
@@ -89,9 +87,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
             {pair.location.sharing
               ? <button type="button" className="secondary" onClick={() => pair.location.set(false)}>Tắt chia sẻ khoảng cách</button>
               : <button type="button" onClick={() => setAskLocation(true)}>Bật khoảng cách</button>}
-            <button type="button" className="secondary" onClick={() => setPickMiss(true)}>Đổi lời nhớ 💗</button>
-            {pickMiss && <MissSheet hint="Câu được gửi khi bấm 💗 trong chat." onClose={() => setPickMiss(false)}
-              onPick={(miss) => { saveMiss(miss); setPickMiss(false); }} />}
+            <button type="button" className="secondary" onClick={pair.changeMiss}>Đổi lời nhớ 💗</button>
             <button type="button" className="danger" onClick={() => setAsk({
               title: "Hủy ghép cặp?",
               text: "Chat khóa và vị trí ngừng chia sẻ ngay cho cả hai. Trong 30 ngày, hai bạn cùng đồng ý thì khôi phục được. Sau đó tin nhắn bị xóa hẳn.",

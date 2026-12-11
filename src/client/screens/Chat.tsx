@@ -2,15 +2,16 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
-import { MISS, type Miss, missText, saveMiss, savedMiss } from "../miss";
+import { CUSTOM, MISS, type Miss, cleanPhrase, missText, saveMiss, savedMiss } from "../miss";
 import { FaceIdPrompt } from "../FaceId";
 import { isActive, subscribe } from "../lock";
 import { PushPrompt } from "../PushPrompt";
 import { type Message, Room, type SharedLocation } from "../room";
 import { Sheet } from "../Sheet";
+import { useAction } from "../useAction";
 import { type Vault, updateVault } from "../vault";
 import { SettingsScreen } from "./Settings";
-import { Header } from "./Welcome";
+import { Form, Header } from "./Welcome";
 
 type Props = {
   vault: Vault; me: Me; room: { id: string; partnerId: string };
@@ -20,6 +21,8 @@ type Props = {
 const LOCATION_MS = 60_000;
 const MAX_LENGTH = 2000;
 const MISS_PAUSE_MS = 3_000; // chặn bấm liền tay
+const HOLD_MS = 500; // nhấn giữ tym bao lâu thì mở bảng đổi lời nhớ
+const MISS_TIP = "miss-tip";
 const FRESH_MS = 3_600_000; // vị trí cũ hơn thì không kèm khoảng cách
 
 export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
@@ -55,26 +58,49 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const [settings, setSettings] = useState(false);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
-  const [sheet, setSheet] = useState<"none" | "distance" | "miss" | "tampered">("none");
+  const [sheet, setSheet] = useState<"none" | "distance" | "miss" | "changeMiss" | "tampered">("none");
+  const [phrase, setPhrase] = useState(vault.missPhrase ?? "");
+  const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
+  const [missTip, setMissTip] = useState(false);
   const [missPaused, setMissPaused] = useState(false);
   const partner = state.partnerName ?? "Người ấy";
   const theirs = state.partnerLocation;
 
-  const sendMiss = (miss: Miss) => {
+  const closeTip = () => {
+    localStorage.setItem(MISS_TIP, "seen");
+    setMissTip(false);
+  };
+  const changeMiss = () => {
+    closeTip();
+    setSheet("changeMiss");
+  };
+
+  const sendMiss = (miss: Miss, custom = phrase) => {
+    if (localStorage.getItem(MISS_TIP) === null) setMissTip(true);
     setMissPaused(true);
     window.setTimeout(() => setMissPaused(false), MISS_PAUSE_MS);
     const fresh = location.point && theirs && Date.now() - theirs.t < FRESH_MS;
     const far = fresh ? distanceText(distanceMeters(location.point!, theirs)) : undefined;
-    void connection.sendText(missText(miss, far), { miss, ...(far && { far }) });
+    void connection.sendText(missText(miss, far, custom), { miss, ...(far && { far }) });
   };
 
   if (settings) {
     return <SettingsScreen vault={vault} me={me} reload={reload} onBack={() => setSettings(false)} onNewCode={onNewCode}
-      pair={{ partner, location }} />;
+      pair={{ partner, location, changeMiss: () => { setSettings(false); changeMiss(); } }} />;
   }
 
   if (askLocation) {
     return <LocationConsent partner={partner} onYes={() => { location.set(true); setAskLocation(false); }} onNo={() => setAskLocation(false)} />;
+  }
+
+  if (writing !== "no") {
+    return <MissForm phrase={phrase} action={writing === "send" ? "Lưu và gửi" : "Lưu"} onBack={() => setWriting("no")} onSave={async (text) => {
+      await updateVault((v) => ({ ...v, missPhrase: text }));
+      saveMiss(CUSTOM);
+      setPhrase(text);
+      setWriting("no");
+      if (writing === "send") sendMiss(CUSTOM, text);
+    }} />;
   }
 
   return (
@@ -97,8 +123,11 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       {location.error && <p className="banner" role="alert">{location.error}</p>}
       <MessageList partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
+      {missTip && (
+        <p className="tip" role="status">Nhấn giữ 💗 để đổi câu. <button type="button" className="link" onClick={closeTip}>Đã hiểu</button></p>
+      )}
       <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text)}
-        missPaused={missPaused} onMiss={() => { const miss = savedMiss(); if (miss) sendMiss(miss); else setSheet("miss"); }} />
+        missPaused={missPaused} onMiss={() => { const miss = savedMiss(phrase); if (miss) sendMiss(miss); else setSheet("miss"); }} onHoldMiss={changeMiss} />
       {sheet === "tampered" && (
         <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>
           <p>Mỗi tin có một số thứ tự được mã hóa. Máy bạn thấy số bị thiếu, bị lặp, hoặc có tin không giải mã được.</p>
@@ -107,8 +136,12 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         </Sheet>
       )}
       {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
-      {sheet === "miss" && <MissSheet hint="Chạm để gửi. Lần sau bấm 💗 là gửi luôn câu này; đổi câu trong Cài đặt." onClose={() => setSheet("none")}
+      {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Chạm để gửi. Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
+        onWrite={() => { setSheet("none"); setWriting("send"); }}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
+      {sheet === "changeMiss" && <MissSheet title="Đổi lời nhớ" hint={`Câu bạn gửi khi bấm 💗. ${partner} có câu riêng của họ.`} phrase={phrase} onClose={() => setSheet("none")}
+        onWrite={() => { setSheet("none"); setWriting("save"); }}
+        onPick={(miss) => { saveMiss(miss); setSheet("none"); }} />}
     </main>
   );
 }
@@ -134,14 +167,36 @@ export type LocationSharing = {
   sendNow: () => Promise<string | null>;
 };
 
-export function MissSheet({ hint, onPick, onClose }: { hint: string; onPick: (miss: Miss) => void; onClose: () => void }) {
+type MissSheetProps = { title: string; hint: string; phrase: string; onPick: (miss: Miss) => void; onWrite: () => void; onClose: () => void };
+
+function MissSheet({ title, hint, phrase, onPick, onWrite, onClose }: MissSheetProps) {
+  const current = savedMiss(phrase);
+  const choices: [Miss, string][] = [...(Object.entries(MISS) as [Miss, string][]), ...(phrase ? [[CUSTOM, phrase] as [Miss, string]] : [])];
   return (
-    <Sheet title="Lời nhớ" onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <p className="hint">{hint}</p>
-      {(Object.keys(MISS) as Miss[]).map((miss) => (
-        <button key={miss} type="button" className="secondary" onClick={() => onPick(miss)}>{MISS[miss]} 💗</button>
+      {choices.map(([miss, text]) => (
+        <button key={miss} type="button" className="secondary choice" aria-pressed={miss === current} onClick={() => onPick(miss)}>{text} 💗</button>
       ))}
+      <button type="button" className="secondary" onClick={onWrite}>{phrase ? "Sửa câu tự viết" : "Tự viết"}</button>
     </Sheet>
+  );
+}
+
+function MissForm({ phrase, action, onSave, onBack }: { phrase: string; action: string; onSave: (text: string) => Promise<void>; onBack: () => void }) {
+  const [text, setText] = useState(phrase);
+  const { busy, error, run } = useAction();
+  const clean = cleanPhrase(text);
+  return (
+    <Form title="Lời nhớ của bạn" onBack={onBack} onSubmit={() => { if (clean) void run(() => onSave(clean)); }}>
+      <label>Câu của bạn
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="Nhớ em xỉu" autoComplete="off" />
+      </label>
+      <p className="hint">Trong chat: <b>{clean || "…"} 💗</b></p>
+      <p className="hint">Màn hình khóa chỉ hiện “Đang nhớ bạn 💗”, để người bên cạnh không đọc được câu riêng của hai bạn.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button type="submit" disabled={busy || !clean}>{action}</button>
+    </Form>
   );
 }
 
@@ -346,8 +401,12 @@ function MessageList({ partner, messages, me, ready, hasMore, onOlder, onRetry }
   );
 }
 
-function Composer({ text, setText, disabled, onSend, missPaused, onMiss }: { text: string; setText: (text: string) => void; disabled: boolean; onSend: (text: string) => void; missPaused: boolean; onMiss: () => void }) {
+function Composer({ text, setText, disabled, onSend, missPaused, onMiss, onHoldMiss }: { text: string; setText: (text: string) => void; disabled: boolean; onSend: (text: string) => void; missPaused: boolean; onMiss: () => void; onHoldMiss: () => void }) {
   const area = useRef<HTMLTextAreaElement>(null);
+  const holdTimer = useRef(0);
+  const held = useRef(false);
+  const release = () => clearTimeout(holdTimer.current);
+  useEffect(() => release, []);
 
   useLayoutEffect(() => {
     const el = area.current!;
@@ -364,7 +423,15 @@ function Composer({ text, setText, disabled, onSend, missPaused, onMiss }: { tex
   };
   return (
     <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
-      <button type="button" className="composer__miss" aria-label="Gửi lời nhớ" disabled={disabled || missPaused} onClick={onMiss}>💗</button>
+      <button type="button" className="composer__miss" aria-label="Gửi lời nhớ" disabled={disabled} aria-disabled={missPaused}
+        onPointerDown={(e) => {
+          release();
+          held.current = false;
+          if (e.button !== 0) return;
+          holdTimer.current = window.setTimeout(() => { held.current = true; onHoldMiss(); }, HOLD_MS);
+        }}
+        onPointerUp={release} onPointerCancel={release} onPointerLeave={release} onContextMenu={(e) => e.preventDefault()}
+        onClick={() => { if (!held.current && !missPaused) onMiss(); }}>💗</button>
       <textarea ref={area} value={text} rows={1} maxLength={MAX_LENGTH} placeholder="Nhắn gì đó…" aria-label="Tin nhắn mới" onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !("ontouchstart" in window)) { e.preventDefault(); send(); }
