@@ -151,6 +151,7 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 
 - **Chuyện gì:** làm lại UI cho ít chữ, nhiều hình. Cách tiện nhất là tải font và bộ icon từ trang khác, nhưng phải nới CSP và cho trang đó biết ai đang mở app.
 - **Thế nào:** dùng font có sẵn của iPhone (`ui-rounded`), icon tự vẽ nằm trong code. CSP không đổi.
+- **Một dòng HTML cũng có giá:** muốn app tràn lên tai thỏ, mẹo phổ biến là thêm thẻ `black-translucent`. Nhưng thẻ này chỉ có tác dụng khi xóa app cài lại, mà xóa app có thể mất khóa giải mã. Nên chỉ đổi màu bằng CSS.
 - **Chữ nào không được bỏ:** mã khôi phục, vị trí chính xác, so bốn hình, xóa tài khoản. Icon dễ hiểu sai, mà hiểu sai ở đây là mất tin nhắn hoặc lộ vị trí.
 - **Thử phá:** thêm `<link>` tới một font của Google vào `index.html`, mở app và xem bảng Console. Dòng nào của CSP đã chặn?
 

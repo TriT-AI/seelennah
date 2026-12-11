@@ -2,6 +2,7 @@
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f7f4f8, #100e1c);
+  --top: light-dark(#eadff3, #2c2542); /* màu thanh trạng thái; đổi thì sửa cả theme-color trong index.html */
   --surface: light-dark(#ffffff, #1d1a2e);
   --soft: light-dark(#ece7f0, #2a2640);
   --text: light-dark(#1a1730, #f6f1f7);
@@ -17,8 +18,9 @@
   --die: light-dark(#b3261e, #ff9d94);
   --das: light-dark(#23703c, #8fd6a3);
   --aurora:
-    radial-gradient(90% 45% at 0% 0%, color-mix(in srgb, var(--warm) 34%, transparent), transparent),
-    radial-gradient(90% 50% at 100% 8%, color-mix(in srgb, var(--cool) 38%, transparent), transparent);
+    radial-gradient(85% 24% at 0% 25%, color-mix(in srgb, var(--warm) 28%, transparent), transparent),
+    radial-gradient(85% 28% at 100% 29%, color-mix(in srgb, var(--cool) 30%, transparent), transparent),
+    linear-gradient(var(--top), var(--bg) 55%);
   --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
   --height: 100dvh;
   --f: 17px; /* cỡ chữ gốc; mọi cỡ khác tính theo nó */
@@ -78,6 +80,10 @@ label input, label textarea { font-weight: 400; }
 .note > .svg { color: var(--muted); }
 .warning { padding: 14px 16px; border-radius: 20px; background: color-mix(in srgb, var(--warm) 26%, transparent); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* iOS tô thanh trạng thái theo phần tử cố định ở mép trên: phải rộng hết màn hình, cao hơn 10px và có background-color đặc.
+   Nằm dưới nội dung, chỉ để iOS lấy màu. */
+.top-edge { position: fixed; top: 0; left: 0; right: 0; height: 12px; background-color: var(--top); pointer-events: none; }
 
 .page {
   height: var(--height);
@@ -158,29 +164,34 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .guard { display: contents; }
 /* Trình duyệt tự cho hộp thoại modal hiện lại dù cha nó đã ẩn, nên phải ẩn đích danh. */
 .guard--locked, .guard--locked dialog, .covered #root, .covered dialog { visibility: hidden; }
-.lock { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--text); }
+.lock { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--top); color: var(--text); }
 
 .chat { --mine: var(--warm); --theirs: var(--cool); height: var(--height); display: flex; flex-direction: column; }
 .chat--cool { --mine: var(--cool); --theirs: var(--warm); }
 .chat__header {
   display: grid; grid-template-columns: 48px 1fr 48px; align-items: center;
-  padding: calc(4px + env(safe-area-inset-top)) 10px 8px;
+  padding: calc(2px + env(safe-area-inset-top)) 10px 6px;
   position: sticky; top: 0; z-index: 1; /* nền đặc để iOS không làm mờ chữ ở mép trên */
+  /* Trên cùng là màu thanh trạng thái, dưới cùng là màu nền, nên không thấy đường cắt ở hai đầu. */
   background:
-    linear-gradient(transparent 60%, var(--bg)),
-    radial-gradient(60% 100% at 0% 40%, color-mix(in srgb, var(--mine) 32%, transparent), transparent),
-    radial-gradient(60% 100% at 100% 40%, color-mix(in srgb, var(--theirs) 36%, transparent), transparent),
-    var(--bg);
+    radial-gradient(45% 46% at 0% 52%, color-mix(in srgb, var(--mine) 24%, transparent), transparent),
+    radial-gradient(45% 46% at 100% 52%, color-mix(in srgb, var(--theirs) 26%, transparent), transparent),
+    linear-gradient(var(--top), var(--bg)),
+    var(--top);
 }
-.chat__who { min-width: 0; text-align: center; }
-.chat__who h1 { font-size: calc(var(--f) * 1.18); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat__who p { font-size: calc(var(--f) * 0.76); }
-.stage { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-height: 48px; padding: 6px 14px 0; border-radius: 28px; background: none; color: var(--text); }
-.stage__label { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 1.5em; font-size: calc(var(--f) * 0.88); line-height: 1.3; }
-.stage__label small { color: var(--muted); font-weight: 500; font-size: calc(var(--f) * 0.76); }
-.stage__label .svg { font-size: calc(var(--f) * 0.94); }
+.stage { --orb: 40px; position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding-top: 6px; }
+.stage .orbs { --orb: 40px; transition: width 0.9s var(--spring), scale 0.25s var(--spring); }
+.stage .orb--on { box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 60%, transparent); }
+.stage:active .orbs { scale: 0.96; }
+.stage__row { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; white-space: nowrap; }
+.stage__row h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--f); line-height: 24px; letter-spacing: -0.01em; }
+.stage__row p { font-size: calc(var(--f) * 0.76); }
+.stage__label { flex: none; min-height: 24px; gap: 5px; padding: 0; background: none; color: var(--text); font-size: calc(var(--f) * 0.82); font-weight: 600; }
+.stage__label::after { content: ""; position: absolute; inset: 0; } /* chạm chỗ nào ở giữa header cũng được */
+.stage__label:active { transform: none; } /* co lại thì vùng chạm co theo, cú chạm bị hụt */
+.stage__label small { color: var(--muted); font-weight: 500; font-size: calc(var(--f) * 0.71); }
 .stage__dots { animation: breathe 1.2s infinite; color: var(--muted); }
-.keyboard .stage { display: none; } /* đang gõ thì nhường chỗ cho tin nhắn */
+.keyboard .stage .orbs { display: none; } /* đang gõ thì nhường chỗ cho tin nhắn */
 .chip { display: grid; place-items: center; min-height: 44px; padding: 4px 14px; border-radius: 22px; background: var(--surface); color: var(--text); font-size: calc(var(--f) * 0.88); font-weight: 600; line-height: 1.2; }
 .banner { margin: 0 12px 8px; padding: 10px 16px; border-radius: 22px; background: var(--surface); font-size: calc(var(--f) * 0.88); }
 .banner--ask { display: flex; align-items: center; gap: 10px; padding-right: 6px; }
@@ -189,6 +200,8 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .banner--ask button.icon { width: 44px; padding: 0; font-size: var(--f); color: var(--muted); }
 
 .messages__frame { flex: 1; min-height: 0; position: relative; display: flex; }
+/* Tin trôi dần vào header thay vì bị cắt ngang. */
+.messages__frame::before { content: ""; position: absolute; inset: 0 0 auto; height: 14px; z-index: 1; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
 .messages__new { position: absolute; bottom: 12px; left: 50%; translate: -50% 0; min-height: 44px; border-radius: 22px; box-shadow: 0 4px 20px rgb(0 0 0 / 0.3); white-space: nowrap; }
 .messages { flex: 1; min-width: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 14px 14px; display: flex; flex-direction: column; gap: 3px; }
 .messages:focus-visible { outline-offset: -3px; }
