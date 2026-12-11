@@ -176,6 +176,13 @@ export const pairs = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
 
+  .get("/room/last", async (c) => {
+    const active = (await memberships(c)).find((r) => r.status === "active");
+    if (!active) return c.json({ error: "not_found" }, 404);
+    const last = await c.env.ROOMS.getByName(active.room_id).last(active.partner_id);
+    return c.json({ last: last && { room: active.room_id, ...last } });
+  })
+
   .get("/room/ws", async (c) => {
     if (c.req.header("Upgrade") !== "websocket") return c.json({ error: "upgrade_required" }, 426);
     const active = (await memberships(c)).find((r) => r.status === "active");

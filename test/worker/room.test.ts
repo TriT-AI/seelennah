@@ -278,3 +278,27 @@ test("không nhận hộ được: người gửi tự xác nhận thì người
   await new Promise((r) => setTimeout(r, 250));
   expect(await alerts(room)).toBe(1);
 });
+
+const lastOf = async (user: any) => (await request("GET", "/api/room/last", { user })).json<any>();
+
+test("thông báo chỉ lấy được tin mới nhất của người kia, còn nguyên bản mã", async () => {
+  const { a, b, room, wa, wb } = await couple();
+  expect((await lastOf(b)).last).toBeNull();
+  const first = msg(), second = msg(), mine = msg();
+  wa.send({ t: "profile", box: b64(300) });
+  for (const m of [first, second]) { wa.send(m); await wa.next("ack"); }
+  wb.send(mine); await wb.next("ack");
+  expect((await lastOf(b)).last).toMatchObject({ room, from: a.id, id: second.id, box: second.box });
+  expect((await lastOf(a)).last).toMatchObject({ from: b.id, id: mine.id, profile: null });
+});
+
+test("người ngoài không lấy được tin mới nhất", async () => {
+  const { a, wa } = await couple();
+  wa.send(msg()); await wa.next("ack");
+  expect((await request("GET", "/api/room/last")).status).toBe(401);
+  expect((await request("GET", "/api/room/last", { user: await newUser() })).status).toBe(404);
+  const other = await couple();
+  expect((await lastOf(other.a)).last).toBeNull();
+  await unpair(a);
+  expect((await request("GET", "/api/room/last", { user: a })).status).toBe(404);
+});

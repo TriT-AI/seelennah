@@ -132,3 +132,24 @@ test("nhận tin mới lúc app đang hiện thì xác nhận, lúc ẩn thì kh
   await settle();
   expect(ws.count("got")).toBe(1);
 });
+
+test("lời nhớ gửi đi được mã hóa, và nhận về thì nhận ra", async () => {
+  const { room, ws } = open();
+  ws.reply(page("latest", []));
+  await settle();
+  await room.sendText("Anh nhớ em quá 💗", { miss: "em" });
+  await settle();
+  expect(JSON.stringify(ws.sent.filter((m) => m.t === "msg"))).not.toContain("miss");
+  const box = await sealBox(key, { room: "r", from: "binh", id: "id-miss-1", kind: "msg" }, { n: 1, text: "Em nhớ anh quá 💗", miss: "anh" });
+  ws.reply({ t: "msg", m: { seq: 1, id: "id-miss-1", from: "binh", at: 1, box } });
+  await settle();
+  expect(room.getSnapshot().messages.map((m) => [m.from, m.miss])).toEqual(expect.arrayContaining([["an", true], ["binh", true]]));
+});
+
+test("gửi vị trí: mất mạng thì báo là chưa gửi", async () => {
+  const { room, ws } = open();
+  const here = { lat: 1, lon: 2, acc: 3, t: 4 };
+  expect(await room.sendLocation(here)).toBe(true);
+  ws.readyState = 3;
+  expect(await room.sendLocation(here)).toBe(false);
+});

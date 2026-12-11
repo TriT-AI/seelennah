@@ -6,7 +6,7 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "npm run build && npm run db:local && wrangler dev --port 4173",
-    "build": "vite build",
+    "build": "vite build && vite build -c vite.sw.config.ts",
     "typecheck": "wrangler types --strict-vars=false && tsc && tsc -p tsconfig.worker.json",
     "test": "vitest run",
     "e2e": "playwright test",
