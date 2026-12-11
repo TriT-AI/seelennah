@@ -8,8 +8,16 @@ test.setTimeout(60_000);
 /** Face ID có nhận ra chủ máy không. Giả trong trang, vì passkey ảo quét sai vài lần là tự khóa hẳn. */
 const faceId = (page: Page, ok: boolean) => page.evaluate((value) => sessionStorage.setItem("face-id", value), ok ? "ok" : "no");
 
+let phones = 0;
+
 async function newPhone(browser: Browser, position: { latitude: number; longitude: number }) {
-  const context = await browser.newContext({ permissions: ["geolocation", "clipboard-read", "clipboard-write"], geolocation: position });
+  const context = await browser.newContext({
+    permissions: ["geolocation", "clipboard-read", "clipboard-write"],
+    geolocation: position,
+    // Mỗi máy một địa chỉ mạng, để không dùng chung hạn mức đăng nhập. Cloudflare thật luôn ghi đè header này.
+    extraHTTPHeaders: { "CF-Connecting-IP": `192.0.2.${++phones}` },
+  });
+  await context.clock.install(); // đồng hồ vẫn chạy bình thường, nhưng tua nhanh được thay vì ngồi chờ thật
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
@@ -203,10 +211,12 @@ test("khoảng cách, rồi tắt", async () => {
   const sheet = an.getByRole("dialog");
   await expect(sheet).toContainText("Bình Bí Danh gửi vị trí: vừa xong");
   await expect(sheet).toContainText("Bạn gửi vị trí: vừa xong");
-  // Đứng yên một lúc rồi mới bấm: GPS không báo gì mới nhưng vẫn phải gửi được.
-  await an.waitForTimeout(11_000);
+  // Đứng yên: GPS không báo gì mới nhưng vẫn phải gửi được. Không đặt hạn chờ thì GPS im mãi, như máy thật.
+  await an.evaluate(() => {
+    navigator.geolocation.getCurrentPosition = (_, fail, options) => { if (options?.timeout) fail?.({ code: 3 } as GeolocationPositionError); };
+  });
   await sheet.getByRole("button", { name: "Gửi vị trí của tôi ngay" }).click();
-  await expect(sheet.getByText("Đã gửi ✓")).toBeVisible({ timeout: 15_000 });
+  await expect(sheet.getByText("Đã gửi ✓")).toBeVisible();
   await sheet.getByRole("button", { name: "Đóng" }).click();
   await expect(sheet).toHaveCount(0);
 
@@ -214,7 +224,8 @@ test("khoảng cách, rồi tắt", async () => {
   await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
   await an.getByRole("dialog").getByRole("button", { name: "Anh nhớ em quá" }).click();
   await expect(binh.getByText("Anh nhớ em quá 💗 Đang cách nhau 2,2 km")).toBeVisible();
-  await expect(an.getByRole("button", { name: "Gửi lời nhớ" })).toBeEnabled({ timeout: 10_000 });
+  await expect(an.getByRole("button", { name: "Gửi lời nhớ" })).toBeDisabled(); // chặn bấm liền tay
+  await an.clock.fastForward(3_000);
   await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
   await expect(binh.getByText("Anh nhớ em quá 💗 Đang cách nhau 2,2 km")).toHaveCount(2);
   // Mẹo chỉ hiện tới khi người dùng đã hiểu.
@@ -392,7 +403,7 @@ test("học thẻ: chọn mạo từ, hoàn tác, thấy tin mới, thoát vẫn
   await an.getByRole("button", { name: "Quay lại" }).click();
 
   async function tap(name: string | RegExp) {
-    await an.waitForTimeout(350); // nút bỏ qua cú chạm thừa ngay sau khi đổi màn
+    await an.clock.fastForward(350); // nút bỏ qua cú chạm thừa ngay sau khi đổi màn
     await an.getByRole("button", { name, ...(typeof name === "string" && { exact: true }) }).click();
   }
   async function shot(name: string) {
@@ -424,12 +435,14 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
     };
   });
   asked.length = 0;
-  await an.waitForTimeout(350);
+  await an.clock.fastForward(350);
+  const played = () => an.evaluate(() => (window as any).played);
   await an.getByRole("button", { name: "Nghe từ" }).click();
+  await expect.poll(played).toHaveLength(1); // bấm tiếp quá sớm là ngắt tiếng đang phát
   await an.getByRole("button", { name: "die", exact: true }).or(an.getByRole("button", { name: "Lật thẻ" })).click();
-  await an.waitForTimeout(350);
+  await an.clock.fastForward(350);
   await an.getByRole("button", { name: "Nghe câu" }).click();
-  await expect.poll(() => an.evaluate(() => (window as any).played)).toEqual([["blob:", expect.any(Number)], ["blob:", expect.any(Number)]]);
+  await expect.poll(played).toEqual([["blob:", expect.any(Number)], ["blob:", expect.any(Number)]]);
   // Trình duyệt tự lấy icon app cho bảng điều khiển nhạc; lần nào cũng như nhau nên không lộ từ nào.
   expect(asked.filter((url) => !url.endsWith("/icons/icon-192.png"))).toEqual([]);
   if (process.env.SHOTS) await an.screenshot({ path: `${process.env.SHOTS}/audio.png` });
@@ -527,10 +540,12 @@ test("hủy ghép rồi cùng khôi phục", async () => {
   await an.getByRole("button", { name: "Mời người ấy" }).click();
   await expect(an.getByText("không khôi phục được cặp cũ")).toBeVisible();
   await an.getByRole("button", { name: "Không", exact: true }).click();
-  // Không ai phải tải lại trang.
-  await binh.getByRole("button", { name: "Người ấy muốn quay lại. Đồng ý" }).click({ timeout: 20_000 });
+  // Không ai phải tải lại trang: app tự hỏi lại server mỗi 10 giây.
+  await binh.clock.fastForward(10_000);
+  await binh.getByRole("button", { name: "Người ấy muốn quay lại. Đồng ý" }).click();
   await expect(binh.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
-  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible({ timeout: 20_000 });
+  await an.clock.fastForward(10_000);
+  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
 });
 
 test("đăng xuất, đăng nhập lại cần mã", async () => {
@@ -551,8 +566,8 @@ async function signOut(page: Page) {
 }
 
 test("bật Face ID cho máy mới: đọc lại tin cũ không cần mã, PRF không rời máy", async () => {
-  // Cả bộ test đăng nhập quá 20 lần một phút. Giả một địa chỉ mạng khác; Cloudflare thật luôn ghi đè header này.
-  await an.context().setExtraHTTPHeaders({ "CF-Connecting-IP": "192.0.2.1" });
+  // Riêng máy này đăng nhập quá 20 lần một phút, nên đổi sang mạng khác.
+  await an.context().setExtraHTTPHeaders({ "CF-Connecting-IP": "192.0.2.99" });
   const sent: string[] = [];
   an.on("request", (r) => sent.push(r.postData() ?? ""));
   await an.getByRole("button", { name: "Cài đặt" }).click();
