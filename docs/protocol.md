@@ -13,6 +13,18 @@ Mọi giá trị nhị phân truyền đi ở dạng base64url không đệm. `|
 
 XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi và khóa của từng phòng.
 
+## Mở bản sao bằng passkey
+
+Passkey có PRF tạo ra một bí mật 32 byte, chỉ máy đã quét Face ID mới có. Máy dùng nó cất thêm một bản `backupKey`.
+
+- Đầu vào PRF: chuỗi cố định `seelennah/prf/v1`, do app đặt, không lấy từ server.
+- `wrapKey` = HKDF-SHA256(kết quả PRF, info `seelennah/passkey-wrap/v1`), 32 byte.
+- `wrappedKey` = XChaCha20-Poly1305(`backupKey`) bằng `wrapKey`, dạng `nonce(24) || bản mã`. AAD là JSON `["seelennah/passkey-wrap/v1", userId, credentialId]`.
+
+Server chỉ giữ `wrappedKey`. Trình duyệt để kết quả PRF chung gói với câu trả lời đăng nhập, nên **máy phải xóa nó trước khi gửi**. Đổi mã khôi phục thì `backupKey` đổi, nên server xóa mọi `wrappedKey` cũ.
+
+**Đánh đổi:** ai chiếm được nơi đồng bộ passkey (iCloud, Google) sẽ mở được bản sao. Vì vậy người dùng phải tự bật.
+
 ## Ghép cặp
 
 `s` = 32 byte ngẫu nhiên trong mã mời, **server không bao giờ thấy**. Mã mời = `SN1.<id>.<s>`. `MAC(x)` = BLAKE2b-256 có khóa `s`.

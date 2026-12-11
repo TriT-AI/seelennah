@@ -109,8 +109,8 @@ export const auth = new Hono<AppEnv>()
     const body = await readBody(c);
     const flow = await takeChallenge(c, "login", body.flowId);
     if (!flow || !isObject(body.response) || typeof body.response.id !== "string") return invalid(c);
-    const passkey = await c.env.DB.prepare("SELECT id, user_id, public_key, counter FROM passkeys WHERE id = ?")
-      .bind(body.response.id).first<{ id: string; user_id: string; public_key: string; counter: number }>();
+    const passkey = await c.env.DB.prepare("SELECT id, user_id, public_key, counter, wrapped_key FROM passkeys WHERE id = ?")
+      .bind(body.response.id).first<{ id: string; user_id: string; public_key: string; counter: number; wrapped_key: string | null }>();
     if (!passkey || (flow.user_id && flow.user_id !== passkey.user_id)) return invalid(c);
     try {
       const result = await verifyAuthenticationResponse({
@@ -128,7 +128,7 @@ export const auth = new Hono<AppEnv>()
       return invalid(c);
     }
     await startSession(c, passkey.user_id);
-    return c.json({ userId: passkey.user_id });
+    return c.json({ userId: passkey.user_id, wrappedKey: passkey.wrapped_key });
   })
 
   .post("/auth/recover/options", async (c) => {
@@ -178,6 +178,17 @@ export const auth = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
 
+  // Lưu khóa mở bản sao, đã khóa bằng passkey. `version` chặn việc lưu khóa cũ khi máy khác vừa đổi mã khôi phục.
+  .put("/passkeys/key", requireUser, requireRecent, async (c) => {
+    const { id, wrappedKey, version } = await readBody(c);
+    if (!matches(id, PATTERN.credential) || !matches(wrappedKey, PATTERN.wrappedKey) || typeof version !== "number") return invalid(c);
+    const userId = c.get("userId");
+    const saved = await c.env.DB
+      .prepare("UPDATE passkeys SET wrapped_key = ? WHERE id = ? AND user_id = ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND backup_version = ?) RETURNING id")
+      .bind(wrappedKey, id, userId, userId, version).first();
+    return saved ? c.json({ ok: true }) : c.json({ error: "stale" }, 409);
+  })
+
   .put("/backup", requireUser, async (c) => {
     const { backup, version } = await readBody(c);
     if (!matches(backup, PATTERN.backup) || typeof version !== "number") return invalid(c);
@@ -190,8 +201,14 @@ export const auth = new Hono<AppEnv>()
   .put("/recovery", requireUser, requireRecent, async (c) => {
     const { recoveryPublicKey, backup, version } = await readBody(c);
     if (!matches(recoveryPublicKey, PATTERN.key) || !matches(backup, PATTERN.backup) || typeof version !== "number") return invalid(c);
-    const saved = await c.env.DB
-      .prepare("UPDATE users SET recovery_public_key = ?, backup = ?, backup_version = backup_version + 1 WHERE id = ? AND backup_version = ? RETURNING backup_version")
-      .bind(recoveryPublicKey, backup, c.get("userId"), version).first<{ backup_version: number }>();
+    const userId = c.get("userId");
+    const [changed] = await c.env.DB.batch<{ backup_version: number }>([
+      c.env.DB.prepare("UPDATE users SET recovery_public_key = ?, backup = ?, backup_version = backup_version + 1 WHERE id = ? AND backup_version = ? RETURNING backup_version")
+        .bind(recoveryPublicKey, backup, userId, version),
+      // Khóa mở bản sao vừa đổi, nên bản khóa bằng passkey hết tác dụng. Chỉ xóa nếu câu trên đã chạy.
+      c.env.DB.prepare("UPDATE passkeys SET wrapped_key = NULL WHERE user_id = ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND recovery_public_key = ?)")
+        .bind(userId, userId, recoveryPublicKey),
+    ]);
+    const saved = changed!.results[0];
     return saved ? c.json({ version: saved.backup_version }) : c.json({ error: "stale" }, 409);
   });

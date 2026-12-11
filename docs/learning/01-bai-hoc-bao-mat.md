@@ -68,6 +68,14 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Thế nào:** bấm tạo mới thì thử passkey cũ trước. Trình duyệt không nói "bạn hủy" hay "không có passkey", vì nếu nói thì web nào cũng dò được bạn từng dùng trang nào. Còn mất mạng thì app phải báo lỗi, không được coi là người mới.
 - **Thử phá:** trong `findAccount` (`src/client/account.ts`), thay `throw error` bằng `return false`. Test nào đỏ, và người dùng thật sẽ gặp chuyện gì?
 
+## 11. "Bạn là ai" khác với "bạn mở được gì"
+
+- **Chặn ai:** server tò mò. Đăng nhập chỉ chứng minh bạn là ai; nếu server tự mở được tin cho bạn thì nó cũng tự đọc được.
+- **Thế nào:** passkey tạo ra một bí mật (PRF) chỉ có trên máy bạn. Máy dùng nó khóa `backupKey`, server chỉ giữ cái hộp đã khóa.
+- **Cái bẫy:** trình duyệt để bí mật đó chung gói với câu trả lời đăng nhập. Gửi nguyên gói theo thói quen là đưa chìa cho server.
+- **Cái giá:** ai chiếm được iCloud và passkey của bạn cũng mở được. Tiện hơn thì thêm một đường vào, nên app bắt bạn tự bật.
+- **Thử phá:** trong `src/client/passkey.ts`, cho `withoutSecrets` trả về nguyên `response`. Test nào đỏ?
+
 ---
 
 ## Vibe coding cho chuẩn

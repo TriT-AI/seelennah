@@ -5,17 +5,19 @@ import { useAction } from "./useAction";
 const SKIPPED = "push-skipped";
 
 /** Nhắc bật thông báo ngay trong chat. Bỏ qua một lần thì thôi; sau đó bật trong Cài đặt. */
-export function PushPrompt({ roomId }: { roomId: string }) {
-  const [show, setShow] = useState(false);
+export function PushPrompt({ roomId, otherwise }: { roomId: string; otherwise: React.ReactNode }) {
+  const [show, setShow] = useState<boolean | null>(null);
   const { busy, error, run } = useAction();
 
   useEffect(() => {
     let gone = false;
-    if (pushSupported()) void syncPush().then((on) => { if (!gone) setShow(!on && localStorage.getItem(SKIPPED) !== roomId); });
+    if (!pushSupported()) setShow(false);
+    else void syncPush().then((on) => { if (!gone) setShow(!on && localStorage.getItem(SKIPPED) !== roomId); });
     return () => { gone = true; };
   }, [roomId]);
 
-  if (!show) return null;
+  if (show === null) return null;
+  if (!show) return otherwise; // mỗi lúc chỉ nhắc một việc
   return (
     <div className="banner banner--ask">
       <p role={error ? "alert" : undefined}>{error ?? "Bạn chưa bật thông báo cho hội thoại này."}</p>

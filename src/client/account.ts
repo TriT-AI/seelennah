@@ -1,18 +1,35 @@
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { openBackup, sealBackup } from "../crypto/backup";
-import { fromBase64Url, toBase64Url } from "../crypto/encoding";
+import { type Bytes, fromBase64Url, toBase64Url } from "../crypto/encoding";
 import { deriveRecovery, generateRecoveryCode, parseRecoveryCode, signRecovery } from "../crypto/recovery";
+import { unwrapBackupKey, wrapBackupKey } from "../crypto/wrap";
 import { type Me, api } from "./api";
 import { ApiError, userError } from "./errors";
+import { type LoginOptions, type RegistrationOptions, createPasskey, scanPasskey } from "./passkey";
+import { syncPush } from "./push";
 import { type Vault, loadVault, saveVault, updateVault } from "./vault";
 
 type Flow<T> = { flowId: string; options: T };
-type RegistrationOptions = Parameters<typeof startRegistration>[0]["optionsJSON"];
-type LoginOptions = Parameters<typeof startAuthentication>[0]["optionsJSON"];
+/** Một lần quét Face ID đã được server chấp nhận. */
+type Scan = { userId: string; id: string; prf: Bytes | null; wrappedKey: string | null };
 
-async function createPasskey(options: RegistrationOptions, name: string) {
-  // Tên thật chỉ ghi vào máy người dùng; server chỉ biết "Seelennah".
-  return startRegistration({ optionsJSON: { ...options, user: { ...options.user, name, displayName: name } } });
+let pending: Promise<unknown> = Promise.resolve();
+/**
+ * Đăng nhập xong thì server ngắt phiên cũ, có khi tới trước cả cookie mới.
+ * Ai muốn hỏi "tôi còn đăng nhập không" thì phải chờ cái này.
+ */
+export const signInSettled = () => pending;
+
+function startSession<T>(path: string, body: unknown): Promise<T> {
+  const work = api<T>("POST", path, body);
+  pending = work.catch(() => undefined);
+  return work;
+}
+
+async function scan(path: string): Promise<Scan> {
+  const { flowId, options } = await api<Flow<LoginOptions>>("POST", path);
+  const { response, prf } = await scanPasskey(options);
+  const { userId, wrappedKey } = await startSession<{ userId: string; wrappedKey: string | null }>("/auth/login/verify", { flowId, response });
+  return { userId, id: response.id, prf, wrappedKey };
 }
 
 const sealed = (vault: Pick<Vault, "name" | "rooms">, key: Uint8Array) =>
@@ -31,9 +48,45 @@ export async function signUp(name: string): Promise<{ vault: Vault; code: string
   return { vault, code };
 }
 
+/** Đăng nhập, và mở luôn tin nhắn nếu tài khoản đã bật Face ID cho máy mới. */
 export async function signIn(): Promise<void> {
-  const { flowId, options } = await api<Flow<LoginOptions>>("POST", "/auth/login/options");
-  await api("POST", "/auth/login/verify", { flowId, response: await startAuthentication({ optionsJSON: options }) });
+  const done = await scan("/auth/login/options");
+  // Mở không được thì thôi: đã đăng nhập rồi, app sẽ hỏi mã khôi phục.
+  await openWithPasskey(done, false).catch(() => false);
+}
+
+/** Trả về false nếu phải dùng mã khôi phục. `replace`: cho phép bỏ khóa của tài khoản khác trên máy này. */
+async function openWithPasskey({ prf, wrappedKey, userId, id }: Scan, replace: boolean): Promise<boolean> {
+  if (!prf || !wrappedKey) return false;
+  const saved = await loadVault();
+  if (saved && saved.userId !== userId && !replace) return false;
+  const me = await api<Me>("GET", "/me");
+  // Máy này vẫn mở được bản sao thì giữ nguyên.
+  if (saved?.userId === userId && (await syncWithBackup(saved, me))) return true;
+  await openVault(me, await unwrapBackupKey(prf, wrappedKey, userId, id));
+  return true;
+}
+
+/** Đã đăng nhập nhưng máy chưa có khóa: quét Face ID để mở. */
+export async function unlockWithFaceId(): Promise<void> {
+  const opened = await openWithPasskey(await confirmIdentity(), true).catch(() => false);
+  if (!opened) throw userError("Face ID chưa mở được tin nhắn trên máy này. Nhập mã khôi phục nhé.");
+}
+
+/** Cất khóa mở bản sao lên server, khóa bằng passkey, để máy mới chỉ cần Face ID. */
+export async function enableFaceId(): Promise<void> {
+  const { prf, id } = await confirmIdentity();
+  try {
+    if (!prf) throw userError("Máy này chưa hỗ trợ. Bạn vẫn dùng mã khôi phục như cũ.");
+    const me = await api<Me>("GET", "/me");
+    const saved = await loadVault();
+    const synced = saved && (await syncWithBackup(saved, me));
+    if (!synced) throw staleVault();
+    const wrappedKey = await wrapBackupKey(prf, fromBase64Url(synced.backupKey), me.userId, id);
+    await api("PUT", "/passkeys/key", { id, wrappedKey, version: me.backupVersion });
+  } finally {
+    await syncPush(); // xác nhận Face ID tạo phiên mới, nên phải đăng ký lại thông báo
+  }
 }
 
 /**
@@ -53,10 +106,8 @@ export async function findAccount(): Promise<boolean> {
 }
 
 /** Face ID lại, và phải đúng tài khoản đang dùng. */
-async function confirmIdentity(): Promise<void> {
-  const { flowId, options } = await api<Flow<LoginOptions>>("POST", "/auth/reauth/options");
-  const response = await startAuthentication({ optionsJSON: options });
-  await api("POST", "/auth/login/verify", { flowId, response }).catch((error) => {
+async function confirmIdentity(): Promise<Scan> {
+  return scan("/auth/reauth/options").catch((error) => {
     if (error instanceof ApiError && error.code === "invalid") throw userError("Passkey này không thuộc tài khoản đang dùng.");
     throw error;
   });
@@ -81,17 +132,22 @@ async function keysFrom(code: string) {
   }
 }
 
+/** Mở bản sao rồi lưu vào máy này. Ném lỗi nếu sai khóa. */
+async function openVault(me: Me, backupKey: Bytes): Promise<Vault> {
+  const data = await openBackup(me.backup, backupKey);
+  const rooms = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
+  const vault: Vault = { userId: me.userId, name: data.name, backupKey: toBase64Url(backupKey), backupVersion: me.backupVersion, rooms, seen: {}, codeConfirmed: true };
+  await saveVault(vault);
+  return vault;
+}
+
 /** Mở bản sao khóa bằng mã khôi phục, sau khi đã đăng nhập. */
 export async function unlock(code: string): Promise<Vault> {
   const keys = await keysFrom(code);
   const me = await api<Me>("GET", "/me");
-  const data = await openBackup(me.backup, keys.backupKey).catch(() => {
+  return openVault(me, keys.backupKey).catch(() => {
     throw userError("Mã này không thuộc tài khoản đang đăng nhập.");
   });
-  const rooms = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
-  const vault: Vault = { userId: me.userId, name: data.name, backupKey: toBase64Url(keys.backupKey), backupVersion: me.backupVersion, rooms, seen: {}, codeConfirmed: true };
-  await saveVault(vault);
-  return vault;
 }
 
 /** Đăng nhập chỉ bằng mã khôi phục, khi không còn passkey. */
@@ -99,7 +155,7 @@ export async function recover(code: string): Promise<Vault> {
   const keys = await keysFrom(code);
   const { flowId, challenge } = await api<{ flowId: string; challenge: string }>("POST", "/auth/recover/options");
   const signature = await signRecovery(keys, location.origin, challenge);
-  await api("POST", "/auth/recover/verify", { flowId, publicKey: keys.publicKey, signature }).catch((error) => {
+  await startSession("/auth/recover/verify", { flowId, publicKey: keys.publicKey, signature }).catch((error) => {
     if (error instanceof ApiError && error.code === "invalid") throw userError("Không tìm thấy tài khoản dùng mã này.");
     throw error;
   });

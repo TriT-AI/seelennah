@@ -3,6 +3,8 @@ import type { Context } from "hono";
 export const PATTERN = {
   key: /^[\w-]{43}$/, // 32 byte base64url
   signature: /^[\w-]{86}$/,
+  wrappedKey: /^[\w-]{96}$/, // 72 byte
+  credential: /^[\w-]{1,1400}$/,
   backup: /^[\w-]{40,20000}$/,
   uuid: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
 };

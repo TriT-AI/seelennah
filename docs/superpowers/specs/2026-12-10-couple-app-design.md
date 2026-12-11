@@ -111,7 +111,7 @@ Tên gọi không gửi lên server ở dạng đọc được; nó đi trong k�
 | Còn gì | Cách vào |
 |---|---|
 | Máy cũ | Face ID |
-| Passkey trên iCloud, máy mới | Face ID, rồi nhập mã khôi phục để giải mã |
+| Passkey trên iCloud, máy mới | Face ID. Chưa bật Face ID cho máy mới, hoặc máy không hỗ trợ, thì nhập thêm mã khôi phục |
 | Chỉ có mã khôi phục | Ký thử thách của server, giải mã, tạo passkey mới và thu hồi passkey cũ |
 | Không có mã và mất máy | Vào được nếu còn passkey, nhưng mất tin nhắn cũ |
 

@@ -10,7 +10,7 @@ const server = (verify: () => Response) =>
 const domError = (name: string) => Object.assign(new Error(name), { name });
 
 beforeEach(() => {
-  scan.mockReset().mockResolvedValue({ id: "passkey" });
+  scan.mockReset().mockResolvedValue({ id: "passkey", clientExtensionResults: {} });
   server(() => reply(200, { userId: "u" }));
 });
 afterEach(() => vi.unstubAllGlobals());
