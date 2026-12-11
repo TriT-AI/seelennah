@@ -79,7 +79,8 @@ Mỗi ngôn ngữ là một file JavaScript tải khi cần. Tải cả ngôn ng
 | Người dùng khác | Đọc, ghi đè tiến độ | API chỉ lấy người dùng từ phiên đăng nhập |
 | Server tráo hoặc trả bản cũ | Làm hỏng tiến độ, streak | AAD gắn với người và ô; gộp dữ liệu nên bản cũ không xóa được bản mới trên máy |
 | Người dùng phá | Làm đầy database | Tối đa 100 ô mỗi người, mỗi ô 16.000 ký tự |
-| Google, qua giọng đọc của Chrome | Biết bạn học từ nào | Chỉ dùng giọng có `localService`; không có thì ẩn nút nghe |
+| Google, qua giọng đọc của Chrome | Biết bạn học từ nào | Dùng giọng thu sẵn; dự phòng thì chỉ dùng giọng có `localService` |
+| Server, qua file âm thanh | Biết bạn nghe từ nào | Cả ngôn ngữ một file, tải một lần |
 
 **Không giấu được:** server biết bạn học ngôn ngữ nào, lúc nào, có bao nhiêu ô.
 

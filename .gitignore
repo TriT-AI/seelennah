@@ -10,3 +10,4 @@ playwright-report
 worker-configuration.d.ts
 .claude/worktrees
 *.pdf
+__pycache__

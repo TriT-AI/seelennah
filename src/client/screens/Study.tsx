@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { spoken } from "../../study/audio";
 import { dayOf, streak } from "../../study/days";
 import { DECKS } from "../../study/decks";
 import { RATINGS, type Rating, grade, plan, preview } from "../../study/schedule";
 import type { Card, Deck } from "../../study/types";
-import { useSpeech } from "../speech";
+import { type Speech, useSpeech } from "../speech";
 import { DAY_GOAL, NEW_PER_DAY, type Study, loadStudy, reviewed, saveStudy, todayOf } from "../study";
 import { Header } from "./Welcome";
 
@@ -14,8 +15,6 @@ const LABEL: Record<Rating, string> = { 1: "Quên", 2: "Khó", 3: "Được", 4:
 const SOON_MS = 20 * 60_000; // gặp lại sớm hơn mức này thì hỏi lại ngay trong lượt học
 const PRACTICE = 10;
 const DOUBLE_TAP_MS = 300; // các nút thay nhau ở cùng một chỗ, nên bỏ qua cú chạm thừa
-
-const spoken = (card: Card) => (card.article ? `${card.article} ${card.word}` : card.word);
 
 function waitText(ms: number): string {
   if (ms < SOON_MS) return "lát nữa";
@@ -33,9 +32,10 @@ export function StudyScreen({ userId, unread = 0, onBack }: Props) {
   const [session, setSession] = useState<Session | null>(null);
   const [broken, setBroken] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
+  const speech = useSpeech(data?.deck.speech ?? "", DECKS.de.audio); // tải ngay khi mở, để lúc bấm là có tiếng
 
   useEffect(() => {
-    Promise.all([DECKS.de(), loadStudy(userId)]).then(([deck, study]) => setData({ deck, study }), () => setBroken(true));
+    Promise.all([DECKS.de.load(), loadStudy(userId)]).then(([deck, study]) => setData({ deck, study }), () => setBroken(true));
   }, [userId]);
 
   if (broken) {
@@ -58,7 +58,7 @@ export function StudyScreen({ userId, unread = 0, onBack }: Props) {
   const news = unread > 0 && <button type="button" className="chip" aria-label={`${unread} tin mới, về chat`} onClick={onBack}>💬 {unread}</button>;
 
   if (session) {
-    return <SessionScreen deck={deck} study={study} session={session} save={save} news={news} problem={problem} onBack={() => setSession(null)} />;
+    return <SessionScreen deck={deck} study={study} session={session} speech={speech} save={save} news={news} problem={problem} onBack={() => setSession(null)} />;
   }
   return <StudyHome deck={deck} study={study} news={news} problem={problem} onBack={onBack} onStart={setSession} />;
 }
@@ -113,15 +113,14 @@ function StudyHome({ deck, study, news, problem, onBack, onStart }: HomeProps) {
   );
 }
 
-type SessionProps = { deck: Deck; study: Study; session: Session; save: (study: Study) => void; news: React.ReactNode; problem: React.ReactNode; onBack: () => void };
+type SessionProps = { deck: Deck; study: Study; session: Session; speech: Speech; save: (study: Study) => void; news: React.ReactNode; problem: React.ReactNode; onBack: () => void };
 
-function SessionScreen({ deck, study, session, save, news, problem, onBack }: SessionProps) {
+function SessionScreen({ deck, study, session, speech, save, news, problem, onBack }: SessionProps) {
   const [{ queue, done }, setProgress] = useState<{ queue: string[]; done: number }>(session);
   const [flipped, setFlipped] = useState(false);
   const [guess, setGuess] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ study: Study; queue: string[]; done: number } | null>(null);
   const changedAt = useRef(0);
-  const speak = useSpeech(deck.speech);
   const cards = useMemo(() => new Map(deck.lessons.flatMap((l) => l.cards).map((card) => [card.id, card])), [deck]);
 
   const card = cards.get(queue[0] ?? "");
@@ -188,16 +187,21 @@ function SessionScreen({ deck, study, session, save, news, problem, onBack }: Se
       {problem}
       <div className="study__card" role="status">
         {flipped && guess !== null && <p className={right ? "study__right" : "error"}>{right ? "Đúng rồi ✓" : `Chưa đúng, là ${card.article}`}</p>}
-        <p className="study__word" lang={deck.speech}>
-          {flipped && card.article && <span className={`article--${deck.articles.indexOf(card.article) + 1}`}>{card.article} </span>}{card.word}
-        </p>
+        <div className="study__line">
+          <p className="study__word" lang={deck.speech}>
+            {flipped && card.article && <span className={`article--${deck.articles.indexOf(card.article) + 1}`}>{card.article} </span>}{card.word}
+          </p>
+          <Listen label="Nghe từ" text={flipped ? spoken(card) : card.word} speech={speech} />
+        </div>
         {flipped && card.plural && <p className="hint">số nhiều: <span lang={deck.speech}>{card.plural}</span></p>}
-        {speak && <button type="button" className="icon" aria-label="Nghe" onClick={() => speak(flipped ? `${spoken(card)}. ${card.example}` : card.word)}>🔊</button>}
         {flipped && (
           <>
             <p className="study__meaning">{card.meaning}</p>
             <div>
-              <p lang={deck.speech}>{card.example}</p>
+              <div className="study__line">
+                <p lang={deck.speech}>{card.example}</p>
+                <Listen label="Nghe câu" text={card.example} speech={speech} />
+              </div>
               <p className="hint">{card.exampleMeaning}</p>
             </div>
           </>
@@ -225,4 +229,9 @@ function SessionScreen({ deck, study, session, save, news, problem, onBack }: Se
       )}
     </main>
   );
+}
+
+function Listen({ label, text, speech }: { label: string; text: string; speech: Speech }) {
+  if (!speech.can(text)) return null;
+  return <button type="button" className="icon study__listen" aria-label={label} onClick={() => speech.say(text)}>🔊</button>;
 }
