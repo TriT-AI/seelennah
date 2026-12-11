@@ -4,7 +4,7 @@ import { type Point, ageText, distanceMeters, distanceText } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { MISS, type Miss, missText, saveMiss, savedMiss } from "../miss";
 import { PushPrompt } from "../PushPrompt";
-import { type Message, Room } from "../room";
+import { type Message, Room, type SharedLocation } from "../room";
 import { Sheet } from "../Sheet";
 import { type Vault, updateVault } from "../vault";
 import { SettingsScreen } from "./Settings";
@@ -55,8 +55,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     setMissPaused(true);
     window.setTimeout(() => setMissPaused(false), MISS_PAUSE_MS);
     const fresh = location.point && theirs && Date.now() - theirs.t < FRESH_MS;
-    const meters = fresh ? distanceMeters(location.point!, theirs) : 0;
-    const far = meters >= 50 ? distanceText(meters) : undefined;
+    const far = fresh ? distanceText(distanceMeters(location.point!, theirs)) : undefined;
     void connection.sendText(missText(miss, far), { miss, ...(far && { far }) });
   };
 
@@ -151,6 +150,7 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
   const [error, setError] = useState<string | null>(null);
   const [sentAt, setSentAt] = useState<number | null>(null);
   const sharingNow = useRef(sharing);
+  const latest = useRef<SharedLocation | null>(null);
   const [visible, setVisible] = useState(() => document.visibilityState === "visible");
 
   const set = useCallback((on: boolean) => {
@@ -159,6 +159,7 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
     setState(on);
     setError(null);
     if (!on) {
+      latest.current = null;
       setPoint(null);
       setSentAt(null);
     }
@@ -186,6 +187,7 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
     const watch = navigator.geolocation.watchPosition(
       ({ coords, timestamp }) => {
         last = { lat: coords.latitude, lon: coords.longitude, acc: Math.round(coords.accuracy), t: timestamp };
+        latest.current = last;
         setPoint(last);
         setError(null);
         if (Date.now() - sentAt >= LOCATION_MS) send();
@@ -212,11 +214,14 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
 
   const sendNow = useCallback(async (): Promise<string | null> => {
     const found = await new Promise<GeolocationPosition | number>((resolve) =>
-      navigator.geolocation ? navigator.geolocation.getCurrentPosition(resolve, (e) => resolve(e.code), { enableHighAccuracy: true, timeout: 15_000, maximumAge: 10_000 }) : resolve(2));
-    if (typeof found === "number") return geoErrorText(found);
+      navigator.geolocation ? navigator.geolocation.getCurrentPosition(resolve, (e) => resolve(e.code), { enableHighAccuracy: true, timeout: latest.current ? 4_000 : 15_000, maximumAge: 10_000 }) : resolve(2));
     if (!sharingNow.current) return "Bạn đã tắt chia sẻ."; // tắt trong lúc đang tìm
-    const { coords, timestamp } = found;
-    const here = { lat: coords.latitude, lon: coords.longitude, acc: Math.round(coords.accuracy), t: timestamp };
+    // Máy đứng yên có khi không chịu báo vị trí mới: gửi vị trí gần nhất, kèm đúng giờ của nó.
+    const here = typeof found !== "number"
+      ? { lat: found.coords.latitude, lon: found.coords.longitude, acc: Math.round(found.coords.accuracy), t: found.timestamp }
+      : found === 1 ? null : latest.current;
+    if (!here) return geoErrorText(found as number);
+    latest.current = here;
     setPoint(here);
     if (!(await connection.sendLocation(here))) return "Chưa có mạng. Thử lại nhé.";
     setSentAt(Date.now());
