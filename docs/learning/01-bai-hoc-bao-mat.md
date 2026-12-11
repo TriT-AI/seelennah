@@ -121,6 +121,15 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Hai lỗi chồng nhau:** bật xong vẫn hỏng, vì server chỉ nhận địa chỉ của Apple. Sửa xong lỗi đầu phải đi tiếp tới cuối đường.
 - **Thử phá:** trong `isAllowedPushEndpoint` (`src/worker/push.ts`), bỏ phần kiểm tra `url.pathname`. Test nào đỏ?
 
+## 18. Bảo mật quá phiền thì người ta bỏ dùng
+
+- **Chuyện gì:** trước đây cứ rời app là khóa, nên quay lại trả lời một tin cũng phải quét Face ID. Giờ chỉ khóa khi app bị tắt hẳn.
+- **Còn chặn ai:** người lấy được điện thoại đang mở lúc app đã tắt. Còn khi máy khóa thì chính iPhone chặn.
+- **Cái giá:** ai cầm máy đang mở mà app còn chạy nền thì đọc được hết. Sắp đưa máy cho người khác thì vuốt tắt app trước.
+- **Thế nào:** trạng thái "đã mở khóa" chỉ nằm trong bộ nhớ. Ghi nó vào `localStorage` thì nó sống lâu hơn app, và màn khóa thành vô dụng.
+- **Vì sao không lo mã hóa:** màn khóa chặn người cầm máy; mã hóa đầu cuối chặn server. Hai kẻ khác nhau, nới cái này không yếu cái kia.
+- **Thử phá:** trong `src/client/lock.ts`, đổi `locked: true` ở `state` ban đầu thành `false`. Test nào đỏ?
+
 ---
 
 ## Vibe coding cho chuẩn

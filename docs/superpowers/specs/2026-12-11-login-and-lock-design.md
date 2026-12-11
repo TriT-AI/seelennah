@@ -9,7 +9,7 @@
 
 - Người đã có tài khoản vào lại đúng tài khoản cũ, không lỡ tạo tài khoản thứ hai. [Chủ dự án]
 - iPhone mới chỉ cần Face ID là đọc được tin cũ. [Chủ dự án]
-- Rời app rồi quay lại thì phải quét Face ID hoặc nhập mật khẩu điện thoại, như app ngân hàng. [Chủ dự án]
+- Tắt hẳn app rồi mở lại thì phải quét Face ID hoặc nhập mật khẩu điện thoại; chỉ chuyển app thì không. [Chủ dự án, đổi ngày 2026-12-11]
 
 ### Không làm
 
@@ -37,7 +37,8 @@
 |---|---|---|
 | Server tò mò | Đọc kết quả PRF kèm trong câu trả lời đăng nhập | Chặn: máy xóa phần này trước khi gửi |
 | Server gian | Trả khóa bọc giả hoặc cũ | Không mở được, app quay về hỏi mã khôi phục |
-| Người cầm máy đang mở | Mở app, tải lại trang | Chặn bằng màn khóa |
+| Người cầm máy đang mở, app đã tắt hẳn | Mở app, tải lại trang | Chặn bằng màn khóa |
+| **Người cầm máy đang mở, app còn chạy nền** | Chuyển sang app | **Đọc được hết. Đã chấp nhận để đỡ phiền** [Chủ dự án] |
 | Người đó, có passkey Seelennah trên máy mình | Chọn "dùng thiết bị khác", quét QR để qua màn khóa | Chặn: chỉ nhận passkey của đúng tài khoản, và phải có xác minh người dùng |
 | Kẻ lấy được phiên đăng nhập | Ghi đè khóa bọc | Chặn: phải vừa xác nhận Face ID |
 | **Người chiếm được iCloud và passkey** | Đăng nhập | **Đọc được hết. Đã chấp nhận** [Chủ dự án] |
@@ -96,10 +97,11 @@ Passkey mới tạo phải xin sẵn PRF, vì một số máy chỉ bật đư�
 
 ### Khi nào khóa
 
-- Mở app hoặc tải lại trang, và ngay khi app bị ẩn. Không có thời gian chờ.
+- Mở app từ đầu hoặc tải lại trang. Chuyển sang app khác hay tắt màn hình thì không khóa [Chủ dự án]. Cách khác đã cân nhắc: khóa ngay khi ẩn (quá phiền), khóa sau vài phút.
+- Không ghi trạng thái mở khóa ra đĩa. iOS tự tắt app chạy nền thì cũng phải quét lại.
 - Chỉ màn có nội dung riêng mới cần khóa, gồm cả màn hiện mã khôi phục. Màn chào và màn nhập mã thì không.
 - Vừa đăng nhập, tạo tài khoản hay nhập đúng mã thì không hỏi lại.
-- Hộp thoại Face ID có thể làm app bị coi là ẩn. Ẩn trong lúc đó: quét đúng thì mở, quét hỏng thì khóa.
+- Hộp thoại Face ID có thể làm app bị coi là ẩn. Ẩn trong lúc đó thì màn khóa không tự hỏi lại, để không lặp mãi.
 
 ### Mở khóa
 
@@ -129,7 +131,7 @@ Viết test tấn công trước và thấy nó hỏng, như quy trình của d�
 - **Mã hóa:** sai PRF, sai người dùng, sai passkey, dữ liệu bị sửa đều không mở được.
 - **Server:** chưa đăng nhập, phiên cũ, passkey của người khác, phiên bản cũ đều không ghi được khóa bọc; đổi mã thì khóa bọc bị xóa; chỉ xác nhận passkey đúng mới nhận được khóa bọc.
 - **Máy:** kết quả PRF không có trong dữ liệu gửi đi; màn khóa từ chối passkey lạ và passkey thiếu UV; lúc khóa thì không kết nối và không gửi vị trí.
-- **E2E:** máy ảo có PRF; xóa cookie và IndexedDB để giả máy mới, rồi đọc tin cũ chỉ bằng Face ID. Tải lại thì phải mở khóa. Ẩn rồi hiện vẫn còn tin đang soạn. "Tạo tài khoản mới" khi có passkey thì vào tài khoản cũ.
+- **E2E:** máy ảo có PRF; xóa cookie và IndexedDB để giả máy mới, rồi đọc tin cũ chỉ bằng Face ID. Tải lại thì phải mở khóa. Ẩn rồi hiện thì không hỏi, và vẫn còn tin đang soạn. "Tạo tài khoản mới" khi có passkey thì vào tài khoản cũ.
 - **iPhone thật, trước khi merge PR 2 và 3:** PRF trong app trên màn hình chính; tự hiện Face ID; nhập mật khẩu máy; xin quyền camera, vị trí, thông báo có làm app khóa nhầm không; ảnh thu nhỏ khi chuyển app.
 
 Mỗi PR kèm một bài học trong `docs/learning/`. Cập nhật mục 6 của bản thiết kế gốc khi PR 2 xong.

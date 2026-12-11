@@ -469,53 +469,45 @@ const leave = (page: Page) => page.evaluate(() => {
 });
 const locked = (page: Page) => page.getByRole("dialog", { name: "Seelennah đang khóa" });
 
-test("rời app rồi quay lại: phải Face ID, và còn nguyên tin đang soạn", async () => {
+test("chuyển app khác rồi quay lại: không hỏi Face ID, còn nguyên tin đang soạn", async () => {
+  await faceId(an, false);
   await an.getByLabel("Tin nhắn mới").fill("đang soạn dở");
-  await faceId(an, false);
   await leave(an);
-  await expect(locked(an)).toBeVisible();
-  await expect(an.getByText("Anh nhớ em BIMATDAYNE")).not.toBeVisible();
-  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
-  await expect(locked(an).getByRole("alert")).toBeVisible();
-  for (const _ of [1, 2, 3]) await an.keyboard.press("Escape");
-  await expect(locked(an)).toBeVisible();
-
-  await faceId(an, true);
-  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
-  await expect(locked(an)).toHaveCount(0);
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
+  await expect(locked(an)).toHaveCount(0);
   await expect(an.getByLabel("Tin nhắn mới")).toHaveValue("đang soạn dở");
-  await say(an, "vừa mở khóa");
-  await expect(binh.getByText("vừa mở khóa")).toBeVisible();
+  await say(an, "vừa quay lại");
+  await expect(binh.getByText("vừa quay lại")).toBeVisible();
 });
 
-test("bảng trượt đang mở không đè lên màn khóa", async () => {
-  await an.evaluate(() => localStorage.clear());
-  await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
-  const sheet = an.getByRole("dialog", { name: "Lời nhớ" });
-  await expect(sheet).toBeVisible();
-  await faceId(an, false);
-  await leave(an);
-  await expect(sheet).not.toBeVisible();
-  await expect(an.getByRole("button", { name: "Mở bằng Face ID" })).toBeEnabled();
-  await faceId(an, true);
-  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
-  await expect(sheet).toBeVisible();
-  await sheet.getByRole("button", { name: "Đóng" }).click();
-});
-
-test("tải lại trang không vượt được màn khóa; mở được bằng mã khôi phục", async () => {
+test("tắt app mở lại: phải Face ID, không lách được", async () => {
   await faceId(an, false);
   await an.reload();
   await expect(locked(an)).toBeVisible();
-  await expect(an.getByText("vừa mở khóa")).not.toBeVisible();
+  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
+  await expect(locked(an).getByRole("alert")).toBeVisible();
+  for (const _ of [1, 2, 3]) await an.keyboard.press("Escape");
+  await leave(an);
+  await expect(locked(an)).toBeVisible();
+  await expect(an.getByText("vừa quay lại")).not.toBeVisible();
+
+  await expect(an.getByRole("button", { name: "Mở bằng Face ID" })).toBeEnabled();
+  await faceId(an, true);
+  await an.getByRole("button", { name: "Mở bằng Face ID" }).click();
+  await expect(locked(an)).toHaveCount(0);
+  await expect(an.getByText("vừa quay lại")).toBeVisible();
+});
+
+test("màn khóa mở được bằng mã khôi phục", async () => {
+  await faceId(an, false);
+  await an.reload();
   await locked(an).getByRole("button", { name: "Dùng mã khôi phục" }).click();
   await an.getByLabel("Mã khôi phục").fill(anCode.split("-").reverse().join("-"));
   await an.getByRole("button", { name: "Mở khóa" }).click();
   await expect(an.getByRole("alert")).toContainText("chưa đúng");
   await an.getByLabel("Mã khôi phục").fill(anCode);
   await an.getByRole("button", { name: "Mở khóa" }).click();
-  await expect(an.getByText("vừa mở khóa")).toBeVisible();
+  await expect(an.getByText("vừa quay lại")).toBeVisible();
   await faceId(an, true);
 });
 

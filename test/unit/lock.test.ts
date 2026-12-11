@@ -4,7 +4,7 @@ import { toBase64Url } from "../../src/crypto/encoding";
 const mine = toBase64Url(new Uint8Array(16).fill(1)), stranger = toBase64Url(new Uint8Array(16).fill(2));
 const get = vi.fn();
 let lock: typeof import("../../src/client/lock");
-let visibility: "visible" | "hidden", fire: () => void, now: number;
+let visibility: "visible" | "hidden", fire: () => void;
 
 const answer = (id: string, flags = 0x05) => {
   const authenticatorData = new Uint8Array(37);
@@ -15,8 +15,6 @@ const go = (to: "visible" | "hidden") => { visibility = to; fire(); };
 
 beforeEach(async () => {
   visibility = "visible";
-  now = 1_000_000;
-  vi.spyOn(Date, "now").mockImplementation(() => now);
   vi.stubGlobal("document", {
     get visibilityState() { return visibility; },
     addEventListener: (_: string, listener: () => void) => { fire = listener; },
@@ -29,7 +27,7 @@ beforeEach(async () => {
   lock = await import("../../src/client/lock");
   lock.watchLock();
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 test("mở app là đang khóa", () => expect([lock.isLocked(), lock.isActive()]).toEqual([true, false]));
 
@@ -63,37 +61,35 @@ test("không biết passkey nào là của mình thì từ chối, vì danh sác
   expect(get).not.toHaveBeenCalled();
 });
 
-test("ẩn app là khóa ngay", () => {
+test("chuyển app khác rồi quay lại, dù rất lâu: không hỏi lại", () => {
   lock.unlocked();
   go("hidden");
-  expect(lock.isLocked()).toBe(true);
+  expect(lock.isActive()).toBe(false); // vẫn ngắt kết nối để nhận thông báo
+  go("visible");
+  expect(lock.isActive()).toBe(true);
+});
+
+test("rời app khi chưa mở khóa không vượt được màn khóa", () => {
+  go("hidden");
   go("visible");
   expect(lock.isLocked()).toBe(true);
 });
 
-test("hộp thoại Face ID làm app bị ẩn: quét đúng thì không khóa", async () => {
+test("tắt hẳn app rồi mở lại: phải Face ID", async () => {
   lock.unlocked();
-  await lock.ceremony(async () => { go("hidden"); now += 3_000; go("visible"); });
-  expect(lock.isLocked()).toBe(false);
-});
-
-test("bỏ đi giữa lúc quét Face ID: khóa", async () => {
-  lock.unlocked();
-  await lock.ceremony(async () => { go("hidden"); throw new Error("hủy"); }).catch(() => {});
+  vi.resetModules(); // tắt app là mất hết bộ nhớ
+  lock = await import("../../src/client/lock");
   expect(lock.isLocked()).toBe(true);
 });
 
-test("quét xong nhưng đi luôn một lúc lâu: khóa", async () => {
-  lock.unlocked();
-  await lock.ceremony(async () => go("hidden"));
-  now += 60_000;
+test("đang khóa: mỗi lần quay lại app thì hỏi Face ID một lần", () => {
+  const before = lock.getLock().round;
+  go("hidden");
   go("visible");
-  expect(lock.isLocked()).toBe(true);
+  expect(lock.getLock().round).toBe(before + 1);
 });
 
 test("quét hỏng ở màn khóa không tự hỏi lại mãi", async () => {
-  go("hidden");
-  go("visible");
   const before = lock.getLock().round;
   lock.setOwners([mine]);
   get.mockImplementation(async () => { go("hidden"); go("visible"); throw new Error("hủy"); });
