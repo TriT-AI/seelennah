@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { unlockWithCode } from "../account";
 import { getLock, subscribe, verifyOwner } from "../lock";
+import { Icon } from "../Icon";
+import { Orbs } from "../Orbs";
 import { useAction } from "../useAction";
 import { CodeInput, Form } from "./Welcome";
 
@@ -40,13 +42,12 @@ export function LockScreen() {
       ) : (
         <main className="page">
           <div className="intro">
-            <img src="/icons/icon-192.png" alt="" width="88" height="88" />
+            <Orbs big />
             <h1>Đang khóa</h1>
-            <p>Mở bằng Face ID hoặc mật khẩu điện thoại.</p>
           </div>
           <div className="actions">
             {problem}
-            <button type="button" disabled={busy} onClick={() => run(verifyOwner)}>Mở bằng Face ID</button>
+            <button type="button" disabled={busy} onClick={() => run(verifyOwner)}><Icon name="face" />Mở bằng Face ID</button>
             <button type="button" className="plain" disabled={busy} onClick={() => setByCode(true)}>Dùng mã khôi phục</button>
           </div>
         </main>

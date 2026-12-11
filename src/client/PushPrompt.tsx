@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 import { enablePush, pushSupported, pushTurnedOff, syncPush } from "./push";
 import { useAction } from "./useAction";
 
@@ -20,11 +21,10 @@ export function PushPrompt({ roomId, otherwise }: { roomId: string; otherwise: R
   if (!show) return otherwise; // mỗi lúc chỉ nhắc một việc
   return (
     <div className="banner banner--ask">
+      <Icon name="bell" />
       <p role={error ? "alert" : undefined}>{error ?? "Bật thông báo để biết khi người ấy nhắn."}</p>
-      <div>
-        <button type="button" disabled={busy} onClick={() => run(async () => { await enablePush(); setShow(false); })}>Bật</button>
-        <button type="button" className="secondary" onClick={() => { localStorage.setItem(SKIPPED, roomId); setShow(false); }}>Bỏ qua</button>
-      </div>
+      <button type="button" disabled={busy} onClick={() => run(async () => { await enablePush(); setShow(false); })}>Bật</button>
+      <button type="button" className="icon" aria-label="Bỏ qua" onClick={() => { localStorage.setItem(SKIPPED, roomId); setShow(false); }}><Icon name="close" /></button>
     </div>
   );
 }

@@ -1,0 +1,41 @@
+/** Nét vẽ tự làm, nằm trong code: không tải gì thêm nên CSP giữ nguyên. Chỉ để nhìn; nút nào chỉ có icon thì phải có aria-label. */
+const PATHS = {
+  back: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
+  close: "M6 6l12 12M18 6L6 18",
+  send: "M12 19V5M5 12l7-7 7 7",
+  settings: "M4 8h9M19 8h1M4 16h1M11 16h9M16 5a3 3 0 110 6 3 3 0 010-6zM8 13a3 3 0 110 6 3 3 0 010-6z",
+  study: "M12 4L2 9l10 5 10-5-10-5zM6 11.5V16c3.5 3 8.5 3 12 0v-4.5M22 9v5",
+  pin: "M12 21s-7-6.5-7-11.5a7 7 0 0114 0C19 14.5 12 21 12 21zM12 7a2.5 2.5 0 110 5 2.5 2.5 0 010-5z",
+  clock: "M12 3a9 9 0 110 18 9 9 0 010-18zM12 7v5l3 2",
+  lock: "M7 11V8a5 5 0 0110 0v3M6 11h12a1 1 0 011 1v8a1 1 0 01-1 1H6a1 1 0 01-1-1v-8a1 1 0 011-1z",
+  key: "M8 11a4 4 0 110 8 4 4 0 010-8zM11 12l8-8M16 7l3 3",
+  bell: "M6 16V11a6 6 0 0112 0v5l2 2H4l2-2zM10 21h4",
+  face: "M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2M9 9v1.5M15 9v1.5M9 15c1.8 1.5 4.2 1.5 6 0",
+  qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6M14 20h2",
+  scan: "M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M4 12h16",
+  share: "M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2",
+  add: "M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2zM12 8v8M8 12h8",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  user: "M12 4a4 4 0 110 8 4 4 0 010-8zM4 21c1-8 15-8 16 0",
+  heart: "M12 20S3 14.5 3 8.5C3 4 9 2.5 12 7c3-4.5 9-3 9 1.5C21 14.5 12 20 12 20z",
+  unlink: "M9 15l-2 2a3.5 3.5 0 01-5-5l3-3M15 9l2-2a3.5 3.5 0 015 5l-3 3M8 4v2M4 8H2M16 20v-2M20 16h2",
+  leave: "M14 4H5v16h9M10 12h11M17 8l4 4-4 4",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14",
+  undo: "M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-2",
+  sound: "M4 9v6h4l5 4V5L8 9H4zM17 9c1.5 2 1.5 4 0 6",
+  shield: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6l8-3zM9 12l2 2 4-4",
+  check: "M5 12.5l5 5L20 7",
+  pen: "M4 20l1-5L16 4l4 4L9 19l-5 1z",
+  cloudOff: "M4 4l16 16M8 8a6 6 0 00-1 11h10M10 6a6 6 0 018 6 4 4 0 013 5",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name }: { name: IconName }) {
+  return (
+    <svg className="svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

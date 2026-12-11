@@ -2,6 +2,8 @@ import { useState } from "react";
 import { findAccount, recover, replacePasskey, signIn, signUp } from "../account";
 import { ApiError, signInError } from "../errors";
 import { isIPhone, isStandalone } from "../platform";
+import { Icon } from "../Icon";
+import { Orbs } from "../Orbs";
 import type { Vault } from "../vault";
 import { useAction } from "../useAction";
 
@@ -24,12 +26,12 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
         <div className="actions">
           <h2>Cài app trước nhé</h2>
           <ol className="steps">
-            <li>Bấm nút <b>Chia sẻ</b> trong Safari</li>
-            <li>Chọn <b>Thêm vào MH chính</b></li>
-            <li>Mở Seelennah từ màn hình chính</li>
+            <li><Icon name="share" /><span>Bấm <b>Chia sẻ</b> trong Safari</span></li>
+            <li><Icon name="add" /><b>Thêm vào MH chính</b></li>
+            <li><Icon name="heart" />Mở từ màn hình chính</li>
           </ol>
-          <p className="hint">Đang xem trong Zalo hay Messenger? Mở link này bằng Safari trước.</p>
-          <p className="hint">Đã có tài khoản? Cài app xong, đăng nhập bằng Face ID.</p>
+          <p className="hint">Đang xem trong Zalo hay Messenger? Mở bằng Safari.</p>
+          <p className="hint">Đã có tài khoản? Cài xong là đăng nhập được.</p>
         </div>
       </main>
     );
@@ -45,9 +47,9 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="nickname" />
         </label>
         {hasVault && <p className="warning">Máy này đang giữ khóa của một tài khoản. Tạo tài khoản mới sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục.</p>}
-        <p className="hint">Không cần email hay mật khẩu. Bạn đăng nhập bằng Face ID.</p>
+        <p className="hint">Không cần email hay mật khẩu.</p>
         {problem}
-        <button type="submit" disabled={busy || !name.trim()}>Tạo bằng Face ID</button>
+        <button type="submit" disabled={busy || !name.trim()}><Icon name="face" />Tạo bằng Face ID</button>
       </Form>
     );
   }
@@ -99,8 +101,8 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
         <button type="button" disabled={busy} onClick={() => run(async () => {
           await signIn().catch((e) => { throw signInError(e); });
           await onSignedIn();
-        })}>Đăng nhập bằng Face ID</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => setStep("recover")}>Dùng mã khôi phục</button>
+        })}><Icon name="face" />Đăng nhập bằng Face ID</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => setStep("recover")}><Icon name="key" />Dùng mã khôi phục</button>
         <button type="button" className="plain" disabled={busy} onClick={() => run(async () => {
           setChecking(true);
           try {
@@ -118,10 +120,10 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
 function Intro() {
   return (
     <div className="intro">
-      <img src="/icons/icon-192.png" alt="" width="88" height="88" />
+      <Orbs big />
       <h1>Seelennah</h1>
       <p>Gần nhau trong tâm hồn.</p>
-      <p className="hint">Chỉ hai bạn đọc được. Cả chúng tôi cũng không.</p>
+      <p className="hint note"><Icon name="lock" />Chỉ hai bạn đọc được.</p>
     </div>
   );
 }
@@ -135,11 +137,12 @@ export function Form(props: { title: string; onBack?: () => void; onSubmit: () =
   );
 }
 
-export function Header({ title, onBack }: { title: string; onBack?: () => void }) {
+export function Header({ title, onBack, children }: { title: string; onBack?: () => void; children?: React.ReactNode }) {
   return (
     <header className="header">
-      {onBack && <button type="button" className="icon" aria-label="Quay lại" onClick={onBack}>‹</button>}
+      {onBack && <button type="button" className="icon" aria-label="Quay lại" onClick={onBack}><Icon name="back" /></button>}
       <h1>{title}</h1>
+      {children}
     </header>
   );
 }

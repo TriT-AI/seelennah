@@ -4,6 +4,7 @@ import { dayOf, streak } from "../../study/days";
 import { DECKS } from "../../study/decks";
 import { RATINGS, type Rating, grade, plan, preview } from "../../study/schedule";
 import type { Card, Deck } from "../../study/types";
+import { Icon } from "../Icon";
 import { type Speech, useSpeech } from "../speech";
 import { DAY_GOAL, NEW_PER_DAY, type Study, loadStudy, reviewed, saveStudy, todayOf } from "../study";
 import { Header } from "./Welcome";
@@ -12,6 +13,10 @@ type Session = { queue: string[]; done: number; practice: boolean };
 type Props = { userId: string; unread?: number; onBack: () => void };
 
 const LABEL: Record<Rating, string> = { 1: "Quên", 2: "Khó", 3: "Được", 4: "Dễ" };
+const FACE: Record<Rating, string> = { 1: "😵‍💫", 2: "😬", 3: "🙂", 4: "😎" };
+const PICTURE: Record<string, string> = {
+  "Chào hỏi": "👋", "Gia đình": "💞", "Mua đồ": "🛍️", "Nhà ở": "🛋️", "Một ngày": "⏰", "Thời tiết và sở thích": "⛅", "Trường học": "🎒",
+};
 const SOON_MS = 20 * 60_000; // gặp lại sớm hơn mức này thì hỏi lại ngay trong lượt học
 const PRACTICE = 10;
 const DOUBLE_TAP_MS = 300; // các nút thay nhau ở cùng một chỗ, nên bỏ qua cú chạm thừa
@@ -89,7 +94,7 @@ function StudyHome({ deck, study, news, problem, onBack, onStart }: HomeProps) {
       {problem}
       <section className="card">
         <h2>{days > 0 ? `🔥 ${days} ngày liền` : "Bắt đầu hôm nay nhé"}</h2>
-        <p className="hint">{today.count >= DAY_GOAL ? "Hôm nay đã học đủ ✓" : `Hôm nay: ${today.count}/${DAY_GOAL} thẻ`}</p>
+        <div className="goal"><progress value={Math.min(today.count, DAY_GOAL)} max={DAY_GOAL} aria-label="Thẻ đã học hôm nay" /><b>{today.count >= DAY_GOAL ? "✓" : `${today.count}/${DAY_GOAL}`}</b></div>
         {parts
           ? <button type="button" onClick={() => start([...due, ...fresh])}>{parts[0]!.toUpperCase() + parts.slice(1)}</button>
           : <button type="button" className="secondary" onClick={() => practice(all)}>Luyện thêm</button>}
@@ -98,8 +103,9 @@ function StudyHome({ deck, study, news, problem, onBack, onStart }: HomeProps) {
         {deck.lessons.map((lesson, i) => (
           <li key={lesson.id}>
             <button type="button" className="lesson" onClick={() => openLesson(lesson.cards)}>
-              <span>{i + 1}. {lesson.title}</span>
-              <span className="hint">{learned(lesson.cards).length}/{lesson.cards.length}</span>
+              <span className="lesson__icon" aria-hidden="true">{PICTURE[lesson.title] ?? i + 1}</span>
+              <span>{lesson.title}</span>
+              <span className="goal hint"><progress value={learned(lesson.cards).length} max={lesson.cards.length} aria-hidden="true" />{learned(lesson.cards).length}/{lesson.cards.length}</span>
             </button>
           </li>
         ))}
@@ -149,15 +155,15 @@ function SessionScreen({ deck, study, session, speech, save, news, problem, onBa
   const bar = (
     <header className="study__bar">
       <h1 className="visually-hidden">Học {deck.title}</h1>
-      <button type="button" className="icon" aria-label="Dừng học" onClick={onBack}>‹</button>
+      <button type="button" className="icon" aria-label="Dừng học" onClick={onBack}><Icon name="close" /></button>
       <progress value={done} max={done + queue.length} aria-label={`Đã xong ${done} trên ${done + queue.length} thẻ`} />
       <span className="hint" aria-hidden="true">{done}/{done + queue.length}</span>
-      {undo && <button type="button" className="link" onClick={() => {
+      {undo && <button type="button" className="icon" aria-label="Hoàn tác" onClick={() => {
         save(undo.study);
         setProgress(undo);
         setUndo(null);
         show(false);
-      }}>Hoàn tác</button>}
+      }}><Icon name="undo" /></button>}
       {news}
     </header>
   );
@@ -222,7 +228,7 @@ function SessionScreen({ deck, study, session, speech, save, news, problem, onBa
         <div className="study__actions" role="group" aria-label="Bạn nhớ từ này thế nào?">
           {RATINGS.filter((rating) => right || rating <= 2).map((rating) => (
             <button key={rating} type="button" className="secondary" onClick={tapped(() => rate(rating))}>
-              {LABEL[rating]}<small>{waitText(waits[rating] - now.getTime())}</small>
+              <span className="study__face" aria-hidden="true">{FACE[rating]}</span>{LABEL[rating]} <small>{waitText(waits[rating] - now.getTime())}</small>
             </button>
           ))}
         </div>
@@ -233,5 +239,5 @@ function SessionScreen({ deck, study, session, speech, save, news, problem, onBa
 
 function Listen({ label, text, speech }: { label: string; text: string; speech: Speech }) {
   if (!speech.can(text)) return null;
-  return <button type="button" className="icon study__listen" aria-label={label} onClick={() => speech.say(text)}>🔊</button>;
+  return <button type="button" className="icon study__listen" aria-label={label} onClick={() => speech.say(text)}><Icon name="sound" /></button>;
 }

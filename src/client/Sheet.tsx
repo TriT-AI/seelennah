@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { Icon } from "./Icon";
 
 /** Bảng trượt lên từ cạnh dưới. Chạm ra ngoài hoặc bấm Đóng để tắt. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -15,9 +16,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       onPointerDown={(e) => { pressedOutside.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (e.target === e.currentTarget && pressedOutside.current) onClose(); }}>
       <div className="stack">
-        <h2>{title}</h2>
+        <div className="sheet__head">
+          <h2>{title}</h2>
+          <button type="button" className="icon" aria-label="Đóng" onClick={onClose}><Icon name="close" /></button>
+        </div>
         {children}
-        <button type="button" className="plain" onClick={onClose}>Đóng</button>
       </div>
     </dialog>
   );

@@ -6,6 +6,8 @@ import {
 import { saveEverywhere } from "../account";
 import { api } from "../api";
 import { ApiError, errorText, userError } from "../errors";
+import { Icon } from "../Icon";
+import { Orbs } from "../Orbs";
 import { shareAppLink } from "../share";
 import { useAction } from "../useAction";
 import { QrCode, QrScanner } from "./Qr";
@@ -114,13 +116,13 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
       <main className="page">
         <Header title="So bốn hình" onBack={leave} />
         <div className="stack">
-          <p>Hỏi người ấy qua điện thoại hoặc nhìn tận nơi: bốn hình có <b>giống hệt, đúng thứ tự</b> không?</p>
+          <p>Hai máy có <b>giống hệt, đúng thứ tự</b> không? Nhìn tận nơi hoặc hỏi qua điện thoại.</p>
           <p className="emoji" aria-label="Bốn hình xác nhận">{result.emoji.map((e, i) => <span key={i}>{e}</span>)}</p>
           {error && <p className="error" role="alert">{error}</p>}
           {confirmed ? <p className="hint" role="status">Đang chờ người ấy xác nhận…</p> : (
             <>
-              <button type="button" disabled={busy} onClick={confirm}>Giống nhau</button>
-              <button type="button" className="danger" onClick={leave}>Khác nhau, hủy</button>
+              <button type="button" disabled={busy} onClick={confirm}><Icon name="check" />Giống nhau</button>
+              <button type="button" className="danger" onClick={leave}><Icon name="close" />Khác nhau, hủy</button>
             </>
           )}
         </div>
@@ -133,11 +135,12 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
       <main className="page">
         <Header title="Mời người ấy" onBack={onBack} />
         <div className="stack">
-          <p>Người ấy đã cài Seelennah và tạo tài khoản chưa? Mã mời chỉ sống 10 phút, nên hãy làm việc đó trước.</p>
+          <Orbs big gap={0.5} right={{ tone: "cool", name: "?", state: "empty" }} />
+          <p>Người ấy có tài khoản rồi hãy tạo mã, vì mã chỉ sống 10 phút.</p>
           {error && <p className="error" role="alert">{error}</p>}
-          <button type="button" disabled={busy} onClick={invite}>Tạo mã mời</button>
+          <button type="button" disabled={busy} onClick={invite}><Icon name="qr" />Tạo mã mời</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => setLinkCopied(await shareAppLink()))}>
-            {linkCopied ? "Đã sao chép link" : "Gửi link cài app"}
+            <Icon name={linkCopied ? "check" : "share"} />{linkCopied ? "Đã sao chép link" : "Gửi link cài app"}
           </button>
         </div>
       </main>
@@ -154,10 +157,11 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
           {code && (
             <>
               <QrCode text={code} />
-              <p>Người ấy mở Seelennah, chọn <b>Tôi có mã mời</b> rồi quét.</p>
-              <p className="hint">Mã dùng một lần. Đừng tắt hẳn app, tắt là phải tạo mã khác. <Countdown endsAt={session.endsAt!} /></p>
+              <p className="timer"><Icon name="clock" /><Countdown endsAt={session.endsAt!} /></p>
+              <p>Người ấy chọn <b>Tôi có mã mời</b> rồi quét.</p>
+              <p className="hint">Mã dùng một lần. Đừng tắt app.</p>
               <button type="button" className="plain" onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied(true))}>
-                {copied ? "Đã sao chép" : "Sao chép mã"}
+                <Icon name={copied ? "check" : "copy"} />{copied ? "Đã sao chép" : "Sao chép mã"}
               </button>
               <output className="visually-hidden" data-testid="invite-code">{code}</output>
             </>
@@ -170,8 +174,9 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
   if (session) {
     return (
       <main className="page page--center" aria-busy="true">
+        <Orbs big gap={0.3} />
         <h1>Đang kết nối…</h1>
-        <p>Người ấy cần giữ màn hình mã mời mở. Chờ lâu quá thì nhờ họ tạo mã mới.</p>
+        <p>Người ấy cứ để mã mời mở nhé.</p>
         <button type="button" className="plain" onClick={leave}>Hủy</button>
       </main>
     );
@@ -182,7 +187,7 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
       {scanning ? (
         <QrScanner onFound={(code) => { setScanning(false); void join(code); }} onClose={() => setScanning(false)} />
       ) : (
-        <button type="button" onClick={() => setScanning(true)}>Quét mã QR</button>
+        <button type="button" onClick={() => setScanning(true)}><Icon name="scan" />Quét mã QR</button>
       )}
       <label>Hoặc dán mã
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={200} className="mono"
