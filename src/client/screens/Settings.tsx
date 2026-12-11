@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { type Ask, AskScreen } from "../Ask";
 import { newRecoveryCode, recover, replacePasskey, saveEverywhere, withFreshSignIn } from "../account";
 import { FaceIdScreen, faceIdOn } from "../FaceId";
+import { PasskeyHelp } from "../PasskeyHelp";
 import { type Me, api } from "../api";
 import { Icon } from "../Icon";
 import { disablePush, enablePush, syncPush, turnOffPush } from "../push";
@@ -16,7 +17,7 @@ type Props = {
 };
 
 export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: Props) {
-  const { busy, error, run } = useAction();
+  const { busy, error, cause, run } = useAction();
   const [pushOn, setPushOn] = useState(false);
   const [faceId, setFaceId] = useState<"no" | "code" | "ready">("no");
   const [code, setCode] = useState("");
@@ -33,7 +34,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
 
   if (faceId !== "no") {
     return (
-      <Form title="Đặt lại Face ID" onBack={() => { setFaceId("no"); void reload(); }} onSubmit={() => run(async () => {
+      <Form title="Đặt lại passkey" onBack={() => { setFaceId("no"); void reload(); }} onSubmit={() => run(async () => {
         if (faceId === "code") {
           await recover(code);
           setFaceId("ready");
@@ -47,7 +48,8 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
         <p>Các máy cũ không đăng nhập được nữa.</p>
         {faceId === "code" && <CodeInput value={code} onChange={setCode} />}
         {problem}
-        <button type="submit" disabled={busy || (faceId === "code" && !code.trim())}>{faceId === "code" ? "Tiếp tục" : "Bật Face ID"}</button>
+        <PasskeyHelp error={cause} />
+        <button type="submit" disabled={busy || (faceId === "code" && !code.trim())}>{faceId === "code" ? "Tiếp tục" : "Tạo passkey"}</button>
       </Form>
     );
   }
@@ -113,12 +115,12 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
             },
           })}><Icon name="key" />Tạo mã khôi phục mới</button>
           {faceIdOn(me)
-            ? <p className="row"><Icon name="check" />Face ID đọc được tin ở máy mới.</p>
-            : <button type="button" className="row" onClick={() => setAskFaceId(true)}><Icon name="face" />Đọc tin ở máy mới bằng Face ID</button>}
-          <button type="button" className="row" onClick={() => setFaceId("code")}><Icon name="face" />Đặt lại Face ID</button>
+            ? <p className="row"><Icon name="check" />Passkey đọc được tin ở máy mới.</p>
+            : <button type="button" className="row" onClick={() => setAskFaceId(true)}><Icon name="face" />Đọc tin ở máy mới bằng passkey</button>}
+          <button type="button" className="row" onClick={() => setFaceId("code")}><Icon name="face" />Đặt lại passkey</button>
           <button type="button" className="row" onClick={() => setAsk({
             title: "Đăng xuất?",
-            text: `Khóa giải mã trên máy này sẽ bị xóa. Lần sau, bạn cần ${faceIdOn(me) ? "Face ID hoặc mã khôi phục" : "mã khôi phục"} để đọc lại tin nhắn. Tiến độ học trên máy này cũng mất.`,
+            text: `Khóa giải mã trên máy này sẽ bị xóa. Lần sau, bạn cần ${faceIdOn(me) ? "passkey hoặc mã khôi phục" : "mã khôi phục"} để đọc lại tin nhắn. Tiến độ học trên máy này cũng mất.`,
             action: "Đăng xuất",
             run: async () => { await api("POST", "/auth/logout"); await disablePush().catch(() => undefined); await clearVault(); await reload(); },
           })}><Icon name="leave" />Đăng xuất</button>

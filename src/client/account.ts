@@ -5,7 +5,7 @@ import { unwrapBackupKey, wrapBackupKey } from "../crypto/wrap";
 import { type Me, api } from "./api";
 import { ApiError, userError } from "./errors";
 import { setOwners, unlocked } from "./lock";
-import { type LoginOptions, type RegistrationOptions, createPasskey, scanPasskey } from "./passkey";
+import { type LoginOptions, type RegistrationOptions, createPasskey, scanPasskey, stopScan } from "./passkey";
 import { syncPush } from "./push";
 import { type Vault, loadVault, saveVault, updateVault } from "./vault";
 
@@ -28,7 +28,10 @@ function startSession<T>(path: string, body: unknown): Promise<T> {
 
 async function scan(path: string): Promise<Scan> {
   const { flowId, options } = await api<Flow<LoginOptions>>("POST", path);
-  const { response, prf } = await scanPasskey(options);
+  return finishScan(flowId, await scanPasskey(options));
+}
+
+async function finishScan(flowId: string, { response, prf }: Awaited<ReturnType<typeof scanPasskey>>): Promise<Scan> {
   const { userId, wrappedKey } = await startSession<{ userId: string; wrappedKey: string | null }>("/auth/login/verify", { flowId, response });
   unlocked();
   return { userId, id: response.id, prf, wrappedKey };
@@ -54,7 +57,10 @@ export async function signUp(name: string): Promise<{ vault: Vault; code: string
 
 /** Đăng nhập, và mở luôn tin nhắn nếu tài khoản đã bật Face ID cho máy mới. */
 export async function signIn(): Promise<void> {
-  const done = await scan("/auth/login/options");
+  await enter(await scan("/auth/login/options"));
+}
+
+async function enter(done: Scan): Promise<void> {
   // Mở không được thì thôi: đã đăng nhập rồi, app sẽ hỏi mã khôi phục.
   await openWithPasskey(done, false).catch(() => false);
 }
@@ -74,7 +80,7 @@ async function openWithPasskey({ prf, wrappedKey, userId, id }: Scan, replace: b
 /** Đã đăng nhập nhưng máy chưa có khóa: quét Face ID để mở. */
 export async function unlockWithFaceId(): Promise<void> {
   const opened = await openWithPasskey(await confirmIdentity(), true).catch(() => false);
-  if (!opened) throw userError("Face ID chưa mở được tin nhắn trên máy này. Nhập mã khôi phục nhé.");
+  if (!opened) throw userError("Passkey chưa mở được tin nhắn trên máy này. Nhập mã khôi phục nhé.");
 }
 
 /** Cất khóa mở bản sao lên server, khóa bằng passkey, để máy mới chỉ cần Face ID. */
@@ -94,18 +100,26 @@ export async function enableFaceId(): Promise<void> {
 }
 
 /**
- * Thử vào tài khoản cũ trước khi tạo mới. Trình duyệt cố ý không cho biết "hủy" hay "không có passkey",
- * để trang web không dò được ai từng dùng nó. Lỗi khác thì ném ra: mất mạng không có nghĩa là người mới.
+ * Trong lúc người ta nhập tên để tạo tài khoản, gợi ý passkey cũ trên bàn phím, phòng khi họ quên là đã có tài khoản.
+ * Trả về true nếu họ chọn và đã vào được. Chưa chọn gì thì mọi trục trặc đều im lặng: việc chính là tạo tài khoản.
  */
-export async function findAccount(): Promise<boolean> {
+export async function suggestAccount(stop: AbortSignal): Promise<boolean> {
+  let picked = false;
   try {
-    await signIn();
+    const { flowId, options } = await api<Flow<LoginOptions>>("POST", "/auth/login/options");
+    // Bấm "Tạo" rồi mà còn gợi ý thì trình duyệt sẽ hủy ngang việc tạo.
+    if (stop.aborted) return false;
+    stop.addEventListener("abort", stopScan);
+    const found = await scanPasskey(options, true);
+    picked = true;
+    await enter(await finishScan(flowId, found));
     return true;
   } catch (error) {
-    const deleted = error instanceof ApiError && error.code === "invalid";
-    const none = error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
-    if (deleted || none) return false;
-    throw error;
+    if (!picked) return false;
+    if (!(error instanceof ApiError)) throw error;
+    throw userError("Chưa vào được bằng passkey này. Quay lại rồi bấm “Đăng nhập bằng passkey”, hoặc cứ tạo tài khoản mới.");
+  } finally {
+    stop.removeEventListener("abort", stopScan);
   }
 }
 

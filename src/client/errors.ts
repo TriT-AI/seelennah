@@ -20,7 +20,7 @@ const CODES: Record<string, string> = {
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) return CODES[error.code] ?? "Có lỗi xảy ra. Thử lại nhé.";
   if (error instanceof Error) {
-    if (error.name === "NotAllowedError" || error.name === "AbortError") return "Bạn đã hủy. Bấm để thử lại.";
+    if (error.name === "NotAllowedError" || error.name === "AbortError") return "Chưa xác nhận được. Thử lại nhé."; // không chắc là hủy: máy chưa bật passkey cũng báo y vậy
     if (error.name === "TypeError") return "Không kết nối được. Kiểm tra mạng rồi thử lại.";
     if (error.name === "UserError") return error.message;
   }
@@ -33,12 +33,21 @@ export function signInError(error: unknown): unknown {
     return userError("Passkey này không còn tài khoản nào. Dùng mã khôi phục, hoặc tạo tài khoản mới nhé.");
   }
   if (error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError")) {
-    return userError("Chưa đăng nhập được. Nếu chưa có tài khoản, bấm “Tạo tài khoản mới”.");
+    return userError("Chưa đăng nhập được. Thấy mã QR nghĩa là máy này chưa có passkey: đừng nhờ máy người khác quét. Chưa có tài khoản thì bấm “Tạo tài khoản mới”.", error);
   }
   return error;
 }
 
 /** Lỗi có câu chữ dành cho người dùng. */
-export function userError(message: string): Error {
-  return Object.assign(new Error(message), { name: "UserError" });
+export function userError(message: string, cause?: unknown): Error {
+  return Object.assign(new Error(message, { cause }), { name: "UserError" });
+}
+
+const PASSKEY_ERRORS = ["NotAllowedError", "NotSupportedError", "ConstraintError", "UnknownError"];
+
+/** Có thể do máy chưa bật passkey, nên chỉ cách bật. */
+export function isPasskeyError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name === "UserError") return isPasskeyError(error.cause);
+  return PASSKEY_ERRORS.includes(error.name) || error.message.startsWith("WebAuthn is not supported");
 }

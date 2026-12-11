@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { findAccount, recover, replacePasskey, signIn, signUp } from "../account";
+import { useEffect, useRef, useState } from "react";
+import { recover, replacePasskey, signIn, signUp, suggestAccount } from "../account";
 import { ApiError, signInError } from "../errors";
-import { isIPhone, isStandalone } from "../platform";
+import { isIPhone, isStandalone, systemOf } from "../platform";
 import { Icon } from "../Icon";
 import { Orbs } from "../Orbs";
+import { passkeyMissing } from "../passkey";
+import { PasskeyHelp } from "../PasskeyHelp";
 import type { Vault } from "../vault";
 import { useAction } from "../useAction";
 
@@ -14,9 +16,18 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [recoveredName, setRecoveredName] = useState("");
-  const [checking, setChecking] = useState(false);
-  const { busy, error, run } = useAction();
+  const [missing, setMissing] = useState(false);
+  const suggestion = useRef<AbortController>(null);
+  const { busy, error, cause, run } = useAction();
   const problem = error && <p className="error" role="alert">{error}</p>;
+
+  useEffect(() => {
+    if (step !== "signup") return;
+    void passkeyMissing().then(setMissing);
+    const stop = suggestion.current = new AbortController();
+    void suggestAccount(stop.signal).then(async (found) => { if (found) await run(onSignedIn); }, (e) => run(() => Promise.reject(e)));
+    return () => stop.abort();
+  }, [step]);
 
   // Safari và app trên màn hình chính có kho khóa riêng, nên phải cài trước rồi mới tạo tài khoản.
   if (isIPhone() && !isStandalone(window)) {
@@ -40,16 +51,19 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
   if (step === "signup") {
     return (
       <Form title="Tạo tài khoản" onBack={() => setStep("start")} onSubmit={() => run(async () => {
+        suggestion.current?.abort();
         const result = await signUp(name.trim());
         onSignedUp(result.vault, result.code);
       })}>
         <label>Tên gọi
-          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="nickname" />
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="nickname webauthn" />
         </label>
         {hasVault && <p className="warning">Máy này đang giữ khóa của một tài khoản. Tạo tài khoản mới sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục.</p>}
-        <p className="hint">Không cần email hay mật khẩu.</p>
+        <p className="hint">Không cần email hay mật khẩu. {systemOf(navigator) === "ios" ? "iPhone gọi passkey là mã khóa, xác nhận bằng Face ID." : "Xác nhận bằng khuôn mặt, vân tay hoặc mã PIN của máy."}</p>
         {problem}
-        <button type="submit" disabled={busy || !name.trim()}><Icon name="face" />Tạo bằng Face ID</button>
+        <PasskeyHelp error={cause} missing={missing} />
+        <button type="submit" disabled={busy || !name.trim()}><Icon name="face" />Tạo bằng passkey</button>
+        <p className="hint">Đã có tài khoản? Quay lại để đăng nhập.</p>
       </Form>
     );
   }
@@ -70,7 +84,7 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
 
   if (step === "passkey") {
     return (
-      <Form title="Bật Face ID cho máy này" onSubmit={() => run(async () => {
+      <Form title="Tạo passkey cho máy này" onSubmit={() => run(async () => {
         await replacePasskey(recoveredName).catch((e) => {
           if (e instanceof ApiError && e.code === "reauth") setStep("recover"); // để quá lâu: nhập lại mã
           throw e;
@@ -79,7 +93,8 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
       })}>
         <p>Các máy cũ sẽ không đăng nhập được nữa.</p>
         {problem}
-        <button type="submit" disabled={busy}>Bật Face ID</button>
+        <PasskeyHelp error={cause} />
+        <button type="submit" disabled={busy}>Tạo passkey</button>
         <button type="button" className="plain" onClick={() => void onSignedIn()}>Để sau</button>
       </Form>
     );
@@ -93,25 +108,17 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
         {hasVault && !error && (
           <div className="warning" role="status">
             <p><b>Bạn đã bị đăng xuất.</b> Có thể vì đã quá 30 ngày, hoặc tài khoản vừa đăng nhập ở máy khác.</p>
-            <p>Nếu máy khác đó không phải của bạn: vào lại ngay, rồi tạo mã khôi phục mới và đặt lại Face ID trong Cài đặt.</p>
+            <p>Nếu máy khác đó không phải của bạn: vào lại ngay, rồi tạo mã khôi phục mới và đặt lại passkey trong Cài đặt.</p>
           </div>
         )}
         {problem}
-        {checking && <p className="hint" role="status">Kiểm tra bạn đã có tài khoản chưa…</p>}
+        <PasskeyHelp error={cause} />
         <button type="button" disabled={busy} onClick={() => run(async () => {
           await signIn().catch((e) => { throw signInError(e); });
           await onSignedIn();
-        })}><Icon name="face" />Đăng nhập bằng Face ID</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => setStep("recover")}><Icon name="key" />Dùng mã khôi phục</button>
-        <button type="button" className="plain" disabled={busy} onClick={() => run(async () => {
-          setChecking(true);
-          try {
-            if (await findAccount()) await onSignedIn();
-            else setStep("signup");
-          } finally {
-            setChecking(false);
-          }
-        })}>Tạo tài khoản mới</button>
+        })}><Icon name="face" />Đăng nhập bằng passkey</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => setStep("signup")}><Icon name="user" />Tạo tài khoản mới</button>
+        <button type="button" className="plain" disabled={busy} onClick={() => setStep("recover")}><Icon name="key" />Dùng mã khôi phục</button>
       </div>
     </main>
   );
