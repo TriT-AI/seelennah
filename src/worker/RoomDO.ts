@@ -56,6 +56,8 @@ export class RoomDO extends DurableObject<Bindings> {
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    // Đóng là bên mình thôi nói; máy kia vẫn gửi tới được. Máy đã bị đăng xuất thì không được nghe theo nữa.
+    if (ws.readyState !== WebSocket.OPEN) return;
     const peer = ws.deserializeAttachment() as Peer;
     const reply = (message: object) => ws.send(JSON.stringify(message));
     if (await this.ctx.storage.get("frozen")) return ws.close(4003, "unpaired");

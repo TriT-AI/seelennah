@@ -155,6 +155,14 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Chữ nào không được bỏ:** mã khôi phục, vị trí chính xác, so bốn hình, xóa tài khoản. Icon dễ hiểu sai, mà hiểu sai ở đây là mất tin nhắn hoặc lộ vị trí.
 - **Thử phá:** thêm `<link>` tới một font của Google vào `index.html`, mở app và xem bảng Console. Dòng nào của CSP đã chặn?
 
+## 22. Đóng cửa chưa phải là thôi nghe
+
+- **Chuyện gì:** đăng xuất một máy thì server đóng kết nối của nó. Nhưng đóng chỉ nghĩa là server thôi *nói*; máy kia vẫn *gửi* tới được, và server vẫn làm theo.
+- **Chặn ai:** kẻ đang cầm máy bạn vừa đăng xuất từ xa. Họ sửa app để lờ đi tín hiệu đóng, rồi gửi tin, đổi tên, xóa vị trí dưới tên bạn.
+- **Thế nào:** kết nối không còn mở thì bỏ qua mọi thứ nó gửi, kiểm tra ngay dòng đầu, trước khi đọc nội dung.
+- **Manh mối:** một dòng lỗi vô hại trong log CI, "send() after close()". Vá bằng `try/catch` thì hết lỗi nhưng lỗ hổng còn nguyên. Lỗi lạ là để hỏi vì sao, không phải để giấu.
+- **Thử phá:** trong `webSocketMessage` (`src/worker/RoomDO.ts`), bỏ dòng kiểm tra `readyState`. Test nào đỏ?
+
 ---
 
 ## Vibe coding cho chuẩn
