@@ -11,8 +11,8 @@ Thêm phần học từ vựng vào Seelennah. Tiếng Đức A1.1 đi trước,
 
 ### Bản đầu có
 
-1. Khoảng 350 thẻ tiếng Đức A1.1, danh từ có der/die/das và số nhiều, ôn bằng FSRS. [Chủ dự án]
-2. Nghe phát âm bằng giọng có sẵn trên máy. [Chủ dự án]
+1. Khoảng 850 thẻ tiếng Đức A1.1, danh từ có der/die/das và số nhiều, động từ có ngôi er và Perfekt, ôn bằng FSRS. [Chủ dự án]
+2. Nghe phát âm bằng giọng thu sẵn. [Chủ dự án]
 3. Streak chung của hai người. [Chủ dự án]
 4. Gửi "từ của ngày" cho người kia. [Chủ dự án]
 5. Tiến độ khôi phục được khi đổi hoặc mất máy. [Chủ dự án]
@@ -54,7 +54,7 @@ Nút "Học" nằm trên đầu màn chat, cạnh nút Cài đặt, kèm số ng
  …
 ```
 
-- **Danh từ:** hiện từ không có mạo từ, chọn der/die/das rồi mới lật. Chọn sai thì chỉ chấm được Quên hoặc Khó.
+- **Danh từ:** hiện từ không có mạo từ, chọn der/die/das rồi mới lật. Từ đã gặp thì chọn thêm số nhiều. [Chủ dự án] Chọn sai thì chỉ chấm được Quên hoặc Khó.
 - **Từ khác:** bấm để lật, rồi tự chấm.
 - der màu lam, die đỏ, das lục, và luôn có chữ đi kèm cho người khó phân biệt màu.
 - Mỗi ngày 10 từ mới, theo thứ tự bài. Bấm vào một bài thì học riêng bài đó. [Đề xuất]
@@ -62,7 +62,7 @@ Nút "Học" nằm trên đầu màn chat, cạnh nút Cài đặt, kèm số ng
 
 ## 4. Nội dung
 
-Bảy bài: chào hỏi, gia đình, mua đồ, nhà ở, một ngày, thời tiết và sở thích, trường học. Mỗi bài khoảng 50 thẻ.
+Bảy bài: chào hỏi, gia đình, mua đồ, nhà ở, một ngày, thời tiết và sở thích, trường học. Mỗi bài khoảng 120 thẻ, danh từ không quá nửa. [Chủ dự án]
 
 Một thẻ gồm: mã, từ, nghĩa tiếng Việt, câu ví dụ, nghĩa câu ví dụ. Tiếng Đức thêm mạo từ và số nhiều; tiếng Anh sau này thêm phiên âm. Mã thẻ không bao giờ đổi hay dùng lại, vì tiến độ gắn với nó.
 

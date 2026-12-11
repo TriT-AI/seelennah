@@ -273,6 +273,7 @@ button.study__listen { font-size: calc(var(--f) * 1.12); color: var(--muted); }
 .study__right { color: var(--das); }
 .study__actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .study__actions button { flex-direction: column; gap: 0; min-height: 68px; padding: 6px 4px; border-radius: 24px; line-height: 1.25; }
+.study__plural { font-size: calc(var(--f) * 0.94); overflow-wrap: anywhere; hyphens: auto; }
 .study__actions small { color: var(--muted); font-size: calc(var(--f) * 0.71); font-weight: 500; }
 .study__face { font-size: calc(var(--f) * 1.4); }
 .article--1, button.article--1 { color: var(--der); }
