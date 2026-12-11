@@ -130,6 +130,15 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Vì sao không lo mã hóa:** màn khóa chặn người cầm máy; mã hóa đầu cuối chặn server. Hai kẻ khác nhau, nới cái này không yếu cái kia.
 - **Thử phá:** trong `src/client/lock.ts`, đổi `locked: true` ở `state` ban đầu thành `false`. Test nào đỏ?
 
+## 19. Thêm một tính năng là thêm người được biết chuyện của bạn
+
+- **Chuyện gì:** phần học có thẻ từ, tiến độ và giọng đọc. Ba thứ này có mức riêng tư khác nhau.
+- **Dữ liệu chung và dữ liệu riêng:** bộ thẻ thì ai xem cũng được, nên để trong code. Còn bạn hay quên từ nào là chuyện riêng, nên mã hóa trên máy như tin nhắn.
+- **Kẻ ít ai ngờ:** một số giọng đọc của Chrome chạy trên mạng, nên từ bạn đang học được gửi cho Google. CSP không chặn được, vì chính trình duyệt gửi chứ không phải trang web. App chỉ dùng giọng có `localService`.
+- **Thư viện ngoài:** `ts-fsrs` chạy trong app nên đọc được mọi thứ app đọc được, kể cả khóa. Vì vậy phải khóa đúng phiên bản, xem nó kéo theo gì, và không cho nó chạy script lúc cài. Đó là rủi ro chuỗi cung ứng.
+- **Dùng chung máy:** tiến độ ghi kèm mã tài khoản, nên người đăng nhập sau không thấy của người trước.
+- **Thử phá:** trong `src/client/speech.ts`, bỏ `.filter((voice) => voice.localService)`. Test nào đỏ?
+
 ---
 
 ## Vibe coding cho chuẩn

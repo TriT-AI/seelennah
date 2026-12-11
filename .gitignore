@@ -9,3 +9,4 @@ playwright-report
 .superpowers
 worker-configuration.d.ts
 .claude/worktrees
+*.pdf

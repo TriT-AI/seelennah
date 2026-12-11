@@ -6,11 +6,12 @@ import { CUSTOM, MISS, type Miss, cleanPhrase, missText, saveMiss, savedMiss } f
 import { FaceIdPrompt } from "../FaceId";
 import { isActive, subscribe } from "../lock";
 import { PushPrompt } from "../PushPrompt";
-import { type Message, Room, type SharedLocation } from "../room";
+import { type Message, Room, type SharedLocation, type Snapshot } from "../room";
 import { Sheet } from "../Sheet";
 import { useAction } from "../useAction";
 import { type Vault, updateVault } from "../vault";
 import { SettingsScreen } from "./Settings";
+import { StudyScreen } from "./Study";
 import { Form, Header } from "./Welcome";
 
 type Props = {
@@ -56,6 +57,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const state = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
   const location = useLocationSharing(connection, room.id);
   const [settings, setSettings] = useState(false);
+  const [study, setStudy] = useState(false);
+  const unread = useUnread(state, room.partnerId, study);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
   const [sheet, setSheet] = useState<"none" | "distance" | "miss" | "changeMiss" | "tampered">("none");
@@ -89,6 +92,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       pair={{ partner, location, changeMiss: () => { setSettings(false); changeMiss(); } }} />;
   }
 
+  if (study) return <StudyScreen userId={me.userId} unread={unread} onBack={() => setStudy(false)} />;
+
   if (askLocation) {
     return <LocationConsent partner={partner} onYes={() => { location.set(true); setAskLocation(false); }} onNo={() => setAskLocation(false)} />;
   }
@@ -113,6 +118,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
           </p>
         </div>
         <Distance mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))} />
+        <button type="button" className="chip" onClick={() => setStudy(true)}>Học</button>
         <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setSettings(true)}>⋯</button>
       </header>
       {state.tampered && <p className="banner" role="alert">Có thể thiếu tin nhắn hoặc tin bị sửa trên server. <button type="button" className="link" onClick={() => setSheet("tampered")}>Nghĩa là gì?</button></p>}
@@ -221,6 +227,17 @@ function DistanceSheet({ partner, location, theirs, onClose }: { partner: string
       <button type="button" className="secondary" onClick={() => { location.set(false); onClose(); }}>Tắt chia sẻ khoảng cách</button>
     </Sheet>
   );
+}
+
+/** Số tin người kia gửi từ lúc rời màn chat. Đang mở app thì không có thông báo, nên phải báo ở màn đang xem. */
+function useUnread({ messages, ready }: Snapshot, partnerId: string, away: boolean): number {
+  const last = messages.reduce((max, m) => Math.max(max, m.seq ?? 0), 0);
+  const [from, setFrom] = useState<number | null>(null);
+  useEffect(() => {
+    if (!away) setFrom(null);
+    else if (ready) setFrom((old) => old ?? last);
+  }, [away, ready, last]);
+  return from === null ? 0 : messages.filter((m) => m.from === partnerId && (m.seq ?? 0) > from).length;
 }
 
 /** Vẽ lại mỗi 30 giây, để "vừa xong" không đứng yên mãi. */

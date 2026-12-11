@@ -54,8 +54,9 @@ async function wrappingKey(): Promise<CryptoKey> {
   return key;
 }
 
-export async function loadVault(): Promise<Vault | null> {
-  const saved = await run<{ iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer } | undefined>("readonly", (s) => s.get("data"));
+/** Đọc một mục đã mã hóa. Không có, hoặc không mở được, thì trả về null. */
+async function read<T>(name: string): Promise<T | null> {
+  const saved = await run<{ iv: Uint8Array<ArrayBuffer>; data: ArrayBuffer } | undefined>("readonly", (s) => s.get(name));
   if (!saved) return null;
   try {
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: saved.iv }, await wrappingKey(), saved.data);
@@ -65,11 +66,13 @@ export async function loadVault(): Promise<Vault | null> {
   }
 }
 
-async function write(vault: Vault): Promise<void> {
+async function write(name: string, value: unknown): Promise<void> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await wrappingKey(), utf8(JSON.stringify(vault)));
-  await run("readwrite", (s) => s.put({ iv, data }, "data"));
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await wrappingKey(), utf8(JSON.stringify(value)));
+  await run("readwrite", (s) => s.put({ iv, data }, name));
 }
+
+export const loadVault = (): Promise<Vault | null> => read<Vault>("data");
 
 // Mọi lần ghi xếp hàng, để việc ghi sau không vô tình trả lại dữ liệu cũ.
 let queue: Promise<unknown> = Promise.resolve();
@@ -79,7 +82,10 @@ function locked<T>(action: () => Promise<T>): Promise<T> {
   return next;
 }
 
-export const saveVault = (vault: Vault): Promise<void> => locked(() => write(vault));
+export const saveVault = (vault: Vault): Promise<void> => locked(() => write("data", vault));
+/** Dữ liệu riêng khác, để mục riêng cho vault khỏi phải ghi lại mỗi lần. */
+export const loadSecret = <T>(name: "study"): Promise<T | null> => read<T>(name);
+export const saveSecret = (name: "study", value: unknown): Promise<void> => locked(() => write(name, value));
 export const clearVault = (): Promise<unknown> => locked(() => run("readwrite", (s) => s.clear()));
 
 /** Sửa trên bản mới nhất đang lưu, không dựa vào bản cũ trong bộ nhớ. */
@@ -88,6 +94,6 @@ export const updateVault = (change: (vault: Vault) => Vault): Promise<Vault> =>
     const current = await loadVault();
     if (!current) throw new Error("no vault");
     const next = change(current);
-    if (next !== current) await write(next);
+    if (next !== current) await write("data", next);
     return next;
   });

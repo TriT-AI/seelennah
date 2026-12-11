@@ -1,0 +1,228 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { dayOf, streak } from "../../study/days";
+import { DECKS } from "../../study/decks";
+import { RATINGS, type Rating, grade, plan, preview } from "../../study/schedule";
+import type { Card, Deck } from "../../study/types";
+import { useSpeech } from "../speech";
+import { DAY_GOAL, NEW_PER_DAY, type Study, loadStudy, reviewed, saveStudy, todayOf } from "../study";
+import { Header } from "./Welcome";
+
+type Session = { queue: string[]; done: number; practice: boolean };
+type Props = { userId: string; unread?: number; onBack: () => void };
+
+const LABEL: Record<Rating, string> = { 1: "Quên", 2: "Khó", 3: "Được", 4: "Dễ" };
+const SOON_MS = 20 * 60_000; // gặp lại sớm hơn mức này thì hỏi lại ngay trong lượt học
+const PRACTICE = 10;
+const DOUBLE_TAP_MS = 300; // các nút thay nhau ở cùng một chỗ, nên bỏ qua cú chạm thừa
+
+const spoken = (card: Card) => (card.article ? `${card.article} ${card.word}` : card.word);
+
+function waitText(ms: number): string {
+  if (ms < SOON_MS) return "lát nữa";
+  const days = Math.max(1, Math.round(ms / 86_400_000));
+  if (days < 30) return `${days} ngày`;
+  return days < 365 ? `${Math.round(days / 30)} tháng` : `${Math.round(days / 365)} năm`;
+}
+
+function shuffled<T>(list: T[]): T[] {
+  return list.map((item) => [Math.random(), item] as const).sort((a, b) => a[0] - b[0]).map(([, item]) => item);
+}
+
+export function StudyScreen({ userId, unread = 0, onBack }: Props) {
+  const [data, setData] = useState<{ deck: Deck; study: Study } | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [broken, setBroken] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+
+  useEffect(() => {
+    Promise.all([DECKS.de(), loadStudy(userId)]).then(([deck, study]) => setData({ deck, study }), () => setBroken(true));
+  }, [userId]);
+
+  if (broken) {
+    return (
+      <main className="page">
+        <Header title="Học" onBack={onBack} />
+        <p>Chưa tải được bộ thẻ. Kiểm tra mạng rồi thử lại nhé.</p>
+        <button type="button" onClick={() => window.location.reload()}>Tải lại app</button>
+      </main>
+    );
+  }
+  if (!data) return <main className="page" aria-busy="true"><Header title="Học" onBack={onBack} /></main>;
+
+  const { deck, study } = data;
+  const save = (next: Study) => {
+    setData({ deck, study: next });
+    saveStudy(next).then(() => setUnsaved(false), () => setUnsaved(true));
+  };
+  const problem = unsaved && <p className="error" role="alert">Chưa lưu được tiến độ. Máy có thể đã hết chỗ trống; chấm thẻ tiếp theo thì app sẽ lưu lại.</p>;
+  const news = unread > 0 && <button type="button" className="chip" aria-label={`${unread} tin mới, về chat`} onClick={onBack}>💬 {unread}</button>;
+
+  if (session) {
+    return <SessionScreen deck={deck} study={study} session={session} save={save} news={news} problem={problem} onBack={() => setSession(null)} />;
+  }
+  return <StudyHome deck={deck} study={study} news={news} problem={problem} onBack={onBack} onStart={setSession} />;
+}
+
+type HomeProps = { deck: Deck; study: Study; news: React.ReactNode; problem: React.ReactNode; onBack: () => void; onStart: (session: Session) => void };
+
+function StudyHome({ deck, study, news, problem, onBack, onStart }: HomeProps) {
+  const now = new Date();
+  const today = todayOf(study, now);
+  const all = deck.lessons.flatMap((lesson) => lesson.cards);
+  const { due, fresh } = plan(all, study.cards, now, NEW_PER_DAY - today.fresh);
+  const learned = (cards: Card[]) => cards.filter((card) => study.cards[card.id]);
+  const days = streak(study.days, dayOf(now));
+
+  const start = (queue: string[]) => onStart({ queue, done: 0, practice: false });
+  const practice = (cards: Card[]) => onStart({ queue: shuffled(learned(cards).map((c) => c.id)).slice(0, PRACTICE), done: 0, practice: true });
+  /** Tự chọn bài là muốn học thêm, nên không tính giới hạn từ mới mỗi ngày. */
+  const openLesson = (cards: Card[]) => {
+    const todo = plan(cards, study.cards, now, NEW_PER_DAY);
+    if (todo.due.length + todo.fresh.length > 0) start([...todo.due, ...todo.fresh]);
+    else practice(cards);
+  };
+
+  const parts = [fresh.length > 0 && `học ${fresh.length} từ mới`, due.length > 0 && `ôn ${due.length} từ`].filter(Boolean).join(" · ");
+  return (
+    <main className="page">
+      <div className="study__bar"><Header title={`Học ${deck.title}`} onBack={onBack} />{news}</div>
+      {problem}
+      <section className="card">
+        <h2>{days > 0 ? `🔥 ${days} ngày liền` : "Bắt đầu hôm nay nhé"}</h2>
+        <p className="hint">{today.count >= DAY_GOAL ? "Hôm nay đã học đủ ✓" : `Hôm nay: ${today.count}/${DAY_GOAL} thẻ`}</p>
+        {parts
+          ? <button type="button" onClick={() => start([...due, ...fresh])}>{parts[0]!.toUpperCase() + parts.slice(1)}</button>
+          : <button type="button" className="secondary" onClick={() => practice(all)}>Luyện thêm</button>}
+      </section>
+      <ul className="lessons">
+        {deck.lessons.map((lesson, i) => (
+          <li key={lesson.id}>
+            <button type="button" className="lesson" onClick={() => openLesson(lesson.cards)}>
+              <span>{i + 1}. {lesson.title}</span>
+              <span className="hint">{learned(lesson.cards).length}/{lesson.cards.length}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <details className="card">
+        <summary>Học thế nào?</summary>
+        <p>Nhìn từ, nhớ nghĩa, rồi lật thẻ. Danh từ thì chọn der, die hay das trước.</p>
+        <p>Sau đó tự chấm. Chấm càng dễ thì càng lâu mới gặp lại, nên cứ chấm thật lòng.</p>
+      </details>
+    </main>
+  );
+}
+
+type SessionProps = { deck: Deck; study: Study; session: Session; save: (study: Study) => void; news: React.ReactNode; problem: React.ReactNode; onBack: () => void };
+
+function SessionScreen({ deck, study, session, save, news, problem, onBack }: SessionProps) {
+  const [{ queue, done }, setProgress] = useState<{ queue: string[]; done: number }>(session);
+  const [flipped, setFlipped] = useState(false);
+  const [guess, setGuess] = useState<string | null>(null);
+  const [undo, setUndo] = useState<{ study: Study; queue: string[]; done: number } | null>(null);
+  const changedAt = useRef(0);
+  const speak = useSpeech(deck.speech);
+  const cards = useMemo(() => new Map(deck.lessons.flatMap((l) => l.cards).map((card) => [card.id, card])), [deck]);
+
+  const card = cards.get(queue[0] ?? "");
+  const now = new Date();
+
+  const show = (next: boolean) => {
+    changedAt.current = Date.now();
+    setFlipped(next);
+    if (!next) setGuess(null);
+  };
+  const tapped = (action: () => void) => () => {
+    if (Date.now() - changedAt.current > DOUBLE_TAP_MS) action();
+  };
+  /** `rating` là null khi chỉ luyện thêm. */
+  const rate = (rating: Rating | null) => {
+    const at = new Date();
+    const id = card!.id;
+    const state = rating && grade(study.cards[id], rating, at);
+    const again = state !== null && state.due - at.getTime() < SOON_MS;
+    setUndo({ study, queue, done });
+    save(reviewed(study, id, state, at));
+    setProgress({ queue: again ? [...queue.slice(1), id] : queue.slice(1), done: again ? done : done + 1 });
+    show(false);
+  };
+
+  const bar = (
+    <header className="study__bar">
+      <h1 className="visually-hidden">Học {deck.title}</h1>
+      <button type="button" className="icon" aria-label="Dừng học" onClick={onBack}>‹</button>
+      <progress value={done} max={done + queue.length} aria-label={`Đã xong ${done} trên ${done + queue.length} thẻ`} />
+      <span className="hint" aria-hidden="true">{done}/{done + queue.length}</span>
+      {undo && <button type="button" className="link" onClick={() => {
+        save(undo.study);
+        setProgress(undo);
+        setUndo(null);
+        show(false);
+      }}>Hoàn tác</button>}
+      {news}
+    </header>
+  );
+
+  if (!card) {
+    const days = streak(study.days, dayOf(now));
+    const left = DAY_GOAL - todayOf(study, now).count;
+    return (
+      <main className="page">
+        {bar}
+        {problem}
+        <div className="study__card" role="status">
+          <p className="study__word">Xong rồi 🎉</p>
+          <p>Bạn vừa ôn {done} thẻ.</p>
+          <p className="hint">{left > 0 ? `Thêm ${left} thẻ nữa là tính một ngày học.` : `🔥 ${days} ngày liền`}</p>
+        </div>
+        <button type="button" onClick={onBack}>Xong</button>
+      </main>
+    );
+  }
+
+  const right = guess === null || guess === card.article;
+  const waits = preview(study.cards[card.id], now);
+  return (
+    <main className="page">
+      {bar}
+      {problem}
+      <div className="study__card" role="status">
+        {flipped && guess !== null && <p className={right ? "study__right" : "error"}>{right ? "Đúng rồi ✓" : `Chưa đúng, là ${card.article}`}</p>}
+        <p className="study__word" lang={deck.speech}>
+          {flipped && card.article && <span className={`article--${deck.articles.indexOf(card.article) + 1}`}>{card.article} </span>}{card.word}
+        </p>
+        {flipped && card.plural && <p className="hint">số nhiều: <span lang={deck.speech}>{card.plural}</span></p>}
+        {speak && <button type="button" className="icon" aria-label="Nghe" onClick={() => speak(flipped ? `${spoken(card)}. ${card.example}` : card.word)}>🔊</button>}
+        {flipped && (
+          <>
+            <p className="study__meaning">{card.meaning}</p>
+            <div>
+              <p lang={deck.speech}>{card.example}</p>
+              <p className="hint">{card.exampleMeaning}</p>
+            </div>
+          </>
+        )}
+      </div>
+      {!flipped && card.article && <p className="hint study__ask">der, die hay das?</p>}
+      {!flipped && card.article ? (
+        <div className="study__actions" role="group" aria-label="Mạo từ nào?">
+          {deck.articles.map((article, i) => (
+            <button key={article} type="button" className={`secondary article--${i + 1}`} lang={deck.speech} onClick={tapped(() => { setGuess(article); show(true); })}>{article}</button>
+          ))}
+        </div>
+      ) : !flipped ? (
+        <button type="button" onClick={tapped(() => show(true))}>Lật thẻ</button>
+      ) : session.practice ? (
+        <button type="button" onClick={tapped(() => rate(null))}>Tiếp tục</button>
+      ) : (
+        <div className="study__actions" role="group" aria-label="Bạn nhớ từ này thế nào?">
+          {RATINGS.filter((rating) => right || rating <= 2).map((rating) => (
+            <button key={rating} type="button" className="secondary" onClick={tapped(() => rate(rating))}>
+              {LABEL[rating]}<small>{waitText(waits[rating] - now.getTime())}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </main>
+  );
+}
