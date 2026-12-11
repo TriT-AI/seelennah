@@ -35,3 +35,20 @@ test("ô nhập chữ đủ 16px để Safari không tự phóng to", async ({ p
     expect(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   }
 });
+
+// iOS tô thanh trạng thái bằng một màu đặc, lấy từ phần tử cố định ở mép trên: rộng hết màn hình, cao hơn 10px, màu đặc.
+// Lệch màu với đầu trang là thành một mảng đen ở tai thỏ.
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`thanh trạng thái liền màu với app, ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/");
+    const edge = await page.locator(".top-edge").evaluate((el) => {
+      const { position, backgroundColor } = getComputedStyle(el);
+      const { top, width, height } = el.getBoundingClientRect();
+      return { position, backgroundColor, top, full: width === window.innerWidth, tall: height > 10 };
+    });
+    const hex = (await page.locator(`meta[name="theme-color"][media*="${colorScheme}"]`).getAttribute("content"))!;
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    expect(edge).toEqual({ position: "fixed", backgroundColor: `rgb(${r}, ${g}, ${b})`, top: 0, full: true, tall: true });
+  });
+}

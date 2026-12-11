@@ -76,6 +76,7 @@ export function App() {
   const locked = useSyncExternalStore(subscribe, isLocked) && (view.at === "main" || view.at === "code" || view.at === "faceId");
   return (
     <>
+      <div className="top-edge" aria-hidden="true" />
       <div className={locked ? "guard guard--locked" : "guard"}><Screen view={view} setView={setView} reload={reload} /></div>
       {locked && <LockScreen />}
     </>

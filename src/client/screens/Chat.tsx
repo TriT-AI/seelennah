@@ -116,16 +116,14 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     <main className={`chat chat--${tone}`}>
       <header className="chat__header">
         <button type="button" className="icon" aria-label="Học" onClick={() => setStudy(true)}><Icon name="study" /></button>
-        <div className="chat__who">
-          <h1>{partner}</h1>
+        <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
+          mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))}>
           {/* Vòng tròn sáng hay mờ đã cho biết người ấy có đang mở app; chữ dành cho trình đọc màn hình. */}
           <p className={state.status === "online" ? "visually-hidden" : "hint"} role="status">
             {state.status === "replaced" ? "Đã mở ở nơi khác" : state.status !== "online" ? "Đang kết nối…" : state.partnerOnline ? "Đang mở app" : "Không hoạt động"}
           </p>
-        </div>
+        </Stage>
         <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setSettings(true)}><Icon name="settings" /></button>
-        <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
-          mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))} />
       </header>
       {state.tampered && <p className="banner" role="alert">⚠️ Có thể thiếu tin nhắn, hoặc tin bị sửa. <button type="button" className="link" onClick={() => setSheet("tampered")}>Nghĩa là gì?</button></p>}
       {state.status === "replaced" && (
@@ -341,33 +339,37 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
 
 type StageProps = {
   tone: Tone; myName: string; partner: string; online: boolean; last: Message | undefined; me: string;
-  mine: Point | null; theirs: (Point & { t: number }) | null; sharing: boolean; ready: boolean; onOpen: () => void;
+  mine: Point | null; theirs: (Point & { t: number }) | null; sharing: boolean; ready: boolean; onOpen: () => void; children: React.ReactNode;
 };
 
 const STALE_MS = 5 * 60_000; // vị trí cũ hơn mức này mới đáng ghi tuổi
 const FLY_MS = 10_000;
 
 /** Hai vòng tròn: mỗi người một màu, càng xa càng cách nhau. Chạm vào để xem khoảng cách. */
-function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing, ready, onOpen }: StageProps) {
+function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing, ready, onOpen, children }: StageProps) {
   useTick();
   const meters = sharing && ready && mine && theirs ? distanceMeters(mine, theirs) : null;
   const age = theirs ? Date.now() - theirs.t : 0;
   const fly = last?.miss && Date.now() - last.at < FLY_MS;
   return (
-    <button type="button" className="stage" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}
-      aria-label={sharing ? undefined : "Bật khoảng cách"}>
+    <div className="stage">
       <Orbs gap={meters === null ? 0.75 : orbGap(meters)} left={{ tone, name: myName }} right={{ tone: other(tone), name: partner, state: online ? "on" : "off" }}>
         {fly && <span key={last.from + last.id} className={`orbs__heart ${last.from === me ? "" : "orbs__heart--in"}`}>💗</span>}
       </Orbs>
-      <span className="stage__label">
+      <div className="stage__row">
+      <h1>{partner}</h1>
+      {children}
+      <button type="button" className="stage__label" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}
+        aria-label={sharing ? undefined : "Bật khoảng cách"}>
         {!sharing ? <><Icon name="pin" />? km</>
           // Chưa tải xong thì chưa biết, đừng nói là người ấy chưa bật.
           : !ready ? <><span className="stage__dots" aria-hidden="true">•••</span><span className="visually-hidden">Đang tải…</span></>
           : !theirs ? <><Icon name="pin" /><span className="visually-hidden">Bạn đang chia sẻ</span><small>Người ấy chưa bật</small></>
           : meters === null ? <><span className="stage__dots" aria-hidden="true">•••</span><span className="visually-hidden">Đang tìm vị trí…</span></>
-          : <><span>{distanceText(meters)}</span><small className={age < STALE_MS ? "visually-hidden" : ""}>{ageText(age)}</small></>}
-      </span>
-    </button>
+          : <><span>{meters < 50 ? "Cạnh nhau" : distanceText(meters)}</span><small className={age < STALE_MS ? "visually-hidden" : ""}>{ageText(age)}</small></>}
+      </button>
+      </div>
+    </div>
   );
 }
 

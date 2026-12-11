@@ -99,6 +99,14 @@ test("nhắc bật thông báo trong chat; bỏ qua một lần thì chỉ còn 
   await expect(binh.getByText("Bật thông báo để biết khi người ấy nhắn.")).toBeVisible();
 });
 
+test("đầu màn chat gọn, và liền màu với thanh trạng thái", async () => {
+  await say(an, "tin đầu tiên");
+  const header = an.locator(".chat__header");
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(92);
+  const color = (selector: string) => an.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await color(".chat__header")).toBe(await color(".top-edge"));
+});
+
 test("nhắn tin hai chiều, HTML chỉ là chữ", async () => {
   await say(an, "Anh nhớ em BIMATDAYNE");
   await expect(binh.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
