@@ -24,6 +24,8 @@ Trước mỗi quyết định lớn, viết ra (trong đầu hoặc trong PR) b
 - **Nghĩ gì:** giả thuyết, và mức chắc chắn (chắc / khá chắc / đoán).
 - **Kiểm thế nào:** lệnh hoặc test sẽ xác nhận hay bác bỏ giả thuyết đó.
 
+**Trước khi gọi một thứ là lỗi**, tìm xem nó có phải thiết kế có chủ đích không: đọc comment quanh dòng đó, tìm trong `docs/` (nhất là `docs/learning/` và `docs/protocol.md`), tìm test đang khẳng định hành vi đó, và chạy `git log -S '<đoạn code>'` để đọc commit đã viết ra nó. Nhiều chỗ trông như lỗ hổng là đánh đổi có lý do. Ví dụ: lệnh tắt vị trí cố ý không bị giới hạn tốc độ, vì người đang bị theo dõi phải tắt được ngay. "Sửa" những chỗ như vậy là làm app kém an toàn hơn.
+
 Với vấn đề security, dùng đúng khuôn của dự án: **ai** tấn công, **muốn gì**, **làm cách nào**, rồi viết test tấn công, chạy để thấy nó **đỏ** trước khi sửa.
 
 ## Các bước chung
