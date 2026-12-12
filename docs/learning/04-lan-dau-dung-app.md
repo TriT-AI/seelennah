@@ -29,3 +29,11 @@ Mỗi bài theo khuôn của `01-bai-hoc-bao-mat.md`: chặn ai, chặn thế n�
 - **Chặn ai:** bất kỳ ai đọc được tin Zalo, kể cả chính Zalo.
 - **Thế nào:** tin mời là một câu cố định cộng địa chỉ app. Mã mời có bí mật, chỉ đi qua QR, khi hai người ở cạnh nhau hoặc đang gọi điện.
 - **Thử phá:** trong `src/client/share.ts`, nối thêm một chuỗi bất kỳ vào `url`. Chạy `npx vitest run test/unit/share.test.ts`.
+
+## 5. Hai lần tải lại chạy đua: kết quả cũ không được ghi đè kết quả mới
+
+- **Chặn gì:** màn hình nói sai về chuyện vừa xảy ra. Tự đăng xuất mà app báo "Bạn đã bị đăng xuất", hù người dùng rằng có người khác đã vào tài khoản. Hai nút còn đổi chỗ ngay dưới ngón tay, nên định bấm "Tôi đã có tài khoản" lại bấm trúng "Bắt đầu".
+- **Vì sao xảy ra:** đăng xuất làm hai việc cùng lúc. Server đóng phòng chat, phòng chat gọi `reload()`. Nút Đăng xuất xóa khóa rồi cũng gọi `reload()`. Lần của phòng chat đọc khóa *trước* khi bị xóa, nên nó nghĩ "máy còn khóa, mà hết phiên" và kết luận là bị đăng xuất ngoài ý muốn. Lần nào về sau thì thắng, và thứ tự về phụ thuộc mạng.
+- **Thế nào:** mỗi lần `reload()` lấy một số thứ tự. Chỉ lần bắt đầu sau cùng được đổi màn hình, vì nó đọc trạng thái mới nhất. Lần cũ về muộn thì bị bỏ.
+- **Bài học:** câu hỏi "server có nhận đúng không" chưa đủ. Phải hỏi thêm "khi hai việc đúng chạy chồng lên nhau thì sao". Lỗi kiểu này chỉ hiện chập chờn: test bắt được nó bằng cách cố ý giữ phản hồi lại cho tới khi thứ tự xấu chắc chắn xảy ra.
+- **Thử phá:** trong `src/client/App.tsx`, xóa dòng `if (mine === latest.current)` để mọi lần tải lại đều được đổi màn hình. Chạy `npx playwright test e2e/flow.spec.ts`. Test "đã có passkey mà bấm tạo mới" phải đỏ.

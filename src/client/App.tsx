@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { type SetStateAction, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FaceIdScreen } from "./FaceId";
 import { newRecoveryCode, saveEverywhere, signInSettled, syncWithBackup } from "./account";
 import { type Me, api } from "./api";
@@ -38,9 +38,14 @@ function withoutStaleKeys(vault: Vault, me: Me): Vault {
 }
 
 export function App() {
-  const [view, setView] = useState<View>({ at: "loading" });
+  const [view, setScreen] = useState<View>({ at: "loading" });
+  const latest = useRef(0);
 
   const reload = useCallback(async () => {
+    // Nhiều lần tải lại có thể chạy chồng nhau (đăng xuất: phòng chat bị đóng, rồi nút Đăng xuất xóa khóa).
+    // Lần bắt đầu sau đọc trạng thái mới hơn, nên chỉ nó được đổi màn hình; lần cũ về muộn thì bỏ.
+    const mine = ++latest.current;
+    const setView = (next: SetStateAction<View>) => { if (mine === latest.current) setScreen(next); };
     let saved: Vault | null = null;
     let me: Me;
     try {
@@ -77,7 +82,7 @@ export function App() {
   return (
     <>
       <div className="top-edge" aria-hidden="true" />
-      <div className={locked ? "guard guard--locked" : "guard"}><Screen view={view} setView={setView} reload={reload} /></div>
+      <div className={locked ? "guard guard--locked" : "guard"}><Screen view={view} setView={setScreen} reload={reload} /></div>
       {locked && <LockScreen />}
     </>
   );

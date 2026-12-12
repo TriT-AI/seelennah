@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, type Page, expect, test } from "@playwright/test";
+import { type Browser, type Page, type Response, expect, test } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
 import { selectable, swipeBack } from "./gestures";
 
@@ -799,7 +799,31 @@ test("bật passkey cho máy mới: đọc lại tin cũ không cần mã, PRF k
 });
 
 test("đã có passkey mà bấm tạo mới: vào lại tài khoản cũ", async () => {
+  // Đăng xuất làm hai lần tải lại chạy cùng lúc: phòng chat bị server đóng, và nút Đăng xuất sau khi xóa khóa.
+  // Lần của phòng chat đọc khóa lúc chưa xóa. Cho nó về sau cùng: màn chào vẫn phải theo lần mới hơn,
+  // không thì hiện "bị đăng xuất" và hai nút đổi chỗ ngay dưới ngón tay.
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  let stale = false;
+  await an.route("**/api/auth/logout", async (route) => {
+    stale = true;
+    const response = await route.fetch();
+    await wait(300); // phòng đã bị đóng, khóa thì chưa xóa
+    await route.fulfill({ response });
+  });
+  await an.route("**/api/me", async (route) => {
+    if (stale) { stale = false; await wait(900); } // lần của phòng chat về sau cùng
+    await route.continue();
+  });
+  let left = 2;
+  let bothBack!: () => void;
+  const back = new Promise<void>((done) => { bothBack = done; });
+  const count = (r: Response) => { if (r.url().endsWith("/api/me") && r.status() === 401 && --left === 0) bothBack(); };
+  an.on("response", count);
   await signOut(an);
+  await back;
+  an.off("response", count);
+  await an.unrouteAll();
+  await an.waitForTimeout(300); // cho React vẽ xong kết quả về muộn
   await expect(an.getByText("Bạn đã bị đăng xuất")).toHaveCount(0); // tự đăng xuất thì không hù dọa
   await an.getByRole("button", { name: "Bắt đầu" }).click();
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
