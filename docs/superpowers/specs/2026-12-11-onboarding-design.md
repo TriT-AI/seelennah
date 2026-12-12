@@ -1,7 +1,7 @@
 # Thiết kế: lần đầu dùng app
 
 - Ngày: 2026-12-11
-- Trạng thái: đã duyệt
+- Trạng thái: đã làm, chờ thử trên iPhone thật
 - Bản phác: `.superpowers/brainstorm/92547-1797022542/content/` (`install-flow.html`, `welcome.html`, `setup.html`)
 
 **[Chủ dự án]** là điều chủ dự án đã quyết. Phần còn lại là đề xuất đã được duyệt ở bước bàn bạc, hoặc ghi rõ *(người làm tự quyết)*.
