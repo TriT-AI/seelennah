@@ -21,7 +21,7 @@ Lấy số tuần: `date +%V`. Lấy số dư khi chia cho 4:
 2. **Liệt kê mối đe dọa:** ít nhất 5, mỗi cái theo khuôn ai / muốn gì / cách nào. Đánh dấu cái nào đã có test chặn (tìm trong `test/` và `e2e/`).
 3. **Thử phá** những mối đe dọa chưa có test: viết test tấn công. Test đỏ là đã tìm ra lỗ hổng.
 4. **Giao (1 PR):**
-   - Có lỗ hổng sửa được gọn: sửa cái nghiêm trọng nhất theo quy trình của dự án. Các phát hiện còn lại ghi vào phần **Đề xuất** của `backlog.md`.
+   - Có lỗ hổng sửa được gọn: sửa cái nghiêm trọng nhất theo quy trình của dự án. Các phát hiện còn lại ghi vào `backlog.md`, đúng phần theo luật chung.
    - Không có lỗ hổng: PR chỉ thêm test tấn công (những test xanh nhưng trước đó chưa có) và báo cáo.
    - Luôn thêm báo cáo tại `docs/tu-dong/bao-cao/<YYYY>-W<tuần>-kiem-tra-sau.md`: bản đồ vùng, bảng mối đe dọa (đã chặn / mới chặn / còn hở), và những gì chưa kịp xem.
 

@@ -28,8 +28,8 @@
 4. **Kiểm tra sức khỏe:** `npm run typecheck`, `npm test`, `npm audit --omit=dev`. Không chạy e2e: CI đã chạy e2e trước khi PR được merge, và task này cần nhanh.
 5. **Phân loại mỗi phát hiện:**
    - **Chắc chắn và sửa được gọn:** làm theo quy trình của dự án: mối đe dọa, test tấn công đỏ, sửa, chạy lại toàn bộ test. Mở PR.
-   - **Nghi ngờ, hoặc sửa thì to:** mở PR chỉ thêm một mục vào phần **Đề xuất** của `docs/tu-dong/backlog.md`, kèm bằng chứng.
-   - **`npm audit` báo mức high hoặc critical:** nếu có bản vá patch thì nâng, kèm mã advisory trong PR. Nếu không có thì ghi vào Đề xuất.
+   - **Nghi ngờ, hoặc sửa thì to:** mở PR chỉ thêm một mục vào `docs/tu-dong/backlog.md` (đúng phần, theo luật chung), kèm bằng chứng.
+   - **`npm audit` báo mức high hoặc critical:** nếu có bản vá patch thì nâng, kèm mã advisory trong PR. Nếu không có thì ghi vào phần Cần chủ dự án duyệt.
 6. **Tóm tắt**, dù có PR hay không. Trả lời từng câu hỏi ở bước 3 bằng **Có / Không / Chưa xem**, kèm `file:dòng` làm bằng chứng. Câu "Không" mà không có bằng chứng thì coi như "Chưa xem". Cuối cùng liệt kê những file đã đọc lướt hoặc chưa đọc. Không có phát hiện thì không mở PR.
 
 ## Chỗ được sáng tạo
@@ -39,5 +39,5 @@
 
 ## Không làm
 
-- Không sửa những thứ không liên quan đến phát hiện (refactor, đổi giao diện). Thấy thì ghi vào Đề xuất.
+- Không sửa những thứ không liên quan đến phát hiện (refactor, đổi giao diện). Thấy thì ghi vào backlog.
 - Không mở quá 1 PR.
