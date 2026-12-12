@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useEdgeBack } from "../edgeBack";
 import { recover, replacePasskey, signIn, signUp, suggestAccount } from "../account";
 import { ApiError, rescueOf } from "../errors";
 import { isIPhone, isStandalone, systemOf } from "../platform";
@@ -179,9 +180,12 @@ export function Form(props: { title: string; onBack?: () => void; top?: React.Re
   );
 }
 
+/** Đầu màn hình. Có nút quay lại thì vuốt từ mép trái cũng quay lại được. */
 export function Header({ title, onBack, children }: { title: string; onBack?: () => void; children?: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useEdgeBack(ref, onBack);
   return (
-    <header className="header">
+    <header className="header" ref={ref}>
       {onBack && <button type="button" className="icon" aria-label="Quay lại" onClick={onBack}><Icon name="back" /></button>}
       <h1>{title}</h1>
       {children}
