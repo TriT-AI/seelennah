@@ -66,6 +66,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
       <FaceIdPrompt me={me} onOpen={() => setScreen("settings")} />
       <div className="intro">
         <Orbs big gap={0.2} left={{ tone: "warm", name: vault.name }} right={{ tone: "cool", name: "?", state: "empty" }} />
+        {!me.room && <p className="hint">Ghép với người ấy</p>}
       </div>
       <div className="stack">
         {me.room && (
@@ -95,13 +96,23 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
         ))}
         {!me.room && (
           <>
+            <div className="pair-cards">
+              <button type="button" className="pair-card" onClick={() => pairUp("invite")}>
+                <span className="pair-card__icon pair-card__icon--warm"><Icon name="heart" /></span>
+                <b>Tôi mời</b>
+                <span>Tạo mã cho người ấy quét</span>
+              </button>
+              <button type="button" className="pair-card" onClick={() => pairUp("join")}>
+                <span className="pair-card__icon pair-card__icon--cool"><Icon name="scan" /></span>
+                <b>Tôi được mời</b>
+                <span>Quét mã trên máy người ấy</span>
+              </button>
+            </div>
             <p className="hint">Nên ghép khi ở cạnh nhau hoặc đang gọi điện.</p>
-            <button type="button" className={restorable.length > 0 ? "secondary" : ""} onClick={() => pairUp("invite")}><Icon name="heart" />Mời người ấy</button>
-            <button type="button" className="secondary" onClick={() => pairUp("join")}><Icon name="scan" />Tôi có mã mời</button>
           </>
         )}
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="button" className="secondary" onClick={() => setScreen("study")}><Icon name="study" />Học tiếng Đức</button>
+        <button type="button" className="link" onClick={() => setScreen("study")}>Học tiếng Đức</button>
       </div>
     </main>
   );

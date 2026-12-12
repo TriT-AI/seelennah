@@ -1,22 +1,24 @@
 import { useState } from "react";
 import { Icon } from "../Icon";
+import { Steps } from "../Steps";
 import { Form } from "./Welcome";
 
-/** Hiện mã khôi phục. Không bắt gõ lại: lỡ quên cất thì vào Cài đặt tạo mã mới. */
-export function RecoveryCodeScreen({ code, onConfirmed }: { code: string; onConfirmed: () => Promise<void> }) {
+/** Hiện mã khôi phục. Không bắt gõ lại: lỡ quên cất thì vào Cài đặt tạo mã mới. `fresh`: đang tạo tài khoản, hiện thanh bước. */
+export function RecoveryCodeScreen({ code, onConfirmed, fresh = false }: { code: string; onConfirmed: () => Promise<void>; fresh?: boolean }) {
   const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
   return (
-    <Form title="Mã khôi phục" onSubmit={() => void onConfirmed()}>
-      <p className="note"><Icon name="key" />Mất máy, chỉ mã này cứu được tin nhắn. Cất vào app Mật khẩu hoặc chép ra giấy.</p>
+    <Form title="Cất mã này" onSubmit={() => void onConfirmed()}>
+      {fresh && <Steps at={2} />}
+      <p className="hint">Mất máy, chỉ mã này mở lại được tin nhắn.</p>
       <ol className="code" aria-label="Mã khôi phục">
         {code.split("-").map((group, i) => <li key={i}>{group}</li>)}
       </ol>
-      <p className="warning">Ai có mã là đọc được hết. Đừng chụp màn hình hay gửi ai.</p>
+      <p className="warning">Ai có mã là đọc được hết. Đừng gửi ai.</p>
       {copied === "failed" && <p className="error" role="alert">Không sao chép được. Hãy chép ra giấy nhé.</p>}
       <button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied("yes"), () => setCopied("failed"))}>
-        <Icon name={copied === "yes" ? "check" : "copy"} />{copied === "yes" ? "Đã sao chép" : "Sao chép mã"}
+        <Icon name={copied === "yes" ? "check" : "copy"} />{copied === "yes" ? "Đã sao chép" : "Sao chép"}
       </button>
-      <button type="submit">Tôi đã lưu mã</button>
+      <button type="submit">Đã cất</button>
     </Form>
   );
 }
