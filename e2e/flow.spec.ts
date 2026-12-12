@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, type Page, expect, test } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
+import { selectable, swipeBack } from "./gestures";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
@@ -195,6 +196,21 @@ test("mở Cài đặt rồi quay lại: không mất tin đang soạn", async (
   await an.getByLabel("Tin nhắn mới").fill("");
 });
 
+test("vuốt từ mép trái để về chat, từ Cài đặt và từ màn Học", async () => {
+  await an.getByRole("button", { name: "Cài đặt" }).click();
+  await swipeBack(an);
+  await expect(an.getByLabel("Tin nhắn mới")).toBeVisible();
+  await an.getByRole("button", { name: "Học", exact: true }).click();
+  await expect(an.getByRole("heading", { name: /^Học / })).toBeVisible();
+  await swipeBack(an);
+  await expect(an.getByLabel("Tin nhắn mới")).toBeVisible();
+});
+
+test("nhấn giữ: tin nhắn thì copy được, phần còn lại của màn chat thì không", async () => {
+  expect(await selectable(an, ".bubble p")).toBe(true);
+  for (const selector of [".stage h1", ".messages__row time", ".messages__day"]) expect(await selectable(an, selector)).toBe(false);
+});
+
 test("khoảng cách, rồi tắt", async () => {
   for (const page of [an, binh]) {
     await page.getByRole("button", { name: "Bật khoảng cách" }).click();
@@ -276,6 +292,22 @@ test("đang đọc tin cũ mà có tin mới thì được báo", async () => {
   await expect(binh.locator(".bubble").last()).toContainText("An Bí Danh:");
 });
 
+test("đang đọc tin cũ, mở Cài đặt rồi quay lại: vẫn ở chỗ cũ, không bị kéo xuống đáy", async () => {
+  const messages = binh.locator(".messages");
+  // Chờ "Tin mới ↓" cuộn mượt xuống tới đáy, kẻo cú cuộn đó đè lên chỗ mình đặt.
+  await expect.poll(() => messages.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+  // Lưng chừng, không phải đỉnh: gắn lại mà quên khôi phục thì cũng ra 0, test sẽ qua oan.
+  const middle = await messages.evaluate((el) => (el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2)));
+  expect(middle).toBeGreaterThan(60);
+  await binh.getByRole("button", { name: "Cài đặt" }).click();
+  await binh.getByRole("button", { name: "Quay lại" }).click();
+  expect(Math.abs((await messages.evaluate((el) => el.scrollTop)) - middle)).toBeLessThanOrEqual(2); // lệch nửa điểm ảnh khi làm tròn
+  // Tin cuối không nảy lại như tin vừa tới.
+  expect(await binh.locator(".bubble").last().evaluate((el) => el.getAnimations().length)).toBe(0);
+  await messages.hover();
+  await binh.mouse.wheel(0, 30000);
+});
+
 /** Nhấn giữ nút tym. */
 async function hold(page: Page) {
   await page.getByRole("button", { name: "Gửi lời nhớ" }).hover();
@@ -297,7 +329,9 @@ test("nhấn giữ tym để đổi lời nhớ; mỗi người một câu, tự
   await hold(binh);
   await binh.getByRole("button", { name: "Em nhớ anh quá" }).click();
 
+  await an.getByLabel("Tin nhắn mới").focus();
   await an.getByRole("button", { name: "Gửi lời nhớ" }).click();
+  await expect(an.getByLabel("Tin nhắn mới")).toBeFocused(); // đang gõ mà bấm tym thì bàn phím không bị đóng
   await expect(binh.getByText("Nhớ em xỉu BIMATDAYNE 💗")).toBeVisible();
   await binh.getByRole("button", { name: "Gửi lời nhớ" }).click();
   await expect(an.getByText("Em nhớ anh quá 💗")).toBeVisible();

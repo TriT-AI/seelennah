@@ -32,8 +32,16 @@
   :root { font: -apple-system-body; --f: clamp(14px, 1rem, 24px); }
 }
 
-* { box-sizing: border-box; }
+/* App, không phải trang web. Hai thuộc tính này không kế thừa, nên đặt cho mọi phần tử.
+   touch-action: trình duyệt chỉ tự cuộn dọc, vuốt ngang (từ mép để quay lại) thuộc về app. Không có double-tap-zoom:
+   chạm hai lần không phóng to rồi làm app nhảy. Vẫn chụm hai ngón để phóng to được. Trình duyệt chỉ xét tới khung cuộn gần nhất, nên đặt ở html là không đủ.
+   user-select: nhấn giữ không bôi đen chữ, vì nó làm chậm cú bấm và cắt ngang cú vuốt thẻ. Chỗ cần chép chữ thì mở lại bên dưới. */
+* { box-sizing: border-box; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; }
 html, body { height: 100%; overscroll-behavior: none; }
+/* Chạm không lóe xám, nhấn giữ không hiện menu Sao chép/Tra cứu. Hai thuộc tính này kế thừa, nên đặt một lần ở gốc. */
+html { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+/* Tin nhắn để chép lại, mã khôi phục để chép ra chỗ khác. Ô nhập phải chọn được, không thì iPhone cũ không gõ được. */
+input, textarea, .bubble p, .code, .code * { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 /* ui-rounded: font bo tròn có sẵn trong iPhone. Đặt ở body, vì `font` phía trên ghi đè font của :root. */
 body { margin: 0; font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; font-size: var(--f); line-height: 1.45; background: var(--bg); color: var(--text); overflow: hidden; }
 h1, h2, p, ol { margin: 0; }
@@ -54,8 +62,6 @@ button {
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
   transition: transform 0.25s var(--spring);
 }
 button:active { transform: scale(0.96); }
@@ -153,6 +159,8 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 @keyframes fly-in { 0% { left: calc(100% - 1.2em); opacity: 0; transform: scale(0.4); } 20%, 75% { opacity: 1; } 50% { transform: scale(1.5) rotate(10deg); } 100% { left: 0; opacity: 0; transform: scale(0.8); } }
 @keyframes pop { from { opacity: 0; transform: scale(0.8) translateY(12px); } }
 @keyframes rise { from { transform: translateY(40%); opacity: 0; } }
+@keyframes sink { to { transform: translateY(40%); opacity: 0; } }
+@keyframes fade { to { opacity: 0; } }
 
 .code { list-style: none; padding: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; background: var(--surface); border-radius: 28px; font: 600 calc(var(--f) * 1.18) ui-monospace, Menlo, monospace; text-align: center; }
 .qr { width: 100%; max-width: 290px; justify-self: center; border-radius: 32px; }
@@ -181,7 +189,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
     var(--top);
 }
 .stage { --orb: 40px; position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding-top: 6px; }
-.stage .orbs { --orb: 40px; transition: width 0.9s var(--spring), scale 0.25s var(--spring); }
+.stage .orbs { --orb: 40px; }
 .stage .orb--on { box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 60%, transparent); }
 .stage:active .orbs { scale: 0.96; }
 .stage__row { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; white-space: nowrap; }
@@ -192,7 +200,9 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .stage__label:active { transform: none; } /* co lại thì vùng chạm co theo, cú chạm bị hụt */
 .stage__label small { color: var(--muted); font-weight: 500; font-size: calc(var(--f) * 0.71); }
 .stage__dots { animation: breathe 1.2s infinite; color: var(--muted); }
-.keyboard .stage .orbs { display: none; } /* đang gõ thì nhường chỗ cho tin nhắn */
+/* Đang gõ thì nhường chỗ cho tin nhắn. Thu dần chứ không biến mất, để header không giật cùng lúc với bàn phím. */
+.stage .orbs { transition: width 0.9s var(--spring), scale 0.25s var(--spring), height 0.2s ease-out, opacity 0.15s; }
+.keyboard .stage .orbs { height: 0; opacity: 0; }
 .chip { display: grid; place-items: center; min-height: 44px; padding: 4px 14px; border-radius: 22px; background: var(--surface); color: var(--text); font-size: calc(var(--f) * 0.88); font-weight: 600; line-height: 1.2; }
 .banner { margin: 0 12px 8px; padding: 10px 16px; border-radius: 22px; background: var(--surface); font-size: calc(var(--f) * 0.88); }
 .banner--ask { display: flex; align-items: center; gap: 10px; padding-right: 6px; }
@@ -212,7 +222,8 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .messages__row--end { margin-bottom: 9px; }
 .messages__day { align-self: center; color: var(--muted); font-size: calc(var(--f) * 0.76); font-weight: 600; padding: 14px 0 10px; }
 .bubble { --side: var(--theirs); position: relative; align-self: flex-start; max-width: 80%; padding: 9px 15px; border-radius: 22px; background: var(--side); color: var(--ink); transform-origin: 0 100%; }
-.messages__row:last-child .bubble { animation: pop 0.35s var(--spring); }
+/* Chỉ tin vừa tới mới nảy, không nảy lại mỗi lần quay về chat. */
+.messages__row--new:last-child .bubble { animation: pop 0.35s var(--spring); }
 .bubble--mine { --side: var(--mine); align-self: flex-end; transform-origin: 100% 100%; }
 .messages__row--end .bubble { border-bottom-left-radius: 6px; }
 .messages__row--end .bubble--mine { border-bottom-left-radius: 22px; border-bottom-right-radius: 6px; }
@@ -243,6 +254,8 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
   width: 100%; max-width: 480px; margin: auto auto 0; border: 0; border-radius: 36px 36px 0 0; background: var(--bg); color: var(--text);
   padding: 0; animation: rise 0.3s ease-out;
 }
+.sheet--closing { animation: sink 0.2s ease-in forwards; }
+.sheet--closing::backdrop { animation: fade 0.2s forwards; }
 .sheet > .stack { padding: 18px 22px calc(22px + env(safe-area-inset-bottom)); }
 .sheet__head { display: flex; align-items: center; justify-content: space-between; }
 .sheet__head h2 { font-size: calc(var(--f) * 1.4); letter-spacing: -0.02em; }
