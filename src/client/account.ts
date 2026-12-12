@@ -117,7 +117,7 @@ export async function suggestAccount(stop: AbortSignal): Promise<boolean> {
   } catch (error) {
     if (!picked) return false;
     if (!(error instanceof ApiError)) throw error;
-    throw userError("Chưa vào được bằng passkey này. Quay lại rồi bấm “Đăng nhập bằng passkey”, hoặc cứ tạo tài khoản mới.");
+    throw userError("Chưa vào được bằng passkey này. Quay lại, bấm “Tôi đã có tài khoản”, hoặc cứ tạo tài khoản mới.");
   } finally {
     stop.removeEventListener("abort", stopScan);
   }

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { recover, replacePasskey, signIn, signUp, suggestAccount } from "../account";
-import { ApiError, signInError } from "../errors";
+import { ApiError, rescueOf } from "../errors";
 import { isIPhone, isStandalone, systemOf } from "../platform";
 import { Icon } from "../Icon";
 import { InstallScreen } from "./Install";
 import { Orbs } from "../Orbs";
 import { passkeyMissing } from "../passkey";
 import { PasskeyHelp } from "../PasskeyHelp";
+import { Sheet } from "../Sheet";
+import { Steps } from "../Steps";
 import type { Vault } from "../vault";
 import { useAction } from "../useAction";
 
@@ -18,6 +20,8 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
   const [code, setCode] = useState("");
   const [recoveredName, setRecoveredName] = useState("");
   const [missing, setMissing] = useState(false);
+  // Chỉ một bảng mở cùng lúc: bảng cứu thay chỗ bảng "Đã có tài khoản", không chồng lên.
+  const [sheet, setSheet] = useState<null | "account" | { rescue: "missing" | "gone"; cause: unknown }>(null);
   const suggestion = useRef<AbortController>(null);
   const { busy, error, cause, run } = useAction();
   const problem = error && <p className="error" role="alert">{error}</p>;
@@ -32,22 +36,35 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
 
   if (isIPhone() && !isStandalone(window)) return <InstallScreen />;
 
+  /** Đăng nhập hỏng vì chưa có passkey (hoặc tài khoản đã mất) thì mở bảng cứu; lỗi khác để `run` hiện như cũ. */
+  const signInWithPasskey = () => run(async () => {
+    try {
+      await signIn();
+    } catch (e) {
+      const rescue = rescueOf(e);
+      if (!rescue) throw e;
+      setSheet({ rescue, cause: e });
+      return;
+    }
+    await onSignedIn();
+  });
+
   if (step === "signup") {
     return (
-      <Form title="Tạo tài khoản" onBack={() => setStep("start")} onSubmit={() => run(async () => {
+      <Form title="Bạn tên gì?" onBack={() => setStep("start")} top={<Steps at={1} />} onSubmit={() => run(async () => {
         suggestion.current?.abort();
         const result = await signUp(name.trim());
         onSignedUp(result.vault, result.code);
       })}>
+        <p className="hint">Người ấy sẽ thấy tên này.</p>
         <label>Tên gọi
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="nickname webauthn" />
         </label>
         {hasVault && <p className="warning">Máy này đang giữ khóa của một tài khoản. Tạo tài khoản mới sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục.</p>}
-        <p className="hint">Không cần email hay mật khẩu. {systemOf(navigator) === "ios" ? "iPhone gọi passkey là mã khóa, xác nhận bằng Face ID." : "Xác nhận bằng khuôn mặt, vân tay hoặc mã PIN của máy."}</p>
         {problem}
         <PasskeyHelp error={cause} missing={missing} />
         <button type="submit" disabled={busy || !name.trim()}><Icon name="face" />Tạo bằng passkey</button>
-        <p className="hint">Đã có tài khoản? Quay lại để đăng nhập.</p>
+        <p className="hint">Không cần mật khẩu. {systemOf(navigator) === "ios" ? "Xác nhận bằng Face ID." : "Xác nhận bằng khuôn mặt, vân tay hoặc mã PIN."}</p>
       </Form>
     );
   }
@@ -91,19 +108,42 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
         {/* Còn khóa mà hết phiên nghĩa là không phải người dùng tự đăng xuất. */}
         {hasVault && !error && (
           <div className="warning" role="status">
-            <p><b>Bạn đã bị đăng xuất.</b> Có thể vì đã quá 30 ngày, hoặc tài khoản vừa đăng nhập ở máy khác.</p>
-            <p>Nếu máy khác đó không phải của bạn: vào lại ngay, rồi tạo mã khôi phục mới và đặt lại passkey trong Cài đặt.</p>
+            <p><b>Bạn đã bị đăng xuất.</b></p>
+            <details>
+              <summary>Không phải bạn?</summary>
+              <p>Có thể vì đã quá 30 ngày, hoặc tài khoản vừa đăng nhập ở máy khác.</p>
+              <p>Nếu máy khác đó không phải của bạn: vào lại ngay, rồi tạo mã khôi phục mới và đặt lại passkey trong Cài đặt.</p>
+            </details>
           </div>
         )}
         {problem}
         <PasskeyHelp error={cause} />
-        <button type="button" disabled={busy} onClick={() => run(async () => {
-          await signIn().catch((e) => { throw signInError(e); });
-          await onSignedIn();
-        })}><Icon name="face" />Đăng nhập bằng passkey</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => setStep("signup")}><Icon name="user" />Tạo tài khoản mới</button>
-        <button type="button" className="plain" disabled={busy} onClick={() => setStep("recover")}><Icon name="key" />Dùng mã khôi phục</button>
+        <button type="button" disabled={busy} onClick={() => setStep("signup")}>Bắt đầu</button>
+        <button type="button" className="plain" disabled={busy} onClick={() => setSheet("account")}>Tôi đã có tài khoản</button>
       </div>
+      {sheet === "account" && (
+        <Sheet title="Đã có tài khoản" onClose={() => setSheet(null)}>
+          <button type="button" className="way" onClick={() => { setSheet(null); void signInWithPasskey(); }}>
+            <b>Passkey</b>
+            <span className="hint">Máy dùng chung iCloud với máy cũ</span>
+          </button>
+          <button type="button" className="way" onClick={() => { setSheet(null); setStep("recover"); }}>
+            <b>Mã khôi phục</b>
+            <span className="hint">Mất máy cũ, hoặc khác iCloud</span>
+          </button>
+        </Sheet>
+      )}
+      {sheet && typeof sheet === "object" && (
+        <Sheet title={sheet.rescue === "gone" ? "Passkey này không còn tài khoản" : "Máy này chưa có passkey"} onClose={() => setSheet(null)}>
+          <p className="hint">Thấy mã QR thì đừng nhờ ai quét.</p>
+          <PasskeyHelp error={sheet.cause} />
+          <div className="actions">
+            <button type="button" onClick={() => { setSheet(null); setStep("signup"); }}>Tạo tài khoản mới</button>
+            <button type="button" className="secondary" onClick={() => { setSheet(null); setStep("recover"); }}>Dùng mã khôi phục</button>
+            <button type="button" className="plain" onClick={() => { setSheet(null); void signInWithPasskey(); }}>Thử lại</button>
+          </div>
+        </Sheet>
+      )}
     </main>
   );
 }
@@ -119,10 +159,11 @@ function Intro() {
   );
 }
 
-export function Form(props: { title: string; onBack?: () => void; onSubmit: () => void; children: React.ReactNode }) {
+export function Form(props: { title: string; onBack?: () => void; top?: React.ReactNode; onSubmit: () => void; children: React.ReactNode }) {
   return (
     <form className="page" onSubmit={(e) => { e.preventDefault(); props.onSubmit(); }}>
       <Header title={props.title} onBack={props.onBack} />
+      {props.top}
       <div className="stack">{props.children}</div>
     </form>
   );
