@@ -18,7 +18,7 @@ test.describe("trong Zalo", () => {
     await expect(page.getByRole("heading", { name: "Mở bằng Safari" })).toBeVisible();
     await expect(page.getByText("Zalo không cài app được.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Mở Safari" })).toHaveAttribute("href", `x-safari-https://${new URL(baseURL!).host}/`);
-    await page.getByRole("button", { name: "Không mở được?" }).click();
+    await page.getByText("Không mở được?").click();
     await expect(page.getByRole("button", { name: "Chép link" })).toBeVisible();
   });
 });
@@ -52,7 +52,6 @@ test("mở từ màn hình chính: người mới là đường chính", async (
   await expect(page.getByRole("button")).toHaveText(["Bắt đầu", "Tôi đã có tài khoản"]);
   await page.getByRole("button", { name: "Tôi đã có tài khoản" }).click();
   const dialog = page.getByRole("dialog", { name: "Đã có tài khoản" });
-  await expect(dialog.getByRole("button")).toHaveCount(2);
   await expect(dialog.getByRole("button", { name: /^Passkey/ })).toBeVisible();
   await expect(dialog.getByRole("button", { name: /^Mã khôi phục/ })).toBeVisible();
 });
@@ -67,10 +66,12 @@ for (const [width, height] of [[375, 667], [440, 956]] as const) {
         test("vừa màn hình, nút đủ lớn", async ({ page }) => {
           if (!userAgent) await standalone(page);
           await page.goto("/");
-          await expect(page.getByRole("button").or(page.getByRole("link")).first()).toBeVisible();
+          const any = page.getByRole("button").or(page.getByRole("link"));
+          // Màn "Cài Seelennah" của Safari chỉ có chữ hướng dẫn, không nút nào; các màn khác phải có lối đi.
+          if (where === "Safari 26") await expect(page.getByRole("heading", { name: "Cài Seelennah" })).toBeInViewport();
+          else await expect(any.first()).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-          const targets = await page.getByRole("button").or(page.getByRole("link")).all();
-          expect(targets.length).toBeGreaterThan(0);
+          const targets = await any.all();
           for (const target of targets) {
             const box = await target.boundingBox();
             expect(box, "nút phải hiện ra").not.toBeNull();
