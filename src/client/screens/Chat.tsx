@@ -78,6 +78,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
   const [missTip, setMissTip] = useState(false);
   const [missPaused, setMissPaused] = useState(false);
+  const reading = useRef<Reading | null>(null); // chỗ đang đọc, để mở Học hay Cài đặt rồi quay lại vẫn ở đó
   const partner = state.partnerName ?? "Người ấy";
   const theirs = state.partnerLocation;
   const tone = toneOf(me.userId, room.partnerId);
@@ -147,7 +148,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       )}
       <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => setSettings(true)} />} />
       {location.error && <p className="banner" role="alert">{location.error}</p>}
-      <MessageList partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
+      <MessageList reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
       {missTip && (
         <p className="tip" role="status">Nhấn giữ 💗 để đổi câu. <button type="button" className="link" onClick={closeTip}>Đã hiểu</button></p>
@@ -389,18 +390,34 @@ function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing,
   );
 }
 
-type ListProps = { partner: string; messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void };
+/** Chỗ đang đọc trong danh sách tin. Danh sách bị gỡ khi sang màn khác, nên cất ở màn chat. */
+type Reading = { top: number; atBottom: boolean; newest: string };
+type ListProps = {
+  reading: React.RefObject<Reading | null>;
+  partner: string; messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void;
+};
 
-function MessageList({ partner, messages, me, ready, hasMore, onOlder, onRetry }: ListProps) {
+const keyOf = (m: Message) => m.from + m.id;
+
+function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, onRetry }: ListProps) {
   const box = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  const lastTop = useRef(0);
+  const saved = reading.current;
+  const atBottom = useRef(saved?.atBottom ?? true);
+  const lastTop = useRef(0); // không lấy từ chỗ đã cất: bố cục lúc đó khác, so với nó là tưởng nhầm người dùng cuộn lên
   const before = useRef({ first: "", height: 0 });
-  const first = messages[0] ? messages[0].from + messages[0].id : "";
+  const first = messages[0] ? keyOf(messages[0]) : "";
   const last = messages.at(-1);
   const [unseen, setUnseen] = useState(false);
-  const newest = useRef("");
+  const newest = useRef(saved?.newest ?? "");
   const lastMine = last?.from === me && last.state === "sending";
+  // Tin đã có lúc mở danh sách thì không nảy lên như tin mới tới.
+  const old = useRef<Set<string>>(null);
+  old.current ??= new Set(messages.map(keyOf));
+
+  // Quay lại từ màn khác: về đúng chỗ đang đọc. Chạy trước effect bên dưới, để nó biết chỗ cũ mà giữ.
+  useLayoutEffect(() => {
+    if (saved && !saved.atBottom) box.current!.scrollTop = saved.top;
+  }, []);
 
   useLayoutEffect(() => {
     const el = box.current!;
@@ -408,9 +425,10 @@ function MessageList({ partner, messages, me, ready, hasMore, onOlder, onRetry }
     if (prepended) el.scrollTop += el.scrollHeight - before.current.height; // giữ nguyên chỗ đang đọc
     else if (atBottom.current || lastMine) el.scrollTop = el.scrollHeight;
     before.current = { first, height: el.scrollHeight };
-    const id = last ? last.from + last.id : "";
+    const id = last ? keyOf(last) : "";
     if (newest.current && newest.current !== id && last!.from !== me && !atBottom.current) setUnseen(true);
     newest.current = id;
+    reading.current = { top: el.scrollTop, atBottom: atBottom.current, newest: id };
   }, [messages]);
 
   useEffect(() => {
@@ -433,6 +451,7 @@ function MessageList({ partner, messages, me, ready, hasMore, onOlder, onRetry }
         setUnseen(false);
       }
       else if (up) atBottom.current = false;
+      reading.current = { top: el.scrollTop, atBottom: atBottom.current, newest: newest.current };
       if (el.scrollTop < 80 && hasMore) onOlder();
     }}>
       {hasMore && <button type="button" className="plain" onClick={onOlder}>Xem tin cũ hơn</button>}
@@ -445,7 +464,7 @@ function MessageList({ partner, messages, me, ready, hasMore, onOlder, onRetry }
         // Tin liền nhau của một người thì gộp lại, chỉ tin cuối mới hiện giờ.
         const end = !next || next.from !== m.from || next.at - m.at > GROUP_MS || day(next.at) !== day(m.at);
         return (
-          <div key={m.from + m.id} className={`messages__row ${end ? "messages__row--end" : ""}`}>
+          <div key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"}`}>
             {newDay && <p className="messages__day">{day(m.at)}</p>}
             <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""}`}>
               <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
@@ -459,7 +478,10 @@ function MessageList({ partner, messages, me, ready, hasMore, onOlder, onRetry }
         );
       })}
     </div>
-    {unseen && <button type="button" className="messages__new" onClick={() => { box.current!.scrollTop = box.current!.scrollHeight; }}>Tin mới ↓</button>}
+    {unseen && <button type="button" className="messages__new" onClick={() => {
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: calm ? "instant" : "smooth" });
+    }}>Tin mới ↓</button>}
     </div>
   );
 }
@@ -488,6 +510,7 @@ function Composer({ text, setText, disabled, onSend, missPaused, onMiss, onHoldM
     <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
       <button type="button" className="composer__miss" aria-label="Gửi lời nhớ" disabled={disabled} aria-disabled={missPaused}
         onPointerDown={(e) => {
+          e.preventDefault(); // như nút gửi: đang gõ mà bấm tym thì bàn phím không bị đóng
           release();
           held.current = false;
           if (e.button !== 0) return;

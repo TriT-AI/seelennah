@@ -5,6 +5,7 @@ import { pluralChoices } from "../../study/plural";
 import { quizChoices } from "../../study/quiz";
 import { grade, isSoon } from "../../study/schedule";
 import type { Card, Deck } from "../../study/types";
+import { EDGE_PX, useEdgeBack } from "../edgeBack";
 import { Burst } from "../Flame";
 import { Icon } from "../Icon";
 import { play } from "../sounds";
@@ -37,6 +38,8 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const next = useRef<Lesson | null>(null); // đã trả lời và lưu rồi, chỉ chờ sang thẻ
   const timer = useRef(0);
   const cardRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLElement>(null);
+  useEdgeBack(barRef, onBack);
 
   const { cards, pools } = useMemo(() => ({
     cards: new Map(deck.lessons.flatMap((l) => l.cards).map((card) => [card.id, card])),
@@ -106,7 +109,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
 
   const { value, max } = progress(next.current ?? lesson);
   const bar = (
-    <header className="study__bar">
+    <header className="study__bar" ref={barRef}>
       <h1 className="visually-hidden">Học {deck.title}</h1>
       <button type="button" className="icon" aria-label="Dừng học" onClick={onBack}><Icon name="close" /></button>
       <div className="bar" role="progressbar" aria-label={`Đã xong ${lesson.words} từ`} aria-valuemin={0} aria-valuenow={value} aria-valuemax={max}>
@@ -246,8 +249,7 @@ function Meaning({ card, deck, speech }: { card: Card; deck: Deck; speech: Speec
   );
 }
 
-const SWIPE_PX = 90;
-const EDGE_PX = 24; // vuốt từ mép là của iPhone
+const SWIPE_PX = 90; // vuốt từ mép là quay lại (edgeBack), không phải chấm thẻ
 
 type SwipeProps = { cardRef: React.RefObject<HTMLDivElement | null>; className: string; enabled: boolean; onSwipe: (right: boolean) => void; children: ReactNode };
 
