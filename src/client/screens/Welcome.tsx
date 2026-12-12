@@ -3,6 +3,7 @@ import { recover, replacePasskey, signIn, signUp, suggestAccount } from "../acco
 import { ApiError, signInError } from "../errors";
 import { isIPhone, isStandalone, systemOf } from "../platform";
 import { Icon } from "../Icon";
+import { InstallScreen } from "./Install";
 import { Orbs } from "../Orbs";
 import { passkeyMissing } from "../passkey";
 import { PasskeyHelp } from "../PasskeyHelp";
@@ -29,24 +30,7 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
     return () => stop.abort();
   }, [step]);
 
-  // Safari và app trên màn hình chính có kho khóa riêng, nên phải cài trước rồi mới tạo tài khoản.
-  if (isIPhone() && !isStandalone(window)) {
-    return (
-      <main className="page">
-        <Intro />
-        <div className="actions">
-          <h2>Cài app trước nhé</h2>
-          <ol className="steps">
-            <li><Icon name="share" /><span>Bấm <b>Chia sẻ</b> trong Safari</span></li>
-            <li><Icon name="add" /><b>Thêm vào MH chính</b></li>
-            <li><Icon name="heart" />Mở từ màn hình chính</li>
-          </ol>
-          <p className="hint">Đang xem trong Zalo hay Messenger? Mở bằng Safari.</p>
-          <p className="hint">Đã có tài khoản? Cài xong là đăng nhập được.</p>
-        </div>
-      </main>
-    );
-  }
+  if (isIPhone() && !isStandalone(window)) return <InstallScreen />;
 
   if (step === "signup") {
     return (

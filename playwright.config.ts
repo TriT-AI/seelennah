@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = "http://localhost:4173";
+// Mỗi worktree chạy một cổng riêng để không đè server của nhau.
+const baseURL = `http://localhost:${process.env.E2E_PORT ?? 4173}`;
 
 export default defineConfig({
   testDir: "e2e",
