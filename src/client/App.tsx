@@ -20,8 +20,8 @@ type View =
   | { at: "loading" | "offline" }
   | { at: "welcome"; hasVault: boolean }
   | { at: "unlock"; me: Me; saved: Vault | null }
-  | { at: "code"; vault: Vault; code: string | null }
-  | { at: "faceId"; userId: string }
+  | { at: "code"; vault: Vault; code: string | null; fresh?: boolean }
+  | { at: "faceId"; userId: string; fresh?: boolean }
   | { at: "main"; vault: Vault; me: Me };
 
 const STALE_KEY_MS = 3_600_000;
@@ -96,7 +96,7 @@ function Screen({ view, setView, reload }: { view: View; setView: (view: View) =
         </main>
       );
     case "welcome":
-      return <WelcomeScreen hasVault={view.hasVault} onSignedUp={(vault, code) => setView({ at: "code", vault, code })} onSignedIn={reload} />;
+      return <WelcomeScreen hasVault={view.hasVault} onSignedUp={(vault, code) => setView({ at: "code", vault, code, fresh: true })} onSignedIn={reload} />;
     case "unlock":
       return <UnlockScreen onDone={reload} onNewCode={(vault, code) => setView({ at: "code", vault, code })} me={view.me} saved={view.saved} />;
     case "code":
@@ -105,14 +105,15 @@ function Screen({ view, setView, reload }: { view: View; setView: (view: View) =
       ) : (
         <RecoveryCodeScreen
           code={view.code}
+          fresh={view.fresh === true}
           onConfirmed={async () => {
             const vault = await updateVault((v) => ({ ...v, codeConfirmed: true }));
-            setView({ at: "faceId", userId: vault.userId });
+            setView({ at: "faceId", userId: vault.userId, fresh: view.fresh === true });
           }}
         />
       );
     case "faceId":
-      return <FaceIdScreen userId={view.userId} onDone={reload} />;
+      return <FaceIdScreen userId={view.userId} fresh={view.fresh === true} onDone={reload} />;
     case "main":
       return view.me.room && view.vault.rooms[view.me.room.id] ? (
         <ChatScreen key={view.me.room.id} vault={view.vault} me={view.me} room={view.me.room} reload={reload}
