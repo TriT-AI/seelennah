@@ -79,12 +79,17 @@ test("bị đăng xuất: một dòng, giải thích nằm sau Không phải b�
   await page.context().clearCookies();
   await page.reload();
   await expect(page.getByText("Bạn đã bị đăng xuất.")).toBeVisible();
+  // Máy còn khóa: "Bắt đầu" dẫn tới tạo tài khoản mới, sẽ xóa khóa cũ, nên nút nổi bật phải là đường đăng nhập.
+  const buttons = page.locator("main .actions > button");
+  await expect(buttons.first()).toHaveText("Tôi đã có tài khoản");
+  await expect(buttons.first()).not.toHaveClass(/plain/);
+  await expect(page.getByRole("button", { name: "Bắt đầu" })).toHaveClass(/plain/);
   await expect(page.getByText("30 ngày")).toBeHidden();
   await page.getByText("Không phải bạn?").click();
   await expect(page.getByText("30 ngày")).toBeVisible();
 });
 
-test("màn Tên: một dòng phụ, không nhắc lại đường đăng nhập", async ({ browser }) => {
+test("màn Tên: chữ ngắn, không nhắc lại đường đăng nhập", async ({ browser }) => {
   const page = await newPhone(browser);
   await page.goto("/");
   await page.getByRole("button", { name: "Bắt đầu" }).click();

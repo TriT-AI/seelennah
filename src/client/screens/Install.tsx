@@ -39,7 +39,8 @@ function OpenInSafari({ app }: { app: { name: string; browser: boolean } }) {
         <h1>Mở bằng Safari</h1>
         <p>{app.browser ? "Cài Seelennah bằng Safari nhé." : `${app.name} không cài app được.`}</p>
       </div>
-      {fallback && (
+      {/* Chrome, Edge, Firefox: menu mỗi nơi một kiểu, nên chỉ chỉ cách ⋯ cho webview (Zalo...). */}
+      {fallback && !app.browser && (
         <div className="install__pointer install__pointer--top" aria-hidden="true">
           <span className="install__ring" />
           <Icon name="more" />
@@ -49,10 +50,12 @@ function OpenInSafari({ app }: { app: { name: string; browser: boolean } }) {
       <div className="actions">
         {fallback && (
           <>
-            <ol className="steps">
-              <Step n={1}>Bấm ⋯ ở góc trên</Step>
-              <Step n={2}>Chọn mở bằng trình duyệt</Step>
-            </ol>
+            {!app.browser && (
+              <ol className="steps">
+                <Step n={1}>Bấm ⋯ ở góc trên</Step>
+                <Step n={2}>Chọn mở bằng trình duyệt</Step>
+              </ol>
+            )}
             <button className="secondary" onClick={() => void copy()}><Icon name="copy" />{copied === true ? "Đã chép" : "Chép link"}</button>
             {copied === "failed" && <p className="mono install__address">{location.origin}</p>}
           </>

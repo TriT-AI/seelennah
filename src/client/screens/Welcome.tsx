@@ -118,8 +118,18 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
         )}
         {problem}
         <PasskeyHelp error={cause} />
-        <button type="button" disabled={busy} onClick={() => setStep("signup")}>Bắt đầu</button>
-        <button type="button" className="plain" disabled={busy} onClick={() => setSheet("account")}>Tôi đã có tài khoản</button>
+        {/* Máy còn khóa: người cũ bị đăng xuất, "Bắt đầu" sẽ ghi đè khóa của họ nên chỉ là nút phụ. */}
+        {hasVault ? (
+          <>
+            <button type="button" disabled={busy} onClick={() => setSheet("account")}>Tôi đã có tài khoản</button>
+            <button type="button" className="plain" disabled={busy} onClick={() => setStep("signup")}>Bắt đầu</button>
+          </>
+        ) : (
+          <>
+            <button type="button" disabled={busy} onClick={() => setStep("signup")}>Bắt đầu</button>
+            <button type="button" className="plain" disabled={busy} onClick={() => setSheet("account")}>Tôi đã có tài khoản</button>
+          </>
+        )}
       </div>
       {sheet === "account" && (
         <Sheet title="Đã có tài khoản" onClose={() => setSheet(null)}>
@@ -135,7 +145,7 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
       )}
       {sheet && typeof sheet === "object" && (
         <Sheet title={sheet.rescue === "gone" ? "Passkey này không còn tài khoản" : "Máy này chưa có passkey"} onClose={() => setSheet(null)}>
-          <p className="hint">Thấy mã QR thì đừng nhờ ai quét.</p>
+          {sheet.rescue === "missing" && <p className="hint">Thấy mã QR thì đừng nhờ ai quét.</p>}
           <PasskeyHelp error={sheet.cause} />
           <div className="actions">
             <button type="button" onClick={() => { setSheet(null); setStep("signup"); }}>Tạo tài khoản mới</button>

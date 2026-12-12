@@ -112,7 +112,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
           </>
         )}
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="button" className="link" onClick={() => setScreen("study")}>Học tiếng Đức</button>
+        <button type="button" className="link home-study" onClick={() => setScreen("study")}>Học tiếng Đức</button>
       </div>
     </main>
   );

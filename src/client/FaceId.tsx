@@ -18,8 +18,7 @@ export function FaceIdScreen({ userId, onDone, fresh = false }: { userId: string
   const { busy, error, cause, run } = useAction();
   const apple = systemOf(navigator) === "ios";
   return (
-    <Form title="Đổi máy, vẫn đọc được tin" onSubmit={() => run(async () => { await enableFaceId(); await onDone(); })}>
-      {fresh && <Steps at={3} />}
+    <Form title="Đổi máy, vẫn đọc được tin" top={fresh ? <Steps at={3} /> : undefined} onSubmit={() => run(async () => { await enableFaceId(); await onDone(); })}>
       <Orbs big gap={0} />
       <p className="hint">{apple ? "Passkey trên iCloud sẽ mở được tin nhắn ở máy mới." : "Passkey sẽ mở được tin nhắn ở máy mới."}</p>
       <p className="warning">{apple ? "Nhớ bật xác thực hai yếu tố cho iCloud." : "Nhớ bật xác thực hai yếu tố cho tài khoản giữ passkey."}</p>

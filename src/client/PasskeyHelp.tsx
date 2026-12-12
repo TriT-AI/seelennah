@@ -19,9 +19,9 @@ export function PasskeyHelp({ error, missing = false }: { error?: unknown; missi
     <details className="card guide" open={missing}>
       <summary><Icon name="key" />Bật passkey trước đã</summary>
       {(path.length > 0 || toggle) && (
-        <ol className="chips">
-          {path.map((step) => <li key={step} className="chip">{step}</li>)}
-          {toggle && <li className="chip chip--toggle">{toggle}<span className="chip__switch" aria-hidden="true" /></li>}
+        <ol className="crumbs">
+          {path.map((step) => <li key={step} className="crumb">{step}</li>)}
+          {toggle && <li className="crumb crumb--toggle">{toggle}<span className="crumb__switch" aria-hidden="true" /></li>}
         </ol>
       )}
       {note && <p className="hint">{note}</p>}

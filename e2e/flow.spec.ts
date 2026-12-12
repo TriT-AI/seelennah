@@ -850,5 +850,8 @@ test("xóa tài khoản", async () => {
   await expect(an.getByRole("button", { name: "Tôi đã có tài khoản" })).toBeVisible();
   await expect(binh.getByRole("button", { name: /^Tôi mời/ })).toBeVisible();
   await haveAccount(an, "Passkey");
-  await expect(an.getByRole("dialog", { name: "Passkey này không còn tài khoản" })).toBeVisible();
+  const gone = an.getByRole("dialog", { name: "Passkey này không còn tài khoản" });
+  await expect(gone).toBeVisible();
+  // Dòng về mã QR chỉ hợp với "chưa có passkey" (hay bị nhờ quét hộ), không hợp khi passkey có mà tài khoản đã xóa.
+  await expect(gone).not.toContainText("Thấy mã QR thì đừng nhờ ai quét.");
 });

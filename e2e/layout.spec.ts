@@ -61,3 +61,28 @@ for (const ready of [true, false]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
   });
 }
+
+// setup.css từng viết đè lớp .chip và button.link của cả app: nút chip ở Study co còn 36px, link ở Chat bị đổi màu.
+test("CSS của màn thiết lập không lan sang .chip và .link dùng chung", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Bắt đầu" })).toBeVisible();
+  const seen = await page.evaluate(() => {
+    document.body.insertAdjacentHTML("beforeend", `<button id="probe-chip" class="chip">x</button><button id="probe-link" class="link">y</button>`);
+    const chip = document.getElementById("probe-chip")!;
+    const link = document.getElementById("probe-link")!;
+    return {
+      chipMin: getComputedStyle(chip).minHeight,
+      chipHeight: chip.getBoundingClientRect().height,
+      linkColor: getComputedStyle(link).color,
+      linkWeight: getComputedStyle(link).fontWeight,
+      bodyColor: getComputedStyle(document.body).color,
+    };
+  });
+  expect(seen.chipMin).toBe("44px");
+  expect(seen.chipHeight).toBeGreaterThanOrEqual(44);
+  // button.link gốc: color: inherit và chữ thường, không được thành màu --muted hay đậm 500.
+  expect(seen.linkColor).toBe(seen.bodyColor);
+  expect(seen.linkWeight).not.toBe("500");
+});

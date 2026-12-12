@@ -3,4 +3,3 @@
 button.way { display: grid; justify-items: start; gap: 2px; padding: 14px 20px; text-align: left; background: var(--surface); color: var(--text); border-radius: 28px; }
 button.way .hint { font-weight: 400; }
 .warning details > p { margin-top: 8px; }
-.warning summary { min-height: 44px; }

@@ -7,8 +7,7 @@ import { Form } from "./Welcome";
 export function RecoveryCodeScreen({ code, onConfirmed, fresh = false }: { code: string; onConfirmed: () => Promise<void>; fresh?: boolean }) {
   const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
   return (
-    <Form title="Cất mã này" onSubmit={() => void onConfirmed()}>
-      {fresh && <Steps at={2} />}
+    <Form title="Cất mã này" top={fresh ? <Steps at={2} /> : undefined} onSubmit={() => void onConfirmed()}>
       <p className="hint">Mất máy, chỉ mã này mở lại được tin nhắn.</p>
       <ol className="code" aria-label="Mã khôi phục">
         {code.split("-").map((group, i) => <li key={i}>{group}</li>)}

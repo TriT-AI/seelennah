@@ -59,13 +59,18 @@ test("mở từ màn hình chính: người mới là đường chính", async (
 // Bố cục: mỗi màn đầu tiên người mới thấy, ở hai cỡ iPhone nhỏ nhất và lớn nhất, sáng và tối.
 for (const [width, height] of [[375, 667], [440, 956]] as const) {
   for (const colorScheme of ["light", "dark"] as const) {
-    for (const [where, userAgent] of [["Zalo", ZALO], ["Safari 26", SAFARI_26], ["standalone", undefined]] as const) {
+    // "Zalo, không mở được": sau khi bấm "Không mở được?" màn dài thêm hai bước, nút Chép link và con trỏ.
+    for (const [where, userAgent] of [["Zalo", ZALO], ["Zalo, không mở được", ZALO], ["Safari 26", SAFARI_26], ["standalone", undefined]] as const) {
       test.describe(`${where} ${width}x${height} ${colorScheme}`, () => {
         test.use({ viewport: { width, height }, colorScheme, ...(userAgent && { userAgent }) });
 
         test("vừa màn hình, nút đủ lớn", async ({ page }) => {
           if (!userAgent) await standalone(page);
           await page.goto("/");
+          if (where === "Zalo, không mở được") {
+            await page.getByText("Không mở được?").tap();
+            await expect(page.getByRole("button", { name: "Chép link" })).toBeVisible();
+          }
           const any = page.getByRole("button").or(page.getByRole("link"));
           // Màn "Cài Seelennah" của Safari chỉ có chữ hướng dẫn, không nút nào; các màn khác phải có lối đi.
           if (where === "Safari 26") await expect(page.getByRole("heading", { name: "Cài Seelennah" })).toBeInViewport();

@@ -8,7 +8,7 @@ let phones = 199;
 async function newPhone(browser: Browser, options: { userAgent?: string } = {}) {
   const context = await browser.newContext({
     ...options,
-    // Dải địa chỉ riêng, để không dùng chung hạn mức đăng nhập với các file test khác.
+    // Dùng chung dải 192.0.2.0/24 với flow.spec.ts nhưng bắt đầu từ .200, để hai file không đụng hạn mức đăng nhập của nhau.
     extraHTTPHeaders: { "CF-Connecting-IP": `192.0.2.${++phones}` },
   });
   const page = await context.newPage();
@@ -20,11 +20,10 @@ async function newPhone(browser: Browser, options: { userAgent?: string } = {}) 
   return page;
 }
 
-/** Từ màn chào tới ô tên: nút "Bắt đầu" (màn chào mới), hoặc nút cũ nếu chưa có. */
+/** Từ màn chào tới ô tên. Chỉ chờ nút "Bắt đầu": đếm nút trước khi app tải xong sẽ chọn nhầm nhánh. */
 async function toNameScreen(page: Page) {
   await page.goto("/");
-  const start = page.getByRole("button", { name: "Bắt đầu" });
-  await (await start.count() > 0 ? start : page.getByRole("button", { name: "Tạo tài khoản mới" })).click();
+  await page.getByRole("button", { name: "Bắt đầu" }).click();
   await expect(page.getByLabel("Tên gọi")).toBeVisible();
 }
 

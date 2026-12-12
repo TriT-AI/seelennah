@@ -55,6 +55,11 @@ test.describe("trình duyệt khác trên iPhone", () => {
   test("Chrome trên iPhone: bảo cài bằng Safari", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByText("Cài Seelennah bằng Safari nhé.")).toBeVisible();
+    // Menu của Chrome, Edge, Firefox mỗi nơi một kiểu: không chỉ "Bấm ⋯", chỉ còn cách chép link.
+    await page.getByText("Không mở được?").tap();
+    await expect(page.getByRole("button", { name: "Chép link" })).toBeVisible();
+    await expect(page.getByText("Bấm ⋯ ở góc trên")).toHaveCount(0);
+    await expect(page.getByText("Chọn mở bằng trình duyệt")).toHaveCount(0);
   });
 });
 
