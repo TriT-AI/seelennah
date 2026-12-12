@@ -38,3 +38,16 @@ Không phải bài bảo mật, nhưng cùng một thói quen: đoán xem trình
 - **Thế nào:** màn chat cất chỗ đang đọc trong một `ref`, danh sách đọc lại khi gắn. Chỉ tin tới **sau** lúc gắn mới được nảy.
 - **Lỗi đã gặp:** lúc đầu cất luôn cả "vị trí cuộn lần trước", thứ dùng để đoán người dùng có đang vuốt lên không. Nhưng con số đó đo theo bố cục cũ. Lần cuộn đầu tiên so với nó là tưởng người dùng vuốt lên, và danh sách thôi bám đáy, dù không ai chạm vào. Test "khoảng cách" bắt được lỗi này, ở một chỗ không liên quan.
 - **Bài học về test:** bản đầu của test cuộn lên tận đỉnh rồi kiểm tra `scrollTop` vẫn là 0. Gỡ phần sửa ra thì test vẫn xanh, vì không khôi phục gì thì cũng ra 0. Một test chưa từng thấy đỏ thì chưa chứng minh được gì.
+
+## 6. Vuốt lên đọc tin cũ bị khựng
+
+- **Chuyện gì:** tin cũ tải thêm được chèn lên trên, đẩy cả danh sách xuống. Code bù lại bằng `scrollTop += chiều cao mới`. Nhưng iPhone dừng cú vuốt quán tính mỗi lần trang tự gán `scrollTop`, nên đang vuốt thì khựng lại.
+- **Thế nào:** khung cuộn là `flex-direction: column-reverse`, bên trong chỉ **một** lớp bọc tin theo thứ tự thời gian. Mốc cuộn giờ nằm ở đáy: `scrollTop = 0` là đáy, cuộn lên thì âm. Chèn gì lên trên cũng không làm xê dịch chỗ đang đọc, không cần JavaScript, và cú vuốt chạy tiếp. Được thêm: bàn phím mở thì đang ở đáy vẫn ở đáy, bỏ được `ResizeObserver`.
+- **Vì sao chỉ một lớp con:** đảo cả danh sách (tin mới nhất đứng đầu trong trang) cũng cho mốc ở đáy, nhưng trình đọc màn hình sẽ đọc ngược, từ tin mới về tin cũ.
+- **Đánh đổi:** giờ tin **mới** tới ở đáy mới làm xê dịch, nên chỉ lúc đang đọc tin cũ mới phải bù. Chuyện đó hiếm hơn nhiều so với việc tải tin cũ, mà xảy ra mỗi lần cuộn lên.
+- **Thử phá:** trong `styles.css`, đổi `.messages` về `flex-direction: column`, chạy `npm run e2e`. Test WebKit nào đỏ, lệch bao nhiêu điểm ảnh?
+
+## 7. Thanh ˄ ˅ ✓ trên bàn phím
+
+- **Chuyện gì:** iPhone vẽ thanh này cho mọi ô nhập trong trang web. Mũi tên nhảy giữa các ô, ✓ đóng bàn phím.
+- **Không tắt được:** trang web không có cách nào. App native, hay app bọc bằng Capacitor/Cordova, thì có hàm ẩn. Mẹo `inputmode` trên mạng thì chập chờn, đổi phiên bản iOS là hỏng. Biết một giới hạn của nền tảng rồi dừng, thay vì vá bằng mẹo, cũng là một kết luận đáng có.

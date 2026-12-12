@@ -98,8 +98,9 @@ label input, label textarea { font-weight: 400; }
   flex-direction: column;
   gap: 20px;
   background: var(--aurora), var(--bg);
+  /* Vùng an toàn đã chừa sẵn khoảng dưới tai thỏ, như thanh điều hướng của app iPhone: không cộng thêm. 12px khi không có (máy tính). */
   padding:
-    calc(12px + env(safe-area-inset-top)) calc(22px + env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-top)) calc(22px + env(safe-area-inset-right))
     calc(16px + env(safe-area-inset-bottom)) calc(22px + env(safe-area-inset-left));
 }
 .page--center { justify-content: center; text-align: center; }
@@ -179,7 +180,9 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .chat--cool { --mine: var(--cool); --theirs: var(--warm); }
 .chat__header {
   display: grid; grid-template-columns: 48px 1fr 48px; align-items: center;
-  padding: calc(2px + env(safe-area-inset-top)) 10px 6px;
+  /* Vùng an toàn (59–62pt ở máy có Dynamic Island) còn dư vài điểm dưới Island (đáy ở khoảng 48pt): lấn lên 6px cho header gọn.
+     Máy cũ chỉ có thanh trạng thái 20pt thì không lấn, kẻo đè lên giờ. */
+  padding: calc(2px + max(env(safe-area-inset-top) - 6px, min(env(safe-area-inset-top), 20px))) 10px 6px;
   position: sticky; top: 0; z-index: 1; /* nền đặc để iOS không làm mờ chữ ở mép trên */
   /* Trên cùng là màu thanh trạng thái, dưới cùng là màu nền, nên không thấy đường cắt ở hai đầu. */
   background:
@@ -188,7 +191,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
     linear-gradient(var(--top), var(--bg)),
     var(--top);
 }
-.stage { --orb: 40px; position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding-top: 6px; }
+.stage { --orb: 40px; position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .stage .orbs { --orb: 40px; }
 .stage .orb--on { box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 60%, transparent); }
 .stage:active .orbs { scale: 0.96; }
@@ -214,13 +217,17 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 /* Tin trôi dần vào header thay vì bị cắt ngang. */
 .messages__frame::before { content: ""; position: absolute; inset: 0 0 auto; height: 14px; z-index: 1; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
 .messages__new { position: absolute; bottom: 12px; left: 50%; translate: -50% 0; min-height: 44px; border-radius: 22px; box-shadow: 0 4px 20px rgb(0 0 0 / 0.3); white-space: nowrap; }
-.messages { flex: 1; min-width: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 14px 14px; display: flex; flex-direction: column; gap: 3px; }
+/* column-reverse với một lớp con duy nhất: mốc cuộn ở đáy, nên tin cũ chèn lên trên không làm xê dịch chỗ đang đọc (xem MessageList).
+   Thứ tự trong trang vẫn theo thời gian, nên trình đọc màn hình đọc đúng chiều. overflow-anchor: tắt bù tự động của Chrome để không bù hai lần. */
+.messages { flex: 1; min-width: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overflow-anchor: none; padding: 8px 14px 14px; display: flex; flex-direction: column-reverse; }
+.messages__list { flex: 1 0 auto; display: flex; flex-direction: column; gap: 3px; }
 .messages:focus-visible { outline-offset: -3px; }
 .messages__empty { margin: auto; text-align: center; }
 .messages__empty::before { content: "👋"; display: block; font-size: calc(var(--f) * 3); }
 .messages__row { display: flex; flex-direction: column; }
 .messages__row--end { margin-bottom: 9px; }
-.messages__day { align-self: center; color: var(--muted); font-size: calc(var(--f) * 0.76); font-weight: 600; padding: 14px 0 10px; }
+/* Như ngày trong Tin nhắn của iPhone: cách tin trên một chút, sát tin dưới vì nó là tiêu đề của tin dưới. */
+.messages__day { align-self: center; color: var(--muted); font-size: calc(var(--f) * 0.76); font-weight: 600; padding: 6px 0 4px; }
 .bubble { --side: var(--theirs); position: relative; align-self: flex-start; max-width: 80%; padding: 9px 15px; border-radius: 22px; background: var(--side); color: var(--ink); transform-origin: 0 100%; }
 /* Chỉ tin vừa tới mới nảy, không nảy lại mỗi lần quay về chat. */
 .messages__row--new:last-child .bubble { animation: pop 0.35s var(--spring); }
