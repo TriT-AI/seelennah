@@ -122,7 +122,8 @@ test("nhắc bật thông báo trong chat; bỏ qua một lần thì chỉ còn 
 test("đầu màn chat gọn, và liền màu với thanh trạng thái", async () => {
   await say(an, "tin đầu tiên");
   const header = an.locator(".chat__header");
-  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(92);
+  // Không có vùng an toàn (máy tính): hai vòng tròn 40, dòng tên 24, khe 3, đệm trên dưới 8. Thừa ra là header cồng kềnh.
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(76);
   const color = (selector: string) => an.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(await color(".chat__header")).toBe(await color(".top-edge"));
 });
@@ -284,7 +285,11 @@ test("đang đọc tin cũ mà có tin mới thì được báo", async () => {
   await binh.locator(".messages").hover();
   await binh.mouse.wheel(0, -3000);
   await binh.waitForTimeout(300);
+  const reading = binh.locator(".bubble").first();
+  const top = (await reading.boundingBox())!.y;
   await say(an, "tin mới toanh");
+  await expect(binh.getByRole("button", { name: "Tin mới ↓" })).toBeVisible();
+  expect((await reading.boundingBox())!.y).toBeCloseTo(top, 0); // tin mới chèn ở đáy không đẩy chỗ đang đọc đi
   await binh.getByRole("button", { name: "Tin mới ↓" }).click();
   await expect(binh.getByText("tin mới toanh")).toBeInViewport();
   await expect(binh.getByRole("button", { name: "Tin mới ↓" })).toHaveCount(0);
@@ -295,10 +300,10 @@ test("đang đọc tin cũ mà có tin mới thì được báo", async () => {
 test("đang đọc tin cũ, mở Cài đặt rồi quay lại: vẫn ở chỗ cũ, không bị kéo xuống đáy", async () => {
   const messages = binh.locator(".messages");
   // Chờ "Tin mới ↓" cuộn mượt xuống tới đáy, kẻo cú cuộn đó đè lên chỗ mình đặt.
-  await expect.poll(() => messages.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+  await expect.poll(() => messages.evaluate((el) => Math.abs(el.scrollTop))).toBeLessThan(2); // mốc ở đáy: 0 là đáy, cuộn lên thì âm
   // Lưng chừng, không phải đỉnh: gắn lại mà quên khôi phục thì cũng ra 0, test sẽ qua oan.
-  const middle = await messages.evaluate((el) => (el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2)));
-  expect(middle).toBeGreaterThan(60);
+  const middle = await messages.evaluate((el) => (el.scrollTop = -Math.floor((el.scrollHeight - el.clientHeight) / 2)));
+  expect(middle).toBeLessThan(-60);
   await binh.getByRole("button", { name: "Cài đặt" }).click();
   await binh.getByRole("button", { name: "Quay lại" }).click();
   expect(Math.abs((await messages.evaluate((el) => el.scrollTop)) - middle)).toBeLessThanOrEqual(2); // lệch nửa điểm ảnh khi làm tròn

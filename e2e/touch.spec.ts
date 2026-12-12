@@ -22,6 +22,40 @@ test("chạm hai lần không phóng to, vuốt ngang tới được app", async
   }
 });
 
+// iPhone dừng cú vuốt quán tính mỗi khi trang tự gán scrollTop. Nên tin cũ chèn lên trên phải tự đứng yên nhờ CSS,
+// không nhờ JavaScript chỉnh lại. Dựng khung tin bằng đúng class của app, chèn tin cũ, xem tin đang đọc có bị đẩy đi không.
+test("tin cũ tải thêm ở trên: tin đang đọc đứng yên mà không cần chỉnh scrollTop", async ({ page }) => {
+  const moved = await page.evaluate(async () => {
+    const frame = new Promise(requestAnimationFrame);
+    const box = document.createElement("div");
+    box.className = "messages";
+    box.style.cssText = "position: fixed; inset: 0; height: 500px; z-index: 9; background: white";
+    const list = document.createElement("div");
+    list.className = "messages__list";
+    const row = (text: string) => {
+      const el = document.createElement("div");
+      el.className = "messages__row";
+      const bubble = el.appendChild(document.createElement("div"));
+      bubble.className = "bubble";
+      bubble.appendChild(document.createElement("p")).textContent = text;
+      return el;
+    };
+    for (let i = 0; i < 40; i++) list.append(row(`tin ${i}`));
+    box.append(list);
+    document.body.append(box);
+    await frame;
+    box.scrollBy(0, -300); // đang đọc lưng chừng
+    await new Promise(requestAnimationFrame);
+    const target = document.elementFromPoint(100, 250)!.closest(".messages__row")!;
+    const top = target.getBoundingClientRect().top;
+    const scroll = box.scrollTop;
+    for (let i = 0; i < 10; i++) list.prepend(row(`tin cũ ${i}`));
+    await new Promise(requestAnimationFrame);
+    return { by: target.getBoundingClientRect().top - top, scrollChanged: box.scrollTop !== scroll };
+  });
+  expect(moved).toEqual({ by: 0, scrollChanged: false });
+});
+
 test("vuốt từ mép trái là quay lại", async ({ page }) => {
   await page.getByRole("button", { name: "Tạo tài khoản mới" }).tap();
   await expect(page.getByRole("heading", { name: "Tạo tài khoản" })).toBeVisible();

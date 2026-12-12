@@ -390,23 +390,33 @@ function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing,
   );
 }
 
-/** Chỗ đang đọc trong danh sách tin. Danh sách bị gỡ khi sang màn khác, nên cất ở màn chat. */
-type Reading = { top: number; atBottom: boolean; newest: string };
+/** Chỗ đang đọc trong danh sách tin, tính từ đáy. Danh sách bị gỡ khi sang màn khác, nên cất ở màn chat. */
+type Reading = { fromBottom: number; atBottom: boolean; newest: string };
 type ListProps = {
   reading: React.RefObject<Reading | null>;
   partner: string; messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void;
 };
 
 const keyOf = (m: Message) => m.from + m.id;
+const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
+
+/*
+ * Khung tin là flex column-reverse, bên trong chỉ một lớp bọc tin theo thứ tự thời gian. Nhờ vậy mốc cuộn nằm ở ĐÁY:
+ * scrollTop = 0 là đáy, cuộn lên thì âm dần.
+ * - Tin cũ chèn lên trên: không xê dịch gì, không phải gán scrollTop. iPhone dừng cú vuốt quán tính mỗi lần trang tự gán
+ *   scrollTop, nên cách cũ (chèn rồi bù lại) làm khựng.
+ * - Bàn phím hay ô nhập cao lên: đang ở đáy thì vẫn ở đáy, không cần theo dõi khung co giãn.
+ * - Tin mới tới khi đang đọc tin cũ: lần này mới phải bù, vì tin mới chèn ở phía mốc. Chuyện này hiếm.
+ */
+const fromBottom = (el: HTMLElement) => Math.max(0, -el.scrollTop);
 
 function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, onRetry }: ListProps) {
   const box = useRef<HTMLDivElement>(null);
   const saved = reading.current;
   const atBottom = useRef(saved?.atBottom ?? true);
-  const lastTop = useRef(0); // không lấy từ chỗ đã cất: bố cục lúc đó khác, so với nó là tưởng nhầm người dùng cuộn lên
-  const before = useRef({ first: "", height: 0 });
-  const first = messages[0] ? keyOf(messages[0]) : "";
+  const lastFrom = useRef(0); // không lấy từ chỗ đã cất: bố cục lúc đó khác, so với nó là tưởng nhầm người dùng cuộn lên
   const last = messages.at(-1);
+  const lastId = last ? keyOf(last) : "";
   const [unseen, setUnseen] = useState(false);
   const newest = useRef(saved?.newest ?? "");
   const lastMine = last?.from === me && last.state === "sending";
@@ -414,73 +424,73 @@ function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, 
   const old = useRef<Set<string>>(null);
   old.current ??= new Set(messages.map(keyOf));
 
-  // Quay lại từ màn khác: về đúng chỗ đang đọc. Chạy trước effect bên dưới, để nó biết chỗ cũ mà giữ.
+  // Quay lại từ màn khác: về đúng chỗ đang đọc.
   useLayoutEffect(() => {
-    if (saved && !saved.atBottom) box.current!.scrollTop = saved.top;
+    if (saved && !saved.atBottom) box.current!.scrollTop = -saved.fromBottom;
   }, []);
 
   useLayoutEffect(() => {
     const el = box.current!;
-    const prepended = before.current.first !== "" && before.current.first !== first && !atBottom.current;
-    if (prepended) el.scrollTop += el.scrollHeight - before.current.height; // giữ nguyên chỗ đang đọc
-    else if (atBottom.current || lastMine) el.scrollTop = el.scrollHeight;
-    before.current = { first, height: el.scrollHeight };
-    const id = last ? keyOf(last) : "";
-    if (newest.current && newest.current !== id && last!.from !== me && !atBottom.current) setUnseen(true);
-    newest.current = id;
-    reading.current = { top: el.scrollTop, atBottom: atBottom.current, newest: id };
+    const before = newest.current;
+    if (lastMine) el.scrollTop = 0; // mình vừa gửi: về đáy để thấy tin của mình
+    else if (before && before !== lastId && !atBottom.current) {
+      // Tin mới chèn ở đáy đẩy chỗ đang đọc lên: kéo xuống đúng bằng phần mới, đo từ tin cuối cũ tới đáy danh sách.
+      const was = el.querySelector(`[data-key="${CSS.escape(before)}"]`);
+      const list = el.firstElementChild!;
+      if (was) el.scrollTop -= list.getBoundingClientRect().bottom - was.getBoundingClientRect().bottom;
+    }
+    if (before && before !== lastId && last!.from !== me && !atBottom.current) setUnseen(true);
+    newest.current = lastId;
+    reading.current = { fromBottom: fromBottom(el), atBottom: atBottom.current, newest: lastId };
   }, [messages]);
-
-  useEffect(() => {
-    const el = box.current!;
-    const observer = new ResizeObserver(() => { if (atBottom.current) el.scrollTop = el.scrollHeight; });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   const day = (at: number) => new Date(at).toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" });
   return (
     <div className="messages__frame">
     <div className="messages" ref={box} role="log" aria-label="Tin nhắn" tabIndex={0} onScroll={(e) => {
       const el = e.currentTarget;
+      const from = fromBottom(el);
       // Khung bị thu nhỏ (bàn phím, lời nhắc) cũng làm xa đáy; chỉ tính là rời đáy khi người dùng tự cuộn lên.
-      const up = el.scrollTop < lastTop.current;
-      lastTop.current = el.scrollTop;
-      if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) {
+      const away = from > lastFrom.current;
+      lastFrom.current = from;
+      if (from < NEAR_PX) {
         atBottom.current = true;
         setUnseen(false);
       }
-      else if (up) atBottom.current = false;
-      reading.current = { top: el.scrollTop, atBottom: atBottom.current, newest: newest.current };
-      if (el.scrollTop < 80 && hasMore) onOlder();
+      else if (away) atBottom.current = false;
+      reading.current = { fromBottom: from, atBottom: atBottom.current, newest: newest.current };
+      // Còn một màn hình nữa là tới tin cũ nhất thì tải thêm, để cuộn tới nơi là đã có sẵn.
+      if (el.scrollHeight - el.clientHeight - from < el.clientHeight && hasMore) onOlder();
     }}>
-      {hasMore && <button type="button" className="plain" onClick={onOlder}>Xem tin cũ hơn</button>}
-      {!ready && messages.length === 0 && <p className="hint messages__empty">Đang mở tin nhắn…</p>}
-      {ready && messages.length === 0 && <p className="hint messages__empty">Gửi lời chào đầu tiên nhé.</p>}
-      {messages.map((m, i) => {
-        const newDay = i === 0 || day(messages[i - 1]!.at) !== day(m.at);
-        const mine = m.from === me;
-        const next = messages[i + 1];
-        // Tin liền nhau của một người thì gộp lại, chỉ tin cuối mới hiện giờ.
-        const end = !next || next.from !== m.from || next.at - m.at > GROUP_MS || day(next.at) !== day(m.at);
-        return (
-          <div key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"}`}>
-            {newDay && <p className="messages__day">{day(m.at)}</p>}
-            <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""}`}>
-              <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
-              <p>{m.text ?? "Không giải mã được tin này."}</p>
+      <div className="messages__list">
+        {hasMore && <button type="button" className="plain" onClick={onOlder}>Xem tin cũ hơn</button>}
+        {!ready && messages.length === 0 && <p className="hint messages__empty">Đang mở tin nhắn…</p>}
+        {ready && messages.length === 0 && <p className="hint messages__empty">Gửi lời chào đầu tiên nhé.</p>}
+        {messages.map((m, i) => {
+          const newDay = i === 0 || day(messages[i - 1]!.at) !== day(m.at);
+          const mine = m.from === me;
+          const next = messages[i + 1];
+          // Tin liền nhau của một người thì gộp lại, chỉ tin cuối mới hiện giờ.
+          const end = !next || next.from !== m.from || next.at - m.at > GROUP_MS || day(next.at) !== day(m.at);
+          return (
+            <div key={keyOf(m)} data-key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"}`}>
+              {newDay && <p className="messages__day">{day(m.at)}</p>}
+              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""}`}>
+                <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
+                <p>{m.text ?? "Không giải mã được tin này."}</p>
+              </div>
+              {m.state === "sending"
+                ? <time><Icon name="clock" /><span className="visually-hidden">Đang gửi…</span></time>
+                : <time className={end ? "" : "visually-hidden"} dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</time>}
+              {m.state === "failed" && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa gửi, thử lại</button>}
             </div>
-            {m.state === "sending"
-              ? <time><Icon name="clock" /><span className="visually-hidden">Đang gửi…</span></time>
-              : <time className={end ? "" : "visually-hidden"} dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</time>}
-            {m.state === "failed" && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa gửi, thử lại</button>}
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
     {unseen && <button type="button" className="messages__new" onClick={() => {
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      box.current!.scrollTo({ top: box.current!.scrollHeight, behavior: calm ? "instant" : "smooth" });
+      box.current!.scrollTo({ top: 0, behavior: calm ? "instant" : "smooth" });
     }}>Tin mới ↓</button>}
     </div>
   );
