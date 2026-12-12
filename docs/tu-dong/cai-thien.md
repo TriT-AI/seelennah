@@ -10,6 +10,14 @@
 2. **Chọn việc**, theo thứ tự:
    1. Mục đầu tiên trong phần **Đã duyệt** của `docs/tu-dong/backlog.md` mà chưa có dấu `[x]`.
    2. Nếu phần Đã duyệt trống: tự tìm **một** cải thiện, theo thứ tự ưu tiên **bug đang làm hỏng app > lỗ hổng security > FE mượt hơn > BE nhanh hơn > UX**. Việc tự tìm **không được** đụng `src/crypto`, CSP, luồng đăng nhập hay passkey, hoặc dependency. Những việc đó phải qua backlog.
+
+      Đi qua các nhóm **theo đúng thứ tự trên**. Với mỗi nhóm, làm ít nhất một phép thử cụ thể rồi mới sang nhóm sau. Ví dụ:
+      - **Bug:** chạy `npm test` 3 lần để tìm test chập chờn; đọc các nhánh `catch` và đường lỗi trong `src/client`; tìm chỗ trạng thái có thể lệch khi mạng rớt giữa chừng.
+      - **Security:** chọn một route hoặc một lệnh WebSocket, rồi thử viết test gọi nó bằng người của cặp khác, hoặc bằng dữ liệu sai định dạng.
+      - **FE:** `npm run build`, xem file nào trong `dist/` nặng nhất và vì sao; tìm component render lại không cần thiết.
+      - **BE:** đếm số lần đọc hoặc ghi storage trong một luồng thường gặp (gửi một tin, mở app); tìm chỗ đọc thừa.
+      - **UX:** đọc một màn hình ở chiều ngang 375 px, tìm chữ tràn, nút quá nhỏ (dưới 44 px), hoặc trạng thái chờ không có phản hồi.
+   3. **Có nghi ngờ thì kiểm ngay bằng test**, đừng dừng ở "chưa chắc". Test đỏ: đã có việc để làm. Test xanh: ghi lại là đã bác bỏ, rồi tìm tiếp.
 3. **Hiểu trước khi sửa.** Đọc code liên quan và test hiện có. Viết ba dòng Thấy gì / Nghĩ gì / Kiểm thế nào.
 4. **Đo hoặc tái hiện trước:**
    - Bug: viết test tái hiện, chạy để thấy nó **đỏ**.
@@ -18,6 +26,8 @@
    - UX: mô tả trên màn hình 375 px, người dùng đang thấy gì và sẽ thấy gì.
 5. **Sửa**, nhỏ nhất đủ dùng. Chạy lại toàn bộ test.
 6. **Giao:** 1 PR. Nếu làm từ backlog thì trong cùng PR đánh dấu `[x]` mục đó, kèm `(PR này)`.
+
+**Chỉ được kết thúc tay không** khi đã thử đủ 5 nhóm mà không có gì. Khi đó tóm tắt phải liệt kê, cho từng nhóm: đã thử gì, kết quả ra sao. Nếu tìm thấy việc thật nhưng quá to cho 1 PR, mở PR chỉ thêm một mục vào phần **Đề xuất** của `backlog.md`, kèm bằng chứng. Task này không đọc web, nên được phép ghi vào đó. Nhờ vậy phát hiện không bị mất khi log chạy trôi đi.
 
 ## Chỗ được sáng tạo
 
