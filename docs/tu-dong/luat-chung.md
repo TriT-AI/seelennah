@@ -33,7 +33,7 @@ Mỗi sổ tay task chi tiết hóa các bước này. Thứ tự giữ nguyên,
 0. **Chuẩn bị:** `date`, `git log --oneline -15`, `npm ci`. Đọc sổ tay của task mình.
 1. **Định hướng:** chọn đúng một việc. Viết một câu: "Hôm nay tôi làm X, vì Y."
 2. **Làm:** theo sổ tay.
-3. **Kiểm chứng:** `npm run typecheck` và `npm test`. Thử `npm run e2e`; nếu cần trình duyệt thì chạy `npx playwright install chromium` trước. Chạy lại toàn bộ, không chỉ test mình viết.
+3. **Kiểm chứng:** `npm run typecheck` và `npm test`. Thử `npm run e2e`, trừ khi sổ tay của task nói khác; nếu cần trình duyệt thì chạy `npx playwright install chromium` trước. Chạy lại toàn bộ, không chỉ test mình viết.
 4. **Giao:** đẩy nhánh, mở PR theo mẫu bên dưới. Không có gì đáng giao thì **không mở PR**, chỉ kết thúc bằng một dòng tóm tắt.
 5. **Học:** nếu có bài học thật, thêm một mục vào `docs/learning/` theo khuôn của `01-bai-hoc-bao-mat.md`, kèm phần "Thử phá". Thấy sổ tay của mình sai hoặc thiếu thì đề xuất sửa trong cùng PR, ở một commit riêng.
 
