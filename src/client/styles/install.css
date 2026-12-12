@@ -67,3 +67,6 @@ a.button:active { transform: scale(0.96); }
   .install__arrow, .install__ring { animation: none; }
   .install__ring { opacity: 0.6; }
 }
+
+/* Địa chỉ để tự chép: phải chọn được bằng cách nhấn giữ, nên ghi rõ user-select. */
+.install__address { text-align: center; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }

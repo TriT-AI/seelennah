@@ -12,7 +12,7 @@ export function InstallScreen() {
 
 function OpenInSafari({ app }: { app: { name: string; browser: boolean } }) {
   const [fallback, setFallback] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | "failed">(false);
   const timer = useRef<number>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -23,8 +23,13 @@ function OpenInSafari({ app }: { app: { name: string; browser: boolean } }) {
   };
   // Chỉ chép địa chỉ app, không chép cả URL đang mở: query hay hash lạ không theo sang Safari.
   const copy = async () => {
-    await navigator.clipboard.writeText(location.origin);
-    setCopied(true);
+    // Webview có thể từ chối clipboard. Lúc đó hiện thẳng địa chỉ để người dùng nhấn giữ và tự chép.
+    try {
+      await navigator.clipboard.writeText(location.origin);
+      setCopied(true);
+    } catch {
+      setCopied("failed");
+    }
   };
 
   return (
@@ -48,7 +53,8 @@ function OpenInSafari({ app }: { app: { name: string; browser: boolean } }) {
               <Step n={1}>Bấm ⋯ ở góc trên</Step>
               <Step n={2}>Chọn mở bằng trình duyệt</Step>
             </ol>
-            <button className="secondary" onClick={() => void copy()}><Icon name="copy" />{copied ? "Đã chép" : "Chép link"}</button>
+            <button className="secondary" onClick={() => void copy()}><Icon name="copy" />{copied === true ? "Đã chép" : "Chép link"}</button>
+            {copied === "failed" && <p className="mono install__address">{location.origin}</p>}
           </>
         )}
         <a className="button" href={safariLink(location.host)} onClick={opening}>Mở Safari<Icon name="open" /></a>

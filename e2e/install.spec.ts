@@ -34,6 +34,19 @@ test.describe("trong Zalo", () => {
     await expect(page.getByRole("button", { name: "Đã chép" })).toBeVisible();
     expect(await page.evaluate(() => (window as never as { copied: string }).copied)).toBe(new URL(baseURL!).origin);
   });
+
+  test("không chép được: hiện địa chỉ để tự chép", async ({ page, baseURL }) => {
+    // Webview của Zalo/Messenger có thể từ chối clipboard; đường cuối cùng này không được im lặng.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new DOMException("denied", "NotAllowedError")) } });
+    });
+    await page.goto("/");
+    await page.getByText("Không mở được?").click();
+    await page.getByRole("button", { name: "Chép link" }).click();
+    await expect(page.getByText(new URL(baseURL!).origin, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Chép link" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Đã chép" })).toHaveCount(0);
+  });
 });
 
 test.describe("trình duyệt khác trên iPhone", () => {
