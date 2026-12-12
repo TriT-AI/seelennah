@@ -1,0 +1,72 @@
+/* Màn cài app. Mũi tên `position: fixed` chỉ đúng chỗ nút thật của iPhone nên bám mép màn hình, không trôi theo nội dung. */
+.install { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+.install .intro p { color: var(--muted); }
+
+/* styles.css chỉ tô <button>; nút "Mở Safari" là thẻ <a> nên phải tô lại cho giống nút chính. */
+a.button {
+  min-height: 54px;
+  border-radius: 28px;
+  padding: 0 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  text-decoration: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.25s var(--spring);
+}
+a.button:active { transform: scale(0.96); }
+
+.install__num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--soft);
+  font-size: calc(var(--f) * 0.88);
+  font-weight: 800;
+}
+
+.install__pointer { position: fixed; display: grid; justify-items: center; color: var(--text); pointer-events: none; }
+.install__pointer--right, .install__pointer--center { bottom: calc(6px + env(safe-area-inset-bottom)); }
+.install__pointer--right { right: 22px; }
+.install__pointer--center { left: 50%; translate: -50% 0; }
+.install__pointer--top { top: calc(6px + env(safe-area-inset-top)); right: 14px; gap: 2px; }
+.install__pointer--top > .svg {
+  grid-area: 1 / 1;
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.install__ring {
+  grid-area: 1 / 1;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid var(--cool);
+  animation: install-ring 1.6s ease-out infinite;
+}
+.install__pointer--top .install__arrow { grid-area: 2 / 1; }
+.install__arrow { width: 40px; height: 40px; animation: install-bounce 1.1s ease-in-out infinite; }
+.install__arrow--up { rotate: 180deg; animation-name: install-bounce-up; }
+
+@keyframes install-bounce { 50% { translate: 0 8px; } }
+@keyframes install-bounce-up { 50% { translate: 0 -8px; } }
+@keyframes install-ring { from { scale: 1; opacity: 0.9; } to { scale: 1.7; opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .install__arrow, .install__ring { animation: none; }
+  .install__ring { opacity: 0.6; }
+}
+
+/* Địa chỉ để tự chép: phải chọn được bằng cách nhấn giữ, nên ghi rõ user-select. */
+.install__address { text-align: center; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }

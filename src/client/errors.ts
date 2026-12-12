@@ -27,15 +27,15 @@ export function errorText(error: unknown): string {
   return "Có lỗi xảy ra. Thử lại nhé.";
 }
 
-/** Lỗi lúc đăng nhập: nói rõ nên làm gì tiếp, thay vì chỉ "thử lại". */
-export function signInError(error: unknown): unknown {
-  if (error instanceof ApiError && error.code === "invalid") {
-    return userError("Passkey này không còn tài khoản nào. Dùng mã khôi phục, hoặc tạo tài khoản mới nhé.");
-  }
-  if (error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError")) {
-    return userError("Chưa đăng nhập được. Thấy mã QR nghĩa là máy này chưa có passkey: đừng nhờ máy người khác quét. Chưa có tài khoản thì bấm “Tạo tài khoản mới”.", error);
-  }
-  return error;
+/**
+ * Đăng nhập hỏng thì có nên mở bảng cứu (có nút đi tiếp) thay vì chỉ một dòng lỗi?
+ * "missing": máy chưa có passkey hoặc người dùng hủy. "gone": passkey còn nhưng tài khoản đã bị xóa.
+ * Mất mạng, bị chặn tốc độ... vẫn là lỗi thường: bảng cứu không giúp được gì.
+ */
+export function rescueOf(error: unknown): "missing" | "gone" | null {
+  if (error instanceof ApiError) return error.code === "invalid" ? "gone" : null;
+  if (error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError")) return "missing";
+  return null;
 }
 
 /** Lỗi có câu chữ dành cho người dùng. */

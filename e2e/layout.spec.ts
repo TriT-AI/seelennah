@@ -7,7 +7,7 @@ for (const [width, height] of [[375, 667], [390, 844], [402, 874], [420, 912], [
       await page.emulateMedia({ colorScheme });
       await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
       await page.goto("/");
-      await expect(page.getByRole("button")).toHaveText(["Đăng nhập bằng passkey", "Tạo tài khoản mới", "Dùng mã khôi phục"]);
+      await expect(page.getByRole("button")).toHaveText(["Bắt đầu", "Tôi đã có tài khoản"]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       for (const button of await page.getByRole("button").all()) {
         const box = await button.boundingBox();
@@ -18,18 +18,11 @@ for (const [width, height] of [[375, 667], [390, 844], [402, 874], [420, 912], [
   }
 }
 
-test("trong Safari thì hướng dẫn cài app trước", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByText("Thêm vào MH chính")).toBeInViewport();
-  await expect(page.getByRole("button", { name: "Tạo tài khoản mới" })).toHaveCount(0);
-  await expect(page.getByText("Đã có tài khoản?")).toBeInViewport();
-  await expect(page.getByText("Đang xem trong Zalo hay Messenger?")).toBeInViewport();
-});
-
 test("ô nhập chữ đủ 16px để Safari không tự phóng to", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
   await page.goto("/");
-  await page.getByRole("button", { name: "Dùng mã khôi phục" }).tap();
+  await page.getByRole("button", { name: "Tôi đã có tài khoản" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: /^Mã khôi phục/ }).tap();
   await expect(page.getByLabel("Mã khôi phục")).toBeVisible();
   for (const input of await page.locator("input, textarea").all()) {
     expect(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
@@ -61,10 +54,35 @@ for (const ready of [true, false]) {
       Object.defineProperty(window, "PublicKeyCredential", { value: { isUserVerifyingPlatformAuthenticatorAvailable: async () => value } });
     }, ready);
     await page.goto("/");
-    await page.getByRole("button", { name: "Tạo tài khoản mới" }).tap();
+    await page.getByRole("button", { name: "Bắt đầu" }).tap();
     await page.getByLabel("Tên gọi").fill("An");
     await expect(page.getByText("Đồng bộ hóa iPhone này")).toBeVisible({ visible: !ready });
     await expect(page.getByRole("button", { name: "Tạo bằng passkey" })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
   });
 }
+
+// setup.css từng viết đè lớp .chip và button.link của cả app: nút chip ở Study co còn 36px, link ở Chat bị đổi màu.
+test("CSS của màn thiết lập không lan sang .chip và .link dùng chung", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Bắt đầu" })).toBeVisible();
+  const seen = await page.evaluate(() => {
+    document.body.insertAdjacentHTML("beforeend", `<button id="probe-chip" class="chip">x</button><button id="probe-link" class="link">y</button>`);
+    const chip = document.getElementById("probe-chip")!;
+    const link = document.getElementById("probe-link")!;
+    return {
+      chipMin: getComputedStyle(chip).minHeight,
+      chipHeight: chip.getBoundingClientRect().height,
+      linkColor: getComputedStyle(link).color,
+      linkWeight: getComputedStyle(link).fontWeight,
+      bodyColor: getComputedStyle(document.body).color,
+    };
+  });
+  expect(seen.chipMin).toBe("44px");
+  expect(seen.chipHeight).toBeGreaterThanOrEqual(44);
+  // button.link gốc: color: inherit và chữ thường, không được thành màu --muted hay đậm 500.
+  expect(seen.linkColor).toBe(seen.bodyColor);
+  expect(seen.linkWeight).not.toBe("500");
+});

@@ -1,0 +1,6 @@
+/* Màn chào: Bắt đầu, Tôi đã có tài khoản và bảng cứu (screens/Welcome.tsx). */
+/* Hai lựa chọn trong bảng "Đã có tài khoản": nhãn trên, giải thích dưới. */
+/* justify-content: stretch: nút gốc căn giữa, làm thẻ có dòng phụ ngắn bị thụt vào. */
+button.way { display: grid; justify-content: stretch; justify-items: start; gap: 2px; padding: 14px 20px; text-align: left; background: var(--surface); color: var(--text); border-radius: 28px; }
+button.way .hint { font-weight: 400; }
+.warning details > p { margin-top: 8px; }

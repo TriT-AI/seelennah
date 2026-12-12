@@ -158,7 +158,7 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
             <>
               <QrCode text={code} />
               <p className="timer"><Icon name="clock" /><Countdown endsAt={session.endsAt!} /></p>
-              <p>Người ấy chọn <b>Tôi có mã mời</b> rồi quét.</p>
+              <p>Người ấy chọn <b>Tôi được mời</b> rồi quét.</p>
               <p className="hint">Mã dùng một lần. Đừng tắt app.</p>
               <button type="button" className="plain" onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied(true))}>
                 <Icon name={copied ? "check" : "copy"} />{copied ? "Đã sao chép" : "Sao chép mã"}

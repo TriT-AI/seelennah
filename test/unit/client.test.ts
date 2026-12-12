@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import { expect, test } from "vitest";
 import { ageText, distanceMeters, distanceText } from "../../src/client/distance";
-import { ApiError, errorText, signInError, isPasskeyError } from "../../src/client/errors";
+import { ApiError, errorText, isPasskeyError, rescueOf } from "../../src/client/errors";
 import { hasGap } from "../../src/client/room";
 import { decodeQr } from "../../src/client/qr";
 import { geoErrorText } from "../../src/client/location";
@@ -51,22 +51,20 @@ test("đọc được QR mã mời, ảnh trắng trả null", () => {
   expect(decodeQr(blank(), width, width)).toBeNull();
 });
 
-test.each([
-  ["passkey của tài khoản đã xóa", new ApiError(400, "invalid"), "không còn tài khoản"],
-  ["không có passkey, hoặc hủy", Object.assign(new Error(), { name: "NotAllowedError" }), "Tạo tài khoản mới"],
-  ["mất mạng", new TypeError(), "Kiểm tra mạng"],
-])("đăng nhập hỏng: %s", (_n, error, text) => expect(errorText(signInError(error))).toContain(text));
-
-test("đăng nhập không được: dặn đừng nhờ máy người khác quét QR", () =>
-  expect(errorText(signInError(Object.assign(new Error(), { name: "NotAllowedError" })))).toContain("đừng nhờ máy người khác quét"));
-
 const named = (name: string, message = "") => Object.assign(new Error(message), { name });
+test.each([
+  ["không có passkey, hoặc hủy", named("NotAllowedError"), "missing"],
+  ["bảng QR bị đóng", named("AbortError"), "missing"],
+  ["passkey của tài khoản đã xóa", new ApiError(400, "invalid"), "gone"],
+  ["mất mạng", new TypeError(), null],
+  ["quá nhanh", new ApiError(429, "slow_down"), null],
+])("đăng nhập hỏng, có mở bảng cứu không: %s", (_n, error, expected) => expect(rescueOf(error)).toBe(expected));
+
 test.each([
   ["hủy hoặc chưa bật", named("NotAllowedError"), true],
   ["máy không khóa màn hình", named("ConstraintError"), true],
-  ["đã đổi thành câu chữ", signInError(named("NotAllowedError")), true],
   ["trình duyệt quá cũ", new Error("WebAuthn is not supported in this browser"), true],
   ["mất mạng", new TypeError(), false],
-  ["passkey của tài khoản đã xóa", signInError(new ApiError(400, "invalid")), false],
+  ["passkey của tài khoản đã xóa", new ApiError(400, "invalid"), false],
   ["không có lỗi", null, false],
 ])("có nên chỉ cách bật passkey: %s", (_n, error, expected) => expect(isPasskeyError(error)).toBe(expected));

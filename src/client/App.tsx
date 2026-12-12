@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { type SetStateAction, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FaceIdScreen } from "./FaceId";
 import { newRecoveryCode, saveEverywhere, signInSettled, syncWithBackup } from "./account";
 import { type Me, api } from "./api";
@@ -20,8 +20,8 @@ type View =
   | { at: "loading" | "offline" }
   | { at: "welcome"; hasVault: boolean }
   | { at: "unlock"; me: Me; saved: Vault | null }
-  | { at: "code"; vault: Vault; code: string | null }
-  | { at: "faceId"; userId: string }
+  | { at: "code"; vault: Vault; code: string | null; fresh?: boolean }
+  | { at: "faceId"; userId: string; fresh?: boolean }
   | { at: "main"; vault: Vault; me: Me };
 
 const STALE_KEY_MS = 3_600_000;
@@ -38,9 +38,14 @@ function withoutStaleKeys(vault: Vault, me: Me): Vault {
 }
 
 export function App() {
-  const [view, setView] = useState<View>({ at: "loading" });
+  const [view, setScreen] = useState<View>({ at: "loading" });
+  const latest = useRef(0);
 
   const reload = useCallback(async () => {
+    // Nhiều lần tải lại có thể chạy chồng nhau (đăng xuất: phòng chat bị đóng, rồi nút Đăng xuất xóa khóa).
+    // Lần bắt đầu sau đọc trạng thái mới hơn, nên chỉ nó được đổi màn hình; lần cũ về muộn thì bỏ.
+    const mine = ++latest.current;
+    const setView = (next: SetStateAction<View>) => { if (mine === latest.current) setScreen(next); };
     let saved: Vault | null = null;
     let me: Me;
     try {
@@ -77,7 +82,7 @@ export function App() {
   return (
     <>
       <div className="top-edge" aria-hidden="true" />
-      <div className={locked ? "guard guard--locked" : "guard"}><Screen view={view} setView={setView} reload={reload} /></div>
+      <div className={locked ? "guard guard--locked" : "guard"}><Screen view={view} setView={setScreen} reload={reload} /></div>
       {locked && <LockScreen />}
     </>
   );
@@ -96,7 +101,7 @@ function Screen({ view, setView, reload }: { view: View; setView: (view: View) =
         </main>
       );
     case "welcome":
-      return <WelcomeScreen hasVault={view.hasVault} onSignedUp={(vault, code) => setView({ at: "code", vault, code })} onSignedIn={reload} />;
+      return <WelcomeScreen hasVault={view.hasVault} onSignedUp={(vault, code) => setView({ at: "code", vault, code, fresh: true })} onSignedIn={reload} />;
     case "unlock":
       return <UnlockScreen onDone={reload} onNewCode={(vault, code) => setView({ at: "code", vault, code })} me={view.me} saved={view.saved} />;
     case "code":
@@ -105,14 +110,15 @@ function Screen({ view, setView, reload }: { view: View; setView: (view: View) =
       ) : (
         <RecoveryCodeScreen
           code={view.code}
+          fresh={view.fresh === true}
           onConfirmed={async () => {
             const vault = await updateVault((v) => ({ ...v, codeConfirmed: true }));
-            setView({ at: "faceId", userId: vault.userId });
+            setView({ at: "faceId", userId: vault.userId, fresh: view.fresh === true });
           }}
         />
       );
     case "faceId":
-      return <FaceIdScreen userId={view.userId} onDone={reload} />;
+      return <FaceIdScreen userId={view.userId} fresh={view.fresh === true} onDone={reload} />;
     case "main":
       return view.me.room && view.vault.rooms[view.me.room.id] ? (
         <ChatScreen key={view.me.room.id} vault={view.vault} me={view.me} room={view.me.room} reload={reload}

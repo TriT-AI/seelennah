@@ -69,7 +69,7 @@ test("gợi ý xong rồi mới rời màn: không hủy nhầm lần quét sau"
 
 test("đã chọn passkey mà server không nhận: phải nói ra", async () => {
   server(() => reply(400, { error: "invalid" }));
-  await expect(suggestAccount(never)).rejects.toMatchObject({ name: "UserError" });
+  await expect(suggestAccount(never)).rejects.toMatchObject({ name: "UserError", message: expect.stringContaining("Tôi đã có tài khoản") });
 });
 
 test("đã chọn passkey rồi mất mạng: phải nói ra", async () => {

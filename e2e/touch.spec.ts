@@ -10,7 +10,7 @@ test("nhấn giữ chữ thường không bôi đen; ô nhập thì vẫn chọn
   expect(await selectable(page, "h1")).toBe(false);
   expect(await selectable(page, ".intro p")).toBe(false);
   expect(await selectable(page, "button")).toBe(false);
-  await page.getByRole("button", { name: "Tạo tài khoản mới" }).tap();
+  await page.getByRole("button", { name: "Bắt đầu" }).tap();
   expect(await selectable(page, "input")).toBe(true);
 });
 
@@ -57,18 +57,18 @@ test("tin cũ tải thêm ở trên: tin đang đọc đứng yên mà không c�
 });
 
 test("vuốt từ mép trái là quay lại", async ({ page }) => {
-  await page.getByRole("button", { name: "Tạo tài khoản mới" }).tap();
-  await expect(page.getByRole("heading", { name: "Tạo tài khoản" })).toBeVisible();
+  await page.getByRole("button", { name: "Bắt đầu" }).tap();
+  await expect(page.getByRole("heading", { name: "Bạn tên gì?" })).toBeVisible();
   await swipeBack(page);
-  await expect(page.getByRole("button", { name: "Tạo tài khoản mới" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bắt đầu" })).toBeVisible();
 });
 
 test("vuốt ngang giữa màn hình, hay vuốt dọc từ mép: không quay lại", async ({ page }) => {
-  await page.getByRole("button", { name: "Tạo tài khoản mới" }).tap();
+  await page.getByRole("button", { name: "Bắt đầu" }).tap();
   await swipe(page, [120, 420], [360, 424]);
   await swipe(page, [4, 300], [20, 600]);
   await page.waitForTimeout(400);
-  await expect(page.getByRole("heading", { name: "Tạo tài khoản" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bạn tên gì?" })).toBeVisible();
   // Màn hình về đúng chỗ, không kẹt nửa chừng.
   expect(await page.locator("form.page").evaluate((el) => el.style.transform)).toBe("");
 });
