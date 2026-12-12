@@ -395,14 +395,14 @@ Mỗi task chỉ chạy test của mình, cộng `npm test` và `npm run typeche
 ### Task 4: Gộp, test tổng qua, review cả luồng (tuần tự, sau cùng)
 
 **Files:**
-- Create: `docs/learning/03-lan-dau-dung-app.md`
+- Create: `docs/learning/04-lan-dau-dung-app.md`
 - Modify: `docs/superpowers/specs/2026-12-11-onboarding-design.md` (trạng thái)
 
 - [ ] **Bước 1:** Gộp ba nhánh vào `feat/onboarding` theo thứ tự 1, 2, 3. Nếu xung đột thì chỉ có thể ở file của Task 0. Sửa xung đột thì giữ phần của cả hai bên.
 - [ ] **Bước 2:** Chạy `npx playwright test e2e/onboarding.spec.ts e2e/onboarding-flow.spec.ts`: mọi test phải qua.
 - [ ] **Bước 3:** Chạy `npm test && npm run typecheck && npm run e2e`: tất cả phải qua, kể cả `csp.spec.ts`.
 - [ ] **Bước 4:** Review cả luồng, đi theo hành trình Zalo → Safari → Bắt đầu → 3 bước → Home, và đối chiếu từng chữ với spec. Mở `npm run dev` ở 375 và 440 px, cả nền sáng lẫn tối, để nhìn tận mắt.
-- [ ] **Bước 5:** Viết `docs/learning/03-lan-dau-dung-app.md`, gồm ba ý:
+- [ ] **Bước 5:** Viết `docs/learning/04-lan-dau-dung-app.md`, gồm ba ý:
   - vì sao user agent chỉ dùng để chỉ đường mà không dùng để chặn;
   - vì sao địa chỉ của nút "Mở Safari" không được lấy từ URL (giống lỗi chuyển hướng mở, open redirect);
   - vì sao "Thử lại" vẫn có thể hiện QR mà vẫn giữ.
