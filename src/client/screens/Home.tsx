@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { type Ask, AskScreen } from "../Ask";
 import { FaceIdPrompt } from "../FaceId";
 import { type Me, api } from "../api";
@@ -8,10 +8,12 @@ import { isActive, subscribe } from "../lock";
 import { useHour, useStudy } from "../study";
 import { useAction } from "../useAction";
 import type { Vault } from "../vault";
-import { PairScreen } from "./Pair";
 import { SettingsScreen } from "./Settings";
 import { StudyScreen } from "./Study";
 import { Header } from "./Welcome";
+
+// Ghép cặp chỉ dùng một lần: tách ra để máy không phải tải thư viện QR mỗi lần mở app.
+const PairScreen = lazy(() => import("./Pair").then((m) => ({ default: m.PairScreen })));
 
 type Props = { vault: Vault; me: Me; reload: () => Promise<void>; onNewCode: (vault: Vault, code: string) => void };
 
@@ -52,7 +54,11 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
 
   if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
   if (screen === "invite" || screen === "join") {
-    return <PairScreen mode={screen} onDone={reload} onBack={() => { setScreen("home"); void reload(); }} />;
+    return (
+      <Suspense fallback={null}>
+        <PairScreen mode={screen} onDone={reload} onBack={() => { setScreen("home"); void reload(); }} />
+      </Suspense>
+    );
   }
   if (screen === "settings") {
     return <SettingsScreen vault={vault} me={me} reload={reload} onBack={() => setScreen("home")} onNewCode={onNewCode} />;
