@@ -1,6 +1,6 @@
 # Task tự động
 
-Bốn task Claude Code chạy theo lịch trên cloud. Mỗi task chỉ mở PR, không bao giờ merge. Vào `main` là lên thẳng bản thật, nên chủ dự án là người duyệt cuối.
+Năm task Claude Code chạy theo lịch trên cloud. Bốn task chỉ mở PR. Task Duyệt PR đọc lại PR của các task kia (và của Dependabot), sửa PR đỏ, duyệt PR đạt chuẩn, và merge khi luật của nhánh `main` cho phép. Vào `main` là lên thẳng bản thật.
 
 | Task | Lịch | Sổ tay | Đọc web | Sửa code |
 |---|---|---|---|---|
@@ -8,6 +8,7 @@ Bốn task Claude Code chạy theo lịch trên cloud. Mỗi task chỉ mở PR,
 | Cải thiện | Mỗi ngày, 7:00 | [cai-thien.md](cai-thien.md) | Không | Có |
 | Kiểm tra sâu | Thứ 7, 8:00 | [kiem-tra-sau.md](kiem-tra-sau.md) | Không | Có (chỉ để sửa lỗi tìm được) |
 | Nghiên cứu + tổng kết | Chủ nhật, 8:00 | [nghien-cuu.md](nghien-cuu.md) | Có | **Không** |
+| Duyệt PR | Mỗi ngày, 10:00 | [duyet-pr.md](duyet-pr.md) | Không | Chỉ để sửa PR đỏ; được duyệt và merge |
 
 Mọi task đọc [luat-chung.md](luat-chung.md) trước sổ tay của mình. Prompt trong mỗi task trên cloud chỉ trỏ tới các file này, nên **muốn đổi cách bot làm việc thì sửa file ở đây qua PR**, không cần sửa task trên cloud.
 
@@ -27,7 +28,7 @@ Nghiên cứu / Gác cổng / Kiểm tra sâu ──► Đã duyệt ──► C
 
 ## Khi review PR của bot
 
-- PR đụng `docs/tu-dong/` là PR **đổi luật của bot**. Đọc kỹ hơn PR thường.
+- PR đụng `docs/tu-dong/` là PR **đổi luật của bot**. Đọc kỹ hơn PR thường. Task Duyệt PR không bao giờ tự duyệt loại PR này.
 - PR đụng `src/crypto`, CSP, `package.json` hay luồng đăng nhập: đọc từng dòng.
 - PR tự thêm `(chủ dự án duyệt)`, hoặc ghi việc thuộc vùng nhạy cảm vào Đã duyệt: đóng.
 - Merge là lên thẳng bản thật. Duyệt sẵn đề xuất thì được, nhưng trước khi merge vẫn nên lướt diff.
