@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { MAX_CV } from "../../jobs/prompts";
-import { cvState, formatCount, readCvFile } from "../jobsFlow";
+import { cvState, formatCount, isTooBig, readCvFile } from "../jobsFlow";
 import { userError } from "../errors";
 import type { Jobs } from "../useJobs";
+import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
 type Props = { jobs: Jobs; initial?: string; onBack: () => void; onDone: () => void };
@@ -38,7 +39,8 @@ export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
         <input ref={picker} className="visually-hidden" type="file" accept=".txt,.md,text/plain,text/markdown" tabIndex={-1} aria-label="Chọn file CV"
           onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void pick(file); }} />
         <button type="button" className="secondary" disabled={jobs.busy} onClick={() => picker.current?.click()}>Chọn file .txt hoặc .md</button>
-        {jobs.error && <p className="error" role="alert">{jobs.error}</p>}
+        <JobsProblem jobs={jobs} />
+        {isTooBig(jobs.error) && <p className="hint">Chữ có dấu chiếm nhiều chỗ hơn chữ không dấu, nên CV dài có thể vẫn quá lớn. Hãy rút ngắn CV rồi lưu lại.</p>}
         <button type="submit" disabled={jobs.busy || !state.canSave}>Lưu CV</button>
       </div>
     </form>

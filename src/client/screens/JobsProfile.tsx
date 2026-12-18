@@ -6,6 +6,7 @@ import type { AiConfig } from "../jobs";
 import { formatCount } from "../jobsFlow";
 import { CONTRACT, LEVELS, MAX_SUMMARY, REMOTE, SENIORITY, WORK_AUTH, type ProfileForm, formToProfile, profileToForm } from "../profileForm";
 import type { Jobs } from "../useJobs";
+import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
 type Props = {
@@ -37,14 +38,14 @@ export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv }
         <Header title="Phân tích CV" onBack={onBack} />
         <div className="stack">
           {jobs.busy ? <p role="status">AI đang đọc CV của bạn…</p> : <p>Chưa có kết quả phân tích.</p>}
-          {jobs.error && <p className="error" role="alert">{jobs.error}</p>}
+          <JobsProblem jobs={jobs} />
           <button type="button" disabled={jobs.busy} onClick={() => void analyze()}>Thử lại</button>
           {onEditCv && <button type="button" className="secondary" disabled={jobs.busy} onClick={onEditCv}>Sửa CV</button>}
         </div>
       </main>
     );
   }
-  return <Editor jobs={jobs} start={draft} editing={existing !== undefined} onBack={onBack} onDone={onDone} />;
+  return <Editor key={jobs.revision} jobs={jobs} start={existing ?? draft} editing={existing !== undefined} onBack={onBack} onDone={onDone} />;
 }
 
 function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: Analysis; editing: boolean; onBack: () => void; onDone: () => void }) {
@@ -125,7 +126,7 @@ function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: A
           </label>
         </section>
 
-        {jobs.error && <p className="error" role="alert">{jobs.error}</p>}
+        <JobsProblem jobs={jobs} />
         <button type="submit" disabled={jobs.busy}>{editing ? "Lưu hồ sơ" : "Lưu và tiếp tục"}</button>
       </div>
     </form>

@@ -1,5 +1,6 @@
 // Logic thuần của màn Tìm việc: chọn bước, đọc file CV, đếm chữ, làm sạch câu trả lời.
 // Không import React hay gọi mạng, để test chạy được trong Node.
+import { MAX_JSON_BYTES } from "../crypto/jobs";
 import { MAX_CV, MAX_QUESTIONS, type Qa } from "../jobs/prompts";
 import { userError } from "./errors";
 import type { JobData } from "./jobs";
@@ -85,6 +86,49 @@ export function withAnswer(answers: { qa: Qa[]; done: boolean } | undefined, q: 
   const next = [...qa, { q, a }];
   return { qa: next, done: (answers?.done ?? false) || next.length >= MAX_QUESTIONS };
 }
+
+// ---------- Ngân sách byte của ô answers ----------
+// Ô lưu tối đa MAX_JSON_BYTES byte JSON. 8 câu x 2.000 chữ có dấu (3 byte/chữ) có thể vượt, mà câu cũ không sửa được,
+// nên "quá lớn" là ngõ cụt. Vì vậy ô trả lời bị cắt theo chỗ còn lại ngay khi gõ.
+
+const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+const recorded = (answers: { qa: Qa[] } | undefined, q: string, a: string) => ({ qa: [...(answers?.qa ?? []), { q, a }], done: true });
+const noHalfPair = (text: string) => (/[\ud800-\udbff]$/.test(text) ? text.slice(0, -1) : text);
+/** Chữ có dấu tiếng Việt tốn 3 byte: dùng làm mức tính chỗ còn lại (cận dưới, chữ không dấu còn nhiều chỗ hơn). */
+const WORST_BYTES_PER_CHAR = 3;
+const MAX_QUESTION_CHARS = 300; // khớp MAX_QUESTION trong prompts
+/** Còn ít hơn chừng này chữ thì không hỏi thêm nữa. */
+export const MIN_ROOM_CHARS = 50;
+
+/** Cắt chữ vừa gõ cho vừa cả ô answers (đã thêm lượt này), tối đa MAX_ANSWER_UI chữ. Đo đúng như lúc lưu. */
+export function clipToBudget(answers: { qa: Qa[] } | undefined, question: string, text: string): string {
+  const start = noHalfPair(text.slice(0, MAX_ANSWER_UI));
+  const fits = (n: number) => jsonBytes(recorded(answers, question, start.slice(0, n))) <= MAX_JSON_BYTES;
+  if (fits(start.length)) return start;
+  let low = 0; // luôn vừa (hoặc là chuỗi rỗng)
+  let high = start.length; // luôn không vừa
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (fits(mid)) low = mid;
+    else high = mid;
+  }
+  return noHalfPair(start.slice(0, low));
+}
+
+/** Còn chỗ cho ít nhất chừng này chữ nữa (sau chữ đã gõ). */
+export function roomLeft(answers: { qa: Qa[] } | undefined, question: string, text: string): number {
+  const left = MAX_JSON_BYTES - jsonBytes(recorded(answers, question, text));
+  return Math.max(0, Math.min(MAX_ANSWER_UI - text.length, Math.floor(left / WORST_BYTES_PER_CHAR)));
+}
+
+/** Còn đủ chỗ để hỏi tiếp một câu (tính câu hỏi dài nhất và dư chỗ cho JSON) không? */
+export const hasRoom = (answers: { qa: Qa[] } | undefined): boolean => roomLeft(answers, "ệ".repeat(MAX_QUESTION_CHARS), "") >= MIN_ROOM_CHARS;
+
+/** Câu báo "quá lớn" của lớp lưu (jobs.ts). */
+export const isTooBig = (message: string | null): boolean => message?.startsWith("Ô này quá lớn") ?? false;
+
+/** Hiện sau khi máy khác vừa ghi đè phần đang sửa: nói rõ màn hình đã đổi sang bản của máy kia. */
+export const STALE_NOTE = "Máy khác vừa đổi phần này. Màn hình đang hiện bản mới nhất từ máy đó. Xem lại, sửa trên bản này rồi bấm lưu.";
 
 // ---------- Token ----------
 

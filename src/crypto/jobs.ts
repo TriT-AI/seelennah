@@ -3,7 +3,7 @@ import { open, seal } from "./aead";
 import { type Bytes, fromUtf8, hkdf, randomBytes, toBase64Url, utf8 } from "./encoding";
 
 const BLOCK = 1024;
-const MAX_JSON_BYTES = 32_000;
+export const MAX_JSON_BYTES = 32_000;
 
 /** Tên ô chỉ nằm trong máy: server chỉ thấy `slot` (đã băm), không thấy tên. */
 export type JobSlotName = "ai" | "cv" | "answers" | "profile" | "settings";

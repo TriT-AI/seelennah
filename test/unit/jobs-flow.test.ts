@@ -2,8 +2,9 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { errorText } from "../../src/client/errors";
 import type { JobData } from "../../src/client/jobs";
 import {
-  MAX_ANSWER_UI, MAX_FILE, SKIPPED, cleanAnswer, cvState, formatCount, maskToken, readCvFile, stepOf, withAnswer,
+  MAX_ANSWER_UI, MAX_FILE, SKIPPED, cleanAnswer, clipToBudget, cvState, formatCount, hasRoom, isTooBig, maskToken, readCvFile, roomLeft, stepOf, withAnswer,
 } from "../../src/client/jobsFlow";
+import { MAX_JSON_BYTES, jobSlot, sealJobSlot } from "../../src/crypto/jobs";
 import { MAX_CV, MAX_QUESTIONS } from "../../src/jobs/prompts";
 
 // Chỉ để chứng minh một CV đúng MAX_CV chữ "ệ" đi qua lớp lưu thật (mã hóa thật), mạng thì giả.
@@ -166,4 +167,69 @@ test("maskToken: ẩn hết, chỉ hiện 4 ký tự cuối; token ngắn thì k
   expect(maskToken("sk-test-abc123")).toBe("••••c123");
   expect(maskToken("abcd")).toBe("••••");
   expect(maskToken("")).toBe("••••");
+});
+
+// ---------- Ngân sách byte của ô answers (ô tối đa 32.000 byte JSON; chữ có dấu 3 byte) ----------
+
+type Answers = { qa: { q: string; a: string }[]; done: boolean };
+const earlier = (count: number, a: string): Answers => ({ qa: Array.from({ length: count }, (_, i) => ({ q: `Câu ${i}?`, a })), done: false });
+const seals = async (answers: Answers) => {
+  const key = new Uint8Array(32).fill(3);
+  await sealJobSlot(key, "u1", await jobSlot(key, "answers"), answers).then(() => undefined);
+};
+const asRecorded = (answers: Answers, q: string, a: string): Answers => ({ qa: [...answers.qa, { q, a }], done: true });
+
+test("clipToBudget: còn nhiều chỗ thì giữ nguyên (tối đa 2.000 chữ)", () => {
+  expect(clipToBudget(undefined, "Câu?", "Xin chào")).toBe("Xin chào");
+  expect(clipToBudget(earlier(2, "ệ".repeat(100)), "Câu?", "x".repeat(2500))).toBe("x".repeat(2000));
+});
+
+test("clipToBudget: 5 câu trả lời 2.000 chữ ệ đã chiếm chỗ, câu thứ 6 bị cắt vừa khít và seal thật không ném 'too_big'", async () => {
+  const before = earlier(5, "ệ".repeat(2000));
+  const clipped = clipToBudget(before, "Câu 8?", "ệ".repeat(2000));
+  expect(clipped.length).toBeLessThan(2000);
+  expect(clipped.length).toBeGreaterThan(0);
+  await seals(asRecorded(before, "Câu 8?", clipped));
+  // thêm một chữ nữa là vượt: đúng là cắt vừa khít, không cắt thừa
+  const over = asRecorded(before, "Câu 8?", clipped + "ệ");
+  expect(new TextEncoder().encode(JSON.stringify(over)).length).toBeGreaterThan(MAX_JSON_BYTES);
+  await expect(seals(over)).rejects.toThrow("too_big");
+});
+
+test("clipToBudget: chữ không dấu (1 byte) được nhiều chữ hơn chữ có dấu", () => {
+  const ascii = clipToBudget(earlier(7, "a".repeat(2000)), "Câu 8?", "a".repeat(2000));
+  const viet = clipToBudget(earlier(5, "ệ".repeat(2000)), "Câu 8?", "ệ".repeat(2000));
+  expect(ascii).toBe("a".repeat(2000)); // 7 x 2.000 byte + 2.000 vẫn dưới 32.000
+  expect(viet.length).toBeLessThan(ascii.length);
+});
+
+test("clipToBudget: không để lại nửa ký tự (cặp thay thế)", () => {
+  const before = earlier(5, "ệ".repeat(2000));
+  const clipped = clipToBudget(before, "Câu 8?", "😀".repeat(2000));
+  expect(clipped).not.toMatch(/[\ud800-\udbff]$/);
+  expect(Array.from(clipped).every((ch) => ch === "😀")).toBe(true);
+});
+
+test("clipToBudget: hết chỗ hoàn toàn thì trả chuỗi rỗng", () => {
+  const nearlyFull = earlier(8, "ệ".repeat(1330));
+  expect(clipToBudget(nearlyFull, "Câu?", "xin chào")).toBe("");
+});
+
+test("roomLeft và hasRoom: báo chỗ còn lại (cận dưới, theo chữ có dấu 3 byte); hết chỗ thì không hỏi thêm", () => {
+  expect(roomLeft(undefined, "Câu?", "")).toBe(2000);
+  expect(hasRoom(undefined)).toBe(true);
+  expect(hasRoom(earlier(3, "ệ".repeat(500)))).toBe(true);
+  const before = earlier(5, "ệ".repeat(2000)); // chỗ còn lại cho câu 6 chưa tới 2.000 chữ
+  expect(roomLeft(before, "Câu 8?", "")).toBeLessThan(2000);
+  expect(roomLeft(before, "Câu 8?", "ệ".repeat(10))).toBeLessThan(roomLeft(before, "Câu 8?", ""));
+  const full = earlier(5, "ệ".repeat(2000));
+  full.qa.push({ q: "Câu 8?", a: "ệ".repeat(clipToBudget(full, "Câu 8?", "ệ".repeat(2000)).length) });
+  expect(hasRoom(full)).toBe(false);
+  expect(roomLeft(full, "Câu 9?", "")).toBe(0);
+});
+
+test("isTooBig nhận câu báo quá lớn của lớp lưu", () => {
+  expect(isTooBig("Ô này quá lớn. Rút gọn nội dung rồi thử lại.")).toBe(true);
+  expect(isTooBig("Đã đầy chỗ lưu cho Tìm việc.")).toBe(false);
+  expect(isTooBig(null)).toBe(false);
 });

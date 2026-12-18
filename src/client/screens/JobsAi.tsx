@@ -4,6 +4,7 @@ import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import { maskToken } from "../jobsFlow";
 import type { Jobs } from "../useJobs";
+import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
 type Props = { jobs: Jobs; saved?: AiConfig; onBack: () => void; onDone: () => void };
@@ -47,7 +48,7 @@ export function JobsAi({ jobs, saved, onBack, onDone }: Props) {
           Tên model
           <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="ví dụ gpt-4o-mini" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" />
         </label>
-        {jobs.error && <p className="error" role="alert">{jobs.error}</p>}
+        <JobsProblem jobs={jobs} />
         <button type="submit" disabled={jobs.busy}>{jobs.busy ? "Đang thử…" : "Thử kết nối"}</button>
         <p className="hint">Kết nối được thì app mới lưu.</p>
       </div>
