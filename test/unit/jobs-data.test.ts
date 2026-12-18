@@ -266,6 +266,51 @@ test("sau stale, thử lại ngay bằng giá trị cũ: ném lỗi, KHÔNG gọ
   expect(await serverCv()).toBe("bản gộp");
 });
 
+test("stale ở ô cv cũng chặn mọi ô khác mà máy kia đã đổi (đổi, mới xuất hiện), còn ô không đổi vẫn ghi được", async () => {
+  const other = await openApp();
+  await other.saveJob("u1", "cv", "cv đầu");
+  await other.saveJob("u1", "answers", ANSWERS);
+  await other.saveJob("u1", "ai", AI);
+  const a = await openApp();
+  await a.loadJobs("u1");
+  // Máy kia đổi cv và answers, và tạo ô settings mới; ô ai giữ nguyên.
+  await other.saveJob("u1", "cv", "cv MỚI");
+  const newer = { qa: [{ q: "Hỏi", a: "Trả lời MỚI của máy kia" }], done: true };
+  await other.saveJob("u1", "answers", newer);
+  await other.saveJob("u1", "settings", {});
+  expect((await a.saveJob("u1", "cv", "cv cũ").catch((e) => e)).message).toBe(STALE);
+  fake.calls.length = 0;
+  for (const [name, old] of [["answers", ANSWERS], ["settings", {}]] as const) {
+    const err = await a.saveJob("u1", name, old as never).catch((e) => e);
+    expect(a.isStale(err)).toBe(true);
+    expect(err.store.data.answers).toEqual(newer);
+  }
+  expect(fake.calls).toEqual([]); // không một PUT nào
+  const slot = await jobSlot(fake.jobKey!, "answers");
+  expect(await openJobSlot(fake.jobKey!, "u1", slot, rowOf(slot).box)).toEqual(newer);
+
+  await a.saveJob("u1", "ai", { ...AI, model: "m2" }); // ô máy kia không đổi thì không bị chặn
+  await a.loadJobs("u1");
+  await a.saveJob("u1", "answers", { ...newer, done: false });
+  expect((await a.loadJobs("u1")).data.answers).toEqual({ ...newer, done: false });
+});
+
+test("StaleJobsError.store không lộ qua JSON.stringify, Object.keys, spread hay stack, nhưng vẫn đọc được", async () => {
+  const other = await openApp();
+  await other.saveJob("u1", "ai", AI); // token nằm trong dữ liệu sẽ được tải lại
+  await other.saveJob("u1", "cv", "cv đầu");
+  const a = await openApp();
+  await a.loadJobs("u1");
+  await other.saveJob("u1", "cv", "cv đổi để a bị stale");
+  const err = await a.saveJob("u1", "cv", "cũ").catch((e) => e);
+  expect(a.isStale(err)).toBe(true);
+  expect(err.store.data.ai).toEqual(AI); // vẫn đọc được
+  expect(JSON.stringify(err)).not.toContain("sk-test-abc123");
+  expect(JSON.stringify({ ...err })).not.toContain("sk-test-abc123");
+  expect(Object.keys(err)).not.toContain("store");
+  expect(String(err.stack)).not.toContain("sk-test-abc123");
+});
+
 test("dấu 'cần tải lại' chỉ chặn đúng ô đó, và vẫn còn nếu lần tải lại sau stale hỏng", async () => {
   const a = await staleScenario();
   fake.failGet = true; // 409 xong, GET tải lại hỏng
@@ -340,14 +385,27 @@ test("tải ô: lỗi request thì ném userError (không lộ mã), khóa khôn
   expect(e2.message).not.toContain("sk-secret");
 });
 
-test("wipeJobs xóa hết và quên version cũ", async () => {
+test("wipeJobs xóa hết và quên version cũ (version ≥ 2 trước khi xóa, ghi lại từ 1 không bị coi là bản lùi)", async () => {
   const { loadJobs, saveJob, wipeJobs } = await openApp();
   await saveJob("u1", "cv", "CV");
+  await saveJob("u1", "cv", "CV 2");
+  await saveJob("u1", "cv", "CV 3");
+  expect(rowOf(await jobSlot(fake.jobKey!, "cv")).version).toBe(3);
   await wipeJobs();
   expect(fake.calls).toContain("DELETE /jobs/slots");
   expect(await loadJobs("u1")).toEqual({ data: {}, unreadable: [] });
   await saveJob("u1", "cv", "mới"); // ô mới lại: version 0, không bị stale
-  expect((await loadJobs("u1")).data.cv).toBe("mới");
+  expect(rowOf(await jobSlot(fake.jobKey!, "cv")).version).toBe(1); // version đã bắt đầu lại từ 1
+  expect(await loadJobs("u1")).toEqual({ data: { cv: "mới" }, unreadable: [] }); // 1 < 3 nhưng không phải bản lùi
+});
+
+test("sau wipeJobs, ô do máy khác ghi lại (version lại từ 1) không bị coi là bản lùi", async () => {
+  const { loadJobs, saveJob, wipeJobs } = await openApp();
+  for (const v of ["1", "2", "3"]) await saveJob("u1", "cv", v);
+  await wipeJobs();
+  const other = await openApp();
+  await other.saveJob("u1", "cv", "từ máy khác");
+  expect(await loadJobs("u1")).toEqual({ data: { cv: "từ máy khác" }, unreadable: [] });
 });
 
 test("hai tài khoản trên cùng máy không dùng chung version", async () => {

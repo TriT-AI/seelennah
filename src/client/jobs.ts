@@ -36,8 +36,12 @@ const STALE_TEXT = "Dữ liệu đã đổi ở máy khác. Đã tải lại, th
  */
 export class StaleJobsError extends Error {
   override name = "UserError";
-  constructor(readonly store: JobStore) {
+  declare readonly store: JobStore;
+  constructor(store: JobStore) {
     super(STALE_TEXT);
+    // `store` chứa dữ liệu đã giải mã (token AI, CV). Không đếm được (non-enumerable) nên JSON.stringify, spread hay
+    // log có cấu trúc của lỗi không bao giờ mang nó đi; chỉ ai đọc `error.store` có chủ ý mới thấy.
+    Object.defineProperty(this, "store", { value: store, enumerable: false });
   }
 }
 export const isStale = (error: unknown): error is StaleJobsError => error instanceof StaleJobsError;
@@ -160,9 +164,17 @@ export async function saveJob<K extends JobSlotName>(userId: string, name: K, va
     if (error instanceof ApiError && error.code === "stale") {
       // Máy khác đã ghi. Đánh dấu TRƯỚC khi tải lại: tải hỏng cũng không mở đường ghi đè. Rồi tải bản mới nhất
       // (và version mới), đưa cho người gọi trong lỗi. Không tự ghi lại thay người dùng.
-      needsReload.set(userId, (needsReload.get(userId) ?? new Set()).add(name));
+      const marks = needsReload.get(userId) ?? new Set<JobSlotName>();
+      needsReload.set(userId, marks.add(name));
       state.outdated = true; // tải lại mà hỏng thì bản đang giữ đã cũ, không được đưa cho người gọi như "mới"
-      throw new StaleJobsError(await fetchStore(userId, key));
+      const previous = { ...state.versions };
+      const store = await fetchStore(userId, key);
+      // Tải lại làm version của MỌI ô mới đi, nên ô nào máy kia đã đổi (đổi, mới có, hoặc mất) cũng phải chặn:
+      // nếu không, người dùng ghi tiếp ô đó bằng giá trị cũ với version mới và đè lên dữ liệu của máy kia.
+      // (Nếu tải lại hỏng thì versions cũ còn nguyên, server tự trả stale cho ô đã đổi.)
+      const fresh = known.get(userId)!.versions;
+      for (const other of NAMES) if (previous[other] !== fresh[other]) marks.add(other);
+      throw new StaleJobsError(store);
     }
     if (error instanceof ApiError && error.code === "full") throw userError("Đã đầy chỗ lưu cho Tìm việc.");
     throw failed(error, "Không lưu được. Kiểm tra mạng rồi thử lại.");
