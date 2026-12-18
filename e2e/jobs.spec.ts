@@ -18,7 +18,11 @@ const AI_URL = "https://ai.example.test/v1";
 const CV = "Nguyễn Bí Mật. Lập trình viên backend, TypeScript và SQL. Làm tại CongTyBIMATCV từ 2019 đến 2023, tại Berlin.";
 const TITLES = "Kỹ sư BIMATCHUCDANH, QA Engineer";
 const ANSWERS = ["BIMATTRALOI một: tôi tự hào về hệ thống thanh toán.", "BIMATTRALOI hai: tôi muốn làm việc nhóm nhỏ."];
-const SECRETS = ["sk-test", "SEELENNAH-FAKE", "ai.example.test", "BIMATCV", "BIMATCHUCDANH", "BIMATTRALOI", "Backend Developer", "thanh toán", "Nguyễn Bí Mật"];
+// Mỗi phần của hồ sơ AI trả về có một dấu riêng (BIMATTOMTAT, BIMATKYNANG, BIMATVUNG): lọt phần nào thì biết ngay phần đó.
+const SECRETS = [
+  "sk-test", "SEELENNAH-FAKE", "ai.example.test", "BIMATCV", "BIMATCHUCDANH", "BIMATTRALOI", "Backend Developer", "thanh toán", "Nguyễn Bí Mật",
+  "BIMATTOMTAT", "BIMATKYNANG", "BIMATVUNG",
+];
 
 // ---------- AI giả ----------
 
@@ -31,9 +35,9 @@ type FakeAi = {
 };
 
 const ANALYSIS = {
-  summary: "Lập trình viên backend ba năm kinh nghiệm, quen TypeScript và SQL.",
+  summary: "Lập trình viên backend BIMATTOMTAT ba năm kinh nghiệm, quen TypeScript và SQL.",
   profile: {
-    titles: ["Backend Developer", "QA Engineer"], skills: ["TypeScript", "SQL"], regions: ["Berlin"],
+    titles: ["Backend Developer", "QA Engineer"], skills: ["TypeScript", "BIMATKYNANG"], regions: ["BIMATVUNG"],
     languages: { de: "B1", en: "C1" }, seniority: "mid", contract: ["vollzeit"], remote: "hybrid", salaryMin: 55000, workAuth: "yes",
   },
 };
@@ -186,7 +190,8 @@ test.describe("hồ sơ Tìm việc", () => {
     await expect(an.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
     await expect(an.getByLabel("Tóm tắt về bạn")).toHaveValue(ANALYSIS.summary);
     await expect(an.getByLabel("Chức danh muốn tìm")).toHaveValue("Backend Developer, QA Engineer");
-    await expect(an.getByLabel("Kỹ năng")).toHaveValue("TypeScript, SQL");
+    await expect(an.getByLabel("Kỹ năng")).toHaveValue("TypeScript, BIMATKYNANG");
+    await expect(an.getByLabel("Nơi muốn làm việc")).toHaveValue("BIMATVUNG");
     await layout(an, testInfo, "profile", "light");
     await an.getByLabel("Chức danh muốn tìm").fill(TITLES);
     const before = (await slotsOf(an)).count;
