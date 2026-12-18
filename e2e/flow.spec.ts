@@ -1,55 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, type Page, type Response, expect, test } from "@playwright/test";
+import { type Page, type Response, expect, test } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
 import { selectable, swipeBack } from "./gestures";
+import { faceId, haveAccount, keepCode, newPhone } from "./phone";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
-
-/** Face ID có nhận ra chủ máy không. Giả trong trang, vì passkey ảo quét sai vài lần là tự khóa hẳn. */
-const faceId = (page: Page, ok: boolean) => page.evaluate((value) => sessionStorage.setItem("face-id", value), ok ? "ok" : "no");
-
-/** Màn chào chỉ có hai nút; người đã có tài khoản chọn cách vào trong một bảng. */
-const haveAccount = (page: Page, way: "Passkey" | "Mã khôi phục") =>
-  page.getByRole("button", { name: "Tôi đã có tài khoản" }).click()
-    .then(() => page.getByRole("dialog").getByRole("button", { name: new RegExp(`^${way}`) }).click());
-
-let phones = 0;
-
-async function newPhone(browser: Browser, position: { latitude: number; longitude: number }) {
-  const context = await browser.newContext({
-    permissions: ["geolocation", "clipboard-read", "clipboard-write"],
-    geolocation: position,
-    // Mỗi máy một địa chỉ mạng, để không dùng chung hạn mức đăng nhập. Cloudflare thật luôn ghi đè header này.
-    extraHTTPHeaders: { "CF-Connecting-IP": `192.0.2.${++phones}` },
-  });
-  await context.clock.install(); // đồng hồ vẫn chạy bình thường, nhưng tua nhanh được thay vì ngồi chờ thật
-  const page = await context.newPage();
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", hasPrf: true, transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
-  });
-  await page.addInitScript(() => {
-    const real = navigator.credentials.get.bind(navigator.credentials);
-    navigator.credentials.get = async (options) => {
-      const asked = JSON.parse(sessionStorage.getItem("asked") ?? "[]");
-      sessionStorage.setItem("asked", JSON.stringify([...asked, options?.mediation ?? "bắt buộc"]));
-      if (sessionStorage.getItem("face-id") === "no") throw new DOMException("", "NotAllowedError");
-      return real(options);
-    };
-  });
-  return page;
-}
-
-async function keepCode(page: Page): Promise<string> {
-  await expect(page.locator(".code li")).toHaveCount(9);
-  const groups = await page.locator(".code li").allTextContents();
-  await page.getByRole("button", { name: "Đã cất" }).click();
-  await page.getByRole("button", { name: "Để sau" }).click();
-  return groups.join("-");
-}
 
 async function signUp(page: Page, name: string): Promise<string> {
   await page.goto("/");
