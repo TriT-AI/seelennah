@@ -6,7 +6,8 @@ import type { Jobs } from "../useJobs";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; initial?: string; onBack: () => void; onDone: () => void };
+/** `onDone(changed)`: `changed` là CV khác bản đã lưu trước đó. */
+type Props = { jobs: Jobs; initial?: string; onBack: () => void; onDone: (changed: boolean) => void };
 
 /** Dán hoặc chọn file CV. Lưu rồi sang bước phân tích. */
 export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
@@ -21,7 +22,7 @@ export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
   const save = () => jobs.run(async () => {
     if (!state.canSave) throw userError(state.problem ?? "Dán CV vào ô trước nhé.");
     await jobs.save("cv", text);
-    onDone();
+    onDone(text !== initial);
   });
 
   return (

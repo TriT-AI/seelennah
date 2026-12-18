@@ -74,6 +74,7 @@ export function useJobs(userId: string): Jobs {
 
   const wipe = useCallback(async () => {
     await wipeJobs();
+    setLoadError(null); // xóa được gọi cả từ màn lỗi "khóa ở máy khác": không còn ô nào thì lần sau tạo khóa mới là đúng
     setStore({ data: {}, unreadable: [] });
   }, []);
 

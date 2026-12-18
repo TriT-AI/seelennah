@@ -9,11 +9,15 @@ import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
 type Answers = { qa: { q: string; a: string }[]; done: boolean };
-type Props = { jobs: Jobs; ai: AiConfig; cv: string; profile: Analysis; answers: Answers | undefined; onBack: () => void; onDone: (note?: string) => void };
+type Props = {
+  jobs: Jobs; ai: AiConfig; cv: string; profile: Analysis; answers: Answers | undefined; onBack: () => void; onDone: (note?: string) => void;
+  /** Lối ra khi AI hỏng mãi: Thử lại không bao giờ được. */
+  onChangeAi: () => void;
+};
 const NO_ROOM = "Chỗ lưu các câu trả lời đã gần đầy nên app dừng hỏi thêm.";
 
 /** AI hỏi từng câu để hiểu bạn hơn. Mỗi câu trả lời được lưu ngay. */
-export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone }: Props) {
+export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChangeAi }: Props) {
   const qa = answers?.qa ?? [];
   const full = qa.length >= MAX_QUESTIONS;
   const crowded = !full && !hasRoom(answers); // chữ có dấu tốn chỗ: không còn đủ để nhận thêm một câu trả lời đáng kể
@@ -45,6 +49,9 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone }: Prop
   }, [qa.length, closed]);
 
   const current = turn && turn.after === qa.length && !closed ? turn.question : null;
+  // Đang chờ AI, hoặc chưa kịp hỏi cho lượt này (lần vẽ đầu, trước khi hiệu ứng chạy). Ngoài lúc đó mà vẫn chưa có câu
+  // hỏi (AI hỏng, hoặc lượt hỏi bị bỏ vì đang lưu dở) thì phải có lối ra, không được treo ở "AI đang nghĩ".
+  const thinking = jobs.busy || asked.current !== qa.length;
   const answer = cleanAnswer(text);
 
   const record = (a: string) => jobs.run(async () => {
@@ -70,7 +77,7 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone }: Prop
         ) : (
           <>
             <div className="card">
-              {current ? <h2 className="jobs__question">{current}</h2> : <p role="status">{(jobs.error || jobs.notice) && !jobs.busy ? "Chưa lấy được câu hỏi." : "AI đang nghĩ câu hỏi…"}</p>}
+              {current ? <h2 className="jobs__question">{current}</h2> : <p role="status">{thinking ? "AI đang nghĩ câu hỏi…" : "Chưa lấy được câu hỏi."}</p>}
             </div>
             {current && (
               <>
@@ -90,10 +97,11 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone }: Prop
                 <button type="button" className="plain" disabled={jobs.busy} onClick={() => void jobs.run(finish)}>Đủ rồi</button>
               </div>
             ) : (
-              (jobs.error || jobs.notice) && !jobs.busy && (
+              !thinking && (
                 <div className="actions">
                   <button type="button" onClick={() => void next()}>Thử lại</button>
-                  <button type="button" className="plain" onClick={onBack}>Để sau</button>
+                  <button type="button" className="secondary" onClick={onChangeAi}>Đổi AI</button>
+                  <button type="button" className="plain" onClick={() => void jobs.run(finish)}>Đủ rồi</button>
                 </div>
               )
             )}

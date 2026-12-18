@@ -14,10 +14,12 @@ type Props = {
   /** Có sẵn hồ sơ: chỉ sửa, không gọi AI. */
   existing?: Analysis;
   onBack: () => void; onDone: () => void; onEditCv?: () => void;
+  /** Lối ra khi AI hỏng mãi (token bị thu hồi, hết hạn mức, model quá nhỏ...): Thử lại không bao giờ được. */
+  onChangeAi?: () => void;
 };
 
 /** Phân tích CV bằng AI (nếu chưa có hồ sơ), rồi cho sửa tóm tắt và hồ sơ gọn trước khi lưu. */
-export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv }: Props) {
+export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv, onChangeAi }: Props) {
   const [draft, setDraft] = useState<Analysis | null>(existing ?? null);
   const started = useRef(false);
 
@@ -41,6 +43,7 @@ export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv }
           <JobsProblem jobs={jobs} />
           <button type="button" disabled={jobs.busy} onClick={() => void analyze()}>Thử lại</button>
           {onEditCv && <button type="button" className="secondary" disabled={jobs.busy} onClick={onEditCv}>Sửa CV</button>}
+          {onChangeAi && <button type="button" className="secondary" disabled={jobs.busy} onClick={onChangeAi}>Đổi AI</button>}
         </div>
       </main>
     );

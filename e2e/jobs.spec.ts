@@ -23,7 +23,12 @@ const SECRETS = ["sk-test", "SEELENNAH-FAKE", "ai.example.test", "BIMATCV", "BIM
 // ---------- AI giả ----------
 
 type Call = { url: string; headers: Record<string, string>; raw: string };
-type FakeAi = { broken: boolean; noQuestions: boolean; calls: Call[]; /** Mọi lần gọi từ đầu tới giờ; `calls` thì test được phép xóa. */ all: Call[] };
+type FakeAi = {
+  broken: boolean; noQuestions: boolean;
+  /** Nhà cung cấp từ chối token (401), như khi token bị thu hồi: server báo lại 502 ai_auth. Thử lại bao nhiêu cũng vậy. */
+  denied: boolean;
+  calls: Call[]; /** Mọi lần gọi từ đầu tới giờ; `calls` thì test được phép xóa. */ all: Call[];
+};
 
 const ANALYSIS = {
   summary: "Lập trình viên backend ba năm kinh nghiệm, quen TypeScript và SQL.",
@@ -35,13 +40,14 @@ const ANALYSIS = {
 
 /** Trả lời đúng khuôn mà src/jobs/prompts.ts đọc được; `broken` thì trả JSON cụt, để thử đường lỗi. */
 async function fakeAi(page: Page): Promise<FakeAi> {
-  const fake: FakeAi = { broken: false, noQuestions: false, calls: [], all: [] };
+  const fake: FakeAi = { broken: false, noQuestions: false, denied: false, calls: [], all: [] };
   await page.route("**/api/ai", async (route) => {
     const request = route.request();
     const raw = request.postData() ?? "";
     const call = { url: request.url(), headers: await request.allHeaders(), raw };
     fake.calls.push(call);
     fake.all.push(call);
+    if (fake.denied) return route.fulfill({ status: 502, json: { error: "ai_auth" } });
     const { messages } = JSON.parse(raw) as { messages: { role: string; content: string }[] };
     const system = messages[0]!.role === "system" ? messages[0]!.content : "";
     let text: string;
@@ -268,6 +274,36 @@ test.describe("hồ sơ Tìm việc", () => {
     await an.getByRole("button", { name: "Đủ rồi" }).click();
     await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
     await an.emulateMedia({ colorScheme: "light" });
+  });
+
+  test("Sửa CV từ màn tổng quan: không đổi gì thì về thẳng; đổi thì AI phân tích lại, xem và sửa trước khi lưu", async () => {
+    await an.getByRole("button", { name: "Sửa CV" }).click();
+    await expect(an.getByRole("heading", { name: "CV của bạn" })).toBeVisible();
+    await expect(cvBox(an)).toHaveValue(CV);
+    fake.calls.length = 0;
+    await an.getByRole("button", { name: "Lưu CV" }).click();
+    await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
+    expect(fake.calls).toHaveLength(0); // CV y như cũ: không gửi lại cho AI
+
+    await an.getByRole("button", { name: "Sửa CV" }).click();
+    await cvBox(an).fill(`${CV} Thêm BIMATCV Rust.`);
+    await an.getByRole("button", { name: "Lưu CV" }).click();
+    await expect(an.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
+    expect(fake.calls.at(-1)!.raw).toContain("Thêm BIMATCV Rust.");
+    // Phân tích mới đè chức danh đã sửa: người dùng thấy và sửa lại trước khi lưu, không bị lưu ngầm.
+    await expect(an.getByLabel("Chức danh muốn tìm")).toHaveValue("Backend Developer, QA Engineer");
+    await an.getByLabel("Chức danh muốn tìm").fill(TITLES);
+    await an.getByRole("button", { name: "Lưu và tiếp tục" }).click();
+    await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
+    await expect(an.getByText(TITLES)).toBeVisible();
+
+    // Đổi CV rồi quay lại giữa chừng: hồ sơ cũ còn nguyên.
+    await an.getByRole("button", { name: "Sửa CV" }).click();
+    await cvBox(an).fill(CV);
+    await an.getByRole("button", { name: "Lưu CV" }).click();
+    await expect(an.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
+    await an.getByRole("button", { name: "Quay lại" }).click();
+    await expect(an.getByText(TITLES)).toBeVisible();
   });
 
   test("đổi máy: máy 2 vào bằng mã khôi phục, thấy đủ dữ liệu, token chỉ hiện 4 ký tự cuối", async ({ browser }) => {
@@ -529,5 +565,99 @@ test("màn chính: một dòng Học và Tìm việc mở bảng chọn, chọn 
   await expect(page.getByRole("heading", { name: "Chào Nam Màn Chính" })).toBeVisible();
   await openApp(page, "Tìm việc");
   await expect(page.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
+  await page.context().close();
+});
+
+// ---------- Lối ra khi AI hỏng mãi, và khi máy không đọc được dữ liệu ----------
+
+test("AI luôn từ chối token: ở bước phân tích và bước hỏi vẫn có Đổi AI, và Đủ rồi thoát được bước hỏi", async ({ browser }, testInfo) => {
+  const { page, fake } = await phone(browser);
+  await signUp(page, "Minh AI Hỏng");
+  await openJobs(page);
+  await connectAi(page);
+  const denied = "AI từ chối token này. Kiểm tra token và quyền của nó.";
+
+  // Bước phân tích: Thử lại không bao giờ được, nên phải có Đổi AI.
+  fake.denied = true;
+  await cvBox(page).fill(CV);
+  await page.getByRole("button", { name: "Lưu CV" }).click();
+  await expect(page.getByRole("heading", { name: "Phân tích CV" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText(denied);
+  await page.getByRole("button", { name: "Thử lại" }).click();
+  await expect(page.getByRole("alert")).toHaveText(denied);
+  await layout(page, testInfo, "analyze-denied", "light");
+  await page.getByRole("button", { name: "Đổi AI" }).click();
+  await expect(page.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
+  // Token mới cũng bị từ chối thì không lưu, vẫn ở đây.
+  await page.getByLabel("Token").fill("sk-test-SEELENNAH-FAKE-5678");
+  await page.getByRole("button", { name: "Thử kết nối" }).click();
+  await expect(page.getByRole("alert")).toHaveText(denied);
+  fake.denied = false;
+  await page.getByRole("button", { name: "Thử kết nối" }).click();
+  // Nối lại được thì quay về đúng bước phân tích, và lần này AI chạy.
+  await expect(page.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
+
+  // Bước hỏi: AI hỏng ngay câu đầu. Không được treo ở "AI đang nghĩ".
+  fake.denied = true;
+  await page.getByRole("button", { name: "Lưu và tiếp tục" }).click();
+  await expect(page.getByRole("heading", { name: "Hỏi thêm" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText(denied);
+  await expect(page.getByText("Chưa lấy được câu hỏi.")).toBeVisible();
+  await layout(page, testInfo, "ask-denied", "light");
+  await layout(page, testInfo, "ask-denied", "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.getByRole("button", { name: "Đổi AI" }).click();
+  await expect(page.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  // Quay lại đúng bước hỏi; AI vẫn hỏng, nên bấm Đủ rồi để xong mà không cần câu nào.
+  await expect(page.getByRole("heading", { name: "Hỏi thêm" })).toBeVisible();
+  await expect(page.getByText("Chưa lấy được câu hỏi.")).toBeVisible();
+  await page.getByRole("button", { name: "Đủ rồi" }).click();
+  await expect(page.getByText("Đã trả lời 0/8 câu hỏi thêm.")).toBeVisible();
+  await page.context().close();
+});
+
+test("máy không đọc được dữ liệu: không ghi gì, nhưng xóa được sau khi hỏi lại, rồi bắt đầu lại", async ({ browser, baseURL }, testInfo) => {
+  const { page } = await phone(browser);
+  await signUp(page, "Hà Ô Hỏng");
+  await openJobs(page);
+  await connectAi(page);
+  await cvBox(page).fill(CV);
+  await page.getByRole("button", { name: "Lưu CV" }).click();
+  await expect(page.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
+
+  // Giả một ô mà máy này không mở được (như ô khóa bằng khóa khác): sửa một ký tự giữa bản mã, đúng version.
+  const { slots } = (await (await page.request.get("/api/jobs/slots")).json()) as { slots: { slot: string; box: string; version: number }[] };
+  expect(slots.length).toBe(2);
+  const row = slots[0]!;
+  const at = Math.floor(row.box.length / 2);
+  const box = row.box.slice(0, at) + (row.box[at] === "A" ? "B" : "A") + row.box.slice(at + 1);
+  const put = await page.request.put(`/api/jobs/slots/${row.slot}`, { data: { box, version: row.version }, headers: { Origin: baseURL! } });
+  expect(put.ok()).toBe(true);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Chào Hà Ô Hỏng" })).toBeVisible();
+  await openJobs(page);
+  await expect(page.getByRole("alert")).toHaveText("Không đọc được dữ liệu Tìm việc trên máy này. Dữ liệu trên server vẫn nguyên.");
+  await layout(page, testInfo, "unreadable", "light");
+
+  // Hỏi lại trước khi xóa, và nói rõ là không khôi phục được. Bấm Không thì chưa mất gì.
+  await page.getByRole("button", { name: "Xóa dữ liệu Tìm việc" }).click();
+  await expect(page.getByRole("heading", { name: "Xóa dữ liệu Tìm việc?" })).toBeVisible();
+  await expect(page.getByText("Không khôi phục được.", { exact: false })).toBeVisible();
+  await expect(page.getByText("không cho bạn xem lại trước khi xóa", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Không" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Không đọc được dữ liệu Tìm việc trên máy này. Dữ liệu trên server vẫn nguyên.");
+  expect((await slotsOf(page)).count).toBe(2);
+
+  await page.getByRole("button", { name: "Xóa dữ liệu Tìm việc" }).click();
+  await page.getByRole("button", { name: "Xóa dữ liệu Tìm việc" }).click();
+  await expect(page.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
+  expect((await slotsOf(page)).count).toBe(0);
+  // Bắt đầu lại được: ô mới ghi bằng khóa của máy này và đọc lại được sau khi tải lại trang.
+  await connectAi(page);
+  await page.reload();
+  await openJobs(page);
+  await expect(page.getByRole("heading", { name: "CV của bạn" })).toBeVisible();
   await page.context().close();
 });
