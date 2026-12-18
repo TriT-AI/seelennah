@@ -1,0 +1,307 @@
+import { beforeEach, expect, test, vi } from "vitest";
+import { ApiError } from "../../src/client/errors";
+import { type Bytes, randomBytes } from "../../src/crypto/encoding";
+import { jobSlot, openJobSlot, sealJobSlot } from "../../src/crypto/jobs";
+
+/**
+ * "Server" trong bộ nhớ: giữ ô và version như src/worker/jobs.ts, đếm từng lời gọi.
+ * Mã hóa là mã thật (src/crypto/jobs.ts), nên các bài đổi ô, sửa byte, tráo người là thật.
+ */
+type Row = { slot: string; box: string; version: number };
+const fake = vi.hoisted(() => ({
+  rows: new Map<string, Row[]>(), // theo userId
+  calls: [] as string[],
+  me: "u1",
+  failGet: false,
+  jobKey: null as Bytes | null,
+  keyError: null as Error | null,
+  putError: null as Error | null,
+}));
+
+vi.mock("../../src/client/jobKey", () => ({
+  ensureJobKey: async () => {
+    if (fake.keyError) throw fake.keyError;
+    return fake.jobKey!;
+  },
+}));
+
+// Kết quả factory không bị vi.resetModules làm mới, nhưng errors.ts thì có (lớp ApiError mới mỗi lần "mở app").
+// Nên ApiError lấy bằng import động lúc ném: luôn là lớp của lần mở app gần nhất, để `instanceof` trong jobs.ts đúng như app thật.
+vi.mock("../../src/client/api", () => {
+  const latest = async () => (await import("../../src/client/errors")).ApiError;
+  return {
+  api: async (method: string, path: string, body?: { box: string; version: number }) => {
+    fake.calls.push(`${method} ${path}`);
+    const rows = fake.rows.get(fake.me) ?? [];
+    fake.rows.set(fake.me, rows);
+    if (method === "GET" && path === "/jobs/slots") {
+      if (fake.failGet) throw new (await latest())(500, "boom");
+      return { slots: structuredClone(rows) };
+    }
+    if (method === "PUT" && path.startsWith("/jobs/slots/")) {
+      if (fake.putError) throw fake.putError;
+      const slot = path.slice("/jobs/slots/".length);
+      const row = rows.find((r) => r.slot === slot);
+      if (!row && body!.version !== 0) throw new (await latest())(409, "stale");
+      if (row && row.version !== body!.version) throw new (await latest())(409, "stale");
+      if (!row && rows.length >= 200) throw new (await latest())(409, "full");
+      if (row) Object.assign(row, { box: body!.box, version: row.version + 1 });
+      else rows.push({ slot, box: body!.box, version: 1 });
+      return { version: (row?.version ?? 1) };
+    }
+    if (method === "DELETE" && path === "/jobs/slots") {
+      fake.rows.set(fake.me, []);
+      return { ok: true };
+    }
+    throw new (await latest())(404, "not_found");
+  },
+  };
+});
+
+const puts = () => fake.calls.filter((c) => c.startsWith("PUT"));
+const rowOf = (slot: string, userId = "u1") => fake.rows.get(userId)!.find((r) => r.slot === slot)!;
+const PROFILE = {
+  summary: "Lập trình viên backend.",
+  profile: {
+    titles: ["Backend Developer"], skills: ["TypeScript"], regions: ["Berlin"], languages: { de: "B2" },
+    seniority: "mid", contract: ["vollzeit"], remote: "hybrid", salaryMin: 55_000, workAuth: "yes",
+  },
+};
+const AI = { url: "https://api.openai.com/v1", token: "sk-test-abc123", model: "gpt-x" };
+const ANSWERS = { qa: [{ q: "Bạn thích gì?", a: "Backend." }], done: false };
+
+/** Mở app: nạp lại module nghĩa là bộ nhớ (version, ô đọc không được) mất như vừa mở trang. */
+async function openApp() {
+  vi.resetModules();
+  return import("../../src/client/jobs");
+}
+
+beforeEach(() => {
+  fake.rows.clear();
+  fake.calls.length = 0;
+  fake.me = "u1";
+  fake.failGet = false;
+  fake.keyError = null;
+  fake.putError = null;
+  fake.jobKey = randomBytes(32);
+});
+
+test("lưu rồi tải lại được", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  await saveJob("u1", "ai", AI);
+  await saveJob("u1", "cv", "CV của tôi");
+  await saveJob("u1", "answers", ANSWERS);
+  await saveJob("u1", "profile", PROFILE as never);
+  await saveJob("u1", "settings", {});
+  const store = await loadJobs("u1");
+  expect(store.unreadable).toEqual([]);
+  expect(store.data).toEqual({ ai: AI, cv: "CV của tôi", answers: ANSWERS, profile: PROFILE, settings: {} });
+});
+
+test("đổi máy (module mới, cùng jobKey) vẫn đọc được", async () => {
+  const a = await openApp();
+  await a.saveJob("u1", "cv", "CV");
+  const b = await openApp();
+  expect((await b.loadJobs("u1")).data.cv).toBe("CV");
+  // và máy mới ghi tiếp được: version lấy từ lần tải
+  await b.saveJob("u1", "cv", "CV mới");
+  expect((await (await openApp()).loadJobs("u1")).data.cv).toBe("CV mới");
+});
+
+test("dữ liệu rỗng: chưa có ô nào, và ô settings rỗng không làm hỏng", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  expect(await loadJobs("u1")).toEqual({ data: {}, unreadable: [] });
+  await saveJob("u1", "settings", {});
+  await saveJob("u1", "cv", "");
+  const store = await loadJobs("u1");
+  expect(store).toEqual({ data: { settings: {}, cv: "" }, unreadable: [] });
+});
+
+test("ô lạ (tên không biết) bị bỏ qua, không thành unreadable", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  await saveJob("u1", "cv", "CV");
+  fake.rows.get("u1")!.push({ slot: "lalalalalalalalalalalaa", box: "x".repeat(60), version: 3 });
+  expect(await loadJobs("u1")).toEqual({ data: { cv: "CV" }, unreadable: [] });
+});
+
+// ---------- Review Focus 4: ô server trả về là dữ liệu không đáng tin ----------
+
+async function seeded() {
+  const app = await openApp();
+  await app.saveJob("u1", "cv", "CV thật");
+  await app.saveJob("u1", "ai", AI);
+  return app;
+}
+
+test("ô của người khác (mã hóa bằng userId khác) -> unreadable, ô còn lại vẫn đọc được", async () => {
+  const { loadJobs, saveJob } = await seeded();
+  const slot = await jobSlot(fake.jobKey!, "cv");
+  rowOf(slot).box = await sealJobSlot(fake.jobKey!, "u2", slot, "CV của kẻ khác");
+  const store = await loadJobs("u1");
+  expect(store.unreadable).toEqual(["cv"]);
+  expect(store.data).toEqual({ ai: AI });
+  fake.calls.length = 0;
+  await expect(saveJob("u1", "cv", "đè")).rejects.toMatchObject({ name: "UserError" });
+  expect(puts()).toEqual([]);
+});
+
+test("ô bị đổi chỗ (bản mã của ô khác) -> unreadable", async () => {
+  const { loadJobs, saveJob } = await seeded();
+  const cv = await jobSlot(fake.jobKey!, "cv"), ai = await jobSlot(fake.jobKey!, "ai");
+  const swap = rowOf(cv).box;
+  rowOf(cv).box = rowOf(ai).box;
+  rowOf(ai).box = swap;
+  const store = await loadJobs("u1");
+  expect([...store.unreadable].sort()).toEqual(["ai", "cv"]);
+  expect(store.data).toEqual({});
+  fake.calls.length = 0;
+  await expect(saveJob("u1", "ai", AI)).rejects.toMatchObject({ name: "UserError" });
+  expect(puts()).toEqual([]);
+});
+
+test("ô bị sửa một byte -> unreadable, ô còn lại vẫn đọc được, ghi bị chặn và không gọi PUT", async () => {
+  const { loadJobs, saveJob } = await seeded();
+  const slot = await jobSlot(fake.jobKey!, "cv");
+  const box = rowOf(slot).box;
+  const mid = Math.floor(box.length / 2);
+  rowOf(slot).box = box.slice(0, mid) + (box[mid] === "A" ? "B" : "A") + box.slice(mid + 1);
+  const store = await loadJobs("u1");
+  expect(store.unreadable).toEqual(["cv"]);
+  expect(store.data).toEqual({ ai: AI });
+  fake.calls.length = 0;
+  await expect(saveJob("u1", "cv", "đè lên")).rejects.toMatchObject({ name: "UserError" });
+  expect(fake.calls).toEqual([]);
+  expect(rowOf(slot).box).toBe(box.slice(0, mid) + (box[mid] === "A" ? "B" : "A") + box.slice(mid + 1)); // server còn nguyên
+  await saveJob("u1", "ai", { ...AI, model: "m2" }); // ô khác vẫn ghi được
+});
+
+test("ô mở được nhưng sai khuôn -> unreadable, không bị ghi đè", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  const key = fake.jobKey!;
+  const put = async (name: Parameters<typeof jobSlot>[1], value: unknown) => {
+    const slot = await jobSlot(key, name);
+    fake.rows.set("u1", [...(fake.rows.get("u1") ?? []), { slot, box: await sealJobSlot(key, "u1", slot, value), version: 1 }]);
+  };
+  await put("ai", { url: "u", token: 5, model: "m" });
+  await put("cv", { không: "phải chuỗi" });
+  await put("answers", { qa: [{ q: "a" }], done: true });
+  await put("profile", { summary: "x", profile: { titles: "sai" } });
+  await put("settings", "không phải đối tượng");
+  const store = await loadJobs("u1");
+  expect([...store.unreadable].sort()).toEqual(["ai", "answers", "cv", "profile", "settings"]);
+  expect(store.data).toEqual({});
+  fake.calls.length = 0;
+  await expect(saveJob("u1", "cv", "đè")).rejects.toMatchObject({ name: "UserError" });
+  expect(puts()).toEqual([]);
+});
+
+test("ô profile thiếu summary, hoặc answers thiếu done -> unreadable", async () => {
+  const { loadJobs } = await openApp();
+  const key = fake.jobKey!;
+  const rows: Row[] = [];
+  for (const [name, value] of [["profile", { profile: PROFILE.profile }], ["answers", { qa: [] }]] as const) {
+    const slot = await jobSlot(key, name);
+    rows.push({ slot, box: await sealJobSlot(key, "u1", slot, value), version: 1 });
+  }
+  fake.rows.set("u1", rows);
+  expect((await loadJobs("u1")).unreadable.sort()).toEqual(["answers", "profile"]);
+});
+
+// ---------- version, 409, kích thước ----------
+
+test("version: ô mới ghi với 0, ghi lại gửi version vừa nhận (không bị stale)", async () => {
+  const { saveJob } = await openApp();
+  await saveJob("u1", "cv", "1");
+  await saveJob("u1", "cv", "2");
+  await saveJob("u1", "cv", "3");
+  expect(rowOf(await jobSlot(fake.jobKey!, "cv")).version).toBe(3);
+  expect(await openJobSlot(fake.jobKey!, "u1", await jobSlot(fake.jobKey!, "cv"), rowOf(await jobSlot(fake.jobKey!, "cv")).box)).toBe("3");
+});
+
+test("saveJob gặp 409 stale: tải lại, ném lời tiếng Việt, lần sau ghi được", async () => {
+  const a = await openApp();
+  await a.saveJob("u1", "cv", "từ máy A");
+  const b = await openApp();
+  await b.loadJobs("u1");
+  await a.saveJob("u1", "cv", "A sửa tiếp"); // version trên server đổi, máy B chưa biết
+  fake.calls.length = 0;
+  await expect(b.saveJob("u1", "cv", "B sửa")).rejects.toThrow("Dữ liệu đã đổi ở máy khác. Đã tải lại, thử lại nhé.");
+  expect(fake.calls).toEqual(["PUT /jobs/slots/" + (await jobSlot(fake.jobKey!, "cv")), "GET /jobs/slots"]);
+  await b.saveJob("u1", "cv", "B sửa lại"); // đã có version mới
+  expect((await b.loadJobs("u1")).data.cv).toBe("B sửa lại");
+});
+
+test("sau 409 stale, ô vừa bị máy kia làm hỏng được ghi nhận là unreadable", async () => {
+  const a = await openApp();
+  await a.saveJob("u1", "cv", "A");
+  const b = await openApp();
+  await b.loadJobs("u1");
+  const slot = await jobSlot(fake.jobKey!, "cv");
+  rowOf(slot).box = await sealJobSlot(fake.jobKey!, "u2", slot, "lạ");
+  rowOf(slot).version++;
+  await expect(b.saveJob("u1", "cv", "B")).rejects.toThrow("Dữ liệu đã đổi ở máy khác");
+  fake.calls.length = 0;
+  await expect(b.saveJob("u1", "cv", "B")).rejects.toMatchObject({ name: "UserError" });
+  expect(puts()).toEqual([]);
+});
+
+test("saveJob gặp 409 full: lời tiếng Việt", async () => {
+  const { saveJob } = await openApp();
+  fake.rows.set("u1", Array.from({ length: 200 }, (_, i) => ({ slot: `s${i}`, box: "x".repeat(60), version: 1 })));
+  await expect(saveJob("u1", "cv", "x")).rejects.toThrow("Đã đầy chỗ lưu cho Tìm việc.");
+});
+
+test("giá trị > 32.000 byte: 'Ô này quá lớn', không gọi PUT", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  await loadJobs("u1");
+  fake.calls.length = 0;
+  await expect(saveJob("u1", "cv", "a".repeat(32_001))).rejects.toThrow("Ô này quá lớn. Rút gọn nội dung rồi thử lại.");
+  expect(fake.calls).toEqual([]);
+});
+
+test("lỗi mạng/server khi ghi: lời chung, không lộ mã lỗi hay nội dung lỗi", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  await loadJobs("u1");
+  for (const failure of [new ApiError(500, "sk-leak-code"), new TypeError("Failed to fetch sk-leak-msg")]) {
+    fake.putError = failure;
+    const err = await saveJob("u1", "cv", "x").catch((e) => e);
+    expect(err).toMatchObject({ name: "UserError" });
+    expect(err.message).not.toMatch(/sk-leak/);
+  }
+});
+
+test("tải ô: lỗi request thì ném userError (không lộ mã), khóa không lấy được thì ném lỗi của khóa", async () => {
+  const { loadJobs } = await openApp();
+  fake.failGet = true;
+  const err = await loadJobs("u1").catch((e) => e);
+  expect(err).toMatchObject({ name: "UserError" });
+  expect(err.message).not.toContain("boom");
+  fake.failGet = false;
+  const { userError } = await import("../../src/client/errors");
+  fake.keyError = userError("Mã khôi phục đã được đổi ở máy khác.");
+  await expect(loadJobs("u1")).rejects.toThrow("Mã khôi phục đã được đổi ở máy khác.");
+  fake.keyError = new Error("kết nối: sk-secret");
+  const e2 = await loadJobs("u1").catch((e) => e);
+  expect(e2).toMatchObject({ name: "UserError" });
+  expect(e2.message).not.toContain("sk-secret");
+});
+
+test("wipeJobs xóa hết và quên version cũ", async () => {
+  const { loadJobs, saveJob, wipeJobs } = await openApp();
+  await saveJob("u1", "cv", "CV");
+  await wipeJobs();
+  expect(fake.calls).toContain("DELETE /jobs/slots");
+  expect(await loadJobs("u1")).toEqual({ data: {}, unreadable: [] });
+  await saveJob("u1", "cv", "mới"); // ô mới lại: version 0, không bị stale
+  expect((await loadJobs("u1")).data.cv).toBe("mới");
+});
+
+test("hai tài khoản trên cùng máy không dùng chung version", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  await saveJob("u1", "cv", "của u1");
+  fake.me = "u2";
+  await saveJob("u2", "cv", "của u2");
+  expect((await loadJobs("u2")).data.cv).toBe("của u2");
+  fake.me = "u1";
+  expect((await loadJobs("u1")).data.cv).toBe("của u1");
+});
