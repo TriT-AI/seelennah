@@ -1,0 +1,46 @@
+import { useRef, useState } from "react";
+import { MAX_CV } from "../../jobs/prompts";
+import { cvState, formatCount, readCvFile } from "../jobsFlow";
+import { userError } from "../errors";
+import type { Jobs } from "../useJobs";
+import { Header } from "./Welcome";
+
+type Props = { jobs: Jobs; initial?: string; onBack: () => void; onDone: () => void };
+
+/** Dán hoặc chọn file CV. Lưu rồi sang bước phân tích. */
+export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
+  const [text, setText] = useState(initial);
+  const picker = useRef<HTMLInputElement>(null);
+  const state = cvState(text);
+
+  const pick = (file: File | undefined) => jobs.run(async () => {
+    if (!file) return;
+    setText(await readCvFile(file));
+  });
+  const save = () => jobs.run(async () => {
+    if (!state.canSave) throw userError(state.problem ?? "Dán CV vào ô trước nhé.");
+    await jobs.save("cv", text);
+    onDone();
+  });
+
+  return (
+    <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <Header title="CV của bạn" onBack={onBack} />
+      <div className="stack">
+        <p>Dán chữ CV vào ô, hoặc chọn file .txt hoặc .md. Chưa đọc được PDF và Word.</p>
+        <label>
+          <span className="visually-hidden">Nội dung CV</span>
+          <textarea className="jobs__cv" rows={12} value={text} onChange={(e) => setText(e.target.value)} placeholder="Dán CV ở đây" spellCheck={false} />
+        </label>
+        <p className={state.tooLong ? "error" : "hint"} role={state.tooLong ? "alert" : undefined}>
+          {formatCount(state.count)}/{formatCount(MAX_CV)}{state.problem && ` · ${state.problem}`}
+        </p>
+        <input ref={picker} className="visually-hidden" type="file" accept=".txt,.md,text/plain,text/markdown" tabIndex={-1} aria-label="Chọn file CV"
+          onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void pick(file); }} />
+        <button type="button" className="secondary" disabled={jobs.busy} onClick={() => picker.current?.click()}>Chọn file .txt hoặc .md</button>
+        {jobs.error && <p className="error" role="alert">{jobs.error}</p>}
+        <button type="submit" disabled={jobs.busy || !state.canSave}>Lưu CV</button>
+      </div>
+    </form>
+  );
+}

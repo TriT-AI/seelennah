@@ -1,0 +1,28 @@
+/* Màn Tìm việc (Jobs, JobsAi, JobsCv, JobsProfile, JobsAsk). Mọi tên lớp bắt đầu bằng jobs để không đè lớp dùng chung. */
+
+/* Ở đầu màn chat: nút Học và nút Việc đứng cạnh nhau. */
+.chat__tools { display: flex; align-items: center; }
+
+/* Ô chọn: giống ô nhập, kèm mũi tên của hệ điều hành. Cỡ chữ ≥ 16px để Safari không tự phóng to. */
+.jobs select { width: 100%; min-height: 54px; padding: 14px 18px; font: inherit; font-size: max(16px, var(--f)); font-weight: 400; color: inherit; background: var(--surface); border: 1px solid transparent; border-radius: 20px; }
+.jobs label > .hint { font-weight: 400; }
+
+.jobs__cv { min-height: 260px; }
+.jobs__question { overflow-wrap: anywhere; }
+/* Chữ do AI viết: giữ xuống dòng, bẻ chữ dài; vẫn là chữ thường trong JSX. */
+.jobs__text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.jobs__lean { gap: 16px; }
+/* Thẻ đã trắng: ô nhập dùng màu nền để còn thấy khung. */
+.jobs__lean input:not([type="checkbox"]), .jobs__lean select { background: var(--bg); }
+.jobs__lean label { gap: 8px; }
+.jobs__group { display: grid; gap: 8px; }
+.jobs__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.jobs__chip { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--soft); font-weight: 600; }
+.jobs__chip input { width: 22px; min-height: 22px; height: 22px; padding: 0; accent-color: var(--accent); }
+
+/* Hồ sơ gọn ở màn tổng quan: nhãn trên, giá trị dưới, để dòng dài không vỡ ở 375px. */
+.jobs__lines { margin: 0; display: grid; gap: 10px; }
+.jobs__lines > div { display: grid; gap: 2px; }
+.jobs__lines dt { color: var(--muted); font-size: calc(var(--f) * 0.88); }
+.jobs__lines dd { margin: 0; overflow-wrap: anywhere; }

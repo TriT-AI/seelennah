@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayOf, runOf } from "../../study/days";
 import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
@@ -18,6 +18,9 @@ import { type Vault, updateVault } from "../vault";
 import { SettingsScreen } from "./Settings";
 import { StudyScreen, todayFor } from "./Study";
 import { Form, Header } from "./Welcome";
+
+// Tìm việc có nhiều màn và lời nhắn AI: chỉ tải khi người dùng mở.
+const JobsScreen = lazy(() => import("./Jobs").then((m) => ({ default: m.JobsScreen })));
 
 type Props = {
   vault: Vault; me: Me; room: { id: string; partnerId: string };
@@ -66,6 +69,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const location = useLocationSharing(connection, room.id);
   const [settings, setSettings] = useState(false);
   const [study, setStudy] = useState(false);
+  const [jobs, setJobs] = useState(false);
   const unread = useUnread(state, room.partnerId, study);
   const store = useStudy(me.userId);
   useHour();
@@ -106,6 +110,14 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       pair={{ partner, location, changeMiss: () => { setSettings(false); changeMiss(); } }} />;
   }
 
+  if (jobs) {
+    return (
+      <Suspense fallback={null}>
+        <JobsScreen userId={me.userId} onBack={() => setJobs(false)} />
+      </Suspense>
+    );
+  }
+
   const runs = { myRun: state.myRun, partnerRun: state.partnerRun };
   if (study) {
     return <StudyScreen store={store} unread={unread} onBack={() => setStudy(false)}
@@ -130,9 +142,12 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   return (
     <main className={`chat chat--${tone}`}>
       <header className="chat__header">
-        <button type="button" className="icon" aria-label={fire?.streak ? `Học, chuỗi ${fire.streak} ngày` : "Học"} onClick={() => setStudy(true)}>
-          {fire?.streak ? <span className="streak" aria-hidden="true"><Flame mood={fire.mood} streak={fire.streak} /><b>{fire.streak}</b></span> : <Icon name="study" />}
-        </button>
+        <div className="chat__tools">
+          <button type="button" className="icon" aria-label={fire?.streak ? `Học, chuỗi ${fire.streak} ngày` : "Học"} onClick={() => setStudy(true)}>
+            {fire?.streak ? <span className="streak" aria-hidden="true"><Flame mood={fire.mood} streak={fire.streak} /><b>{fire.streak}</b></span> : <Icon name="study" />}
+          </button>
+          <button type="button" className="icon" aria-label="Việc" onClick={() => setJobs(true)}><Icon name="briefcase" /></button>
+        </div>
         <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
           mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))}>
           {/* Vòng tròn sáng hay mờ đã cho biết người ấy có đang mở app; chữ dành cho trình đọc màn hình. */}

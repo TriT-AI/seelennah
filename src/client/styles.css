@@ -179,7 +179,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .chat { --mine: var(--warm); --theirs: var(--cool); height: var(--height); display: flex; flex-direction: column; }
 .chat--cool { --mine: var(--cool); --theirs: var(--warm); }
 .chat__header {
-  display: grid; grid-template-columns: 48px 1fr 48px; align-items: center;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 48px; align-items: center;
   /* Vùng an toàn (59–62pt ở máy có Dynamic Island) còn dư vài điểm dưới Island (đáy ở khoảng 48pt): lấn lên 6px cho header gọn.
      Máy cũ chỉ có thanh trạng thái 20pt thì không lấn, kẻo đè lên giờ. */
   padding: calc(2px + max(env(safe-area-inset-top) - 6px, min(env(safe-area-inset-top), 20px))) 10px 6px;

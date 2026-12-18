@@ -14,6 +14,8 @@ import { Header } from "./Welcome";
 
 // Ghép cặp chỉ dùng một lần: tách ra để máy không phải tải thư viện QR mỗi lần mở app.
 const PairScreen = lazy(() => import("./Pair").then((m) => ({ default: m.PairScreen })));
+// Tìm việc có nhiều màn và lời nhắn AI: chỉ tải khi người dùng mở.
+const JobsScreen = lazy(() => import("./Jobs").then((m) => ({ default: m.JobsScreen })));
 
 type Props = { vault: Vault; me: Me; reload: () => Promise<void>; onNewCode: (vault: Vault, code: string) => void };
 
@@ -22,7 +24,7 @@ const daysLeft = (deleteAt: number) => Math.max(1, Math.ceil((deleteAt - Date.no
 
 /** Chưa có cặp. */
 export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
-  const [screen, setScreen] = useState<"home" | "invite" | "join" | "settings" | "study">("home");
+  const [screen, setScreen] = useState<"home" | "invite" | "join" | "settings" | "study" | "jobs">("home");
   const [ask, setAsk] = useState<Ask | null>(null);
   const { busy, error, run } = useAction();
   const store = useStudy(me.userId);
@@ -64,6 +66,13 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
     return <SettingsScreen vault={vault} me={me} reload={reload} onBack={() => setScreen("home")} onNewCode={onNewCode} />;
   }
   if (screen === "study") return <StudyScreen store={store} onBack={() => setScreen("home")} />;
+  if (screen === "jobs") {
+    return (
+      <Suspense fallback={null}>
+        <JobsScreen userId={me.userId} onBack={() => setScreen("home")} />
+      </Suspense>
+    );
+  }
   return (
     <main className="page">
       <Header title={`Chào ${vault.name}`}>
@@ -119,6 +128,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className="link home-study" onClick={() => setScreen("study")}>Học tiếng Đức</button>
+        <button type="button" className="link home-study" onClick={() => setScreen("jobs")}>Tìm việc</button>
       </div>
     </main>
   );
