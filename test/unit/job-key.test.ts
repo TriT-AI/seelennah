@@ -21,18 +21,24 @@ const fakeVault = (disk: Disk) => ({
 });
 
 /** "Server" trong bộ nhớ: chỉ những gì ensureJobKey cần. */
-type Server = { backup: string; version: number; calls: string[]; onPut?: (body: { backup: string; version: number }) => Response | undefined | Promise<Response | undefined> };
+type Server = {
+  backup: string; version: number; calls: string[];
+  /** Ô Tìm việc trên server (GET /api/jobs/slots). Mặc định chưa có ô nào: người mới. */
+  slots: { slot: string; box: string; version: number }[];
+  onPut?: (body: { backup: string; version: number }) => Response | undefined | Promise<Response | undefined>;
+};
 let server: Server;
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 function serve(backup: string, version = 1): Server {
-  server = { backup, version, calls: [] };
+  server = { backup, version, calls: [], slots: [] };
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     server.calls.push(`${method} ${path}`);
     if (method === "GET" && path === "/api/me") {
       return reply(200, { userId: "u", backup: server.backup, backupVersion: server.version, passkeys: [], room: null, frozen: [] });
     }
+    if (method === "GET" && path === "/api/jobs/slots") return reply(200, { slots: server.slots });
     const body = JSON.parse(init!.body as string);
     if (method === "PUT" && (path === "/api/backup" || path === "/api/recovery")) {
       const hooked = await server.onPut?.(body);
@@ -365,4 +371,62 @@ test("bản sao mới hơn đã bỏ trường lạ: vault bỏ theo, không ghi
   const { account } = await device(baseVault({ jobKey: keyA, backupExtra: { old: "bản trước" } }));
   await account.saveEverywhere((v) => ({ ...v, name: "Bình" }));
   expect(await openBackup(server.backup, backupKey)).not.toHaveProperty("old");
+});
+
+// ---------- Không tạo khóa mới khi server đã có ô Tìm việc ----------
+// Mối đe dọa: không ai tấn công, nhưng dữ liệu mất. Bản sao không có jobKey (bản app cũ ghi đè trong lúc deploy, hoặc
+// "Không còn mã" trên máy chưa từng mở Tìm việc), máy này cũng không có khóa, mà server đã có ô khóa bằng khóa thật.
+// Tạo khóa mới thì khóa mới "thắng" trong bản sao, và mọi ô cũ không bao giờ mở được nữa, kể cả từ máy cũ.
+
+const SOME_SLOT = { slot: "a".repeat(22), box: "b".repeat(60), version: 1 };
+const KEY_ELSEWHERE = /Khóa Tìm việc đang ở máy khác/;
+
+test("bản sao và máy đều chưa có jobKey nhưng server đã có ô: không tạo khóa, không ghi bản sao", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey));
+  server.slots = [SOME_SLOT];
+  const { disk, ensureJobKey } = await device(baseVault());
+  await expect(ensureJobKey()).rejects.toMatchObject({ name: "UserError", message: expect.stringMatching(KEY_ELSEWHERE) });
+  expect(server.calls).not.toContain("PUT /api/backup");
+  expect(disk.vault!.jobKey).toBeUndefined();
+  expect(await serverJobKey()).toBeUndefined();
+});
+
+test("bản cũ làm rơi jobKey trong lúc deploy: máy cũ mở lại thì đưa khóa lên, máy mới thử lại thì dùng đúng khóa đó", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey), 2); // bản app cũ vừa ghi bản sao, không có jobKey
+  server.slots = [SOME_SLOT];
+  const fresh = await device(baseVault({ backupVersion: 2 }));
+  await expect(fresh.ensureJobKey()).rejects.toMatchObject({ message: expect.stringMatching(KEY_ELSEWHERE) });
+
+  const old = await device(baseVault({ jobKey: keyA })); // máy cũ vẫn giữ khóa thật trong vault
+  expect(b64(await old.ensureJobKey())).toBe(keyA);
+  expect(await serverJobKey()).toBe(keyA);
+
+  expect(b64(await fresh.ensureJobKey())).toBe(keyA); // cùng phiên: lỗi lần trước không bị giữ lại
+  expect(fresh.disk.vault!.jobKey).toBe(keyA);
+});
+
+test("không còn mã trên máy chưa từng mở Tìm việc: bản sao mới không có jobKey, nhưng không tạo khóa đè lên ô cũ", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, randomBytes(32)), 3); // khóa bằng mã đã mất
+  server.slots = [SOME_SLOT];
+  const { account, ensureJobKey } = await device(null);
+  const { vault } = await account.newRecoveryCode(account.freshVault(null, "u", "An"));
+  expect((await openBackup(server.backup, fromBase64Url(vault.backupKey))).jobKey).toBeUndefined();
+  await expect(ensureJobKey()).rejects.toMatchObject({ message: expect.stringMatching(KEY_ELSEWHERE) });
+  expect((await openBackup(server.backup, fromBase64Url(vault.backupKey))).jobKey).toBeUndefined();
+});
+
+test("server đã có ô và bản sao có khóa: khóa của server vẫn thắng, không cần hỏi ô", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey));
+  server.slots = [SOME_SLOT];
+  const { ensureJobKey } = await device(baseVault({ jobKey: keyB }));
+  expect(b64(await ensureJobKey())).toBe(keyA);
+  expect(server.calls).not.toContain("GET /api/jobs/slots");
+});
+
+test("người mới thật (chưa có ô nào): vẫn tạo khóa, sau khi đã hỏi server", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey));
+  const { ensureJobKey } = await device(baseVault());
+  const key = await ensureJobKey();
+  expect(server.calls).toContain("GET /api/jobs/slots");
+  expect(await serverJobKey()).toBe(b64(key));
 });
