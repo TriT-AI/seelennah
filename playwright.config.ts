@@ -10,9 +10,9 @@ export default defineConfig({
   use: { baseURL },
   workers: 1,
   projects: [
-    { name: "webkit", use: { ...devices["iPhone 15"] }, testIgnore: /flow/ },
+    { name: "webkit", use: { ...devices["iPhone 15"] }, testIgnore: /(flow|jobs)/ },
     // Chỉ Chromium có passkey ảo để test tự động. channel: bản đầy đủ, vì bản rút gọn chặn thông báo.
-    { name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium", viewport: { width: 402, height: 874 } }, testMatch: /flow/ },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium", viewport: { width: 402, height: 874 } }, testMatch: /(flow|jobs)/ },
   ],
   webServer: {
     command: "npm run build && npm run preview:test",
