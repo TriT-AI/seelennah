@@ -6,6 +6,8 @@ export const PATTERN = {
   wrappedKey: /^[\w-]{96}$/, // 72 byte
   credential: /^[\w-]{1,1400}$/,
   backup: /^[\w-]{40,20000}$/,
+  jobSlot: /^[\w-]{22}$/, // 16 byte base64url
+  jobBox: /^[\w-]{40,45000}$/,
   uuid: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
 };
 

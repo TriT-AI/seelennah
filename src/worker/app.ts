@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth } from "./auth";
+import { jobs } from "./jobs";
 import { pairs } from "./pairs";
 import { push } from "./push";
 import { apiHeaders, rateLimit, requireSameOrigin } from "./security";
@@ -14,6 +15,7 @@ app.use("/api/*", rateLimit, bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.j
 
 app.route("/api", auth);
 app.route("/api", push);
+app.route("/api", jobs);
 app.route("/api", pairs);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
