@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { type Page, type Response, expect, test } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
 import { selectable, swipeBack } from "./gestures";
-import { faceId, haveAccount, keepCode, newPhone } from "./phone";
+import { faceId, haveAccount, keepCode, newPhone, openApp } from "./phone";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
@@ -163,7 +163,7 @@ test("vuốt từ mép trái để về chat, từ Cài đặt và từ màn H�
   await an.getByRole("button", { name: "Cài đặt" }).click();
   await swipeBack(an);
   await expect(an.getByLabel("Tin nhắn mới")).toBeVisible();
-  await an.getByRole("button", { name: "Học", exact: true }).click();
+  await openApp(an, "Học tiếng Đức");
   await expect(an.getByRole("heading", { name: /^Học / })).toBeVisible();
   await swipeBack(an);
   await expect(an.getByLabel("Tin nhắn mới")).toBeVisible();
@@ -398,7 +398,7 @@ const listen = (page: Page) => page.evaluate(() => {
 const heard = (page: Page): Promise<number[]> => page.evaluate(() => (window as any).heard.splice(0));
 
 test("học thẻ: tự học, kiểm tra, xong 10 từ thì app thôi nhắc", async () => {
-  await an.getByRole("button", { name: "Học", exact: true }).click();
+  await openApp(an, "Học tiếng Đức");
   await expect(an.getByText("Cùng Bình Bí Danh nhóm lửa nhé")).toBeVisible();
   await expect(an.getByRole("button", { name: "Học 10 từ hôm nay" })).toBeVisible();
   await shot(an, "1-home");
@@ -493,7 +493,7 @@ test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở
   await expect(an.getByRole("button", { name: "Đã chọc ✓" })).toBeDisabled();
   await expect(binh.getByText("🔥 Giữ lửa với mình nha!")).toBeVisible();
 
-  await binh.getByRole("button", { name: "Học", exact: true }).click();
+  await openApp(binh, "Học tiếng Đức");
   await expect(binh.getByText("An Bí Danh xong rồi, chờ bạn đó")).toBeVisible();
   await shot(binh, "9-partner-waits");
   await binh.getByRole("button", { name: "Học 10 từ hôm nay" }).click();
@@ -502,7 +502,7 @@ test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở
   await shot(binh, "10-end-both");
   await binh.getByRole("button", { name: "Xong", exact: true }).click();
   await binh.getByRole("button", { name: "Quay lại" }).click();
-  await expect(binh.getByRole("button", { name: "Học, chuỗi 1 ngày" })).toBeVisible();
+  await expect(binh.getByRole("button", { name: "Ứng dụng, chuỗi 1 ngày" })).toBeVisible();
 
   // An đang xem màn học thì thấy lửa cháy ngay.
   await expect(an.getByText("Xong hôm nay rồi, mai gặp nhé")).toBeVisible();
@@ -547,7 +547,7 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
 
   // Mở lại app vẫn còn, và trên máy không nằm ở dạng đọc được.
   await an.reload();
-  await an.getByRole("button", { name: "Học, chuỗi 1 ngày" }).click();
+  await openApp(an, "Học tiếng Đức");
   await expect(an.getByRole("button", { name: /Gia đình/ })).toContainText(/\d+ trên 1\d\d từ/);
   const saved = await an.evaluate(() => new Promise<object>((done) => {
     const open = indexedDB.open("seelennah");
@@ -568,7 +568,7 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
   // Tắt âm thanh thì nhớ luôn.
   await an.getByRole("button", { name: "Tắt âm thanh" }).click();
   await an.reload();
-  await an.getByRole("button", { name: /^Học,/ }).click();
+  await openApp(an, "Học tiếng Đức");
   await listen(an);
   await an.getByRole("button", { name: /Nhà ở/ }).click();
   await reveal(an);
@@ -599,7 +599,7 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
   const asked: string[] = [];
   an.on("request", (r) => { if (!r.url().startsWith("blob:")) asked.push(r.url()); });
   const packed = an.waitForResponse(/\.bin$/);
-  await an.getByRole("button", { name: /^Học/ }).click();
+  await openApp(an, "Học tiếng Đức");
   expect((await packed).ok()).toBe(true);
   await (await packed).finished();
   await an.getByRole("button", { name: /Mua đồ/ }).click();

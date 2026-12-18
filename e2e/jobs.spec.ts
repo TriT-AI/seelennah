@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, type Page, type TestInfo, expect, test } from "@playwright/test";
-import { haveAccount, keepCode, newPhone } from "./phone";
+import { haveAccount, keepCode, newPhone, openApp } from "./phone";
 
 // Hành trình hồ sơ Tìm việc, và những điều server không bao giờ được thấy.
 // AI là một hàm giả chặn ngay trong trình duyệt (page.route): Worker không gọi được AI thật vì URL phải là https công khai,
@@ -88,7 +88,7 @@ async function secondDevice(browser: Browser, code: string, name: string) {
   return second;
 }
 
-const openJobs = async (page: Page) => page.getByRole("button", { name: "Tìm việc", exact: true }).click();
+const openJobs = (page: Page) => openApp(page, "Tìm việc");
 
 async function connectAi(page: Page) {
   await expect(page.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
@@ -412,9 +412,29 @@ test.describe("CV quá lớn và máy khác vừa đổi", () => {
   });
 });
 
-// ---------- Đầu màn chat có thêm nút Việc ----------
+// ---------- Một icon Ứng dụng: Học và Tìm việc ở sau nó ----------
 
-test("đầu màn chat: nút Học và Việc đủ lớn, không tràn ngang, tên không bị cắt xấu", async ({ browser }, testInfo) => {
+/** Bảng "Ứng dụng" đang mở: đúng hai lựa chọn, mỗi lựa chọn là nút cao ≥ 44px và nằm trọn trong màn. */
+async function expectAppsSheet(page: Page, width: number) {
+  const sheet = page.getByRole("dialog", { name: "Ứng dụng" });
+  await expect(sheet).toBeVisible();
+  // Chờ bảng trượt lên xong rồi mới đo và chụp, không ngủ theo mili giây.
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const choices = sheet.locator("button:not([aria-label=\"Đóng\"])");
+  await expect(choices).toHaveCount(2);
+  await expect(choices.nth(0)).toHaveText(/^Học tiếng Đức/);
+  await expect(choices.nth(1)).toHaveText(/^Tìm việc/);
+  for (const choice of await choices.all()) {
+    const box = (await choice.boundingBox())!;
+    expect(box.height, `${width}px`).toBeGreaterThanOrEqual(44);
+    expect(box.x, `${width}px`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `${width}px`).toBeLessThanOrEqual(width);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  return sheet;
+}
+
+test("đầu màn chat: một nút Ứng dụng, đầu màn đối xứng, bảng chọn Học và Tìm việc", async ({ browser }, testInfo) => {
   const cu = (await phone(browser, false)).page;
   const dung = (await phone(browser, false)).page;
   const name = "Nguyễn Thị Thùy Linh";
@@ -430,38 +450,84 @@ test("đầu màn chat: nút Học và Việc đủ lớn, không tràn ngang, t
   await dung.getByRole("button", { name: "Giống nhau" }).click();
   await expect(cu.getByRole("heading", { name })).toBeVisible();
 
-  for (const width of [375, 440]) {
-    await cu.setViewportSize({ width, height: 844 });
-    await cu.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(0))));
-    const header = cu.locator(".chat__header");
-    const study = cu.getByRole("button", { name: "Học", exact: true });
-    const jobs = cu.getByRole("button", { name: "Việc", exact: true });
-    for (const button of [study, jobs]) {
-      const box = (await button.boundingBox())!;
-      expect(box.height, `${width}px`).toBeGreaterThanOrEqual(44);
-      expect(box.width, `${width}px`).toBeGreaterThanOrEqual(44);
+  // Hai nút riêng của Học và Việc không còn ở đầu màn.
+  await expect(cu.getByRole("button", { name: /^(Học|Việc)/ })).toHaveCount(0);
+
+  for (const scheme of ["light", "dark"] as const) {
+    await cu.emulateMedia({ colorScheme: scheme });
+    for (const width of [375, 440]) {
+      await cu.setViewportSize({ width, height: 844 });
+      await cu.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(0))));
+      const header = cu.locator(".chat__header");
+      const apps = cu.getByRole("button", { name: /^Ứng dụng/ });
+      const settings = cu.getByRole("button", { name: "Cài đặt" });
+      await expect(apps).toHaveCount(1);
+      const [appsBox, settingsBox, stageBox] = await Promise.all([apps.boundingBox(), settings.boundingBox(), cu.locator(".stage").boundingBox()]);
+      for (const box of [appsBox!, settingsBox!]) {
+        expect(box.height, `${width}px`).toBeGreaterThanOrEqual(44);
+        expect(box.width, `${width}px`).toBeGreaterThanOrEqual(44);
+      }
+      expect(await cu.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+      // Đối xứng: cụm ảnh đại diện nằm giữa màn, hai nút cách hai mép bằng nhau.
+      expect(Math.abs(stageBox!.x + stageBox!.width / 2 - width / 2), `tâm cụm ảnh đại diện ở ${width}px`).toBeLessThanOrEqual(2);
+      expect(Math.abs(appsBox!.x - (width - settingsBox!.x - settingsBox!.width)), `hai nút cách mép ở ${width}px`).toBeLessThanOrEqual(2);
+
+      // Tên nằm giữa hai nút, không đè lên nút nào, và nếu bị cắt thì cắt bằng dấu "…" chứ không mất hẳn.
+      const title = cu.locator(".stage h1");
+      const titleBox = (await title.boundingBox())!;
+      expect(titleBox.x).toBeGreaterThanOrEqual(appsBox!.x + appsBox!.width);
+      expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(settingsBox!.x);
+      expect(titleBox.width).toBeGreaterThanOrEqual(100);
+      if (!(await title.evaluate((el) => el.scrollWidth <= el.clientWidth))) expect(await title.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+      if (width === 375) await cu.screenshot({ path: testInfo.outputPath(`chat-header-${scheme}-375.png`), clip: { x: 0, y: 0, width, height: 120 } });
+
+      await apps.click();
+      await expectAppsSheet(cu, width);
+      if (width === 375) await cu.screenshot({ path: testInfo.outputPath(`apps-sheet-${scheme}-375.png`) });
+      await cu.getByRole("dialog", { name: "Ứng dụng" }).getByRole("button", { name: "Đóng" }).click();
+      await expect(cu.getByRole("dialog")).toHaveCount(0);
     }
-    expect(await cu.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-
-    // Tên nằm giữa hai cụm nút, không đè lên nút nào, và nếu bị cắt thì cắt bằng dấu "…" chứ không mất hẳn.
-    const title = cu.locator(".stage h1");
-    const [titleBox, toolsBox, settingsBox] = await Promise.all([title.boundingBox(), cu.locator(".chat__tools").boundingBox(), cu.getByRole("button", { name: "Cài đặt" }).boundingBox()]);
-    expect(titleBox!.x).toBeGreaterThanOrEqual(toolsBox!.x + toolsBox!.width);
-    expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(settingsBox!.x);
-    expect(titleBox!.width).toBeGreaterThanOrEqual(100);
-    const fits = await title.evaluate((el) => el.scrollWidth <= el.clientWidth);
-    if (!fits) expect(await title.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
-    await cu.screenshot({ path: testInfo.outputPath(`chat-header-${width}.png`) });
   }
+  await cu.emulateMedia({ colorScheme: "light" });
+  await cu.setViewportSize({ width: 390, height: 844 });
 
-  // Nút Việc mở đúng màn Tìm việc rồi quay lại chat.
-  await jobsButton(cu).click();
+  // Chọn Tìm việc mở đúng màn rồi quay lại chat; chọn Học cũng vậy.
+  await openApp(cu, "Tìm việc");
   await expect(cu.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
+  await cu.getByRole("button", { name: "Quay lại" }).click();
+  await expect(cu.getByRole("heading", { name })).toBeVisible();
+  await openApp(cu, "Học tiếng Đức");
+  await expect(cu.getByRole("heading", { name: /^Học / })).toBeVisible();
   await cu.getByRole("button", { name: "Quay lại" }).click();
   await expect(cu.getByRole("heading", { name })).toBeVisible();
   await cu.context().close();
   await dung.context().close();
 });
 
-const jobsButton = (page: Page) => page.getByRole("button", { name: "Việc", exact: true });
+test("màn chính: một dòng Học và Tìm việc mở bảng chọn, chọn được cả hai", async ({ browser }, testInfo) => {
+  const page = (await phone(browser, false)).page;
+  await signUp(page, "Nam Màn Chính");
+  await expect(page.getByRole("button", { name: /^(Học tiếng Đức|Tìm việc)/ })).toHaveCount(0);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const width of [375, 440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.getByRole("button", { name: "Học và Tìm việc" }).click();
+      await expectAppsSheet(page, width);
+      if (width === 375) await page.screenshot({ path: testInfo.outputPath(`home-apps-sheet-${scheme}-375.png`) });
+      await page.getByRole("dialog", { name: "Ứng dụng" }).getByRole("button", { name: "Đóng" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await openApp(page, "Học tiếng Đức");
+  await expect(page.getByRole("heading", { name: /^Học / })).toBeVisible();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  await expect(page.getByRole("heading", { name: "Chào Nam Màn Chính" })).toBeVisible();
+  await openApp(page, "Tìm việc");
+  await expect(page.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
+  await page.context().close();
+});

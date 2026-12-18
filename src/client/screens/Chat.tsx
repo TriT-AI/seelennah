@@ -4,8 +4,8 @@ import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { CUSTOM, MISS, type Miss, cleanPhrase, missText, saveMiss, savedMiss } from "../miss";
+import { AppsSheet } from "../AppsSheet";
 import { FaceIdPrompt } from "../FaceId";
-import { Flame } from "../Flame";
 import { Icon } from "../Icon";
 import { Orbs, type Tone, other, toneOf } from "../Orbs";
 import { isActive, subscribe } from "../lock";
@@ -77,7 +77,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   useEffect(() => connection.setRun(run), [connection, run?.from, run?.to]);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
-  const [sheet, setSheet] = useState<"none" | "distance" | "miss" | "changeMiss" | "tampered">("none");
+  const [sheet, setSheet] = useState<"none" | "apps" | "distance" | "miss" | "changeMiss" | "tampered">("none");
   const [phrase, setPhrase] = useState(vault.missPhrase ?? "");
   const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
   const [missTip, setMissTip] = useState(false);
@@ -142,12 +142,10 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   return (
     <main className={`chat chat--${tone}`}>
       <header className="chat__header">
-        <div className="chat__tools">
-          <button type="button" className="icon" aria-label={fire?.streak ? `Học, chuỗi ${fire.streak} ngày` : "Học"} onClick={() => setStudy(true)}>
-            {fire?.streak ? <span className="streak" aria-hidden="true"><Flame mood={fire.mood} streak={fire.streak} /><b>{fire.streak}</b></span> : <Icon name="study" />}
-          </button>
-          <button type="button" className="icon" aria-label="Việc" onClick={() => setJobs(true)}><Icon name="briefcase" /></button>
-        </div>
+        <button type="button" className="icon apps-btn" aria-label={fire?.streak ? `Ứng dụng, chuỗi ${fire.streak} ngày` : "Ứng dụng"} onClick={() => setSheet("apps")}>
+          <Icon name="apps" />
+          {fire?.streak ? <b className="apps-btn__badge" aria-hidden="true">{fire.streak}</b> : null}
+        </button>
         <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
           mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))}>
           {/* Vòng tròn sáng hay mờ đã cho biết người ấy có đang mở app; chữ dành cho trình đọc màn hình. */}
@@ -177,6 +175,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
           <p>Hãy tắt app rồi mở lại. Nếu vẫn còn cảnh báo, hỏi {partner} xem tin có khớp không, và đừng nhắn chuyện quan trọng cho tới khi rõ.</p>
         </Sheet>
       )}
+      {sheet === "apps" && <AppsSheet streak={fire?.streak} onClose={() => setSheet("none")}
+        onPick={(app) => { setSheet("none"); if (app === "study") setStudy(true); else setJobs(true); }} />}
       {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
       {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
         onWrite={() => { setSheet("none"); setWriting("send"); }}

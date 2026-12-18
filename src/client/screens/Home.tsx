@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
+import { AppsSheet } from "../AppsSheet";
 import { type Ask, AskScreen } from "../Ask";
 import { FaceIdPrompt } from "../FaceId";
 import { type Me, api } from "../api";
@@ -26,6 +27,7 @@ const daysLeft = (deleteAt: number) => Math.max(1, Math.ceil((deleteAt - Date.no
 export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
   const [screen, setScreen] = useState<"home" | "invite" | "join" | "settings" | "study" | "jobs">("home");
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [apps, setApps] = useState(false);
   const { busy, error, run } = useAction();
   const store = useStudy(me.userId);
   useHour();
@@ -127,9 +129,9 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
           </>
         )}
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="button" className="link home-study" onClick={() => setScreen("study")}>Học tiếng Đức</button>
-        <button type="button" className="link home-study" onClick={() => setScreen("jobs")}>Tìm việc</button>
+        <button type="button" className="link home-study" onClick={() => setApps(true)}>Học và Tìm việc</button>
       </div>
+      {apps && <AppsSheet onClose={() => setApps(false)} onPick={(app) => { setApps(false); setScreen(app); }} />}
     </main>
   );
 }
