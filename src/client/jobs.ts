@@ -2,7 +2,7 @@ import { jobSlot, type JobSlotName, openJobSlot, sealJobSlot } from "../crypto/j
 import type { Analysis, Qa } from "../jobs/prompts";
 import { parseLeanProfile } from "../jobs/profile";
 import { api } from "./api";
-import { ApiError, userError } from "./errors";
+import { ApiError, errorText, userError } from "./errors";
 import { ensureJobKey } from "./jobKey";
 
 export type AiConfig = { url: string; token: string; model: string };
@@ -17,10 +17,36 @@ export type JobStore = { data: JobData; unreadable: JobSlotName[] };
 
 const NAMES: JobSlotName[] = ["ai", "cv", "answers", "profile", "settings"];
 
-/** Phiên bản từng ô theo lần tải gần nhất, và những ô không được phép ghi đè. */
-type Known = { versions: Partial<Record<JobSlotName, number>>; unreadable: JobSlotName[] };
+/**
+ * Trạng thái lần tải gần nhất: version từng ô, các ô không được ghi đè, và bản dữ liệu đã tải.
+ * `highest` là version cao nhất từng thấy trong phiên trang này (kể cả lần ghi của chính mình).
+ */
+type Known = { versions: Partial<Record<JobSlotName, number>>; highest: Partial<Record<JobSlotName, number>>; unreadable: JobSlotName[]; store: JobStore; outdated?: true };
 // Theo từng tài khoản: hai tài khoản đăng nhập lần lượt trên cùng máy không được dùng nhầm version của nhau.
 const known = new Map<string, Known>();
+// Ô vừa bị 409 `stale` và người gọi CHƯA tải lại: ghi tiếp sẽ đè dữ liệu của máy kia bằng giá trị cũ, nên bị chặn
+// (không gọi mạng) cho tới khi `loadJobs` chạy xong. Chỉ `loadJobs` xóa dấu, không phải việc tải ngầm trong saveJob.
+const needsReload = new Map<string, Set<JobSlotName>>();
+
+const STALE_TEXT = "Dữ liệu đã đổi ở máy khác. Đã tải lại, thử lại nhé.";
+
+/**
+ * Lỗi 409 `stale`: mang theo bản dữ liệu vừa tải lại. Người gọi PHẢI thay dữ liệu đang hiện bằng `store`
+ * (rồi để người dùng gộp và ghi lại), không được ghi lại giá trị cũ. `name` là "UserError" nên errorText hiện câu này.
+ */
+export class StaleJobsError extends Error {
+  override name = "UserError";
+  constructor(readonly store: JobStore) {
+    super(STALE_TEXT);
+  }
+}
+export const isStale = (error: unknown): error is StaleJobsError => error instanceof StaleJobsError;
+
+const copy = (store: JobStore): JobStore => structuredClone(store);
+
+/** Lỗi gọi API -> userError. Hết phiên đăng nhập (401) dùng đúng câu của errorText, không đổ cho mạng. */
+const failed = (error: unknown, fallback: string) =>
+  userError(error instanceof ApiError && error.code === "unauthorized" ? errorText(error) : fallback);
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -61,16 +87,27 @@ async function fetchStore(userId: string, key: Awaited<ReturnType<typeof ensureJ
   let slots: { slot: string; box: string; version: number }[];
   try {
     ({ slots } = await api<{ slots: { slot: string; box: string; version: number }[] }>("GET", "/jobs/slots"));
-  } catch {
-    throw userError("Không tải được dữ liệu Tìm việc. Kiểm tra mạng rồi thử lại.");
+  } catch (error) {
+    throw failed(error, "Không tải được dữ liệu Tìm việc. Kiểm tra mạng rồi thử lại.");
   }
+  const before = known.get(userId);
   const byId = new Map(slots.map((s) => [s.slot, s]));
   const data: Record<string, unknown> = {};
-  const state: Known = { versions: {}, unreadable: [] };
+  const store: JobStore = { data: {}, unreadable: [] };
+  const state: Known = { versions: {}, highest: { ...before?.highest }, unreadable: [], store };
   for (const name of NAMES) {
     const row = byId.get(await jobSlot(key, name));
     if (!row) continue; // ô chưa có: bỏ trống, ghi lần đầu với version 0. Slot lạ (không khớp tên nào) không bao giờ được tra tới.
     state.versions[name] = row.version;
+    // Server trả bản có version THẤP hơn đã thấy trong phiên này: có thể là bản cũ được đưa lại (AEAD không phát hiện,
+    // vì bản cũ vẫn là hộp hợp lệ). Coi như không đọc được và không ghi đè. Lùi giữa các phiên (mở app lại) thì
+    // không phát hiện được: đã ghi chú để đưa vào docs/learning.
+    const seen = state.highest[name];
+    if (seen !== undefined && row.version < seen) {
+      state.unreadable.push(name);
+      continue;
+    }
+    state.highest[name] = row.version;
     try {
       const value = SHAPES[name](await openJobSlot(key, userId, row.slot, row.box));
       if (value === undefined) throw new Error("shape");
@@ -79,13 +116,17 @@ async function fetchStore(userId: string, key: Awaited<ReturnType<typeof ensureJ
       state.unreadable.push(name);
     }
   }
+  store.data = data as JobData;
+  store.unreadable = [...state.unreadable];
   known.set(userId, state);
-  return { data: data as JobData, unreadable: [...state.unreadable] };
+  return copy(store);
 }
 
 /** Đọc mọi ô. Ô không mở được hoặc sai khuôn được ghi vào `unreadable`, không ném lỗi. */
 export async function loadJobs(userId: string): Promise<JobStore> {
-  return fetchStore(userId, await getKey());
+  const store = await fetchStore(userId, await getKey());
+  needsReload.delete(userId); // người gọi đã cầm dữ liệu mới: các ô từng bị stale ghi được trở lại
+  return store;
 }
 
 /**
@@ -94,6 +135,11 @@ export async function loadJobs(userId: string): Promise<JobStore> {
  */
 export async function saveJob<K extends JobSlotName>(userId: string, name: K, value: JobData[K]): Promise<void> {
   const key = await getKey();
+  if (needsReload.get(userId)?.has(name)) {
+    const current = known.get(userId);
+    if (current && !current.outdated) throw new StaleJobsError(copy(current.store));
+    throw userError("Dữ liệu đã đổi ở máy khác. Hãy tải lại rồi thử lại nhé.");
+  }
   const state = known.get(userId) ?? (await fetchStore(userId, key), known.get(userId)!);
   if (state.unreadable.includes(name)) {
     throw userError("Ô này đang có dữ liệu mà máy không đọc được. Để tránh mất dữ liệu, Seelennah không ghi đè lên nó.");
@@ -109,15 +155,17 @@ export async function saveJob<K extends JobSlotName>(userId: string, name: K, va
   try {
     const { version } = await api<{ version: number }>("PUT", `/jobs/slots/${slot}`, { box, version: state.versions[name] ?? 0 });
     state.versions[name] = version;
+    state.highest[name] = version;
   } catch (error) {
     if (error instanceof ApiError && error.code === "stale") {
-      // Máy khác đã ghi: lấy bản mới nhất (và version mới) để lần sau ghi đúng. Không tự ghi lại thay người dùng.
-      known.delete(userId);
-      await fetchStore(userId, key).catch(() => undefined);
-      throw userError("Dữ liệu đã đổi ở máy khác. Đã tải lại, thử lại nhé.");
+      // Máy khác đã ghi. Đánh dấu TRƯỚC khi tải lại: tải hỏng cũng không mở đường ghi đè. Rồi tải bản mới nhất
+      // (và version mới), đưa cho người gọi trong lỗi. Không tự ghi lại thay người dùng.
+      needsReload.set(userId, (needsReload.get(userId) ?? new Set()).add(name));
+      state.outdated = true; // tải lại mà hỏng thì bản đang giữ đã cũ, không được đưa cho người gọi như "mới"
+      throw new StaleJobsError(await fetchStore(userId, key));
     }
     if (error instanceof ApiError && error.code === "full") throw userError("Đã đầy chỗ lưu cho Tìm việc.");
-    throw userError("Không lưu được. Kiểm tra mạng rồi thử lại.");
+    throw failed(error, "Không lưu được. Kiểm tra mạng rồi thử lại.");
   }
 }
 
@@ -125,8 +173,9 @@ export async function saveJob<K extends JobSlotName>(userId: string, name: K, va
 export async function wipeJobs(): Promise<void> {
   try {
     await api("DELETE", "/jobs/slots");
-  } catch {
-    throw userError("Không xóa được dữ liệu Tìm việc. Kiểm tra mạng rồi thử lại.");
+  } catch (error) {
+    throw failed(error, "Không xóa được dữ liệu Tìm việc. Kiểm tra mạng rồi thử lại.");
   }
   known.clear();
+  needsReload.clear();
 }

@@ -16,6 +16,8 @@ const fake = vi.hoisted(() => ({
   jobKey: null as Bytes | null,
   keyError: null as Error | null,
   putError: null as Error | null,
+  getError: null as Error | null,
+  deleteError: null as Error | null,
 }));
 
 vi.mock("../../src/client/jobKey", () => ({
@@ -35,6 +37,7 @@ vi.mock("../../src/client/api", () => {
     const rows = fake.rows.get(fake.me) ?? [];
     fake.rows.set(fake.me, rows);
     if (method === "GET" && path === "/jobs/slots") {
+      if (fake.getError) throw fake.getError;
       if (fake.failGet) throw new (await latest())(500, "boom");
       return { slots: structuredClone(rows) };
     }
@@ -50,6 +53,7 @@ vi.mock("../../src/client/api", () => {
       return { version: (row?.version ?? 1) };
     }
     if (method === "DELETE" && path === "/jobs/slots") {
+      if (fake.deleteError) throw fake.deleteError;
       fake.rows.set(fake.me, []);
       return { ok: true };
     }
@@ -83,6 +87,8 @@ beforeEach(() => {
   fake.failGet = false;
   fake.keyError = null;
   fake.putError = null;
+  fake.getError = null;
+  fake.deleteError = null;
   fake.jobKey = randomBytes(32);
 });
 
@@ -218,17 +224,65 @@ test("version: ô mới ghi với 0, ghi lại gửi version vừa nhận (khôn
   expect(await openJobSlot(fake.jobKey!, "u1", await jobSlot(fake.jobKey!, "cv"), rowOf(await jobSlot(fake.jobKey!, "cv")).box)).toBe("3");
 });
 
-test("saveJob gặp 409 stale: tải lại, ném lời tiếng Việt, lần sau ghi được", async () => {
+const STALE = "Dữ liệu đã đổi ở máy khác. Đã tải lại, thử lại nhé.";
+
+/**
+ * Hai "máy" dùng chung server giả. `a` mở sau cùng (fake ném ApiError của lần mở gần nhất, nên máy bị 409 phải là lần mở sau cùng):
+ * máy kia (`other`) mở trước, ghi dữ liệu mới vào server sau khi `a` đã tải.
+ */
+async function staleScenario() {
+  const other = await openApp();
+  await other.saveJob("u1", "cv", "bản đầu");
   const a = await openApp();
-  await a.saveJob("u1", "cv", "từ máy A");
-  const b = await openApp();
-  await b.loadJobs("u1");
-  await a.saveJob("u1", "cv", "A sửa tiếp"); // version trên server đổi, máy B chưa biết
+  await a.loadJobs("u1");
+  await other.saveJob("u1", "cv", "bản MỚI của máy kia"); // server đổi, a chưa biết
+  return a;
+}
+const serverCv = async () => openJobSlot(fake.jobKey!, "u1", await jobSlot(fake.jobKey!, "cv"), rowOf(await jobSlot(fake.jobKey!, "cv")).box);
+
+test("saveJob gặp 409 stale: tải lại, ném lời tiếng Việt, lỗi mang theo dữ liệu mới của máy kia", async () => {
+  const a = await staleScenario();
   fake.calls.length = 0;
-  await expect(b.saveJob("u1", "cv", "B sửa")).rejects.toThrow("Dữ liệu đã đổi ở máy khác. Đã tải lại, thử lại nhé.");
+  const err = await a.saveJob("u1", "cv", "bản cũ của A").catch((e) => e);
+  expect(err).toMatchObject({ name: "UserError", message: STALE });
+  expect(a.isStale(err)).toBe(true);
+  expect(err.store).toEqual({ data: { cv: "bản MỚI của máy kia" }, unreadable: [] });
   expect(fake.calls).toEqual(["PUT /jobs/slots/" + (await jobSlot(fake.jobKey!, "cv")), "GET /jobs/slots"]);
-  await b.saveJob("u1", "cv", "B sửa lại"); // đã có version mới
-  expect((await b.loadJobs("u1")).data.cv).toBe("B sửa lại");
+});
+
+test("sau stale, thử lại ngay bằng giá trị cũ: ném lỗi, KHÔNG gọi mạng, dữ liệu máy kia còn nguyên; loadJobs xong mới ghi được", async () => {
+  const a = await staleScenario();
+  await a.saveJob("u1", "cv", "bản cũ của A").catch(() => undefined);
+  fake.calls.length = 0;
+  const again = await a.saveJob("u1", "cv", "bản cũ của A").catch((e) => e);
+  expect(again).toMatchObject({ name: "UserError", message: STALE });
+  expect(a.isStale(again)).toBe(true);
+  expect(again.store.data.cv).toBe("bản MỚI của máy kia");
+  expect(fake.calls).toEqual([]);
+  expect(await serverCv()).toBe("bản MỚI của máy kia");
+
+  expect((await a.loadJobs("u1")).data.cv).toBe("bản MỚI của máy kia"); // người dùng đã thấy dữ liệu mới
+  await a.saveJob("u1", "cv", "bản gộp");
+  expect(await serverCv()).toBe("bản gộp");
+});
+
+test("dấu 'cần tải lại' chỉ chặn đúng ô đó, và vẫn còn nếu lần tải lại sau stale hỏng", async () => {
+  const a = await staleScenario();
+  fake.failGet = true; // 409 xong, GET tải lại hỏng
+  const first = await a.saveJob("u1", "cv", "bản cũ của A").catch((e) => e);
+  expect(first).toMatchObject({ name: "UserError" });
+  fake.failGet = false;
+  fake.calls.length = 0;
+  // Dù không có dữ liệu mới trong tay, ghi lại ô cv vẫn bị chặn, không gọi mạng.
+  const blocked = await a.saveJob("u1", "cv", "bản cũ của A").catch((e) => e);
+  expect(blocked).toMatchObject({ name: "UserError" });
+  expect(a.isStale(blocked)).toBe(false); // không có bản mới để đưa, và không giả vờ có
+  expect(fake.calls).toEqual([]);
+  expect(await serverCv()).toBe("bản MỚI của máy kia");
+  await a.saveJob("u1", "settings", {}); // ô khác không bị ảnh hưởng
+  await a.loadJobs("u1");
+  await a.saveJob("u1", "cv", "bản gộp");
+  expect(await serverCv()).toBe("bản gộp");
 });
 
 test("sau 409 stale, ô vừa bị máy kia làm hỏng được ghi nhận là unreadable", async () => {
@@ -304,4 +358,49 @@ test("hai tài khoản trên cùng máy không dùng chung version", async () =>
   expect((await loadJobs("u2")).data.cv).toBe("của u2");
   fake.me = "u1";
   expect((await loadJobs("u1")).data.cv).toBe("của u1");
+});
+
+// ---------- server trả bản cũ hơn trong cùng phiên ----------
+
+test("server trả ô với version thấp hơn đã thấy trong phiên này -> unreadable, không ghi đè", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  await saveJob("u1", "cv", "v1");
+  await saveJob("u1", "cv", "v2");
+  await saveJob("u1", "ai", AI);
+  const slot = await jobSlot(fake.jobKey!, "cv");
+  // Server "lùi" ô cv về bản v1 (hộp thật, ký đúng, nhưng cũ): AEAD không phát hiện được, chỉ version mới lộ ra.
+  const old = { box: await sealJobSlot(fake.jobKey!, "u1", slot, "v1"), version: 1 };
+  Object.assign(rowOf(slot), old);
+  const store = await loadJobs("u1");
+  expect(store.unreadable).toEqual(["cv"]);
+  expect(store.data).toEqual({ ai: AI });
+  fake.calls.length = 0;
+  await expect(saveJob("u1", "cv", "đè")).rejects.toMatchObject({ name: "UserError" });
+  expect(puts()).toEqual([]);
+});
+
+test("version bằng hoặc cao hơn đã thấy thì bình thường", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  await saveJob("u1", "cv", "v1");
+  expect((await loadJobs("u1")).unreadable).toEqual([]);
+  await saveJob("u1", "cv", "v2");
+  expect((await loadJobs("u1")).data.cv).toBe("v2");
+});
+
+// ---------- hết phiên đăng nhập ----------
+
+test("401 unauthorized: dùng đúng câu của errorText, không nói 'kiểm tra mạng'", async () => {
+  const { loadJobs, saveJob, wipeJobs } = await openApp();
+  const { ApiError: Api } = await import("../../src/client/errors");
+  const { errorText } = await import("../../src/client/errors");
+  const text = errorText(new Api(401, "unauthorized"));
+  fake.getError = new Api(401, "unauthorized");
+  await expect(loadJobs("u1")).rejects.toMatchObject({ name: "UserError", message: text });
+  fake.getError = null;
+  await loadJobs("u1");
+  fake.putError = new Api(401, "unauthorized");
+  await expect(saveJob("u1", "cv", "x")).rejects.toMatchObject({ name: "UserError", message: text });
+  fake.putError = null;
+  fake.deleteError = new Api(401, "unauthorized");
+  await expect(wipeJobs()).rejects.toMatchObject({ name: "UserError", message: text });
 });
