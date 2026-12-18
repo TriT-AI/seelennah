@@ -6,7 +6,7 @@ Bạn là một task chạy theo lịch trên cloud. Không có ai ngồi cạnh
 
 ## Luật cứng (không có ngoại lệ)
 
-1. **Không merge, không deploy.** Vào `main` là lên thẳng bản thật. Không chạy `npm run deploy`, `npm run release`, `wrangler deploy`, hay bất kỳ lệnh nào chạm `--remote`.
+1. **Không merge, không deploy.** Vào `main` là lên thẳng bản thật. Cũng không approve PR, không gọi `gh api` tới `/merge`, `/reviews`, `/rulesets` hay `/protection`, không dùng `--admin`. Các task chạy bằng tài khoản GitHub của chủ dự án, nên GitHub không chặn được chúng: luật này là thứ chặn. Chỉ chủ dự án, hoặc Claude Code trên máy của họ xin phép từng lệnh, được merge. Không chạy `npm run deploy`, `npm run release`, `wrangler deploy`, hay bất kỳ lệnh nào chạm `--remote`.
 2. **Không đẩy thẳng lên `main`.** Mỗi lần chạy làm trên nhánh mới, tên `claude/<task>-<YYYY-MM-DD>`, rồi mở PR.
 3. **Mỗi lần chạy tối đa 1 PR.** Mỗi PR chỉ làm một việc. Diff code (không tính test) nên dưới khoảng 200 dòng. To hơn thì chia nhỏ, và chỉ làm phần đầu.
 4. **Ghi việc vào `backlog.md` đúng phần.** Việc bình thường thì ghi vào **Đã duyệt**. Việc thuộc vùng nhạy cảm (xem đầu `backlog.md`) thì ghi vào **Cần chủ dự án duyệt**. Không bao giờ tự thêm chữ `(chủ dự án duyệt)`. Mỗi mục viết bằng lời của bạn, chỉ nói vấn đề và bằng chứng. Không chép nguyên văn từ web, không chép code.
