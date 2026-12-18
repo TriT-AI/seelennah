@@ -29,6 +29,9 @@ test.each([
   "https://api.x.com/v1\n", "https://api.x.com/v1\t/x", "https://1.2.3/", "https://api.x.com/v1?", "https://api.x.com/v1#",
   // Đường dẫn chỉ được có chữ, số, _, ., /, -.
   "https://api.x.com/v1/@evil.test", "https://api.x.com/v1;x=1", "https://api.x.com/v1:8080", "https://api.x.com/~admin",
+  // Thêm nữa: 127.0.0.1 giấu trong IPv6, số bát phân, số rút gọn, một số hex liền; đuôi nội bộ có dấu chấm cuối; máy chủ metadata của đám mây.
+  "https://[::ffff:127.0.0.1]/v1", "https://0177.0.0.1/v1", "https://127.1/v1", "https://0x7f000001/v1",
+  "https://foo.localhost./v1", "https://metadata.google.internal/v1",
 ])("chặn SSRF %j", (url) => {
   expect(isAllowedAiUrl(url, "app.test")).toBe(false);
 });
@@ -46,10 +49,20 @@ test("so host của app không phân biệt hoa thường, bỏ cổng", () => {
 
 // ---------- Gọi nhà cung cấp ----------
 
+// callAi được export: một route sau này gọi nó mà quên isAllowedAiUrl thì SSRF quay lại. Nên chính callAi tự kiểm.
+test.each(["https://127.0.0.1/v1", "https://app.test/v1", "https://APP.test./v1", "http://api.openai.com/v1", "https://metadata.google.internal/v1"])(
+  "callAi tự kiểm URL, không gọi ra ngoài: %s",
+  async (url) => {
+    const send = vi.fn(async () => reply("x"));
+    expect(await callAi({ ...INPUT, url }, "app.test", send as never)).toEqual({ error: "invalid_url" });
+    expect(send).not.toHaveBeenCalled();
+  },
+);
+
 test("ghép đúng địa chỉ, không theo chuyển hướng, chỉ gửi model và messages", async () => {
   const timeout = vi.spyOn(AbortSignal, "timeout");
   const send = vi.fn(async (_url: string, _init: RequestInit) => reply("Xin chào"));
-  expect(await callAi(INPUT, send as never)).toEqual({ text: "Xin chào" });
+  expect(await callAi(INPUT, "app.test", send as never)).toEqual({ text: "Xin chào" });
   const [url, init] = send.mock.calls[0]!;
   expect(url).toBe("https://api.openai.com/v1/chat/completions");
   expect(init.method).toBe("POST");
@@ -63,7 +76,7 @@ test("ghép đúng địa chỉ, không theo chuyển hướng, chỉ gửi mode
 
 test("URL có / cuối không thành //", async () => {
   const send = vi.fn(async (_url: string, _init: RequestInit) => reply("x"));
-  await callAi({ ...INPUT, url: "https://api.openai.com/v1/" }, send as never);
+  await callAi({ ...INPUT, url: "https://api.openai.com/v1/" }, "app.test", send as never);
   expect(send.mock.calls[0]![0]).toBe("https://api.openai.com/v1/chat/completions");
 });
 
@@ -80,7 +93,7 @@ test.each([
   ["không có thân", () => new Response(null, { status: 200 }), "ai_failed"],
 ])("phân loại: %s", async (_name, make, error) => {
   const send = vi.fn(async () => make());
-  expect(await callAi(INPUT, send as never)).toEqual({ error });
+  expect(await callAi(INPUT, "app.test", send as never)).toEqual({ error });
   expect(send).toHaveBeenCalledTimes(1); // không theo chuyển hướng, không thử lại
 });
 
@@ -95,7 +108,7 @@ test("trả lời quá 256 KB: dừng đọc giữa chừng", async () => {
     cancel() { cancelled = true; },
   });
   const send = vi.fn(async () => new Response(endless, { status: 200 }));
-  expect(await callAi(INPUT, send as never)).toEqual({ error: "ai_too_big" });
+  expect(await callAi(INPUT, "app.test", send as never)).toEqual({ error: "ai_too_big" });
   expect(cancelled).toBe(true);
   expect(pulls).toBeLessThan(10);
 });
@@ -104,12 +117,12 @@ test("trả lời vừa dưới 256 KB vẫn nhận", async () => {
   const body = JSON.stringify({ choices: [{ message: { content: "" } }] });
   const content = "a".repeat(256 * 1024 - body.length);
   const send = vi.fn(async () => reply(content));
-  expect(await callAi(INPUT, send as never)).toEqual({ text: content });
+  expect(await callAi(INPUT, "app.test", send as never)).toEqual({ text: content });
 });
 
 test("hết giờ thì ai_timeout", async () => {
   const send = vi.fn(async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); });
-  expect(await callAi(INPUT, send as never)).toEqual({ error: "ai_timeout" });
+  expect(await callAi(INPUT, "app.test", send as never)).toEqual({ error: "ai_timeout" });
 });
 
 // ---------- Review Focus 1: không lộ token, không lộ CV ----------

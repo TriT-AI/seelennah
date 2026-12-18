@@ -5,7 +5,7 @@ import { aiLimit } from "./security";
 import { requireUser } from "./session";
 import type { AppEnv } from "./types";
 
-type AiError = "ai_auth" | "ai_busy" | "ai_failed" | "ai_timeout" | "ai_too_big";
+type AiError = "ai_auth" | "ai_busy" | "ai_failed" | "ai_timeout" | "ai_too_big" | "invalid_url";
 
 const MAX_URL = 500;
 const MAX_REPLY = 256 * 1024;
@@ -45,11 +45,16 @@ const normalise = (host: string) => host.toLowerCase().replace(/\.$/, "");
 /**
  * Gọi một lượt chat-completions tới AI của người dùng. Không ghi, không log, không lưu gì.
  * Lỗi của nhà cung cấp chỉ được phân loại: thân lỗi có thể chép lại token hay CV, nên không bao giờ đọc nó ra ngoài.
+ *
+ * `ownHost`: host của chính app (lấy từ request). Hàm tự kiểm URL bằng `isAllowedAiUrl` trước khi gọi ra ngoài,
+ * để không nơi nào gọi được nó mà quên kiểm: hàm được export, và chỉ cần một route quên là SSRF quay lại.
  */
 export async function callAi(
   input: { url: string; token: string; model: string; messages: Message[] },
+  ownHost: string,
   send: typeof fetch = fetch,
 ): Promise<{ text: string } | { error: AiError }> {
+  if (!isAllowedAiUrl(input.url, ownHost)) return { error: "invalid_url" };
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
     const url = new URL(input.url);
@@ -128,8 +133,9 @@ export const ai = new Hono<AppEnv>()
     if (typeof url !== "string" || !matches(token, /^[\x21-\x7E]{8,512}$/) || !matches(model, /^[\w.:\/-]{1,100}$/) || !messages) {
       return c.json({ error: "invalid" }, 400);
     }
-    if (!isAllowedAiUrl(url, new URL(c.req.url).hostname)) return c.json({ error: "invalid_url" }, 400);
-    const result = await callAi({ url, token, model, messages });
+    // callAi tự kiểm URL (isAllowedAiUrl) trước khi gọi ra ngoài; URL bị chặn thì trả 400 invalid_url.
+    const result = await callAi({ url, token, model, messages }, new URL(c.req.url).hostname);
     if ("text" in result) return c.json({ text: result.text });
+    if (result.error === "invalid_url") return c.json({ error: result.error }, 400);
     return c.json({ error: result.error }, result.error === "ai_timeout" ? 504 : 502);
   });

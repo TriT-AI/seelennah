@@ -102,12 +102,15 @@ Mỗi người tối đa 200 ô.
 
 Server **thấy trong bộ nhớ** mọi thứ máy gửi tới AI (CV, câu trả lời, hồ sơ, bản soạn), token, và câu trả lời của AI trên đường về, vì nhà cung cấp AI cần đọc được chữ thật. Server không ghi, không log, không lưu nội dung, và không bao giờ thấy ô nào ở dạng đọc được qua API ô.
 
+Ngoài nội dung, server (và ai đọc được log truy cập của Cloudflare) còn **biết**: tên máy chủ AI người dùng chọn (ví dụ `api.openai.com`), lúc nào có lượt gọi, và cỡ của từng lượt gọi lẫn câu trả lời. Không cần đọc nội dung cũng đoán được nhiều: một lượt rất lớn ngay sau khi lưu CV là lượt phân tích CV, các lượt nhỏ liên tiếp là lúc đang trả lời câu hỏi.
+
 Vì URL do người dùng nhập, server có thể bị lợi dụng để gọi vào mạng nội bộ (SSRF). Server chỉ chấp nhận URL thỏa **tất cả**:
 
 - Chỉ `https`, cổng mặc định.
 - Không phải địa chỉ IP trần, không phải `localhost`.
 - Không có đuôi `.local`, `.internal`, `.localhost`, `.lan`, `.home.arpa`.
 - Không phải chính host của app.
+- Kiểm tra nằm **trong** `callAi` (hàm gọi ra ngoài), không chỉ ở route: nơi nào gọi `callAi` cũng không bỏ qua được.
 - Không có query hay hash.
 - Chặt hơn các điều trên (`isAllowedAiUrl`): chuỗi thô dài tối đa 500 ký tự, chỉ gồm ASCII nhìn thấy được (không khoảng trắng hay ký tự điều khiển), và **trước khi phân tích** không được chứa `%`, `\`, `?`, `#` hay `..`. Đuôi tên miền phải là chữ (hoặc `xn--…`), nên `intranet` và mọi dạng số đều bị chặn. Đường dẫn chỉ gồm chữ, số, `_`, `.`, `/`, `-`. Giới hạn đã biết: tên miền công khai mà DNS trỏ về địa chỉ nội bộ **không** bị chặn, vì `fetch` của Workers không ghim được DNS.
 
@@ -127,6 +130,7 @@ Khi gọi:
 - Người deploy có thể phát tán code đã sửa.
 - Tìm việc: server thấy trong bộ nhớ mọi thứ máy gửi tới AI (CV, câu trả lời, hồ sơ, bản soạn), token, và câu trả lời của AI trên đường về (`POST /api/ai`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
 - Tìm việc: server biết người này có dùng Tìm việc, số ô và cỡ ô (làm tròn 1 KB).
+- Tìm việc: server biết tên máy chủ AI người dùng chọn, lúc gọi và cỡ của từng lượt gọi AI.
 - Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.
 
 ## Thông báo
