@@ -34,6 +34,16 @@ Mục trong Đã duyệt có thể do task Nghiên cứu viết sau khi đọc w
 
 **Chỉ được kết thúc tay không** khi đã thử đủ 5 nhóm mà không có gì. Khi đó tóm tắt phải liệt kê, cho từng nhóm: đã thử gì, kết quả ra sao. Nếu tìm thấy việc thật nhưng quá to cho 1 PR, mở PR chỉ thêm một mục vào `backlog.md`, đúng phần theo luật chung, kèm bằng chứng. Nhờ vậy phát hiện không bị mất khi log chạy trôi đi.
 
+## UI/UX trên iPhone: đo, đừng đoán
+
+Việc giao diện phải có con số trước và sau, giống việc hiệu năng:
+
+- **Khoảng trống:** viết một test Playwright tạm (hoặc thêm vào `e2e/layout.spec.ts` nếu đáng giữ). Ở 375×667, 390×844 và 440×956, lấy `boundingBox()` của các khối chính trên màn, rồi ghi khoảng cách dọc giữa hai khối liền nhau, cộng với phần trăm chiều cao màn bị bỏ trống. Ghi bảng trước và sau vào PR.
+- **Vừa màn đầu:** nội dung chính có nằm trọn trong chiều cao màn không (`y + height <= viewport`), không có cuộn ngang (`scrollWidth == width`).
+- **Chuyển động:** chỉ `transform` và `opacity`. Ghi thời lượng và đường cong đã chọn. Kiểm `prefers-reduced-motion: reduce` thì tắt hoặc rút ngắn. Không dùng thư viện animation mới (đó là dependency).
+- **Không phá:** nút vẫn cao ít nhất 44 px, chữ ô nhập vẫn 16 px, `e2e/layout.spec.ts` vẫn xanh.
+- **Chạy e2e trên cloud:** `npx playwright install --with-deps webkit chromium` trước. Không cài được thì ghi rõ, và dựa vào CI.
+
 ## Chỗ được sáng tạo
 
 - Cách tìm việc khi backlog trống là của bạn: đọc code tìm mùi lỗi, chạy test nhiều lần tìm test chập chờn, xem bundle tìm thư viện nặng, đọc CSS tìm chỗ vỡ ở 375 px.
