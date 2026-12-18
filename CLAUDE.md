@@ -15,7 +15,7 @@ App chat mã hóa đầu cuối cho cặp đôi. Chủ dự án làm để **h�
 ## Luật không được phá
 
 - Tin nhắn, tên, tọa độ, khóa, mã khôi phục, CV đầy đủ, câu trả lời hồ sơ, bản ứng tuyển, token AI không bao giờ tới server hay log ở dạng đọc được.
-- Ngoại lệ duy nhất: `POST /api/ai` giữ nội dung tạm trong bộ nhớ trên đường tới AI của người dùng, không ghi, không log.
+- Ngoại lệ duy nhất: `POST /api/ai` giữ nội dung và token tạm trong bộ nhớ trên đường tới AI của người dùng, không ghi, không log.
 - API mới mặc định phải đăng nhập (`requireUser`), và kiểm tra người gọi thuộc đúng cặp.
 - Không `dangerouslySetInnerHTML`, không nới CSP, không thêm script bên thứ ba.
 - Không tự viết thuật toán mã hóa.

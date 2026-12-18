@@ -100,7 +100,7 @@ Mỗi người tối đa 200 ô.
 
 `POST /api/ai` (phải đăng nhập) chuyển một lượt gọi tới AI mà người dùng tự chọn. Vì sao cần server? Trình duyệt bị CORS chặn gọi thẳng hầu hết nhà cung cấp.
 
-Server **thấy CV và token trong bộ nhớ** lúc chuyển tiếp, vì nhà cung cấp AI cần đọc được chữ thật. Server không ghi, không log, không lưu gì, và không bao giờ thấy ô nào ở dạng đọc được qua API ô.
+Server **thấy trong bộ nhớ** mọi thứ máy gửi tới AI (CV, câu trả lời, hồ sơ, bản soạn), token, và câu trả lời của AI trên đường về, vì nhà cung cấp AI cần đọc được chữ thật. Server không ghi, không log, không lưu nội dung, và không bao giờ thấy ô nào ở dạng đọc được qua API ô.
 
 Vì URL do người dùng nhập, server có thể bị lợi dụng để gọi vào mạng nội bộ (SSRF). Server chỉ chấp nhận URL thỏa **tất cả**:
 
@@ -124,7 +124,7 @@ Khi gọi:
 - Server biết ai ghép với ai, thời gian và cỡ tin (làm tròn 256 byte). Bản `streak` mới thường tới lúc học xong, nên server đoán được giờ học.
 - Server trả bản `streak` cũ lúc vừa mở app thì máy không biết, nên lửa có thể hiện thiếu ngày.
 - Người deploy có thể phát tán code đã sửa.
-- Tìm việc: server thấy CV và token trong bộ nhớ lúc chuyển tiếp tới AI (`POST /api/ai`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
+- Tìm việc: server thấy trong bộ nhớ mọi thứ máy gửi tới AI (CV, câu trả lời, hồ sơ, bản soạn), token, và câu trả lời của AI trên đường về (`POST /api/ai`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
 - Tìm việc: server biết người này có dùng Tìm việc, số ô và cỡ ô (làm tròn 1 KB).
 - Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.
 
