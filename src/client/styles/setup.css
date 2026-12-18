@@ -17,6 +17,16 @@
 
 /* Home lần đầu: hai thẻ chia vai. */
 .pair-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* Home: quả cầu lớn dần theo chiều cao màn (đủ chỗ trong 375×667 thì giữ 124px), hai thẻ ghép cặp nhận phần còn lại
+   thay vì để trống: thẻ cao ra như ô widget của iOS, biểu tượng ở trên, chữ dồn xuống đáy. Chỉ transform/opacity chuyển động, bố cục không đổi theo thời gian. */
+.page--home { gap: 12px; }
+.page--home > .stack { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.page--home .intro .orbs { margin-bottom: 8px; }
+.page--home .intro { --big: clamp(124px, 36svh - 116px, min(264px, 60vw)); }
+.page--home .intro .orbs--big { --orb: var(--big); }
+.page--home:has(.pair-cards) .intro { flex: none; }
+.page--home .pair-cards { flex: 1; }
+.page--home .pair-card > b { margin-top: auto; }
 button.pair-card { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; min-height: 148px; padding: 18px; border-radius: 28px; background: var(--surface); color: var(--text); text-align: left; font-weight: 400; }
 .pair-card > b { font-size: calc(var(--f) * 1.12); }
 .pair-card > span:last-child { color: var(--muted); font-size: calc(var(--f) * 0.88); }

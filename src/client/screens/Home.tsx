@@ -65,7 +65,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
   }
   if (screen === "study") return <StudyScreen store={store} onBack={() => setScreen("home")} />;
   return (
-    <main className="page">
+    <main className="page page--home">
       <Header title={`Chào ${vault.name}`}>
         <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setScreen("settings")}><Icon name="settings" /></button>
       </Header>
