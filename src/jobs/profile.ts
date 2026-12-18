@@ -47,8 +47,14 @@ const length = (text: string) => Array.from(text).length;
 const oneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
   typeof value === "string" && (allowed as readonly string[]).includes(value);
 
+// Mảng thô dài quá mức này là bất thường: từ chối luôn, khỏi mất công duyệt (giới hạn thật áp SAU khi bỏ trùng).
+const MAX_RAW = 200;
+
+// Bỏ trùng giữ lần xuất hiện đầu và thứ tự; so khớp chính xác, phân biệt hoa thường (sau khi cắt khoảng trắng).
+const dedupe = <T>(items: T[]): T[] => [...new Set(items)];
+
 const strings = (value: unknown, max: number): string[] | null => {
-  if (!Array.isArray(value) || value.length > max) return null;
+  if (!Array.isArray(value) || value.length > MAX_RAW) return null;
   const out: string[] = [];
   for (const item of value) {
     if (typeof item !== "string") return null;
@@ -56,7 +62,8 @@ const strings = (value: unknown, max: number): string[] | null => {
     if (length(text) < 1 || length(text) > MAX_ITEM || CONTROL.test(text)) return null;
     out.push(text);
   }
-  return out;
+  const unique = dedupe(out);
+  return unique.length > max ? null : unique;
 };
 
 export const parseLeanProfile = (value: unknown): LeanProfile | null => {
@@ -75,6 +82,7 @@ export const parseLeanProfile = (value: unknown): LeanProfile | null => {
   for (const lang of ["de", "en"] as const) {
     if (!(lang in rawLanguages)) continue;
     const level = rawLanguages[lang];
+    if (level === null) continue; // null = thiếu (AI hay viết vậy khi không biết)
     if (typeof level !== "string" || !CEFR.includes(level)) return null;
     languages[lang] = level as Cefr;
   }
@@ -84,12 +92,13 @@ export const parseLeanProfile = (value: unknown): LeanProfile | null => {
   if (!oneOf(WORK_AUTH, value.workAuth)) return null;
 
   const rawContract = value.contract;
-  if (!Array.isArray(rawContract) || rawContract.length > CONTRACT.length) return null;
+  if (!Array.isArray(rawContract) || rawContract.length > MAX_RAW) return null;
   const contract: LeanProfile["contract"] = [];
   for (const item of rawContract) {
     if (!oneOf(CONTRACT, item)) return null;
     contract.push(item);
   }
+  const contractUnique = dedupe(contract);
 
   const profile: LeanProfile = {
     titles,
@@ -97,14 +106,14 @@ export const parseLeanProfile = (value: unknown): LeanProfile | null => {
     regions,
     languages,
     seniority: value.seniority,
-    contract,
+    contract: contractUnique,
     remote: value.remote,
     workAuth: value.workAuth,
   };
-  if (value.salaryMin !== undefined) {
+  if (value.salaryMin !== undefined && value.salaryMin !== null) {
     const salary = value.salaryMin;
     if (typeof salary !== "number" || !Number.isInteger(salary) || salary < 0 || salary > MAX_SALARY) return null;
-    profile.salaryMin = salary;
+    profile.salaryMin = salary === 0 ? 0 : salary; // -0 thành 0
   }
 
   // Đo trên bản đã chuẩn hóa, tính theo byte UTF-8 (chữ có dấu tốn 2-3 byte).

@@ -71,16 +71,17 @@ test.each<[string, unknown]>([
   ['remote "maybe"', lệch((x) => (x.remote = "maybe"))],
   ['workAuth "Yes"', lệch((x) => (x.workAuth = "Yes"))],
   ['contract có "vollzeit2"', lệch((x) => (x.contract = ["vollzeit2"]))],
-  ["contract quá 6 phần tử", lệch((x) => (x.contract = ["vollzeit", "teilzeit", "minijob", "werkstudent", "praktikum", "freelance", "vollzeit"]))],
   ["languages {fr}", lệch((x) => (x.languages = { fr: "A1" }))],
   ["languages de sai mức", lệch((x) => (x.languages = { de: "D1" }))],
   ["languages là mảng", lệch((x) => (x.languages = []))],
   [
     "JSON quá 2.048 byte (30 kỹ năng 60 ký tự cộng tiêu đề, vùng)",
     lệch((x) => {
-      x.skills = Array.from({ length: 30 }, (_, i) => String(i % 10).repeat(60));
-      x.titles = Array.from({ length: 5 }, (_, i) => String(i).repeat(60));
-      x.regions = Array.from({ length: 5 }, (_, i) => String(i).repeat(60));
+      // khác nhau từng phần tử, vì phần tử trùng sẽ bị bỏ trước khi đo
+      const dài = (tiềnTố: string, i: number) => (tiềnTố + i.toString(36)).padEnd(60, "x");
+      x.skills = Array.from({ length: 30 }, (_, i) => dài("s", i));
+      x.titles = Array.from({ length: 5 }, (_, i) => dài("t", i));
+      x.regions = Array.from({ length: 5 }, (_, i) => dài("r", i));
     }),
   ],
   ["null", null],
@@ -94,7 +95,7 @@ test.each<[string, unknown]>([
 
 test("kích thước đo bằng byte UTF-8 chứ không phải số ký tự", () => {
   // 30 kỹ năng 60 ký tự "ệ" = 3 byte mỗi ký tự: ít ký tự nhưng vượt 2.048 byte
-  const p = lệch((x) => (x.skills = Array.from({ length: 30 }, () => "ệ".repeat(60))));
+  const p = lệch((x) => (x.skills = Array.from({ length: 30 }, (_, i) => i.toString(36) + "ệ".repeat(59))));
   expect(parseLeanProfile(p)).toBeNull();
   // 30 kỹ năng ngắn thì qua
   expect(parseLeanProfile(lệch((x) => (x.skills = Array.from({ length: 30 }, (_, i) => `k${i}`))))).not.toBeNull();
@@ -103,4 +104,45 @@ test("kích thước đo bằng byte UTF-8 chứ không phải số ký tự", (
 test("đối tượng có prototype lạ (class) bị từ chối, không đọc trường qua prototype", () => {
   class Hồ { titles = []; }
   expect(parseLeanProfile(Object.assign(new Hồ(), good()))).toBeNull();
+});
+
+test("-0 được chuẩn hóa thành 0", () => {
+  const out = parseLeanProfile(lệch((x) => (x.salaryMin = -0)))!;
+  expect(Object.is(out.salaryMin, 0)).toBe(true);
+  expect(JSON.stringify(out)).toContain('"salaryMin":0');
+});
+
+test("null ở salaryMin và ở mức ngôn ngữ nghĩa là thiếu: bị bỏ, các trường khác vẫn nghiêm", () => {
+  const out = parseLeanProfile(lệch((x) => {
+    x.salaryMin = null;
+    x.languages = { de: null, en: "B1" };
+  }))!;
+  expect(out).not.toBeNull();
+  expect("salaryMin" in out).toBe(false);
+  expect(out.languages).toEqual({ en: "B1" });
+  // null ở chỗ khác vẫn bị từ chối
+  expect(parseLeanProfile(lệch((x) => (x.seniority = null)))).toBeNull();
+  expect(parseLeanProfile(lệch((x) => (x.titles = null)))).toBeNull();
+  expect(parseLeanProfile(lệch((x) => (x.languages = null)))).toBeNull();
+  expect(parseLeanProfile(lệch((x) => (x.skills = [null])))).toBeNull();
+  expect(parseLeanProfile(lệch((x) => (x.remote = null)))).toBeNull();
+});
+
+test("trùng lặp bị bỏ trước khi áp giới hạn: giữ lần đầu, giữ thứ tự, phân biệt hoa thường, so sau khi cắt khoảng trắng", () => {
+  const out = parseLeanProfile(lệch((x) => {
+    x.titles = ["Dev", " Dev ", "dev", "QA", "Dev", "Ops", "Lead", "QA"]; // 8 phần tử, 5 khác nhau
+    x.skills = ["Go", "Rust", "Go", "go"];
+    x.regions = ["Berlin", "Berlin", "Berlin", "Berlin", "Berlin", "Berlin"];
+    x.contract = ["vollzeit", "teilzeit", "vollzeit", "minijob", "werkstudent", "praktikum", "freelance", "teilzeit"];
+  }))!;
+  expect(out.titles).toEqual(["Dev", "dev", "QA", "Ops", "Lead"]);
+  expect(out.skills).toEqual(["Go", "Rust", "go"]);
+  expect(out.regions).toEqual(["Berlin"]);
+  expect(out.contract).toEqual(["vollzeit", "teilzeit", "minijob", "werkstudent", "praktikum", "freelance"]);
+});
+
+test("sau khi bỏ trùng mà vẫn vượt giới hạn thì từ chối; mảng quá dài một cách vô lý cũng bị từ chối", () => {
+  expect(parseLeanProfile(lệch((x) => (x.titles = ["a", "b", "c", "d", "e", "f", "a"])))).toBeNull();
+  expect(parseLeanProfile(lệch((x) => (x.titles = Array.from({ length: 5000 }, () => "a"))))).toBeNull();
+  expect(parseLeanProfile(lệch((x) => (x.contract = ["vollzeit", "xx"])))).toBeNull();
 });
