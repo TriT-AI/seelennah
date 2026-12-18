@@ -2,7 +2,8 @@ import { open, seal } from "./aead";
 import { fromUtf8, utf8 } from "./encoding";
 
 export type RoomKey = { key: string; partnerName?: string };
-export type BackupData = { name: string; rooms: Record<string, RoomKey> };
+/** `jobKey`: khóa Tìm việc (base64url). Bản sao cũ không có thì vẫn mở được. */
+export type BackupData = { name: string; rooms: Record<string, RoomKey>; jobKey?: string };
 
 const AAD = "seelennah/backup/v1";
 

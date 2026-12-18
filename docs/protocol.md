@@ -11,7 +11,7 @@ Mọi giá trị nhị phân truyền đi ở dạng base64url không đệm. `|
 
 ## Bản sao khóa
 
-XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi và khóa của từng phòng.
+XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi, khóa của từng phòng, và `jobKey` nếu đã mở Tìm việc (bản sao cũ không có trường này vẫn mở được).
 
 ## Mở bản sao bằng passkey
 

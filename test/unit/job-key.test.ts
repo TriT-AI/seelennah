@@ -1,0 +1,264 @@
+import { afterEach, expect, test, vi } from "vitest";
+import type { Vault } from "../../src/client/vault";
+import { openBackup, sealBackup } from "../../src/crypto/backup";
+import { type Bytes, fromBase64Url, randomBytes, toBase64Url } from "../../src/crypto/encoding";
+import { deriveRecovery, generateRecoveryCode, parseRecoveryCode } from "../../src/crypto/recovery";
+
+/**
+ * Mỗi "máy" có vault riêng trong bộ nhớ (thay IndexedDB) và bản account/jobKey riêng,
+ * nhờ vi.resetModules: nạp lại module = mở lại app, bộ nhớ đệm của ensureJobKey mất theo.
+ */
+type Disk = { vault: Vault | null };
+// structuredClone: giống IndexedDB, đọc ra là bản sao chứ không phải chính đối tượng đang giữ.
+const fakeVault = (disk: Disk) => ({
+  loadVault: async () => structuredClone(disk.vault),
+  saveVault: async (vault: Vault) => void (disk.vault = structuredClone(vault)),
+  updateVault: async (change: (vault: Vault) => Vault) => {
+    if (!disk.vault) throw new Error("no vault");
+    disk.vault = structuredClone(change(structuredClone(disk.vault)));
+    return structuredClone(disk.vault);
+  },
+});
+
+/** "Server" trong bộ nhớ: chỉ những gì ensureJobKey cần. */
+type Server = { backup: string; version: number; calls: string[]; onPut?: (body: { backup: string; version: number }) => Response | undefined | Promise<Response | undefined> };
+let server: Server;
+const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+
+function serve(backup: string, version = 1): Server {
+  server = { backup, version, calls: [] };
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    server.calls.push(`${method} ${path}`);
+    if (method === "GET" && path === "/api/me") {
+      return reply(200, { userId: "u", backup: server.backup, backupVersion: server.version, passkeys: [], room: null, frozen: [] });
+    }
+    const body = JSON.parse(init!.body as string);
+    if (method === "PUT" && (path === "/api/backup" || path === "/api/recovery")) {
+      const hooked = await server.onPut?.(body);
+      if (hooked) return hooked;
+      if (body.version !== server.version) return reply(409, { error: "stale" });
+      server.backup = body.backup;
+      server.version++;
+      return reply(200, { version: server.version });
+    }
+    return reply(404, { error: "not_found" });
+  });
+  return server;
+}
+afterEach(() => vi.unstubAllGlobals());
+
+const backupKey = randomBytes(32);
+const baseVault = (extra: Partial<Vault> = {}): Vault => ({
+  userId: "u", name: "An", backupKey: toBase64Url(backupKey), backupVersion: 1, rooms: { cu: { key: "k1", savedAt: 1 } }, seen: {}, codeConfirmed: true, ...extra,
+});
+const keyA = toBase64Url(randomBytes(32));
+const keyB = toBase64Url(randomBytes(32));
+const serverJobKey = async () => (await openBackup(server.backup, backupKey)).jobKey;
+
+/** Mở app trên một máy. */
+async function device(vault: Vault | null) {
+  const disk: Disk = { vault: structuredClone(vault) };
+  vi.resetModules();
+  vi.doMock("../../src/client/vault", () => fakeVault(disk));
+  const account = await import("../../src/client/account");
+  const { ensureJobKey } = await import("../../src/client/jobKey");
+  return { disk, account, ensureJobKey };
+}
+
+const b64 = (bytes: Bytes) => toBase64Url(bytes);
+
+// ---------- Định dạng bản sao ----------
+
+test("sealBackup rồi openBackup giữ nguyên jobKey", async () => {
+  const data = await openBackup(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey), backupKey);
+  expect(data.jobKey).toBe(keyA);
+});
+
+test("bản sao cũ không có jobKey vẫn mở được", async () => {
+  const data = await openBackup(await sealBackup({ name: "An", rooms: {} }, backupKey), backupKey);
+  expect(data).toEqual({ name: "An", rooms: {} });
+});
+
+test("bản sao có jobKey: mở bằng mã khôi phục thì vault có jobKey", async () => {
+  const code = await generateRecoveryCode();
+  const keys = await deriveRecovery(await parseRecoveryCode(code));
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, keys.backupKey));
+  const { disk, account } = await device(null);
+  const vault = await account.unlock(code);
+  expect(vault.jobKey).toBe(keyA);
+  expect(disk.vault!.jobKey).toBe(keyA);
+});
+
+test("bản sao cũ không có jobKey: mở bằng mã khôi phục không lỗi, vault chưa có jobKey", async () => {
+  const code = await generateRecoveryCode();
+  const keys = await deriveRecovery(await parseRecoveryCode(code));
+  serve(await sealBackup({ name: "An", rooms: {} }, keys.backupKey));
+  const { disk, account } = await device(null);
+  await account.unlock(code);
+  expect(disk.vault!.jobKey).toBeUndefined();
+});
+
+test("đổi mã khôi phục không làm mất jobKey trong bản sao", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey));
+  const { account } = await device(baseVault({ jobKey: keyA }));
+  const { vault } = await account.newRecoveryCode();
+  const data = await openBackup(server.backup, fromBase64Url(vault.backupKey));
+  expect(data.jobKey).toBe(keyA);
+});
+
+test("sửa tên (saveEverywhere) không làm mất jobKey trong bản sao", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey));
+  const { account } = await device(baseVault({ jobKey: keyA }));
+  await account.saveEverywhere((v) => ({ ...v, name: "Bình" }));
+  expect(await openBackup(server.backup, backupKey)).toMatchObject({ name: "Bình", jobKey: keyA });
+});
+
+// ---------- Gộp bản sao: khóa của server thắng ----------
+
+test("syncWithBackup: máy chưa có, server có thì lấy của server", async () => {
+  const { account } = await device(null);
+  const backup = await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey);
+  expect((await account.syncWithBackup(baseVault(), { backup, backupVersion: 2 }))!.jobKey).toBe(keyA);
+});
+
+test("syncWithBackup: cả hai có mà khác nhau thì lấy của server", async () => {
+  const { account } = await device(null);
+  const backup = await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey);
+  expect((await account.syncWithBackup(baseVault({ jobKey: keyB }), { backup, backupVersion: 2 }))!.jobKey).toBe(keyA);
+});
+
+test("syncWithBackup: bản sao cũ không có jobKey thì giữ của máy", async () => {
+  const { account } = await device(null);
+  const backup = await sealBackup({ name: "An", rooms: {} }, backupKey);
+  expect((await account.syncWithBackup(baseVault({ jobKey: keyB }), { backup, backupVersion: 2 }))!.jobKey).toBe(keyB);
+});
+
+// ---------- ensureJobKey ----------
+
+test("lần đầu: tạo khóa, gọi PUT /backup đúng một lần; lần hai không gọi mạng", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey));
+  const { disk, ensureJobKey } = await device(baseVault());
+  const key = await ensureJobKey();
+  expect(key).toHaveLength(32);
+  expect(server.calls.filter((c) => c === "PUT /api/backup")).toHaveLength(1);
+  expect(await serverJobKey()).toBe(b64(key));
+  expect(disk.vault!.jobKey).toBe(b64(key));
+
+  const before = server.calls.length;
+  expect(b64(await ensureJobKey())).toBe(b64(key));
+  expect(server.calls.length).toBe(before);
+});
+
+test("server đã có khóa, máy chưa có: dùng khóa của server, không ghi gì lên server", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey));
+  const { disk, ensureJobKey } = await device(baseVault());
+  expect(b64(await ensureJobKey())).toBe(keyA);
+  expect(disk.vault!.jobKey).toBe(keyA);
+  expect(server.calls).not.toContain("PUT /api/backup");
+});
+
+test("máy có khóa khác server, cùng backupVersion: vẫn hỏi server và khóa của server thắng", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey));
+  const { disk, ensureJobKey } = await device(baseVault({ jobKey: keyB }));
+  expect(b64(await ensureJobKey())).toBe(keyA);
+  expect(disk.vault!.jobKey).toBe(keyA);
+  expect(await serverJobKey()).toBe(keyA);
+});
+
+test("PUT hỏng sau khi đã ghi vào máy: ném lỗi; máy khác tạo khóa khác; lần mở sau dùng khóa của máy kia", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey));
+  server.onPut = () => { throw new TypeError("Failed to fetch"); };
+  const one = await device(baseVault());
+  await expect(one.ensureJobKey()).rejects.toThrow(TypeError);
+  const lost = one.disk.vault!.jobKey;
+  expect(lost).toBeDefined(); // khóa đã nằm trong máy nhưng server chưa từng nhận
+  expect(await serverJobKey()).toBeUndefined();
+
+  // Máy khác tạo khóa của nó và server nhận.
+  server.onPut = undefined;
+  const other = await device(baseVault());
+  const theirs = b64(await other.ensureJobKey());
+  expect(theirs).not.toBe(lost);
+
+  // Mở lại app trên máy đầu: không được tin khóa trong máy chỉ vì nó có sẵn.
+  const again = await device(one.disk.vault);
+  expect(b64(await again.ensureJobKey())).toBe(theirs);
+  expect(again.disk.vault!.jobKey).toBe(theirs);
+  expect(await serverJobKey()).toBe(theirs);
+});
+
+test("hỏng một lần thì lần gọi sau trong cùng phiên thử lại, không giữ lỗi cũ", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey));
+  server.onPut = () => { throw new TypeError("Failed to fetch"); };
+  const { ensureJobKey } = await device(baseVault());
+  await expect(ensureJobKey()).rejects.toThrow(TypeError);
+  server.onPut = undefined;
+  const key = await ensureJobKey();
+  expect(await serverJobKey()).toBe(b64(key));
+});
+
+test("Review Focus 2: A và B cùng thấy backupVersion 1; A ghi trước, B nhận 409 thì dùng khóa của A, không ghi đè", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey));
+  const a = await device(baseVault());
+  const b = await device(baseVault());
+
+  // Giữ mọi PUT cho tới khi cả hai máy đã đọc /me ở phiên bản 1; PUT tới trước thì thắng.
+  let release!: () => void;
+  const bothRead = new Promise<void>((resolve) => (release = resolve));
+  server.onPut = async () => {
+    if (server.calls.filter((c) => c === "GET /api/me").length >= 2) release();
+    await bothRead;
+    return undefined;
+  };
+  const [ka, kb] = await Promise.all([a.ensureJobKey(), b.ensureJobKey()]);
+
+  const winner = await serverJobKey();
+  expect(winner).toBeDefined();
+  expect(b64(ka)).toBe(winner);
+  expect(b64(kb)).toBe(winner);
+  expect(a.disk.vault!.jobKey).toBe(winner);
+  expect(b.disk.vault!.jobKey).toBe(winner);
+});
+
+test("Review Focus 2, thứ tự cố định: B nhận 409 sau khi A đã ghi thì trả khóa của A", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey));
+  const b = await device(baseVault());
+  // Ngay khi B định ghi (vẫn ở phiên bản 1), máy A ghi xong khóa của nó.
+  server.onPut = async (body) => {
+    server.onPut = undefined;
+    if (body.version !== 1) return undefined;
+    server.backup = await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey);
+    server.version = 2;
+    return undefined;
+  };
+  expect(b64(await b.ensureJobKey())).toBe(keyA);
+  expect(b.disk.vault!.jobKey).toBe(keyA);
+  expect(await serverJobKey()).toBe(keyA);
+});
+
+test("mã khôi phục đã đổi ở máy khác: báo lỗi, không tạo khóa", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, randomBytes(32)), 2);
+  const { disk, ensureJobKey } = await device(baseVault());
+  await expect(ensureJobKey()).rejects.toMatchObject({ name: "UserError", message: expect.stringContaining("Mã khôi phục đã được đổi") });
+  expect(disk.vault!.jobKey).toBeUndefined();
+  expect(server.calls).not.toContain("PUT /api/backup");
+});
+
+test("mã khôi phục đã đổi ở máy khác, cùng backupVersion: vẫn không tin khóa trong máy", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, randomBytes(32)), 1);
+  const { ensureJobKey } = await device(baseVault({ jobKey: keyB }));
+  await expect(ensureJobKey()).rejects.toMatchObject({ name: "UserError" });
+});
+
+test("đổi tài khoản trên cùng trang: không trả khóa của người trước", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey));
+  const { disk, ensureJobKey } = await device(baseVault());
+  expect(b64(await ensureJobKey())).toBe(keyA);
+
+  const otherKey = randomBytes(32);
+  disk.vault = baseVault({ userId: "v", backupKey: toBase64Url(otherKey) });
+  server.backup = await sealBackup({ name: "Bình", rooms: {}, jobKey: keyB }, otherKey);
+  server.version = 5;
+  expect(b64(await ensureJobKey())).toBe(keyB);
+});

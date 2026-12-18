@@ -20,6 +20,11 @@ export type Vault = {
   outbox?: Record<string, Outgoing[]>;
   /** Lời nhớ tự viết. Để ở đây chứ không ở localStorage, vì đây là chữ riêng tư. */
   missPhrase?: string;
+  /**
+   * Khóa Tìm việc (base64url). Có trong máy chưa chắc server đã nhận: chỉ ensureJobKey được
+   * quyết định khóa nào là thật, sau khi đã đọc bản sao trên server.
+   */
+  jobKey?: string;
 };
 
 function database(): Promise<IDBDatabase> {
