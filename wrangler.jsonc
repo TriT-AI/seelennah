@@ -63,6 +63,15 @@
 				"limit": 120,
 				"period": 60
 			}
+		},
+		// Gọi AI theo người dùng: mỗi lượt tốn tiền của họ và giữ Worker tới 60 giây.
+		{
+			"name": "AI_LIMIT",
+			"namespace_id": "1003",
+			"simple": {
+				"limit": 20,
+				"period": 60
+			}
 		}
 	]
 }
