@@ -109,6 +109,7 @@ Vì URL do người dùng nhập, server có thể bị lợi dụng để gọi
 - Không có đuôi `.local`, `.internal`, `.localhost`, `.lan`, `.home.arpa`.
 - Không phải chính host của app.
 - Không có query hay hash.
+- Chặt hơn các điều trên (`isAllowedAiUrl`): chuỗi thô dài tối đa 500 ký tự, chỉ gồm ASCII nhìn thấy được (không khoảng trắng hay ký tự điều khiển), và **trước khi phân tích** không được chứa `%`, `\`, `?`, `#` hay `..`. Đuôi tên miền phải là chữ (hoặc `xn--…`), nên `intranet` và mọi dạng số đều bị chặn. Đường dẫn chỉ gồm chữ, số, `_`, `.`, `/`, `-`. Giới hạn đã biết: tên miền công khai mà DNS trỏ về địa chỉ nội bộ **không** bị chặn, vì `fetch` của Workers không ghim được DNS.
 
 Khi gọi:
 
