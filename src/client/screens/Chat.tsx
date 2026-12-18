@@ -18,6 +18,7 @@ import { type Vault, updateVault } from "../vault";
 import { SettingsScreen } from "./Settings";
 import { StudyScreen, todayFor } from "./Study";
 import { Form, Header } from "./Welcome";
+import { push } from "../nav";
 
 type Props = {
   vault: Vault; me: Me; room: { id: string; partnerId: string };
@@ -130,7 +131,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   return (
     <main className={`chat chat--${tone}`}>
       <header className="chat__header">
-        <button type="button" className="icon" aria-label={fire?.streak ? `Học, chuỗi ${fire.streak} ngày` : "Học"} onClick={() => setStudy(true)}>
+        <button type="button" className="icon" aria-label={fire?.streak ? `Học, chuỗi ${fire.streak} ngày` : "Học"} onClick={() => push(() => setStudy(true))}>
           {fire?.streak ? <span className="streak" aria-hidden="true"><Flame mood={fire.mood} streak={fire.streak} /><b>{fire.streak}</b></span> : <Icon name="study" />}
         </button>
         <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
@@ -140,13 +141,13 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
             {state.status === "replaced" ? "Đã mở ở nơi khác" : state.status !== "online" ? "Đang kết nối…" : state.partnerOnline ? "Đang mở app" : "Không hoạt động"}
           </p>
         </Stage>
-        <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setSettings(true)}><Icon name="settings" /></button>
+        <button type="button" className="icon" aria-label="Cài đặt" onClick={() => push(() => setSettings(true))}><Icon name="settings" /></button>
       </header>
       {state.tampered && <p className="banner" role="alert">⚠️ Có thể thiếu tin nhắn, hoặc tin bị sửa. <button type="button" className="link" onClick={() => setSheet("tampered")}>Nghĩa là gì?</button></p>}
       {state.status === "replaced" && (
         <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
       )}
-      <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => setSettings(true)} />} />
+      <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))} />} />
       {location.error && <p className="banner" role="alert">{location.error}</p>}
       <MessageList reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
@@ -164,10 +165,10 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       )}
       {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
       {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
-        onWrite={() => { setSheet("none"); setWriting("send"); }}
+        onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
       {sheet === "changeMiss" && <MissSheet title="Đổi lời nhớ" phrase={phrase} onClose={() => setSheet("none")}
-        onWrite={() => { setSheet("none"); setWriting("save"); }}
+        onWrite={() => { setSheet("none"); push(() => setWriting("save")); }}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); }} />}
     </main>
   );

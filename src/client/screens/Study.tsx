@@ -12,6 +12,7 @@ import { useSpeech } from "../speech";
 import { DAY_GOAL, type Study, type StudyStore, doneToday, wordsLeft } from "../study";
 import { StudySession } from "./StudySession";
 import { Header } from "./Welcome";
+import { pop, push } from "../nav";
 
 /** Hai người cùng giữ lửa. Chưa ghép cặp thì không có. */
 export type Couple = {
@@ -64,17 +65,17 @@ export function StudyScreen({ store, couple, unread = 0, onBack }: Props) {
   if (!deck || !study) return <main className="page" aria-busy="true"><Header title="Học" onBack={onBack} /></main>;
 
   const problem = store.unsaved && <p className="error" role="alert">Chưa lưu được tiến độ. Máy có thể đã hết chỗ trống; làm thẻ tiếp theo thì app sẽ lưu lại.</p>;
-  const news = unread > 0 && <button type="button" className="chip" aria-label={`${unread} tin mới, về chat`} onClick={onBack}>💬 {unread}</button>;
+  const news = unread > 0 && <button type="button" className="chip" aria-label={`${unread} tin mới, về chat`} onClick={() => pop(onBack)}>💬 {unread}</button>;
 
   const start = (cards: Card[]) => {
     const now = new Date();
     extra.current = doneToday(study, now);
-    setItems(pickWords(cards, study.cards, now, wordsLeft(study, now) || DAY_GOAL));
+    push(() => setItems(pickWords(cards, study.cards, now, wordsLeft(study, now) || DAY_GOAL)));
   };
 
   if (items) {
-    return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={() => setItems(null)}
-      end={<End today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={() => setItems(null)} />} />;
+    return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={() => pop(() => setItems(null))}
+      end={<End today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={() => pop(() => setItems(null))} />} />;
   }
   return <StudyHome deck={deck} study={study} couple={couple} news={news} problem={problem} onBack={onBack} onStart={start} />;
 }
@@ -88,7 +89,7 @@ function StudyHome({ deck, study, couple, news, problem, onBack, onStart }: Home
   const says = saying(today, couple?.partner);
   return (
     <main className="page">
-      <div className="study__bar"><Header title={`Học ${deck.title}`} onBack={onBack}><SoundSwitch /></Header>{news}</div>
+      <Header title={`Học ${deck.title}`} onBack={onBack}>{news}<SoundSwitch /></Header>
       {problem}
       <section className="hero">
         <Fire today={today} couple={couple} />

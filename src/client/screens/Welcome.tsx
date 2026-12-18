@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEdgeBack } from "../edgeBack";
+import { pop, push } from "../nav";
 import { recover, replacePasskey, signIn, signUp, suggestAccount } from "../account";
 import { ApiError, rescueOf } from "../errors";
 import { isIPhone, isStandalone, systemOf } from "../platform";
@@ -123,11 +124,11 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
         {hasVault ? (
           <>
             <button type="button" disabled={busy} onClick={() => setSheet("account")}>Tôi đã có tài khoản</button>
-            <button type="button" className="plain" disabled={busy} onClick={() => setStep("signup")}>Bắt đầu</button>
+            <button type="button" className="plain" disabled={busy} onClick={() => push(() => setStep("signup"))}>Bắt đầu</button>
           </>
         ) : (
           <>
-            <button type="button" disabled={busy} onClick={() => setStep("signup")}>Bắt đầu</button>
+            <button type="button" disabled={busy} onClick={() => push(() => setStep("signup"))}>Bắt đầu</button>
             <button type="button" className="plain" disabled={busy} onClick={() => setSheet("account")}>Tôi đã có tài khoản</button>
           </>
         )}
@@ -138,7 +139,7 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
             <b>Passkey</b>
             <span className="hint">Máy dùng chung iCloud với máy cũ</span>
           </button>
-          <button type="button" className="way" onClick={() => { setSheet(null); setStep("recover"); }}>
+          <button type="button" className="way" onClick={() => { setSheet(null); push(() => setStep("recover")); }}>
             <b>Mã khôi phục</b>
             <span className="hint">Mất máy cũ, hoặc khác iCloud</span>
           </button>
@@ -149,8 +150,8 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
           {sheet.rescue === "missing" && <p className="hint">Thấy mã QR thì đừng nhờ ai quét.</p>}
           <PasskeyHelp error={sheet.cause} />
           <div className="actions">
-            <button type="button" onClick={() => { setSheet(null); setStep("signup"); }}>Tạo tài khoản mới</button>
-            <button type="button" className="secondary" onClick={() => { setSheet(null); setStep("recover"); }}>Dùng mã khôi phục</button>
+            <button type="button" onClick={() => { setSheet(null); push(() => setStep("signup")); }}>Tạo tài khoản mới</button>
+            <button type="button" className="secondary" onClick={() => { setSheet(null); push(() => setStep("recover")); }}>Dùng mã khôi phục</button>
             <button type="button" className="plain" onClick={() => { setSheet(null); void signInWithPasskey(); }}>Thử lại</button>
           </div>
         </Sheet>
@@ -180,16 +181,43 @@ export function Form(props: { title: string; onBack?: () => void; top?: React.Re
   );
 }
 
-/** Đầu màn hình. Có nút quay lại thì vuốt từ mép trái cũng quay lại được. */
+/**
+ * Đầu màn hình theo kiểu thanh điều hướng của app iPhone: một thanh nhỏ dính mép trên (nút quay lại bên trái,
+ * nút phụ bên phải), và tiêu đề lớn nằm trong nội dung ngay dưới thanh. Cuộn lên thì tiêu đề lớn trôi dưới thanh;
+ * khuất hẳn thì tiêu đề nhỏ hiện ở giữa thanh. Có nút quay lại thì vuốt từ mép trái cũng quay lại được.
+ *
+ * Trạng thái của thanh ghi vào `data-state` (top, scrolled, collapsed) thẳng trên DOM, không qua state của React,
+ * để cuộn không làm vẽ lại cả màn.
+ */
 export function Header({ title, onBack, children }: { title: string; onBack?: () => void; children?: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null);
+  const big = useRef<HTMLHeadingElement>(null);
   useEdgeBack(ref, onBack);
+  useLayoutEffect(() => {
+    const bar = ref.current, heading = big.current, page = bar?.closest<HTMLElement>(".page");
+    if (!bar || !heading || !page) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const hidden = heading.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom;
+      bar.dataset.state = hidden ? "collapsed" : page.scrollTop > 0 ? "scrolled" : "top";
+    };
+    const onScroll = () => { frame ||= requestAnimationFrame(update); };
+    update();
+    page.addEventListener("scroll", onScroll, { passive: true });
+    return () => { page.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
+  }, []);
   return (
-    <header className="header" ref={ref}>
-      {onBack && <button type="button" className="icon" aria-label="Quay lại" onClick={onBack}><Icon name="back" /></button>}
-      <h1>{title}</h1>
-      {children}
-    </header>
+    <>
+      <header className="nav" ref={ref}>
+        <div className="nav__side">
+          {onBack && <button type="button" className="icon" aria-label="Quay lại" onClick={() => pop(onBack)}><Icon name="back" /></button>}
+        </div>
+        <span className="nav__title" aria-hidden="true">{title}</span>
+        <div className="nav__side nav__side--end">{children}</div>
+      </header>
+      <h1 className="large-title" ref={big}>{title}</h1>
+    </>
   );
 }
 

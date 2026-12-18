@@ -426,6 +426,7 @@ async function doCard(page: Page) {
   await expect(page.locator(".study__answer--right, .study__yes")).toHaveCount(0);
 }
 async function finishLesson(page: Page) {
+  await expect(page.locator(".study__word")).toBeVisible(); // màn học đổi sau một khung hình (chuyển màn), chờ nó rồi mới đếm thẻ
   for (let i = 0; i < 80 && (await page.locator(".study__word").isVisible()); i++) await doCard(page);
 }
 
@@ -674,6 +675,7 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
 test("đổi tên gọi: người kia thấy ngay", async () => {
   await binh.getByRole("button", { name: "Cài đặt" }).click();
   await binh.getByRole("button", { name: "Đổi tên gọi" }).click();
+  await expect(binh.getByRole("heading", { name: "Đổi tên gọi", level: 1 })).toBeVisible();
   await binh.getByLabel("Tên gọi").fill("Bình Mới Bí Danh");
   await binh.getByRole("button", { name: "Lưu" }).click();
   await expect(binh.getByRole("heading", { name: "Bình Mới Bí Danh" })).toBeVisible();
