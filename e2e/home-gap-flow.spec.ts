@@ -26,7 +26,7 @@ for (const [width, height] of sizes) {
     await homeAt(page, width, height);
     const m = await page.evaluate(() => {
       const main = document.querySelector("main.page")!;
-      const blocks = [...main.querySelectorAll(".page > header, .page > .intro > *, .page > .stack > *:not(.pair-cards), .page > .stack .pair-card > *")]
+      const blocks = [...main.querySelectorAll(".page > header, .page > .large-title, .page > .intro > *, .page > .stack > *:not(.pair-cards), .page > .stack .pair-card > *")]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0)
         .map((r) => ({ top: Math.round(r.top), bottom: Math.round(r.bottom) })).sort((x, y) => x.top - y.top);
       // hợp các đoạn dọc đã bị khối nội dung chiếm

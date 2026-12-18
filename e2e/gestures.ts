@@ -7,6 +7,8 @@ type Point = [x: number, y: number];
  * nên tự phát sự kiện con trỏ loại "touch", giống thứ iPhone gửi cho trang.
  */
 export async function swipe(page: Page, from: Point, to: Point) {
+  // Đang trượt sang màn mới (nav.ts) thì chưa vuốt được, như iOS; ngón tay thật cũng chậm hơn 0,5 giây.
+  await page.waitForFunction(() => !document.documentElement.dataset.nav);
   await page.evaluate(async ([[x0, y0], [x1, y1]]) => {
     const target = document.elementFromPoint(x0, y0)!;
     const fire = (type: string, x: number, y: number) =>

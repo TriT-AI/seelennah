@@ -5,6 +5,7 @@ import { Icon } from "../Icon";
 import { Orbs } from "../Orbs";
 import { useAction } from "../useAction";
 import { CodeInput, Form } from "./Welcome";
+import { push } from "../nav";
 
 /** Phủ kín app. Là hộp thoại modal để nằm trên cả những bảng trượt đang mở. */
 export function LockScreen() {
@@ -48,7 +49,7 @@ export function LockScreen() {
           <div className="actions">
             {problem}
             <button type="button" disabled={busy} onClick={() => run(verifyOwner)}><Icon name="face" />Mở bằng Face ID</button>
-            <button type="button" className="plain" disabled={busy} onClick={() => setByCode(true)}>Dùng mã khôi phục</button>
+            <button type="button" className="plain" disabled={busy} onClick={() => push(() => setByCode(true))}>Dùng mã khôi phục</button>
           </div>
         </main>
       )}

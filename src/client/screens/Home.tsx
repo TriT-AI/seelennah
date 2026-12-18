@@ -11,6 +11,7 @@ import type { Vault } from "../vault";
 import { SettingsScreen } from "./Settings";
 import { StudyScreen } from "./Study";
 import { Header } from "./Welcome";
+import { push } from "../nav";
 
 // Ghép cặp chỉ dùng một lần: tách ra để máy không phải tải thư viện QR mỗi lần mở app.
 const PairScreen = lazy(() => import("./Pair").then((m) => ({ default: m.PairScreen })));
@@ -43,13 +44,13 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
 
   const restorable = me.frozen.filter((pair) => vault.rooms[pair.id]);
   const pairUp = (next: "invite" | "join") => {
-    if (restorable.length === 0) return setScreen(next);
-    setAsk({
+    if (restorable.length === 0) return push(() => setScreen(next));
+    push(() => setAsk({
       title: "Ghép cặp mới?",
       text: `Khi đã có cặp mới, bạn không khôi phục được cặp cũ. Tin nhắn cũ bị xóa hẳn sau ${daysLeft(Math.min(...restorable.map((p) => p.deleteAt)))} ngày. Muốn quay lại với người cũ thì bấm Khôi phục.`,
       action: "Vẫn ghép mới",
-      run: async () => { setAsk(null); setScreen(next); },
-    });
+      run: async () => push(() => { setAsk(null); setScreen(next); }),
+    }));
   };
 
   if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
@@ -67,9 +68,9 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
   return (
     <main className="page page--home">
       <Header title={`Chào ${vault.name}`}>
-        <button type="button" className="icon" aria-label="Cài đặt" onClick={() => setScreen("settings")}><Icon name="settings" /></button>
+        <button type="button" className="icon" aria-label="Cài đặt" onClick={() => push(() => setScreen("settings"))}><Icon name="settings" /></button>
       </Header>
-      <FaceIdPrompt me={me} onOpen={() => setScreen("settings")} />
+      <FaceIdPrompt me={me} onOpen={() => push(() => setScreen("settings"))} />
       <div className="intro">
         <Orbs big gap={0.2} left={{ tone: "warm", name: vault.name }} right={{ tone: "cool", name: "?", state: "empty" }} />
         {!me.room && <p className="hint">Ghép với người ấy</p>}
@@ -118,7 +119,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
           </>
         )}
         {error && <p className="error" role="alert">{error}</p>}
-        <button type="button" className="link home-study" onClick={() => setScreen("study")}>Học tiếng Đức</button>
+        <button type="button" className="link home-study" onClick={() => push(() => setScreen("study"))}>Học tiếng Đức</button>
       </div>
     </main>
   );
