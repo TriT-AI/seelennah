@@ -26,7 +26,7 @@ for (const [width, height] of sizes) {
     await homeAt(page, width, height);
     const m = await page.evaluate(() => {
       const main = document.querySelector("main.page")!;
-      const blocks = [...main.querySelectorAll(".page > header, .page > .intro > *, .page > .stack > *, .page > .stack .pair-cards > *")]
+      const blocks = [...main.querySelectorAll(".page > header, .page > .intro > *, .page > .stack > *:not(.pair-cards), .page > .stack .pair-card > *")]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0)
         .map((r) => ({ top: Math.round(r.top), bottom: Math.round(r.bottom) })).sort((x, y) => x.top - y.top);
       // hợp các đoạn dọc đã bị khối nội dung chiếm
@@ -35,15 +35,23 @@ for (const [width, height] of sizes) {
         const last = merged[merged.length - 1];
         if (last && block.top <= last.bottom) last.bottom = Math.max(last.bottom, block.bottom); else merged.push({ ...block });
       }
-      const covered = merged.reduce((sum, r) => sum + r.bottom - r.top, 0);
-      const gaps = merged.slice(1).map((r, i) => r.top - merged[i]!.bottom);
-      return { covered, gaps, vh: innerHeight, scrollW: document.documentElement.scrollWidth, scrollH: main.scrollHeight, clientH: main.clientHeight };
+      // khe: giữa hai khối liền nhau, và hai mép trên dưới của màn
+      const gaps = [merged[0]!.top, ...merged.slice(1).map((r, i) => r.top - merged[i]!.bottom), innerHeight - merged[merged.length - 1]!.bottom];
+      // Thẻ cao đúng bằng nội dung + phần đệm, không bị kéo giãn
+      const card = main.querySelector(".pair-card")!;
+      const inner = [...card.children].map((el) => el.getBoundingClientRect());
+      const style = getComputedStyle(card);
+      const natural = Math.max(...inner.map((r) => r.bottom)) - Math.min(...inner.map((r) => r.top)) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const minButton = Math.min(...[...main.querySelectorAll("button")].map((el) => el.getBoundingClientRect().height));
+      return { gaps, stretch: card.getBoundingClientRect().height - natural, minButton, scrollW: document.documentElement.scrollWidth, scrollH: main.scrollHeight, clientH: main.clientHeight };
     });
-    const empty = (m.vh - m.covered) / m.vh;
-    console.log(JSON.stringify({ width, height, ...m, emptyPct: +(empty * 100).toFixed(1) }));
+    console.log(JSON.stringify({ width, height, ...m, big: m.gaps.filter((g) => g > 32) }));
     expect(m.scrollW).toBe(width);
     expect(m.scrollH).toBeLessThanOrEqual(m.clientH);
-    expect(empty).toBeLessThan(0.15);
-    for (const gap of m.gaps) expect(gap).toBeLessThanOrEqual(32);
+    // Chiều cao dư chỉ được nằm ở một khe; mọi khe còn lại (cả bên trong thẻ) không quá 32px.
+    expect(m.gaps.filter((g) => g > 32).length).toBeLessThanOrEqual(1);
+    expect(m.minButton).toBeGreaterThanOrEqual(44);
+    // Thẻ cao theo nội dung, không kéo giãn để lấp chỗ trống.
+    expect(m.stretch).toBeLessThanOrEqual(1);
   });
 }
