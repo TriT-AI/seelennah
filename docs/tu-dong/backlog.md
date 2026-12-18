@@ -16,6 +16,8 @@ Mẫu một mục:
 
 <!-- Mục trên cùng chưa có [x] được làm trước. Làm xong thì đổi thành [x] và ghi số PR. -->
 
+- [ ] **Test `touch.spec.ts:17` chập chờn trên WebKit** (chủ dự án, 2026-12-18): đỏ ở CI của #36, #42 và #43, cả ba PR đều không đụng CSS liên quan. Lỗi là `getComputedStyle(el).touchAction` trả về chuỗi rỗng, khả năng cao vì test đọc trước khi CSS tải xong. Tìm nguyên nhân thật rồi sửa test cho đúng; không nới điều test khẳng định (`pan-y pinch-zoom` trên `html`, `body`, `main`, `.intro`). Chạy test đó 20 lần liền trên WebKit để chứng minh hết chập chờn; nếu cloud không cài được WebKit thì ghi rõ và dựa vào CI. Công: nhỏ.
+
 Mục tiêu chung của 4 mục dưới (chủ dự án, 2026-12-18): mở app lên là thấy như một app iOS gốc được làm riêng cho iPhone. Không có khoảng trống vô nghĩa giữa các nội dung, mọi chuyển động đều mượt. Mỗi mục là 1 PR, đo bằng con số trên 375×667, 390×844 và 440×956, theo cách đo trong `cai-thien.md` (mục UI/UX). "Vừa màn, không cuộn" là điều kiện tối thiểu, chưa phải mục tiêu: khoảng trống lớn mà không chứa gì vẫn là vấn đề, kể cả khi không phải cuộn.
 
 - [x] **Home gọn trên iPhone** (PR này) (chủ dự án, 2026-12-18, viết lại sau PR #40): ở 440×956, khoảng trống trên và dưới khối quả cầu (`.intro` có `flex: 1`, `src/client/styles.css`) cộng lại gần nửa màn. Chủ dự án không muốn giữ khoảng đó. **Ngưỡng:** ở cả 375×667, 390×844 và 440×956, tổng chiều cao dọc không thuộc khối nội dung nào (header, quả cầu, chữ, nút, thẻ) phải dưới 15% chiều cao màn, và không có khe nào giữa hai khối liền nhau lớn hơn 32 px. Cách đạt ngưỡng do bạn chọn, ví dụ quả cầu lớn dần theo chiều cao màn, hoặc nội dung dồn lên như app iOS gốc. Vẫn phải vừa màn 375×667 mà không cuộn. Công: vừa.
