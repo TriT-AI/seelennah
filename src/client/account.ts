@@ -203,6 +203,19 @@ export async function replacePasskey(name: string): Promise<void> {
   setOwners([response.id]);
 }
 
+/**
+ * "Không còn mã": vault để bắt đầu lại. Máy này từng mở đúng tài khoản này thì giữ mọi khóa nó còn,
+ * kể cả jobKey: bỏ jobKey thì bản sao mới không có, lần sau ensureJobKey tạo khóa mới và mọi ô
+ * Tìm việc đã khóa bằng khóa cũ trên server không mở được nữa. Khóa của tài khoản khác thì không mang sang.
+ */
+export function freshVault(saved: Vault | null, userId: string, name: string): Vault {
+  const mine = saved?.userId === userId ? saved : null;
+  return {
+    userId, name, backupKey: "", backupVersion: 0, rooms: mine?.rooms ?? {}, seen: {}, codeConfirmed: false,
+    ...(mine?.jobKey && { jobKey: mine.jobKey }),
+  };
+}
+
 /** `fresh`: bắt đầu lại khi không còn mã cũ. */
 export async function newRecoveryCode(fresh?: Vault): Promise<{ vault: Vault; code: string }> {
   const me = await api<Me>("GET", "/me");

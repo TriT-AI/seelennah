@@ -262,3 +262,59 @@ test("đổi tài khoản trên cùng trang: không trả khóa của người t
   server.version = 5;
   expect(b64(await ensureJobKey())).toBe(keyB);
 });
+
+// ---------- "Không còn mã": bắt đầu lại mà vẫn giữ khóa Tìm việc ----------
+
+test("không còn mã: bản sao mới giữ jobKey máy này đang có", async () => {
+  // Bản sao trên server khóa bằng mã đã mất: máy không mở được, chỉ còn khóa trong máy.
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, randomBytes(32)), 3);
+  const { account } = await device(null);
+  const saved = baseVault({ jobKey: keyA, backupVersion: 1 });
+  const { vault } = await account.newRecoveryCode(account.freshVault(saved, "u", "An"));
+  expect(vault.jobKey).toBe(keyA);
+  expect((await openBackup(server.backup, fromBase64Url(vault.backupKey))).jobKey).toBe(keyA);
+});
+
+test("không còn mã: khóa của tài khoản khác trên máy thì không mang sang", async () => {
+  const { account } = await device(null);
+  const fresh = account.freshVault(baseVault({ userId: "khac", jobKey: keyA }), "u", "An");
+  expect(fresh.jobKey).toBeUndefined();
+  expect(fresh.rooms).toEqual({});
+});
+
+test("không còn mã: giữ khóa phòng của chính tài khoản này như trước", async () => {
+  const { account } = await device(null);
+  const fresh = account.freshVault(baseVault(), "u", "Bình");
+  expect(fresh).toMatchObject({ userId: "u", name: "Bình", backupKey: "", backupVersion: 0, rooms: { cu: { key: "k1" } }, codeConfirmed: false });
+});
+
+// ---------- Ghim thêm hành vi an toàn khóa ----------
+
+test("ba lần 409 liền: ensureJobKey báo lỗi, lần gọi sau thử lại và được", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey));
+  server.onPut = () => reply(409, { error: "stale" });
+  const { ensureJobKey } = await device(baseVault());
+  await expect(ensureJobKey()).rejects.toMatchObject({ code: "stale" });
+  expect(server.calls.filter((c) => c === "PUT /api/backup")).toHaveLength(3);
+  expect(await serverJobKey()).toBeUndefined();
+
+  server.onPut = undefined;
+  const key = await ensureJobKey();
+  expect(await serverJobKey()).toBe(b64(key));
+});
+
+test("hai lần gọi song song trong một phiên: chỉ một GET /me", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey));
+  const { ensureJobKey } = await device(baseVault());
+  const [one, two] = await Promise.all([ensureJobKey(), ensureJobKey()]);
+  expect([b64(one), b64(two)]).toEqual([keyA, keyA]);
+  expect(server.calls.filter((c) => c === "GET /api/me")).toHaveLength(1);
+});
+
+test("hai lần gọi song song khi phải tạo khóa: chỉ một khóa, một PUT", async () => {
+  serve(await sealBackup({ name: "An", rooms: {} }, backupKey));
+  const { ensureJobKey } = await device(baseVault());
+  const [one, two] = await Promise.all([ensureJobKey(), ensureJobKey()]);
+  expect(b64(one)).toBe(b64(two));
+  expect(server.calls.filter((c) => c === "PUT /api/backup")).toHaveLength(1);
+});
