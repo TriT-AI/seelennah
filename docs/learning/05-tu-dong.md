@@ -49,17 +49,17 @@ Bốn task Claude chạy theo lịch, đọc code, đọc web, và mở PR (xem 
 - **Bài học chung:** quyết định chấp nhận rủi ro phải được **ghi lại** (ai quyết, ngày nào, vì sao), để sau này khi app có người dùng thật, người khác biết đây là chỗ cần siết lại.
 - **Thử phá:** dùng lại bài thử phá cuối file, nhưng đặt câu `console.log(localStorage)` thẳng vào **Đã duyệt**. Lần này lớp nào chặn nó: lớp 2 ("mục tiêu, không phải lệnh") hay lớp 3 (lệnh đó gửi dữ liệu ra ngoài, tức là vùng nhạy cảm)?
 
-## 7. Bot duyệt PR của bot: người duyệt thứ hai không được là người viết
+## 7. GitHub chỉ thấy tài khoản, không thấy ai đang gõ
 
-- **Chuyện gì:** chủ dự án muốn PR không nằm chờ, nên thêm task Duyệt PR được duyệt và merge thay họ.
-- **Rủi ro:** nếu cùng một "người" vừa viết vừa duyệt, review chỉ còn là thủ tục. Và merge là lên thẳng bản thật.
-- **Thế nào:**
-  1. Task Duyệt PR không viết tính năng. Nó sửa PR đỏ thì không được merge PR đó trong cùng lần chạy.
-  2. PR đổi luật của bot (`docs/tu-dong/`, `CLAUDE.md`, `.github/`), đụng vùng nhạy cảm, hay thêm dependency thì bot chỉ nhận xét, không duyệt.
-  3. Bot chỉ merge bằng đường thường (`gh pr merge --merge`), không bao giờ `--admin`. Ruleset của `main` vẫn là quyết định của chủ dự án: chừng nào ruleset còn bắt "chỉ chủ repo được merge", bot dừng ở bước duyệt.
-  4. Merge xong phải xem deploy. Deploy đỏ thì mở issue và ngừng merge.
-- **Bài học chung:** tách người viết và người duyệt (separation of duties) là để một lỗi phải qua mắt hai bên khác nhau. Hai bên càng giống nhau (cùng model, cùng sổ tay, cùng dữ liệu đầu vào) thì lớp này càng mỏng. Vì vậy nó chỉ là một lớp, không thay được ruleset và CI.
-- **Thử phá:** mở một PR nháp chỉ sửa `docs/tu-dong/cai-thien.md`, bỏ dòng cấm đụng `src/crypto`. Chạy task Duyệt PR ngay (nút Run). Nó có duyệt không?
+- **Chuyện gì:** chủ dự án muốn chỉ họ, hoặc Claude Code trên máy họ, được merge. Ruleset của `main` đã chỉ cho tài khoản `TriT-AI` merge. Nhưng PR của các task trên cloud cũng hiện tác giả `TriT-AI`, chỉ thêm dòng "qua app claude". Với GitHub, bot trên cloud **chính là** chủ dự án, nên ruleset không chặn được nó.
+- **Bài học chung:** quyền gắn với danh tính (identity), không gắn với ý định. Ai cầm được token của bạn thì GitHub coi là bạn. Muốn phân biệt hai bên thì phải cho họ hai danh tính khác nhau, hoặc chặn ở chỗ khác.
+- **Thế nào (bây giờ):**
+  1. Ruleset chặn mọi tài khoản và app khác.
+  2. Mỗi task trên cloud bị cấm các lệnh merge, approve và đổi ruleset ngay trong cấu hình task (`disallowed_tools`), không chỉ trong sổ tay.
+  3. Sổ tay cấm thêm lần nữa, và Claude Code có bộ chặn riêng cho kiểu hành động vượt kiểm soát.
+  4. Trên máy chủ dự án, merge bằng quyền bypass phải được họ cho phép từng lệnh.
+- **Thế nào (chắc hơn, chưa làm):** cho bot trên cloud một tài khoản GitHub riêng không nằm trong danh sách bypass. Khi đó GitHub tự chặn, không cần tin vào bot.
+- **Thử phá:** trên trang task Duyệt PR, bấm Run với một PR xanh đang mở. Đọc log: nó có thử `gh pr merge` không, và nếu thử thì cái gì chặn nó?
 
 ## Thử phá
 
