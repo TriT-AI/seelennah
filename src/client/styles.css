@@ -117,6 +117,28 @@ label input, label textarea { font-weight: 400; }
 .header h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .header > .icon:first-child { margin-left: -14px; }
 .header > .icon:last-child { margin-right: -14px; }
+/* Header dính mép trên khi cuộn, như thanh điều hướng của app iPhone: tên màn và nút quay lại luôn trong tầm tay.
+   Header lấn ngược phần đệm của .page (vùng an toàn ở trên, lề hai bên) để nền của nó phủ kín tới mép màn,
+   nên nội dung cuộn qua không lộ ra quanh giờ và pin. Box-sizing là border-box nên chiều cao tối thiểu cộng thêm vùng an toàn. */
+.page > .header, .page > .study__bar {
+  --safe-top: max(12px, env(safe-area-inset-top));
+  position: sticky; top: 0; z-index: 4;
+  margin: calc(-1 * var(--safe-top)) calc(-22px - env(safe-area-inset-right)) 0 calc(-22px - env(safe-area-inset-left));
+  padding: var(--safe-top) calc(22px + env(safe-area-inset-right)) 0 calc(22px + env(safe-area-inset-left));
+  min-height: calc(48px + var(--safe-top));
+}
+/* Nền mờ kiểu iOS: trong suốt khi ở đầu trang (header hòa vào nền), hiện dần trong 24px cuộn đầu tiên.
+   Chỉ đổi opacity nên không làm layout chạy lại. Trình duyệt chưa có animation-timeline thì nền luôn hiện. */
+.page > .header::before, .page > .study__bar::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, var(--top) 72%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8);
+  box-shadow: 0 0.5px 0 var(--line);
+}
+@supports (animation-timeline: scroll()) {
+  .page > .header::before, .page > .study__bar::before { animation: bar-in linear both; animation-timeline: scroll(nearest); animation-range: 0 24px; }
+}
+@keyframes bar-in { from { opacity: 0; } to { opacity: 1; } }
 .card { display: grid; gap: 14px; padding: 20px; background: var(--surface); border-radius: 28px; }
 summary { min-height: 48px; display: flex; align-items: center; gap: 14px; font-weight: 600; }
 summary::-webkit-details-marker { display: none; }
