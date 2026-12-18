@@ -25,6 +25,7 @@
 .page--home .intro { --big: clamp(124px, 36svh - 116px, min(264px, 60vw)); }
 .page--home .intro .orbs--big { --orb: var(--big); }
 .page--home:has(.pair-cards) .intro { flex: none; }
+.page--home .pair-card { min-height: 0; } /* cao đúng bằng nội dung, không giữ 148px để thẻ khỏi có khoảng rỗng bên trong */
 .page--home .pair-cards { flex: 1; }
 button.pair-card { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; min-height: 148px; padding: 18px; border-radius: 28px; background: var(--surface); color: var(--text); text-align: left; font-weight: 400; }
 .pair-card > b { font-size: calc(var(--f) * 1.12); }
