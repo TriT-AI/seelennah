@@ -42,7 +42,8 @@ Việc giao diện phải có con số trước và sau, giống việc hiệu n
 - **Vừa màn đầu:** nội dung chính có nằm trọn trong chiều cao màn không (`y + height <= viewport`), không có cuộn ngang (`scrollWidth == width`).
 - **Chuyển động:** chỉ `transform` và `opacity`. Ghi thời lượng và đường cong đã chọn. Kiểm `prefers-reduced-motion: reduce` thì tắt hoặc rút ngắn. Không dùng thư viện animation mới (đó là dependency).
 - **Không phá:** nút vẫn cao ít nhất 44 px, chữ ô nhập vẫn 16 px, `e2e/layout.spec.ts` vẫn xanh.
-- **Chạy e2e trên cloud:** `npx playwright install --with-deps webkit chromium` trước. Không cài được thì ghi rõ, và dựa vào CI.
+- **Chạy e2e trên cloud:** mỗi lần chạy là một máy mới, trình duyệt lần trước đã cài không còn. Luôn chạy `npx playwright install chromium` trước (khoảng 20 giây). Không cài được thì dùng Chromium có sẵn bằng `executablePath` (tìm bằng `find /opt/pw-browsers -name chrome -type f`), và ghi rõ đã dùng bản nào.
+- **Khoảng trống lớn mà không phải cuộn vẫn là vấn đề.** Đừng đánh `[-]` một mục UI chỉ vì màn đã vừa. So số đo với ngưỡng ghi trong mục backlog.
 
 ## Chỗ được sáng tạo
 

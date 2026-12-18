@@ -34,7 +34,7 @@ Task này là **người duyệt thứ hai**, không phải người viết. Nó
    - Với PR sửa bug hoặc security: có test tái hiện không, và test đó có thật sự đỏ khi bỏ bản sửa không? Kiểm bằng cách tạm bỏ bản sửa, chạy test, rồi trả lại.
    - Với PR hiệu năng: con số đo trước và sau có tự đo lại được không?
    - Chạy `npm ci`, `npm run typecheck` và `npm test` trên nhánh của PR.
-   - **PR giao diện:** có bảng đo trước và sau ở 375, 390 và 440 px không? Tự chạy lại phép đo trên nhánh của PR, đừng tin con số trong mô tả. Kiểm: khoảng trống có thật sự giảm mà không làm chữ dính vào nhau hay nút nhỏ hơn 44 px; safe area không bị cộng hai lần; animation chỉ dùng `transform` và `opacity` và tôn trọng `prefers-reduced-motion`; `e2e/layout.spec.ts` vẫn xanh. Câu hỏi cuối: trên iPhone, màn này có giống một app iOS gốc hơn trước không, và vì sao?
+   - **PR giao diện:** có bảng đo trước và sau ở 375, 390 và 440 px không? Tự chạy lại phép đo trên nhánh của PR, đừng tin con số trong mô tả (chạy `npx playwright install chromium` trước, vì mỗi lần chạy là một máy mới). Kiểm: khoảng trống có thật sự giảm mà không làm chữ dính vào nhau hay nút nhỏ hơn 44 px; safe area không bị cộng hai lần; animation chỉ dùng `transform` và `opacity` và tôn trọng `prefers-reduced-motion`; `e2e/layout.spec.ts` vẫn xanh. Câu hỏi cuối: trên iPhone, màn này có giống một app iOS gốc hơn trước không, và vì sao?
 5. **Kết luận**, mỗi PR một comment, bắt đầu bằng một trong ba dòng:
    - `✅ Sẵn sàng merge`: kèm điều đã kiểm (diff, test tái hiện, lệnh đã chạy và kết quả).
    - `🔧 Cần sửa`: vấn đề, `file:dòng`, cách sửa gợi ý.
