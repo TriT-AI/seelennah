@@ -56,6 +56,67 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
   - Máy nhận bỏ qua bản có `t` cũ hơn, sai dạng, `from` sau `to`, hoặc `to` quá ngày mai. Chuỗi chung là đoạn giao của hai chuỗi, nên người kia khai gian cũng không dài hơn chuỗi của mình.
   - Máy chỉ gửi **sau khi** nhận trang tin đầu tiên. Trang đó có bản mình từng gửi; máy nối nó với chuỗi trên máy, để máy mới không xóa chuỗi đang có.
 
+## Tìm việc
+
+Hồ sơ của một người (CV, câu trả lời, cài đặt AI) được mã hóa bằng khóa riêng của người đó. Cặp đôi không dùng chung, và server không có khóa.
+
+### Khóa
+
+- `jobKey` = 32 byte ngẫu nhiên, tạo **một lần** ở lần mở phần Tìm việc đầu tiên, cất trong vault và trong bản sao khóa (xem "Bản sao khóa").
+- Máy mới khôi phục từ bản sao: nếu bản sao trên server đã có `jobKey` thì máy dùng đúng khóa đó ("khóa của server thắng"), không tạo khóa mới. Tạo khóa mới sẽ làm các ô đã lưu không mở được.
+
+### Ô dữ liệu
+
+- `slot` = HKDF-SHA256(`jobKey`, info `seelennah/jobs-slot/v1:<tên ô>`), 16 byte, dạng 22 ký tự base64url. Server chỉ thấy `slot`, không thấy tên ô.
+- `box` = XChaCha20-Poly1305 với `jobKey`, nonce ngẫu nhiên 24 byte, dạng `nonce(24) || bản mã`. AAD là JSON `["seelennah/jobs/v1", userId, slot]`.
+- Nội dung là JSON tối đa 32.000 byte **trước khi mã hóa**, đệm theo khối 1.024 byte (ISO/IEC 7816-4). `box` dài 40 đến 45.000 ký tự base64url.
+- AAD có `userId` và `slot`: tráo bản mã sang người khác, hoặc sang ô khác của cùng người, đều không mở được.
+
+| Ô | Chứa |
+|---|---|
+| `ai` | URL, token, model của AI người dùng tự chọn |
+| `cv` | Chữ CV đầy đủ |
+| `answers` | Câu trả lời bộ câu hỏi hồ sơ |
+| `profile` | Tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa |
+| `settings` | Cài đặt phần Tìm việc |
+
+Mỗi người tối đa 200 ô.
+
+### API ô
+
+Đều phải đăng nhập, và chỉ thao tác trên ô của chính người gọi.
+
+| API | Việc |
+|---|---|
+| `GET /api/jobs/slots` | Lấy mọi ô của mình: `slot`, `box`, `version` |
+| `PUT /api/jobs/slots/:slot` | Ghi một ô, body `{box, version}` |
+| `DELETE /api/jobs/slots` | Xóa mọi ô của mình |
+
+- `version` = 0 nghĩa là ô mới. Ô chưa có mà `version` khác 0, hoặc ô đã có mà `version` không khớp, thì trả 409 `stale`. Mỗi lần ghi thành công, `version` tăng 1 và được trả về dạng `{version}`. Sai khuôn (`slot`, `box`, `version`) thì trả 400 `invalid`.
+- Ô mới khiến tổng vượt 200 thì trả 409 `full`.
+- Vì sao có `version`? Hai máy cùng sửa một ô: máy ghi sau không được lặng lẽ đè bản của máy ghi trước. Máy bị 409 phải tải lại, gộp, rồi ghi lại.
+
+### Chuyển tiếp AI
+
+`POST /api/ai` (phải đăng nhập) chuyển một lượt gọi tới AI mà người dùng tự chọn. Vì sao cần server? Trình duyệt bị CORS chặn gọi thẳng hầu hết nhà cung cấp.
+
+Server **thấy CV và token trong bộ nhớ** lúc chuyển tiếp, vì nhà cung cấp AI cần đọc được chữ thật. Server không ghi, không log, không lưu gì, và không bao giờ thấy ô nào ở dạng đọc được qua API ô.
+
+Vì URL do người dùng nhập, server có thể bị lợi dụng để gọi vào mạng nội bộ (SSRF). Server chỉ chấp nhận URL thỏa **tất cả**:
+
+- Chỉ `https`, cổng mặc định.
+- Không phải địa chỉ IP trần, không phải `localhost`.
+- Không có đuôi `.local`, `.internal`, `.localhost`, `.lan`, `.home.arpa`.
+- Không phải chính host của app.
+- Không có query hay hash.
+
+Khi gọi:
+
+- Không theo chuyển hướng (redirect): chuyển hướng là cách vượt kiểm tra URL.
+- Hết 60 giây thì hủy. Phản hồi của nhà cung cấp tối đa 256 KB.
+- Tối đa 20 lượt mỗi phút mỗi người.
+- Lỗi của nhà cung cấp chỉ được phân loại rồi báo lại, **không chép nguyên văn**, vì nó có thể chứa token hay nội dung của người dùng.
+
 ## Giới hạn đã biết
 
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
@@ -63,6 +124,9 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
 - Server biết ai ghép với ai, thời gian và cỡ tin (làm tròn 256 byte). Bản `streak` mới thường tới lúc học xong, nên server đoán được giờ học.
 - Server trả bản `streak` cũ lúc vừa mở app thì máy không biết, nên lửa có thể hiện thiếu ngày.
 - Người deploy có thể phát tán code đã sửa.
+- Tìm việc: server thấy CV và token trong bộ nhớ lúc chuyển tiếp tới AI (`POST /api/ai`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
+- Tìm việc: server biết người này có dùng Tìm việc, số ô và cỡ ô (làm tròn 1 KB).
+- Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.
 
 ## Thông báo
 
