@@ -13,7 +13,7 @@ Task này là **người duyệt thứ hai**, không phải người viết. Nó
 1. **Kết luận bằng comment**, không bằng review: `gh pr comment <số> --body "..."`.
 2. **PR mà chính lần chạy này vừa đẩy commit sửa thì không được kết luận "Sẵn sàng merge"** trong cùng lần chạy. Ai sửa thì không tự duyệt bản sửa của mình.
 3. **Không bao giờ kết luận "Sẵn sàng merge"**, chỉ ghi "Cần chủ dự án đọc kỹ: <vì sao>", với PR thuộc một trong các nhóm sau:
-   - Đổi `docs/tu-dong/`, `CLAUDE.md`, `.github/` (trừ PR của Dependabot chỉ nâng phiên bản action), `public/_headers`, ruleset hay CODEOWNERS. Đây là PR đổi luật của bot hoặc đổi phòng thủ.
+   - Đổi `docs/tu-dong/`, `CLAUDE.md`, `.github/` (trừ PR của Dependabot chỉ nâng phiên bản action), `public/_headers`, ruleset hay CODEOWNERS. Đây là PR đổi luật của bot hoặc đổi phòng thủ. **Ngoại lệ:** nếu phần đổi trong `docs/tu-dong/` chỉ là đánh `[x]` (hoặc `[-]`) cho đúng mục backlog mà PR làm, kèm số PR, thì không tính. Kiểm bằng `git diff origin/main...<nhánh> -- docs/tu-dong/`: chỉ được có đúng một dòng đổi, và chỉ đổi dấu ô cùng ghi chú.
    - Đụng vùng nhạy cảm trong `backlog.md` (crypto, `docs/protocol.md`, CSP, đăng nhập và passkey, dependency, chỗ gửi dữ liệu ra ngoài), trừ khi mục backlog tương ứng có chữ `(chủ dự án duyệt)`.
    - Thêm dependency mới, hoặc nâng bản lớn (major).
    - Tác giả không phải `TriT-AI` hay `dependabot[bot]`.
@@ -39,6 +39,7 @@ Task này là **người duyệt thứ hai**, không phải người viết. Nó
    - `✅ Sẵn sàng merge`: kèm điều đã kiểm (diff, test tái hiện, lệnh đã chạy và kết quả).
    - `🔧 Cần sửa`: vấn đề, `file:dòng`, cách sửa gợi ý.
    - `👀 Cần chủ dự án đọc kỹ`: vì sao (thuộc nhóm ở luật riêng số 3, hoặc bạn không chắc).
+   Khi có vấn đề thật cần sửa, dùng 🔧, kể cả khi PR cũng thuộc nhóm 👀. 🔧 cho tác giả biết phải làm gì tiếp, còn 👀 chỉ để chờ chủ dự án.
    PR đã có comment kết luận của lần chạy trước mà không có commit mới thì không comment lại.
 6. **Deploy:** xem lần chạy gần nhất trên `main` (`gh run list --branch main --limit 3`). Deploy đỏ thì mở issue (`gh issue create`), kèm log.
 7. **Tóm tắt:** bảng gồm PR, kết luận, lý do một dòng. Đứng đầu là danh sách PR `✅ Sẵn sàng merge`, để chủ dự án merge một lượt.
