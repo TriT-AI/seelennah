@@ -17,7 +17,7 @@ export type Jobs = {
   revision: number;
   /** Chạy một việc (gọi AI, lưu...). Đang có việc khác chạy thì bỏ qua: không bấm đúp được. */
   run: (action: () => Promise<unknown>) => Promise<void>;
-  save: <K extends keyof JobData>(name: K, value: JobData[K]) => Promise<void>;
+  save: <K extends keyof JobData>(name: K, value: Exclude<JobData[K], undefined>) => Promise<void>;
   wipe: () => Promise<void>;
   reload: () => void;
 };
@@ -53,7 +53,7 @@ export function useJobs(userId: string): Jobs {
   };
 
   const save = useCallback(
-    async <K extends keyof JobData>(name: K, value: JobData[K]) => {
+    async <K extends keyof JobData>(name: K, value: Exclude<JobData[K], undefined>) => {
       try {
         await saveJob(userId, name, value);
       } catch (e) {

@@ -20,7 +20,10 @@ export async function jobSlot(jobKey: Bytes, name: JobSlotName): Promise<string>
 
 export async function sealJobSlot(jobKey: Bytes, userId: string, slot: string, value: unknown): Promise<string> {
   await sodium.ready;
-  const json = utf8(JSON.stringify(value));
+  // undefined, hàm, symbol: JSON.stringify trả undefined, hộp sẽ rỗng và không bao giờ mở lại được. Từ chối.
+  const text = JSON.stringify(value) as string | undefined;
+  if (text === undefined) throw new Error("no_value");
+  const json = utf8(text);
   if (json.length > MAX_JSON_BYTES) throw new Error("too_big");
   return seal(jobKey, sodium.pad(json, BLOCK), aad(userId, slot));
 }

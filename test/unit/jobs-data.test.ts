@@ -358,6 +358,15 @@ test("giá trị > 32.000 byte: 'Ô này quá lớn', không gọi PUT", async (
   expect(fake.calls).toEqual([]);
 });
 
+test("ghi undefined (lọt qua kiểu vì các trường của JobData đều tùy chọn): báo lỗi, không gọi PUT, ô cũ còn đọc được", async () => {
+  const { saveJob } = await openApp();
+  await saveJob("u1", "cv", "CV thật");
+  fake.calls.length = 0;
+  await expect(saveJob("u1", "cv", undefined as never)).rejects.toMatchObject({ name: "UserError" });
+  expect(puts()).toEqual([]);
+  expect(await (await openApp()).loadJobs("u1")).toEqual({ data: { cv: "CV thật" }, unreadable: [] });
+});
+
 test("lỗi mạng/server khi ghi: lời chung, không lộ mã lỗi hay nội dung lỗi", async () => {
   const { loadJobs, saveJob } = await openApp();
   await loadJobs("u1");

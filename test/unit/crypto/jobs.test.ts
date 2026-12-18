@@ -70,3 +70,14 @@ test.each(["", "A", "không phải base64", "AAAA"])("rác %j bị từ chối",
   const slot = await jobSlot(key, "cv");
   await expect(openJobSlot(key, userId, slot, box)).rejects.toThrow();
 });
+
+// JSON.stringify(undefined) là undefined, không phải chuỗi. Không chặn thì hộp chứa 0 byte: mở ra JSON.parse("") hỏng,
+// nên ô đó thành `unreadable` mãi mãi và app không bao giờ ghi đè nó nữa. Từ chối ngay lúc khóa, trước khi lên server.
+test.each([
+  ["undefined", undefined],
+  ["hàm", () => 1],
+  ["symbol", Symbol("x")],
+])("không khóa giá trị không thành JSON được: %s", async (_name, value) => {
+  const slot = await jobSlot(key, "cv");
+  await expect(sealJobSlot(key, userId, slot, value)).rejects.toThrow("no_value");
+});

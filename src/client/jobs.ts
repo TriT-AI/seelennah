@@ -137,7 +137,7 @@ export async function loadJobs(userId: string): Promise<JobStore> {
  * Ghi một ô. Không bao giờ ghi đè ô `unreadable`: ô đó có thể là dữ liệu thật mà máy này chỉ không đọc
  * được (khóa sai, bản hỏng); đè lên là mất vĩnh viễn.
  */
-export async function saveJob<K extends JobSlotName>(userId: string, name: K, value: JobData[K]): Promise<void> {
+export async function saveJob<K extends JobSlotName>(userId: string, name: K, value: Exclude<JobData[K], undefined>): Promise<void> {
   const key = await getKey();
   if (needsReload.get(userId)?.has(name)) {
     const current = known.get(userId);
