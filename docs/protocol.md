@@ -13,6 +13,12 @@ Mọi giá trị nhị phân truyền đi ở dạng base64url không đệm. `|
 
 XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi, khóa của từng phòng, và `jobKey` nếu đã mở Tìm việc (bản sao cũ không có trường này vẫn mở được).
 
+Tương thích về sau: trường ở cấp ngoài cùng mà bản app này không biết (do bản app mới hơn thêm vào) được **giữ nguyên** trong vault và ghi lại mỗi khi máy này ghi bản sao. Không giữ thì máy chạy bản cũ lặng lẽ xóa dữ liệu của bản mới mỗi lần đổi tên hay đổi mã.
+
+- Trường lạ không bao giờ đè trường đã biết (`name`, `rooms`, `jobKey`): khi ghi, trường đã biết luôn lấy từ vault, và trường lạ trùng tên trường đã biết bị bỏ. `__proto__` cũng bị bỏ.
+- Trường lạ theo luật "bản sao thắng": mỗi lần gộp bản sao mới hơn, tập trường lạ trong vault được **thay** bằng tập của bản sao, không cộng dồn.
+- Không cần giới hạn riêng cho cỡ: chỉ ai có `backupKey` mới tạo được bản sao mở ra được, và server chỉ nhận bản sao tối đa 20.000 ký tự base64url. Vì thay chứ không cộng dồn, trường lạ trong vault không bao giờ lớn hơn một bản sao server đã nhận.
+
 ## Mở bản sao bằng passkey
 
 Passkey có PRF tạo ra một bí mật 32 byte, chỉ máy đã quét Face ID mới có. Máy dùng nó cất thêm một bản `backupKey`.

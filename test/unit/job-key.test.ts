@@ -318,3 +318,51 @@ test("hai lần gọi song song khi phải tạo khóa: chỉ một khóa, một
   expect(b64(one)).toBe(b64(two));
   expect(server.calls.filter((c) => c === "PUT /api/backup")).toHaveLength(1);
 });
+
+// ---------- Tương thích về sau: trường lạ trong bản sao ----------
+// Mối đe dọa không phải kẻ xấu mà là chính app: máy chạy bản cũ (bản này) ghi bản sao mà bỏ mất trường của bản mới
+// (ví dụ PR sau thêm `jobBox`). Lần nào đổi tên hay đổi mã cũng xóa lặng lẽ dữ liệu của máy kia.
+
+const FUTURE = { jobBox: "hộp-của-bản-mới", nested: { a: [1, 2, { b: "c" }] } };
+
+test("bản sao có trường lạ: đổi tên (saveEverywhere) ghi lại nguyên trường đó", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA, ...FUTURE } as never, backupKey), 2);
+  const { account } = await device(baseVault({ jobKey: keyA }));
+  await account.saveEverywhere((v) => ({ ...v, name: "Bình" }));
+  expect(await openBackup(server.backup, backupKey)).toEqual({ name: "Bình", rooms: { cu: { key: "k1", savedAt: 1 } }, jobKey: keyA, ...FUTURE });
+});
+
+test("bản sao có trường lạ: đổi mã khôi phục vẫn giữ nó", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA, ...FUTURE } as never, backupKey), 2);
+  const { account } = await device(baseVault({ jobKey: keyA }));
+  const { vault } = await account.newRecoveryCode();
+  expect(await openBackup(server.backup, fromBase64Url(vault.backupKey))).toMatchObject(FUTURE);
+});
+
+test("bản sao có trường lạ: máy mới mở bằng mã khôi phục, tạo khóa Tìm việc, trường lạ vẫn còn", async () => {
+  const code = await generateRecoveryCode();
+  const keys = await deriveRecovery(await parseRecoveryCode(code));
+  serve(await sealBackup({ name: "An", rooms: {}, ...FUTURE } as never, keys.backupKey));
+  const { account, ensureJobKey } = await device(null);
+  await account.unlock(code);
+  const key = await ensureJobKey(); // ghi bản sao để thêm jobKey
+  expect(await openBackup(server.backup, keys.backupKey)).toEqual({ name: "An", rooms: {}, jobKey: b64(key), ...FUTURE });
+});
+
+test("trường lạ không bao giờ đè trường đã biết, kể cả khi vault bị sửa tay", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey));
+  const tampered = { name: "Giả", rooms: { lạ: { key: "x" } }, jobKey: keyB, ["__proto__"]: { polluted: true }, future: 1 };
+  const { account } = await device(baseVault({ jobKey: keyA, backupExtra: tampered }));
+  await account.saveEverywhere((v) => ({ ...v, name: "Bình" }));
+  const data = await openBackup(server.backup, backupKey);
+  expect(data).toEqual({ name: "Bình", rooms: { cu: { key: "k1", savedAt: 1 } }, jobKey: keyA, future: 1 });
+  expect(Object.hasOwn(data, "__proto__")).toBe(false);
+  expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+});
+
+test("bản sao mới hơn đã bỏ trường lạ: vault bỏ theo, không ghi lại trường cũ", async () => {
+  serve(await sealBackup({ name: "An", rooms: {}, jobKey: keyA }, backupKey), 2);
+  const { account } = await device(baseVault({ jobKey: keyA, backupExtra: { old: "bản trước" } }));
+  await account.saveEverywhere((v) => ({ ...v, name: "Bình" }));
+  expect(await openBackup(server.backup, backupKey)).not.toHaveProperty("old");
+});

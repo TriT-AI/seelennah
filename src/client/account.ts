@@ -1,4 +1,4 @@
-import { type BackupData, openBackup, sealBackup } from "../crypto/backup";
+import { type BackupData, openBackup, sealBackup, unknownFields } from "../crypto/backup";
 import { type Bytes, fromBase64Url, toBase64Url } from "../crypto/encoding";
 import { deriveRecovery, generateRecoveryCode, parseRecoveryCode, signRecovery } from "../crypto/recovery";
 import { unwrapBackupKey, wrapBackupKey } from "../crypto/wrap";
@@ -37,9 +37,17 @@ async function finishScan(flowId: string, { response, prf }: Awaited<ReturnType<
   return { userId, id: response.id, prf, wrappedKey };
 }
 
-/** Mọi lần ghi bản sao đều qua đây, nên phải mang theo mọi thứ cần giữ, kể cả jobKey: thiếu là mất khóa. */
-const sealed = ({ name, rooms, jobKey }: Pick<Vault, "name" | "rooms" | "jobKey">, key: Uint8Array) =>
-  sealBackup({ name, rooms, ...(jobKey && { jobKey }) }, key);
+/**
+ * Mọi lần ghi bản sao đều qua đây, nên phải mang theo mọi thứ cần giữ: jobKey (thiếu là mất khóa), và trường lạ
+ * của bản app mới hơn (thiếu là xóa dữ liệu của máy kia).
+ */
+const sealed = ({ name, rooms, jobKey, backupExtra }: Pick<Vault, "name" | "rooms" | "jobKey" | "backupExtra">, key: Uint8Array) =>
+  sealBackup({ name, rooms, ...(jobKey && { jobKey }) }, key, backupExtra);
+
+/** Vault không còn trường lạ cũ; `extra` (nếu có) là bộ trường lạ mới. Thay, không cộng dồn. */
+function withExtra<T extends { backupExtra?: Record<string, unknown> }>({ backupExtra: _old, ...vault }: T, extra: Record<string, unknown> | undefined) {
+  return { ...vault, ...(extra && { backupExtra: extra }) };
+}
 
 export async function signUp(name: string): Promise<{ vault: Vault; code: string }> {
   const { flowId, options } = await api<Flow<RegistrationOptions>>("POST", "/auth/signup/options", {});
@@ -157,6 +165,8 @@ async function openVault(me: Me, backupKey: Bytes): Promise<Vault> {
   const rooms = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
   const vault: Vault = { userId: me.userId, name: data.name, backupKey: toBase64Url(backupKey), backupVersion: me.backupVersion, rooms, seen: {}, codeConfirmed: true };
   if (data.jobKey) vault.jobKey = data.jobKey;
+  const extra = unknownFields(data);
+  if (extra) vault.backupExtra = extra;
   const saved = await loadVault();
   if (saved?.userId === me.userId && saved.missPhrase) vault.missPhrase = saved.missPhrase;
   await saveVault(vault);
@@ -212,7 +222,7 @@ export function freshVault(saved: Vault | null, userId: string, name: string): V
   const mine = saved?.userId === userId ? saved : null;
   return {
     userId, name, backupKey: "", backupVersion: 0, rooms: mine?.rooms ?? {}, seen: {}, codeConfirmed: false,
-    ...(mine?.jobKey && { jobKey: mine.jobKey }),
+    ...(mine?.jobKey && { jobKey: mine.jobKey }), ...(mine?.backupExtra && { backupExtra: mine.backupExtra }),
   };
 }
 
@@ -249,8 +259,9 @@ export async function syncWithBackup(vault: Vault, me: Pick<Me, "backup" | "back
   // jobKey: khóa của server thắng. Dữ liệu Tìm việc đã khóa bằng khóa trên server;
   // khóa chỉ có trong máy thì có thể server chưa từng nhận.
   const jobKey = data.jobKey ?? vault.jobKey;
+  // Trường lạ: bản sao thắng, thay hẳn bộ cũ (bản mới hơn có thể đã bỏ một trường).
   return {
-    ...vault, backupKey: key, backupVersion: me.backupVersion, rooms: { ...theirs, ...vault.rooms },
+    ...withExtra(vault, unknownFields(data)), backupKey: key, backupVersion: me.backupVersion, rooms: { ...theirs, ...vault.rooms },
     codeConfirmed: vault.codeConfirmed && key === vault.backupKey, ...(jobKey && { jobKey }),
   };
 }
@@ -278,8 +289,8 @@ export async function saveEverywhere(change: (vault: Vault) => Vault): Promise<V
     const saved = await loadVault();
     const synced = saved && (await syncWithBackup(saved, me));
     if (!synced) throw staleVault();
-    const { backupKey, backupVersion, rooms, codeConfirmed, jobKey } = synced;
-    const vault = await updateVault((v) => change({ ...v, backupKey, backupVersion, rooms, codeConfirmed, ...(jobKey && { jobKey }) }));
+    const { backupKey, backupVersion, rooms, codeConfirmed, jobKey, backupExtra } = synced;
+    const vault = await updateVault((v) => change({ ...withExtra(v, backupExtra), backupKey, backupVersion, rooms, codeConfirmed, ...(jobKey && { jobKey }) }));
     try {
       const backup = await sealed(vault, fromBase64Url(vault.backupKey));
       const { version } = await api<{ version: number }>("PUT", "/backup", { backup, version: vault.backupVersion });

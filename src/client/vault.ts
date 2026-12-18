@@ -25,6 +25,11 @@ export type Vault = {
    * quyết định khóa nào là thật, sau khi đã đọc bản sao trên server.
    */
   jobKey?: string;
+  /**
+   * Trường lạ trong bản sao, do bản app mới hơn ghi. Giữ để ghi lại nguyên vẹn mỗi lần ghi bản sao,
+   * không thì máy chạy bản cũ xóa mất chúng. Bị thay (không cộng dồn) mỗi lần gộp bản sao mới hơn.
+   */
+  backupExtra?: Record<string, unknown>;
 };
 
 function database(): Promise<IDBDatabase> {
