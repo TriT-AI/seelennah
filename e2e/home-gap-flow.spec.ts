@@ -37,13 +37,16 @@ for (const [width, height] of sizes) {
       }
       // khe: giữa hai khối liền nhau, và hai mép trên dưới của màn
       const gaps = [merged[0]!.top, ...merged.slice(1).map((r, i) => r.top - merged[i]!.bottom), innerHeight - merged[merged.length - 1]!.bottom];
-      // Thẻ cao đúng bằng nội dung + phần đệm, không bị kéo giãn
-      const card = main.querySelector(".pair-card")!;
-      const inner = [...card.children].map((el) => el.getBoundingClientRect());
-      const style = getComputedStyle(card);
-      const natural = Math.max(...inner.map((r) => r.bottom)) - Math.min(...inner.map((r) => r.top)) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      // Hai thẻ cùng một hàng nên bằng nhau (chữ một thẻ xuống dòng thì thẻ kia cao theo). Thẻ cao nhất phải đúng bằng nội dung + đệm.
+      const natural = (card: Element) => {
+        const inner = [...card.children].map((el) => el.getBoundingClientRect());
+        const style = getComputedStyle(card);
+        return Math.max(...inner.map((r) => r.bottom)) - Math.min(...inner.map((r) => r.top)) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      };
+      const cards = [...main.querySelectorAll(".pair-card")];
+      const stretch = Math.max(...cards.map((c) => c.getBoundingClientRect().height)) - Math.max(...cards.map(natural));
       const minButton = Math.min(...[...main.querySelectorAll("button")].map((el) => el.getBoundingClientRect().height));
-      return { gaps, stretch: card.getBoundingClientRect().height - natural, minButton, scrollW: document.documentElement.scrollWidth, scrollH: main.scrollHeight, clientH: main.clientHeight };
+      return { gaps, stretch, minButton, scrollW: document.documentElement.scrollWidth, scrollH: main.scrollHeight, clientH: main.clientHeight };
     });
     console.log(JSON.stringify({ width, height, ...m, big: m.gaps.filter((g) => g > 32) }));
     expect(m.scrollW).toBe(width);
