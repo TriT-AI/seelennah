@@ -16,6 +16,13 @@ Mẫu một mục:
 
 <!-- Mục trên cùng chưa có [x] được làm trước. Làm xong thì đổi thành [x] và ghi số PR. -->
 
+Mục tiêu chung của 4 mục dưới (chủ dự án, 2026-12-18): mở app lên là thấy như một app iOS gốc được làm riêng cho iPhone. Không có khoảng trống vô nghĩa giữa các nội dung, mọi chuyển động đều mượt. Mỗi mục là 1 PR, đo bằng con số trên 375×667, 390×844 và 440×956, theo cách đo trong `cai-thien.md` (mục UI/UX).
+
+- [ ] **Home gọn trên iPhone** (chủ dự án, 2026-12-18): đo khoảng trống dọc giữa các khối của màn Home (`src/client/screens/Home.tsx`). Khoảng nào lớn hơn nhịp chung của app mà không có lý do thì thu lại, để nội dung chính nằm trọn trong màn đầu tiên ở 375×667 mà không phải cuộn. Công: vừa.
+- [ ] **Chat dùng hết chiều cao** (chủ dự án, 2026-12-18): trong `Chat.tsx`, header, khung tin và ô nhập không bị hở trên dưới. Tôn trọng safe area (tai thỏ, thanh home), nhưng không cộng padding hai lần. Khi bàn phím mở, ô nhập dính sát phía trên bàn phím. Công: vừa.
+- [ ] **Nhịp khoảng cách chung** (chủ dự án, 2026-12-18): CSS đang dùng nhiều số lẻ (4, 6, 8, 9, 10, 12, 14 px). Gom về một thang biến CSS (ví dụ 4/8/12/16/24) và áp dụng cho từng màn, để khoảng cách đều nhau như app iOS. Không đổi bố cục ngoài việc làm đều. Công: vừa.
+- [ ] **Chuyển động kiểu iOS** (chủ dự án, 2026-12-18): chuyển màn, mở bảng (sheet) và tin mới hiện ra dùng đường cong và thời lượng gần với iOS (khoảng 0,3–0,5 giây, có đà dừng mềm). Chỉ dùng `transform` và `opacity` để không làm layout chạy lại. Tôn trọng `prefers-reduced-motion`. Công: vừa.
+
 ## Cần chủ dự án duyệt
 
 <!-- Bot ghi vào đây. Mẫu:
