@@ -1,0 +1,173 @@
+// Vòng "viết, kiểm, viết lại tối đa 2 lần" và danh sách điều chặn xuất file.
+// Các hàm nhận `ask` từ ngoài (không gọi mạng ở đây), nên test chạy với AI giả.
+// Mối đe dọa: AI trả lời sai mãi và app cứ gọi lại, đốt tiền AI của người dùng; hoặc một lượt viết lại tệ hơn lượt trước
+// mà vẫn thay chỗ bản tốt. Vì vậy tổng số lần gọi KHÔNG BAO GIỜ quá 1 + MAX_REWRITES, và luôn giữ bản tốt nhất.
+import type { Contact, CvBody, Draft, Letter, Source } from "./draft";
+import { type Issue, lintCv, lintLetter } from "./lint";
+import type { Message } from "./prompts";
+import { checkCvTruth, checkLetterTruth, corpusOf, type Corpus, isBlocking, sourceOf, verifySource } from "./truth";
+import { cvMessages, letterMessages, parseCv, parseLetter, rewriteCvMessages, rewriteLetterMessages, type WriteInput } from "./writePrompts";
+import { WRITING } from "./writing";
+
+export const MAX_REWRITES = 2;
+export type Ask = (messages: Message[]) => Promise<string>;
+
+const corpusOfInput = (input: WriteInput): Corpus => corpusOf(input.cv, input.qa, input.draft.ad, input.draft.extra);
+
+// ---------- Kiểm lại nguồn ----------
+
+/** Nguồn `user` chỉ do người dùng tự sửa mà có, nên bản đã lưu giữ nguyên; mọi nguồn khác kiểm lại theo dữ liệu hiện tại. */
+const reverify = (source: Source, corpus: Corpus): Source => (source.from === "user" ? source : verifySource(source, corpus));
+
+/** Mở lại bản soạn cũ sau khi CV hay câu trả lời đã đổi: nguồn được kiểm lại, câu trích không còn thì thành "AI viết thêm". */
+export const checkedLetter = (letter: Letter, input: WriteInput): Letter => {
+  const corpus = corpusOfInput(input);
+  return { ...letter, paragraphs: letter.paragraphs.map((p) => ({ ...p, source: reverify(p.source, corpus) })) };
+};
+
+export const checkedCv = (cv: CvBody, input: WriteInput): CvBody => {
+  const corpus = corpusOfInput(input);
+  const item = <T extends { source: Source }>(x: T): T => ({ ...x, source: reverify(x.source, corpus) });
+  const entry = (e: CvBody["experience"][number]) => ({ ...item(e), items: e.items.map(item) });
+  return { headline: cv.headline && item(cv.headline), experience: cv.experience.map(entry), education: cv.education.map(entry), skills: cv.skills.map(item) };
+};
+
+// ---------- Lỗi ----------
+
+export const letterIssues = (letter: Letter, input: WriteInput): Issue[] => {
+  const checked = checkedLetter(letter, input);
+  return [...lintLetter(checked.paragraphs.map((p) => p.text), WRITING[input.draft.lang]), ...checkLetterTruth(checked, corpusOfInput(input))];
+};
+
+export const cvIssues = (cv: CvBody, input: WriteInput): Issue[] => {
+  const checked = checkedCv(cv, input);
+  return [...lintCv(checked, WRITING[input.draft.lang]), ...checkCvTruth(checked, corpusOfInput(input))];
+};
+
+// ---------- Vòng viết ----------
+
+/** Lỗi mà viết lại có thể sửa. "Nguồn AI" thì không (lượt viết lại không có CV), nên không gọi AI thêm vì nó. */
+const fixable = (issue: Issue) => issue.rule !== "unsourced";
+
+type Candidate<T> = { value: T; issues: Issue[]; blocking: number; fixable: number };
+
+/** `blocking` đếm lỗi chặn xuất; bản ít lỗi chặn hơn thắng, rồi bản ít lỗi sửa được hơn. Bằng nhau thì bản mới. */
+const better = <T>(next: Candidate<T>, best: Candidate<T> | null) =>
+  !best || next.blocking < best.blocking || (next.blocking === best.blocking && next.fixable <= best.fixable);
+
+async function loop<T>(opts: {
+  ask: Ask;
+  first: Message[];
+  parse: (reply: string) => T | null;
+  verify: (value: T) => { value: T; issues: Issue[]; blocking: number };
+  rewrite: (best: T, issues: Issue[]) => Message[];
+}): Promise<{ value: T; issues: Issue[]; calls: number } | null> {
+  let best: Candidate<T> | null = null;
+  let calls = 0;
+  while (calls < 1 + MAX_REWRITES) {
+    // Có bản rồi thì lần sau là lượt viết lại; chưa có bản nào hợp khuôn thì hỏi lại đúng lời nhắn đầu.
+    const messages = best ? opts.rewrite(best.value, best.issues) : opts.first;
+    let text: string;
+    calls++;
+    try {
+      text = await opts.ask(messages);
+    } catch (error) {
+      // Lượt đầu hỏng thì người gọi phải biết (hết hạn mức, sai khóa). Đã có bản thì trả bản đó, không để mất.
+      if (best) break;
+      throw error;
+    }
+    const parsed = opts.parse(text);
+    if (parsed) {
+      const checked = opts.verify(parsed);
+      const candidate: Candidate<T> = { ...checked, fixable: checked.issues.filter(fixable).length };
+      if (better(candidate, best)) best = candidate;
+    }
+    if (best && best.issues.every((i) => !fixable(i))) break; // sạch (hoặc chỉ còn lỗi nguồn): thôi
+  }
+  return best ? { value: best.value, issues: best.issues, calls } : null;
+}
+
+const blockingOf = (issues: Issue[], letter: Letter | null, cv: CvBody | null) =>
+  issues.filter((i) => isBlocking(i, sourceOf(i.field, letter, cv) ?? { from: "ai" })).length;
+
+export async function writeLetter(ask: Ask, input: WriteInput, warmth: Draft["warmth"]): Promise<{ letter: Letter; issues: Issue[]; calls: number } | null> {
+  const first = letterMessages(input, warmth);
+  if (!first) return null;
+  const rules = WRITING[input.draft.lang];
+  const out = await loop<Letter>({
+    ask,
+    first,
+    parse: (reply) => parseLetter(reply, warmth),
+    verify: (letter) => {
+      const value = checkedLetter(letter, input); // AI không thể khai `user` (parse từ chối), nên mọi nguồn đều được kiểm lại
+      const issues = letterIssues(value, input);
+      return { value, issues, blocking: blockingOf(issues, value, null) };
+    },
+    rewrite: (letter, issues) => rewriteLetterMessages(letter, issues, rules, warmth),
+  });
+  return out && { letter: out.value, issues: out.issues, calls: out.calls };
+}
+
+export async function writeCv(ask: Ask, input: WriteInput): Promise<{ cv: CvBody; issues: Issue[]; calls: number } | null> {
+  const first = cvMessages(input);
+  if (!first) return null;
+  const rules = WRITING[input.draft.lang];
+  const out = await loop<CvBody>({
+    ask,
+    first,
+    parse: parseCv,
+    verify: (cv) => {
+      const value = checkedCv(cv, input);
+      const issues = cvIssues(value, input);
+      return { value, issues, blocking: blockingOf(issues, null, value) };
+    },
+    rewrite: (cv, issues) => rewriteCvMessages(cv, issues, rules),
+  });
+  return out && { cv: out.value, issues: out.issues, calls: out.calls };
+}
+
+// ---------- Điều chặn xuất ----------
+
+const where = (field: string): string => {
+  const [head, index] = field.split(".");
+  if (head === "paragraphs") return `đoạn ${Number(index) + 1} của thư`;
+  return "CV";
+};
+
+const blockMessage = (issue: Issue, field: string): string => {
+  const place = where(field);
+  if (issue.rule === "unknown_year") return `Năm "${issue.text}" ở ${place} không có trong CV, câu trả lời hay tin tuyển dụng của bạn. Hãy sửa hoặc xóa năm này.`;
+  if (issue.rule === "unknown_org") return `Nơi "${issue.text}" ở ${place} không có trong CV của bạn. Hãy sửa hoặc xóa.`;
+  return `Số "${issue.text}" ở ${place} không có trong CV, câu trả lời hay tin tuyển dụng của bạn. Hãy sửa hoặc xóa số này.`;
+};
+
+/**
+ * Lý do chưa được xuất `kind` (câu tiếng Việt cho người dùng). Rỗng là được xuất.
+ * Số lạ (hay năm, nơi làm lạ) chỉ chặn khi chữ đó vẫn là chữ AI viết; người dùng tự sửa đoạn thì họ chịu trách nhiệm.
+ * Độ dài tràn trang được kiểm lúc tạo file (cần đo phông), không ở đây.
+ */
+export function exportBlockers(draft: Draft, contact: Contact | undefined, input: WriteInput, kind: "letter" | "cv"): string[] {
+  const out: string[] = [];
+  if (draft.reviewedAt === null) out.push("Hãy xem lại và lưu bản soạn trước khi xuất.");
+  if (!contact || contact.name.trim() === "") out.push("Hãy điền họ tên ở phần Thông tin liên hệ.");
+  const live = { ...input, draft };
+  if (kind === "letter") {
+    if (!draft.letter) {
+      out.push("Chưa có thư. Hãy viết thư trước.");
+    } else {
+      if (draft.letter.paragraphs.some((p) => p.text.trim() === "")) out.push("Có đoạn thư còn trống. Hãy viết nốt hoặc viết lại.");
+      const letter = checkedLetter(draft.letter, live);
+      for (const issue of letterIssues(draft.letter, live)) {
+        if (isBlocking(issue, sourceOf(issue.field, letter, null) ?? { from: "ai" })) out.push(blockMessage(issue, issue.field));
+      }
+    }
+  } else if (!draft.cv) {
+    out.push("Chưa có CV. Hãy viết CV trước.");
+  } else {
+    const cv = checkedCv(draft.cv, live);
+    for (const issue of cvIssues(draft.cv, live)) {
+      if (isBlocking(issue, sourceOf(issue.field, null, cv) ?? { from: "ai" })) out.push(blockMessage(issue, issue.field));
+    }
+  }
+  return out;
+}
