@@ -104,6 +104,7 @@ describe("cvDoc", () => {
     expect(doc.sections.map((s) => s.heading)).toEqual(["Experience", "Education"]);
     expect(doc.title).toBe("Curriculum Vitae");
     expect(doc.skills[0]).toEqual({ label: "Sprachen", text: "TypeScript, Go, SQL" });
+    expect(doc.skillsHeading).toBe("Skills");
     const empty = cvDoc({ ...sampleDraft(), cv: { ...sampleCv(), education: [] } }, sampleContact());
     expect(empty.sections.map((s) => s.heading)).toEqual(["Berufserfahrung"]);
     expect(empty.langTag).toBe("de-DE");

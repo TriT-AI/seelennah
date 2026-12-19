@@ -140,6 +140,8 @@ Khi gọi:
 - PDF và DOCX được tạo **ngay trên máy**, không có request nào tới server khi tạo. Thư viện (`pdf-lib`, `@pdf-lib/fontkit`, `fflate`) và phông Arimo được đóng gói cùng app, chỉ tải khi mở màn xuất, và chạy dưới CSP hiện có (không `font-src`: phông được đọc thành byte bằng `fetch` cùng origin).
 - Siêu dữ liệu của file chỉ có tiêu đề và tên người dùng. Không có tên công cụ, không có id, không có token. File không chứa liên kết, form, tệp đính kèm, JavaScript hay macro.
 - Chữ không đáng tin đi vào định dạng có cú pháp: PDF vẽ chữ thành mã glyph của phông, nên không thành cú pháp PDF. DOCX là XML nên mọi chữ phải qua hàm thoát ký tự và bỏ ký tự XML 1.0 cấm.
+- Phông (`src/client/fonts`): Arimo Regular và Bold, giấy phép OFL-1.1 (`OFL.txt` nằm cạnh), lấy từ kho `googlefonts/arimo` ở commit `22e482e2ce0ebb2e6f88ba49d029d60f558d5d67`. SHA-256: Regular `41b22bc8f0b51f932825d37bc55b5eb6ba67dfe599a626e4aff2b43b624f9f8c`, Bold `d7a8b187cf8444d4cfee102e8eae9e3043682fd5106d5d33ed677fe268a0e2ba`. Lúc chạy app kiểm lại mã này trước khi nhúng, sai thì không xuất. (Kho `google/fonts` chỉ có bản phông biến thiên `Arimo[wght].ttf`; pdf-lib cần bản Regular và Bold riêng, nên lấy bản tĩnh từ kho gốc của họ.)
+- Chỗ lưu: một bản soạn thật (tin 4 KB, 5 mục CV, thư 288 chữ) cỡ 11 KB JSON, tức khoảng 15.000 ký tự khi đã mã hóa. 20 bản khoảng 300.000 ký tự, dưới trần 400.000 của mỗi người. Bản dày nhất (32.000 byte) mà đủ 20 bản thì vượt trần: server trả `full` và app báo "Đã đầy chỗ lưu".
 - Xuất qua bảng chia sẻ của hệ điều hành cần một cú chạm mới của người dùng, nên việc tạo file và việc chia sẻ là hai lần bấm.
 
 ## Giới hạn đã biết

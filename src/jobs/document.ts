@@ -13,7 +13,7 @@ export type LetterDoc = {
 export type CvRow = { dates: string; title: string; org: string; lines: string[] };
 export type CvDoc = {
   title: string; name: string; contact: string[]; headline: string | null;
-  sections: { heading: string; rows: CvRow[] }[]; skills: { label: string; text: string }[]; langTag: string;
+  sections: { heading: string; rows: CvRow[] }[]; skillsHeading: string; skills: { label: string; text: string }[]; langTag: string;
 };
 
 const LANG_TAG = { de: "de-DE", en: "en-GB" } as const;
@@ -107,6 +107,7 @@ export function cvDoc(d: Draft, c: Contact): CvDoc {
     contact: compact([c.street, c.city, c.email, c.phone]),
     headline: d.cv?.headline ? clean(d.cv.headline.text) || null : null,
     sections,
+    skillsHeading: clean(rules.labels.skills),
     skills: (d.cv?.skills ?? []).map((s) => ({ label: clean(s.label), text: clean(s.text) })),
     langTag: LANG_TAG[d.lang],
   };
