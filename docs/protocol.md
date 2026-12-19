@@ -85,8 +85,9 @@ Hồ sơ của một người (CV, câu trả lời, cài đặt AI) được m�
 | `answers` | Câu trả lời bộ câu hỏi hồ sơ |
 | `profile` | Tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa |
 | `settings` | Cài đặt phần Tìm việc |
+| `tracker` | Các tin đã lưu và trạng thái: quan tâm, đã nộp, bỏ qua |
 
-Mỗi người tối đa 32 ô (app hiện dùng 5, còn chỗ cho ô sau này) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
+Mỗi người tối đa 32 ô (app hiện dùng 6, còn chỗ cho ô sau này) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
 
 ### API ô
 
@@ -127,6 +128,61 @@ Khi gọi:
 - Tối đa 20 lượt mỗi phút mỗi người.
 - Lỗi của nhà cung cấp chỉ được phân loại rồi báo lại, **không chép nguyên văn**, vì nó có thể chứa token hay nội dung của người dùng.
 
+### Tìm tin
+
+Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc tin công khai và trả về. Mục này nói tin đến từ đâu, ai thấy truy vấn, và cái gì được lưu.
+
+**Nguồn.**
+
+- **Arbeitnow** (`www.arbeitnow.com/api/job-board-api`): API công khai, có tài liệu, không cần key. Không có tìm phía server (chỉ có `?page=`, mỗi trang 300 tin, khoảng 2,2 MB), nên server tải cả trang rồi tự lọc. Vì vậy Arbeitnow **không bao giờ thấy truy vấn**. Điều khoản của họ bắt buộc có link về Arbeitnow.com và chỉ cho dùng phi thương mại; app ghi nguồn và link trên từng tin.
+- **Adzuna** (nguồn phụ, **tắt mặc định**): chỉ bật khi chủ dự án tự đăng ký key và đồng ý điều khoản. Adzuna có tìm phía server, nên **thấy chức danh và nơi** (từ IP của server, không biết ai hỏi).
+- **Bundesagentur für Arbeit Jobsuche: không dùng.** Điều khoản của BA (§ 2a Abs. 3) cấm dùng robot hay giao diện lập trình không được phép, và BA không có API công khai chính thức. Chỉ thêm khi có văn bản cho phép.
+- Không crawl LinkedIn, Indeed, StepStone hay trang nào cấm trong điều khoản.
+
+**Truy vấn** gồm đúng ba trường: `title` (1 đến 60 ký tự), `region` (0 đến 60 ký tự), `remoteOnly` (đúng/sai). **Không** gồm kỹ năng, lương, ngôn ngữ, phép làm việc, cấp bậc, loại hợp đồng hay bất cứ phần nào khác của hồ sơ. Khóa lạ trong thân thì từ chối.
+
+**Ai thấy truy vấn.**
+
+- Server thấy trong bộ nhớ, đúng lúc lọc. Không ghi, không log, không lưu vào D1 hay storage của Durable Object.
+- Arbeitnow không thấy (server tải cả trang, không gửi truy vấn).
+- Adzuna thấy, nếu bật.
+
+**Địa chỉ nguồn được phép.** Mọi lời gọi ra ngoài đi qua `isAllowedSourceUrl`, kiểm **trong** hàm gọi, không chỉ ở route.
+
+- Arbeitnow: đúng `https://www.arbeitnow.com/api/job-board-api?page=N` với N từ 1 đến 3.
+- Adzuna: origin `https://api.adzuna.com`, đường dẫn `/v1/api/jobs/de/search/1`, và chỉ các tham số `app_id`, `app_key`, `what`, `where`, `results_per_page`, `max_days_old`, `content-type`.
+- Không theo chuyển hướng (3xx là lỗi) và không bao giờ đi theo `links.next` hay URL nào nằm trong trả lời.
+- Hết giờ sau 10 giây. Trả lời tối đa 4 MB (Arbeitnow) hoặc 512 KB (Adzuna), và `Content-Type` phải là `application/json`.
+- Lỗi chỉ được phân loại, không chép nguyên văn.
+
+**`job_cache`** (D1, dùng chung cho mọi người): `cache_key`, `fetched_at`, `failed_at`, `payload`. Không có cột nào chứa hay suy ra được người dùng, phiên, IP hay lúc một người cụ thể tìm.
+
+- Còn mới trong 1 giờ. Hết hạn mà nguồn lỗi thì vẫn trả bản cũ (giữ tới 14 ngày), ghi rõ "có thể đã cũ". Nguồn lỗi thì 5 phút sau mới thử lại.
+- Tối đa 1.000 hàng, `payload` tối đa 1.500.000 byte. Dọn ngay khi ghi, không cần cron.
+- Chỉ chứa tin công khai đã làm sạch (xem dưới).
+
+**`JobSourceDO`** là một Durable Object làm việc gọi nguồn, đệm và lọc. Vì sao không làm trong Worker? Một trang Arbeitnow khoảng 2,2 MB JSON, mà Worker gói miễn phí chỉ có 10 ms CPU còn Durable Object có 30 giây. DO cũng cho mỗi khóa đệm đúng một lần gọi nguồn dù nhiều người tìm cùng lúc.
+
+**`POST /api/jobs/search`.** Phải đăng nhập, rồi tới hạn mức, rồi mới tới mọi lệnh gọi ra ngoài. Dùng `POST` thay vì `GET` để truy vấn nằm trong thân, không nằm trong URL (URL hay bị ghi ở nhiều chỗ hơn), và để đi qua kiểm tra `Origin`.
+
+| | |
+|---|---|
+| Thân | `{title, region, remoteOnly}` |
+| 200 | `{ads, sources}`: tối đa 30 tin, mỗi nguồn có `state` là `fresh`, `stale` hoặc `down` |
+| 400 `invalid` | sai khuôn, có khóa lạ |
+| 429 `slow_down` | quá 10 lượt mỗi 60 giây mỗi người |
+| 503 `no_source` | không nguồn nào được bật |
+| 502 `source_down` | mọi nguồn lỗi và không có đệm |
+
+Trả lời luôn `no-store`.
+
+**Tin tuyển dụng là dữ liệu bẩn.** Tiêu đề, mô tả và link do bên ngoài viết, nên:
+
+- Server làm sạch trước khi đệm: bỏ thẻ HTML, giải mã thực thể một lần, bỏ ký tự điều khiển, đảo chiều và rộng 0, cắt độ dài. Tin sai khuôn bị bỏ từng tin.
+- Chữ của tin chỉ hiện dạng văn bản (không bao giờ là HTML). Sạch chữ để dễ đọc và để AI không nhận thẻ, không phải hàng rào chống XSS.
+- Link chỉ mở khi `https` và đúng host của nguồn, **kiểm lại ở máy** (không tin server). Mở với `rel="noopener noreferrer"` và `referrerPolicy="no-referrer"`.
+- Tin gửi cho AI (`POST /api/ai`) nằm trong khung `<ads>...</ads>`, mọi `<` đổi thành `‹`, để tin độc không giả được thẻ đóng. AI phải trả đúng khuôn JSON, máy kiểm lại.
+
 ## Giới hạn đã biết
 
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
@@ -138,6 +194,10 @@ Khi gọi:
 - Tìm việc: server biết người này có dùng Tìm việc, số ô và cỡ ô (làm tròn 1 KB).
 - Tìm việc: server biết tên máy chủ AI người dùng chọn, lúc gọi và cỡ của từng lượt gọi AI.
 - Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.
+- Tìm việc: server thấy chức danh, nơi và cờ từ xa trong bộ nhớ lúc tìm (`POST /api/jobs/search`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
+- Tìm việc: Adzuna (nếu bật) thấy chức danh và nơi từ IP của server, không biết ai hỏi. `job_cache` không có người dùng, nhưng cho thấy có ai đó vừa tìm một truy vấn: khóa băm SHA-256 của truy vấn ngắn thì đoán ngược được, và chính các tin trong đệm cũng lộ truy vấn.
+- Tìm việc: server hay nguồn có thể đưa tin giả. Máy làm sạch và kiểm link, nhưng không biết tin thật hay giả.
+- Tìm việc: mở tin gốc thì trang nguồn thấy IP của người dùng.
 
 ## Thông báo
 
