@@ -44,10 +44,14 @@ export async function searchJobs(query: SearchQuery): Promise<SearchResult> {
   }
   if (!isPlainObject(reply)) return { ads: [], sources: [] };
   const ads: JobAd[] = [];
+  const seen = new Set<string>(); // id trùng làm hai thẻ chung khóa và chung điểm
   if (Array.isArray(reply.ads)) {
     for (const raw of reply.ads) {
       const ad = parseJobAd(raw);
-      if (ad) ads.push(ad);
+      if (ad && !seen.has(ad.id)) {
+        seen.add(ad.id);
+        ads.push(ad);
+      }
       if (ads.length >= MAX_RESULTS) break;
     }
   }

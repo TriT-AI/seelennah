@@ -62,6 +62,8 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi }: P
 
   const mark = (ad: ListedAd, status: TrackStatus) => jobs.run(async () => {
     const same = tracker?.items.find((item) => item.id === ad.id)?.status === status;
+    // "Đã nộp" là bản ghi quan trọng: chạm lại (kể cả chạm đôi) không được xóa nó. Muốn xóa thì dùng "Xóa khỏi danh sách" ở màn Theo dõi.
+    if (same && status === "applied") return;
     await jobs.save("tracker", same && tracker ? untrack(tracker, ad.id) : track(tracker, ad, status, today));
   });
 

@@ -44,6 +44,14 @@ test("31 tin thì còn 30", async () => {
   expect((await searchJobs(query)).ads).toHaveLength(30);
 });
 
+test("tin trùng id chỉ giữ tin đầu (hai thẻ không được chung khóa và chung điểm)", async () => {
+  fake.reply = { ads: [ad(1), ad(1, { title: "Bản sao" }), ad(2)], sources: [] };
+  const ads = (await searchJobs(query)).ads;
+  expect(ads.map((a) => a.id)).toHaveLength(2);
+  expect(new Set(ads.map((a) => a.id)).size).toBe(2);
+  expect(ads[0]!.title).not.toBe("Bản sao");
+});
+
 test("sources sai khuôn thành [], đúng khuôn được giữ", async () => {
   fake.reply = { ads: [], sources: [{ source: "arbeitnow", state: "stale", fetchedAt: 1_700_000_000_000 }] };
   expect((await searchJobs(query)).sources).toEqual([{ source: "arbeitnow", state: "stale", fetchedAt: 1_700_000_000_000 }]);
