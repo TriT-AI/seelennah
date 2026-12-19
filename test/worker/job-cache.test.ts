@@ -12,7 +12,9 @@ import { CACHE, decide, markFailed, readCache, writeCache, type CacheRow } from 
 const HOUR = 3_600_000;
 const MIN = 60_000;
 const DAY = 24 * HOUR;
-const NOW = 1_800_000_000_000;
+const NOW = 1_800_000_000_000; // chia hết cho 10 phút
+const BUCKET = 10 * MIN;
+const q = (t: number) => Math.floor(t / BUCKET) * BUCKET; // mọi giờ trong đệm là bội của 10 phút, làm tròn xuống
 
 const ad = (n: number, over: Partial<JobAd> = {}): JobAd => ({
   id: `arbeitnow:job-${n}`,
@@ -52,7 +54,7 @@ test("ghi rồi đọc ra đúng tin", async () => {
 test("ghi đè khóa cũ, và xóa dấu failed_at", async () => {
   await writeCache(env.DB, "arbeitnow:p1", [ad(1)], NOW - HOUR);
   await markFailed(env.DB, "arbeitnow:p1", NOW - 1000);
-  expect((await readCache(env.DB, "arbeitnow:p1"))!.failedAt).toBe(NOW - 1000);
+  expect((await readCache(env.DB, "arbeitnow:p1"))!.failedAt).toBe(q(NOW - 1000));
   await writeCache(env.DB, "arbeitnow:p1", [ad(2)], NOW);
   expect(await readCache(env.DB, "arbeitnow:p1")).toEqual({ ads: [ad(2)], fetchedAt: NOW, failedAt: null });
   expect(await count()).toBe(1);
@@ -72,7 +74,11 @@ test("payload không phải JSON, hay không phải mảng: đọc ra rỗng, kh
   }
 });
 
-test("2.000 tin x 1.000 chữ ệ: payload không vượt 1.500.000 byte, giữ các tin đầu", async () => {
+test("trần payload là 1.000.000 byte (chừa dư dưới 2.000.000 của một hàng D1)", () => {
+  expect(CACHE.maxPayload).toBe(1_000_000);
+});
+
+test("2.000 tin x 1.000 chữ ệ: payload không vượt 1.000.000 byte, giữ các tin đầu", async () => {
   const big = Array.from({ length: 2000 }, (_, i) => ad(i, { text: "ệ".repeat(1000) }));
   await writeCache(env.DB, "arbeitnow:p1", big, NOW);
   const stored = await env.DB.prepare("SELECT payload FROM job_cache").first<{ payload: string }>();
@@ -95,10 +101,11 @@ test("decide", () => {
   expect(decide(null, NOW, CACHE.freshMs)).toBe("refresh");
   expect(decide(row({ fetchedAt: NOW - 59 * MIN }), NOW, CACHE.freshMs)).toBe("fresh");
   expect(decide(row({ fetchedAt: NOW - 61 * MIN }), NOW, CACHE.freshMs)).toBe("refresh");
-  // Lỗi 4 phút trước: chờ, dù có hay không có bản cũ.
-  expect(decide(row({ fetchedAt: NOW - 2 * HOUR, failedAt: NOW - 4 * MIN }), NOW, CACHE.freshMs)).toBe("backoff");
-  expect(decide(row({ fetchedAt: 0, failedAt: NOW - 4 * MIN }), NOW, CACHE.freshMs)).toBe("backoff");
-  expect(decide(row({ fetchedAt: NOW - 2 * HOUR, failedAt: NOW - 6 * MIN }), NOW, CACHE.freshMs)).toBe("refresh");
+  // Giờ lỗi được làm tròn xuống tới 10 phút, nên thật ra lỗi có thể xảy ra tới 10 phút SAU giờ ghi. Chờ 5 phút + 10 phút
+  // làm tròn: không bao giờ thử lại sớm hơn 5 phút sau lỗi thật, dù có hay không có bản cũ.
+  expect(decide(row({ fetchedAt: NOW - 2 * HOUR, failedAt: NOW - 14 * MIN }), NOW, CACHE.freshMs)).toBe("backoff");
+  expect(decide(row({ fetchedAt: 0, failedAt: NOW - 14 * MIN }), NOW, CACHE.freshMs)).toBe("backoff");
+  expect(decide(row({ fetchedAt: NOW - 2 * HOUR, failedAt: NOW - 16 * MIN }), NOW, CACHE.freshMs)).toBe("refresh");
   // PR 4 chạy hằng ngày: 20 giờ.
   expect(decide(row({ fetchedAt: NOW - 19 * HOUR }), NOW, 20 * HOUR)).toBe("fresh");
   expect(decide(row({ fetchedAt: NOW - 21 * HOUR }), NOW, 20 * HOUR)).toBe("refresh");
@@ -151,11 +158,46 @@ test("markFailed trên khóa chưa có: thêm hàng fetched_at = 0, payload []",
 test("dấu lỗi (fetched_at = 0) còn trong lúc chờ thử lại dù dọn đệm chạy ở khóa khác", async () => {
   await markFailed(env.DB, "arbeitnow:p2", NOW - MIN);
   await writeCache(env.DB, "arbeitnow:p1", [ad(1)], NOW);
-  expect((await readCache(env.DB, "arbeitnow:p2"))!.failedAt).toBe(NOW - MIN);
+  expect((await readCache(env.DB, "arbeitnow:p2"))!.failedAt).toBe(q(NOW - MIN));
 });
 
 test("nguồn sập quá 14 ngày: bỏ tin quá hạn nhưng dấu lỗi vẫn còn để không dội vào nguồn", async () => {
   await writeCache(env.DB, "arbeitnow:p1", [ad(1)], NOW - 15 * DAY);
   await markFailed(env.DB, "arbeitnow:p1", NOW);
   expect(await readCache(env.DB, "arbeitnow:p1")).toEqual({ ads: [], fetchedAt: 0, failedAt: NOW });
+});
+
+// ---------- Giờ làm tròn xuống 10 phút: không ai suy ra giờ tìm chính xác của người khác ----------
+
+test("writeCache và markFailed chỉ ghi giờ là bội của 10 phút, làm tròn xuống", async () => {
+  const exact = NOW + 3 * MIN + 22_517; // 3 phút 22,517 giây sau mốc
+  await writeCache(env.DB, "arbeitnow:p1", [ad(1)], exact);
+  await markFailed(env.DB, "arbeitnow:p2", exact);
+  await markFailed(env.DB, "arbeitnow:p1", exact + 7 * MIN);
+  const rows = (await env.DB.prepare("SELECT cache_key, fetched_at, failed_at FROM job_cache ORDER BY cache_key").all<{ cache_key: string; fetched_at: number; failed_at: number | null }>()).results;
+  expect(rows).toEqual([
+    { cache_key: "arbeitnow:p1", fetched_at: NOW, failed_at: NOW + BUCKET },
+    { cache_key: "arbeitnow:p2", fetched_at: 0, failed_at: NOW },
+  ]);
+  for (const r of rows) {
+    expect(r.fetched_at % BUCKET).toBe(0);
+    expect((r.failed_at ?? 0) % BUCKET).toBe(0);
+  }
+});
+
+test("làm tròn 10 phút không làm hỏng độ mới: tải lúc nào cũng còn mới ít nhất 50 phút, và hết hạn trong 60 phút", async () => {
+  for (const offset of [0, 1, 5 * MIN, 9 * MIN + 59_999]) {
+    const fetched = q(NOW + offset);
+    expect(decide(row({ fetchedAt: fetched }), NOW + offset + 50 * MIN, CACHE.freshMs)).toBe("fresh");
+    expect(decide(row({ fetchedAt: fetched }), NOW + offset + 60 * MIN, CACHE.freshMs)).toBe("refresh");
+  }
+});
+
+test("dấu lỗi làm tròn xuống vẫn chờ đủ 5 phút sau lỗi thật, nhiều nhất 15 phút", () => {
+  for (const offset of [0, 1, 5 * MIN, 9 * MIN + 59_999]) {
+    const failedAt = q(NOW + offset);
+    const stale = NOW - 2 * HOUR;
+    expect(decide(row({ fetchedAt: stale, failedAt }), NOW + offset + 5 * MIN - 1, CACHE.freshMs)).toBe("backoff");
+    expect(decide(row({ fetchedAt: stale, failedAt }), failedAt + 15 * MIN, CACHE.freshMs)).toBe("refresh");
+  }
 });

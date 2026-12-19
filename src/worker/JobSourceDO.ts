@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { JobAd, SourceName } from "../jobs/ads";
 import { matchAds, type SearchQuery, type SearchResult, type SourceState, type SourceStatus } from "../jobs/search";
-import { CACHE, decide, isCacheKey, markFailed, readCache, readMeta, usable, writeCache, type CacheRow } from "./jobCache";
+import { CACHE, decide, isCacheKey, markFailed, quantise, readCache, readMeta, usable, writeCache, type CacheRow } from "./jobCache";
 import { enabledSources, type Source } from "./sources";
 import type { Bindings } from "./types";
 
@@ -73,7 +73,9 @@ export class JobSourceDO extends DurableObject<Bindings> {
   private async load(source: Source, key: string, maxAgeMs: number, now: number | undefined): Promise<{ ads: JobAd[]; status: SourceStatus }> {
     // Giờ lấy ở đây, lúc lượt này thật sự chạy (sau khi đã chờ trong hàng), không phải lúc request tới. `now` chỉ để test.
     const t = now ?? Date.now();
-    const status = (state: SourceState, fetchedAt: number | null): SourceStatus => ({ source: source.name, state, fetchedAt });
+    // Giờ trả cho người dùng luôn làm tròn xuống 10 phút, kể cả giờ lẻ đọc từ D1: xem `quantise`.
+    const status = (state: SourceState, fetchedAt: number | null): SourceStatus => ({ source: source.name, state, fetchedAt: fetchedAt === null ? null : quantise(fetchedAt) });
+    const at = quantise(t); // mọi giờ ta ghi, trong bộ nhớ hay D1, là giờ đã làm tròn
     // Hai nguồn sự thật: D1 (qua các lần khởi động lại) và bộ nhớ DO (nhớ cả khi D1 từ chối ghi). Lấy cái mới hơn.
     const stored = await this.guarded("read", () => readMeta(this.env.DB, key), null);
     const row = newer(stored, this.known.get(key));
@@ -90,13 +92,13 @@ export class JobSourceDO extends DurableObject<Bindings> {
       // Lỗi chỉ được phân loại (đã thế ở `fetchSourceJson`), không chép lỗi nào vào đâu. Giữ nguyên tin cũ.
       const kept = row && row.fetchedAt > 0 ? await this.adsOf(key, row) : [];
       // Dù D1 ghi được hay không, bộ nhớ nhớ dấu lỗi: D1 hỏng không được thành bão gọi nguồn.
-      this.remember(key, { fetchedAt: row?.fetchedAt ?? 0, failedAt: t, ads: kept });
+      this.remember(key, { fetchedAt: row?.fetchedAt ?? 0, failedAt: at, ads: kept });
       await this.guarded("markFailed", () => markFailed(this.env.DB, key, t), undefined);
       return fallback();
     }
-    this.remember(key, { fetchedAt: t, failedAt: null, ads: result });
+    this.remember(key, { fetchedAt: at, failedAt: null, ads: result });
     await this.guarded("write", () => writeCache(this.env.DB, key, result, t), undefined);
-    return { ads: result, status: status("fresh", t) };
+    return { ads: result, status: status("fresh", at) };
   }
 
   /** Tin của đúng bản `row.fetchedAt`: từ bộ nhớ nếu có, không thì đọc D1 một lần rồi nhớ. */

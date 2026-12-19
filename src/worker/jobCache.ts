@@ -6,10 +6,23 @@ import { parseJobAd, type JobAd } from "../jobs/ads";
 export const CACHE = {
   freshMs: 3_600_000, // Arbeitnow cập nhật hằng giờ
   keepMs: 14 * 86_400_000, // giữ bản cũ để trả khi nguồn sập
-  retryMs: 300_000, // nguồn vừa lỗi thì 5 phút sau mới thử lại
+  retryMs: 300_000, // nguồn vừa lỗi thì ít nhất 5 phút sau mới thử lại
+  bucketMs: 600_000, // mọi giờ trong đệm và trong phản hồi làm tròn XUỐNG bội của 10 phút (xem `quantise`)
   maxRows: 1000,
-  maxPayload: 1_500_000, // byte; một hàng D1 tối đa 2.000.000 byte
+  maxPayload: 1_000_000, // byte; một hàng D1 tối đa 2.000.000 byte, chừa dư cho phần bind (chưa thử trên D1 thật: Task 13)
 };
+
+/**
+ * Làm tròn xuống bội của 10 phút. Lượt tìm của người này kích hoạt tải lại, nên giờ tải/lỗi chính xác chính là giờ họ bấm;
+ * hàng đệm và `sources[].fetchedAt` là thứ người khác đọc được. Chỉ còn lộ "có ai đó tìm trong 10 phút này".
+ */
+export const quantise = (t: number): number => Math.floor(t / CACHE.bucketMs) * CACHE.bucketMs;
+
+/**
+ * Giờ lỗi bị làm tròn xuống nên lỗi thật có thể muộn hơn tới 10 phút: chờ `retryMs` + một bậc làm tròn để không bao
+ * giờ thử lại sớm hơn `retryMs` sau lỗi thật (nhiều nhất `retryMs` + 10 phút).
+ */
+const BACKOFF_MS = CACHE.retryMs + CACHE.bucketMs;
 
 export type CacheRow = { ads: JobAd[]; fetchedAt: number; failedAt: number | null };
 
@@ -24,7 +37,7 @@ const encoder = new TextEncoder();
 export function decide(row: Pick<CacheRow, "fetchedAt" | "failedAt"> | null, now: number, maxAgeMs: number): "fresh" | "refresh" | "backoff" {
   if (!row) return "refresh";
   if (row.fetchedAt > 0 && now - row.fetchedAt < maxAgeMs) return "fresh";
-  if (row.failedAt !== null && now - row.failedAt < CACHE.retryMs) return "backoff";
+  if (row.failedAt !== null && now - row.failedAt < BACKOFF_MS) return "backoff";
   return "refresh";
 }
 
@@ -86,7 +99,7 @@ function fit(ads: JobAd[]): string {
 const expire = (db: D1Database, now: number): D1PreparedStatement =>
   db
     .prepare("DELETE FROM job_cache WHERE fetched_at < ?1 AND NOT (fetched_at = 0 AND COALESCE(failed_at, 0) >= ?2)")
-    .bind(now - CACHE.keepMs, now - CACHE.retryMs);
+    .bind(now - CACHE.keepMs, now - BACKOFF_MS);
 const evict = (db: D1Database): D1PreparedStatement =>
   db
     .prepare(
@@ -102,13 +115,14 @@ const checkKey = (key: string) => {
 
 export async function writeCache(db: D1Database, key: string, ads: JobAd[], now: number): Promise<void> {
   checkKey(key);
+  const at = quantise(now);
   await db.batch([
     expire(db, now),
     db
       .prepare(
         "INSERT INTO job_cache (cache_key, fetched_at, failed_at, payload) VALUES (?1, ?2, NULL, ?3) ON CONFLICT(cache_key) DO UPDATE SET fetched_at = excluded.fetched_at, failed_at = NULL, payload = excluded.payload",
       )
-      .bind(key, now, fit(ads)),
+      .bind(key, at, fit(ads)),
     evict(db),
   ]);
 }
@@ -116,6 +130,7 @@ export async function writeCache(db: D1Database, key: string, ads: JobAd[], now:
 /** Ghi dấu lỗi, giữ nguyên tin cũ của hàng. Khóa chưa có thì thêm hàng rỗng (`fetched_at` = 0) chỉ để nhớ dấu lỗi. */
 export async function markFailed(db: D1Database, key: string, now: number): Promise<void> {
   checkKey(key);
+  const at = quantise(now);
   // `expire` chạy TRƯỚC lệnh ghi: hàng của chính khóa này đã quá cũ thì bỏ tin cũ rồi mới ghi dấu lỗi, để dấu lỗi không bị dọn mất.
   await db.batch([
     expire(db, now),
@@ -123,7 +138,7 @@ export async function markFailed(db: D1Database, key: string, now: number): Prom
       .prepare(
         "INSERT INTO job_cache (cache_key, fetched_at, failed_at, payload) VALUES (?1, 0, ?2, '[]') ON CONFLICT(cache_key) DO UPDATE SET failed_at = excluded.failed_at",
       )
-      .bind(key, now),
+      .bind(key, at),
     evict(db),
   ]);
 }

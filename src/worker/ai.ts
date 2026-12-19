@@ -74,7 +74,7 @@ export async function callAi(
       if (res.status === 429) return { error: "ai_busy" };
       return { error: "ai_failed" };
     }
-    const raw = await readCapped(res.body, MAX_REPLY);
+    const raw = await readCapped(res.body, MAX_REPLY, signal);
     if (raw === "too_big") return { error: "ai_too_big" };
     const content: unknown = (JSON.parse(raw) as { choices?: { message?: { content?: unknown } }[] })?.choices?.[0]?.message?.content;
     return typeof content === "string" ? { text: content } : { error: "ai_failed" };

@@ -54,8 +54,9 @@ Không crawl LinkedIn, Indeed, StepStone hay trang nào cấm trong điều kho�
 | Subrequest ra ngoài mỗi lần chạy | 50 | Mỗi lượt tìm tối đa 2 (1 trang Arbeitnow + 1 Adzuna), và chỉ khi đệm hết hạn |
 | Truy vấn D1 mỗi lần chạy | 50 | Mỗi lượt tìm khoảng 5 (phiên, đọc đệm, ghi đệm, dọn) |
 | D1 đọc / ghi mỗi ngày | 5.000.000 / 100.000 hàng | Đọc theo khóa chính, khoảng 1 đến 2 hàng mỗi lượt. Arbeitnow ghi tối đa 24 lần mỗi ngày mỗi trang. |
-| D1 cỡ database / cỡ một hàng | 500 MB / 2.000.000 byte | `payload` ≤ 1.500.000 byte. Tối đa 1.000 hàng, nên cùng lắm vài chục MB (Arbeitnow 1 hàng khoảng 0,5 MB, Adzuna khoảng 50 KB mỗi hàng). |
-| Rate limiting binding | chu kỳ 10 hoặc 60 giây, gần đúng theo từng địa điểm | `SEARCH_LIMIT` 10 lần / 60 giây theo người dùng |
+| D1 cỡ database / cỡ một hàng | 500 MB / 2.000.000 byte | `payload` ≤ 1.000.000 byte (hạ từ 1.500.000 vì chưa thử bind trên D1 thật; Task 13 kiểm). Tối đa 1.000 hàng, nên cùng lắm vài chục MB (Arbeitnow 1 hàng khoảng 0,5 MB, Adzuna khoảng 50 KB mỗi hàng). |
+| Rate limiting binding | chu kỳ 10 hoặc 60 giây, gần đúng theo từng địa điểm | `SEARCH_LIMIT` 5 lần / 60 giây theo người dùng (hạ từ 10, xem hàng Durable Object bên dưới) |
+| Durable Object: số request / thời lượng mỗi ngày | 100.000 request / 13.000 GB-s (128 MB x thời gian chạy), **dùng chung** với `RoomDO` và `InviteDO` | Mỗi lượt tìm là 1 request tới `JobSourceDO` (các lệnh `adsFor` bên trong là gọi hàm, không phải request). Một người tối đa 5 lượt/phút, nên một tài khoản đốt nhiều nhất 7.200 request/ngày; khoảng 14 tài khoản bấm liên tục cả ngày là chạm trần 100.000, và khi đó chat cũng nghẹn (đăng ký mở 50 tài khoản/ngày nên không phải chuyện không thể). Hạn mức theo người dùng không đủ chặn kẻ có nhiều tài khoản: cân nhắc hạn mức toàn cục ở PR 4. Thời lượng: DO chỉ tính khi đang chạy; một lượt gặp đệm vài chục ms, lượt tải lại vài giây, nên rất xa 13.000 GB-s (khoảng 100.000 giây DO chạy liên tục). Task 13 xem Metrics của cả ba DO. |
 | Cron mỗi tài khoản | 5 | PR 3 **không** dùng cron. Dọn đệm ngay khi ghi. Cron hằng tuần để PR 4. |
 
 [Đề xuất] Đệm còn mới trong **1 giờ** khi tìm tay (Arbeitnow cập nhật hằng giờ). Hết hạn mà nguồn lỗi thì vẫn trả bản cũ (giữ tới 14 ngày) và ghi rõ "có thể đã cũ". Gọi nguồn hỏng thì 5 phút sau mới thử lại, để không dội vào nguồn đang sập. PR 4 gọi cùng hàm với `maxAgeMs` = 20 giờ.
@@ -100,7 +101,7 @@ Những thứ spec ngụ ý nhưng không task nào kiểm tra hiển nhiên, th
   - truy vấn gồm những gì và **không** gồm những gì;
   - ai thấy truy vấn: server trong bộ nhớ; Arbeitnow không thấy; Adzuna thấy nếu bật;
   - danh sách địa chỉ nguồn được phép, và luật gọi (không theo chuyển hướng, 10 giây, trần cỡ, `Content-Type`);
-  - `job_cache`: cột, không có người dùng, 1 giờ / 14 ngày / 5 phút, 1.000 hàng, 1.500.000 byte;
+  - `job_cache`: cột, không có người dùng, 1 giờ / 14 ngày / 5 phút, 1.000 hàng, 1.000.000 byte;
   - `JobSourceDO` và lý do có nó;
   - `POST /api/jobs/search` (thân, trả lời, mã lỗi, hạn mức);
   - luật hiện tin và mở link;
@@ -274,7 +275,7 @@ Những thứ spec ngụ ý nhưng không task nào kiểm tra hiển nhiên, th
 - Consumes: `JobAd`, `parseJobAd` (Task 2)
 - Produces:
   - Bảng `job_cache (cache_key TEXT PRIMARY KEY, fetched_at INTEGER NOT NULL, failed_at INTEGER, payload TEXT NOT NULL)`, chỉ mục trên `fetched_at`. Comment trong migration: chỉ tin công khai, không có người dùng.
-  - `export const CACHE = { freshMs: 3_600_000, keepMs: 14 * 86_400_000, retryMs: 300_000, maxRows: 1000, maxPayload: 1_500_000 }`
+  - `export const CACHE = { freshMs: 3_600_000, keepMs: 14 * 86_400_000, retryMs: 300_000, maxRows: 1000, maxPayload: 1_000_000 }`
   - `export type CacheRow = { ads: JobAd[]; fetchedAt: number; failedAt: number | null }`
   - `export function decide(row: CacheRow | null, now: number, maxAgeMs: number): "fresh" | "refresh" | "backoff"`. `backoff` khi `failedAt` còn trong `retryMs` (dù có hay không có bản cũ).
   - `export async function readCache(db: D1Database, key: string): Promise<CacheRow | null>`: tin không qua `parseJobAd` thì bị bỏ
@@ -285,7 +286,7 @@ Những thứ spec ngụ ý nhưng không task nào kiểm tra hiển nhiên, th
   - **Không có người dùng:** `PRAGMA table_info(job_cache)` chỉ có đúng bốn cột trên.
   - Ghi rồi đọc ra đúng tin.
   - `payload` sửa tay thành JSON có một tin `url: "javascript:x"` → `readCache` bỏ tin đó.
-  - 2.000 tin mỗi tin 1.000 chữ `ệ` → `payload` ≤ 1.500.000 byte, giữ các tin đầu.
+  - 2.000 tin mỗi tin 1.000 chữ `ệ` → `payload` ≤ 1.000.000 byte, giữ các tin đầu.
   - `decide`:
     - chưa có hàng → `refresh`;
     - 59 phút → `fresh`;
@@ -307,7 +308,7 @@ Những thứ spec ngụ ý nhưng không task nào kiểm tra hiển nhiên, th
   - `wrangler.jsonc`:
     - binding DO `{ "name": "JOB_SOURCES", "class_name": "JobSourceDO" }`;
     - migration `{ "tag": "v2", "new_sqlite_classes": ["JobSourceDO"] }`;
-    - `ratelimits` thêm `{ "name": "SEARCH_LIMIT", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }`;
+    - `ratelimits` thêm `{ "name": "SEARCH_LIMIT", "namespace_id": "1004", "simple": { "limit": 5, "period": 60 } }`;
     - `vars` thêm `"JOBS_SOURCES": "arbeitnow"`.
   - `src/worker/index.ts` (export `JobSourceDO`).
   - `src/worker/security.ts` (`searchLimit` theo `userId`, khuôn `aiLimit`).
@@ -552,6 +553,7 @@ Việc từng màn:
   6. **Tin độc gửi cho AI** (nếu có Task 11).
 
   Ghi số đo CPU từ Task 4.
+  Kiểm trên D1 thật (`wrangler dev --remote` hoặc sau deploy): một hàng `job_cache` có `payload` gần 1.000.000 byte bind được, vì chỉ test trong miniflare chạy tới giờ. Ghi kết quả.
 - [ ] **Step 2: Chạy `npm run typecheck && npm test && npm run e2e`.** Expected: toàn bộ PASS.
 - [ ] **Step 3: Chạy `/code-review` ở mức `high` trên diff của nhánh, và `/security-review`.** Sửa mọi lỗi thật. Ghi lại lỗi không sửa và lý do.
 - [ ] **Step 4: Commit.** `Bài học Tìm việc, PR 3`

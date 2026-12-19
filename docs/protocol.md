@@ -157,11 +157,12 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
 
 **`job_cache`** (D1, dùng chung cho mọi người): `cache_key`, `fetched_at`, `failed_at`, `payload`. Không có cột nào chứa hay suy ra được người dùng, phiên, IP hay lúc một người cụ thể tìm.
 
-- Còn mới trong 1 giờ. Hết hạn mà nguồn lỗi thì vẫn trả bản cũ (giữ tới 14 ngày), ghi rõ "có thể đã cũ". Nguồn lỗi thì 5 phút sau mới thử lại.
-- Tối đa 1.000 hàng, `payload` tối đa 1.500.000 byte. Dọn ngay khi ghi, không cần cron.
+- Còn mới trong 1 giờ. Hết hạn mà nguồn lỗi thì vẫn trả bản cũ (giữ tới 14 ngày), ghi rõ "có thể đã cũ". Nguồn lỗi thì ít nhất 5 phút sau mới thử lại.
+- `fetched_at` và `failed_at` (và `sources[].fetchedAt` trong phản hồi) luôn làm tròn **xuống** bội của 10 phút. Lượt tìm của một người kích hoạt tải lại, nên giờ chính xác chính là giờ người đó bấm; làm tròn để người khác không đọc được. Vì giờ lỗi bị làm tròn xuống, chờ thử lại tính từ giờ đã làm tròn cộng 5 phút cộng một bậc 10 phút (không bao giờ sớm hơn 5 phút sau lỗi thật, nhiều nhất 15 phút).
+- Tối đa 1.000 hàng, `payload` tối đa 1.000.000 byte. Dọn ngay khi ghi, không cần cron.
 - Chỉ chứa tin công khai đã làm sạch (xem dưới).
 
-**`JobSourceDO`** là một Durable Object làm việc gọi nguồn, đệm và lọc. Vì sao không làm trong Worker? Một trang Arbeitnow khoảng 2,2 MB JSON, mà Worker gói miễn phí chỉ có 10 ms CPU còn Durable Object có 30 giây. DO cũng cho mỗi khóa đệm đúng một lần gọi nguồn dù nhiều người tìm cùng lúc.
+**`JobSourceDO`** là một Durable Object làm việc gọi nguồn, đệm và lọc. Vì sao không làm trong Worker? Một trang Arbeitnow khoảng 2,2 MB JSON, mà Worker gói miễn phí chỉ có 10 ms CPU còn Durable Object có 30 giây. DO cũng cho mỗi khóa đệm đúng một lần gọi nguồn dù nhiều người tìm cùng lúc. DO nhớ trong bộ nhớ (tối đa 16 khóa) giờ tải, giờ lỗi và tin đã phân tích của từng khóa: D1 ghi hỏng thì không mất dấu "vừa tải / vừa lỗi" và không thành bão gọi nguồn, và mỗi lượt tìm không phải đọc lại và phân tích lại payload. Bộ nhớ này chỉ có khóa đệm và tin công khai, không có truy vấn hay người dùng; lỗi D1 chỉ được log `err.name`.
 
 **`POST /api/jobs/search`.** Phải đăng nhập, rồi tới hạn mức, rồi mới tới mọi lệnh gọi ra ngoài. Dùng `POST` thay vì `GET` để truy vấn nằm trong thân, không nằm trong URL (URL hay bị ghi ở nhiều chỗ hơn), và để đi qua kiểm tra `Origin`.
 
@@ -196,6 +197,7 @@ Trả lời luôn `no-store`.
 - Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.
 - Tìm việc: server thấy chức danh, nơi và cờ từ xa trong bộ nhớ lúc tìm (`POST /api/jobs/search`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
 - Tìm việc: Adzuna (nếu bật) thấy chức danh và nơi từ IP của server, không biết ai hỏi. `job_cache` không có người dùng, nhưng cho thấy có ai đó vừa tìm một truy vấn: khóa băm SHA-256 của truy vấn ngắn thì đoán ngược được, và chính các tin trong đệm cũng lộ truy vấn.
+- Tìm việc: `job_cache` và phản hồi cho thấy "có ai đó đã dùng Tìm việc trong khoảng 10 phút này" (giờ tải/lỗi làm tròn xuống 10 phút, xem trên). Không lộ giờ chính xác hay là ai. Còn lộ thêm: lượt tìm kích hoạt tải lại chậm hơn lượt gặp đệm còn mới, nên độ trễ của phản hồi là một gợi ý về việc có người vừa kích hoạt tải lại. Lịch tải lại không phụ thuộc người dùng (cron của PR 4) sẽ xóa cả hai điểm rò này.
 - Tìm việc: server hay nguồn có thể đưa tin giả. Máy làm sạch và kiểm link, nhưng không biết tin thật hay giả.
 - Tìm việc: mở tin gốc thì trang nguồn thấy IP của người dùng.
 

@@ -186,7 +186,7 @@ test("A và B tìm cùng truy vấn: một lần gọi nguồn, kết quả gi�
   expect(resA.status).toBe(200);
   expect(resB.status).toBe(200);
   expect(fetchSpy).toHaveBeenCalledTimes(1);
-  expect(textA).toBe(textB.replace(/"fetchedAt":\d+/, `"fetchedAt":${JSON.parse(textA).sources[0].fetchedAt}`));
+  expect(textA).toBe(textB);
   const body = JSON.parse(textA) as SearchResult;
   expect(body.ads.map((ad) => ad.title)).toEqual([`${SENTINEL} (m/w/d)`]);
   expect(textA).not.toContain(a.id);
@@ -324,6 +324,50 @@ test("5 lượt tìm cùng lúc, nguồn sập: vẫn 1 lần gọi, rồi 5 ph�
   expect(fetchSpy).toHaveBeenCalledTimes(1);
 });
 
+// ---------- Giờ tìm của người này không được lộ cho người kia ----------
+
+// Mối đe dọa: A xem `sources[].fetchedAt` hay hàng `job_cache`; nếu giờ chính xác tới mili giây thì đó là giờ B bấm tìm
+// (lượt tìm của B kích hoạt tải lại). Giờ chỉ được là bội của 10 phút, làm tròn xuống.
+const BUCKET = 600_000;
+const bucketOf = (t: number) => Math.floor(t / BUCKET) * BUCKET;
+
+test.each([
+  ["lượt tải tốt", false],
+  ["nguồn sập (dấu lỗi và tin cũ)", true],
+])("hai người dùng, %s: giờ B kích hoạt tải lại không lộ cho A (phản hồi và hàng đệm)", async (_name, sourceDown) => {
+  // Giờ B bấm: 3 phút 22,517 giây sau mốc 10 phút.
+  const bTime = bucketOf(Date.now()) + 3 * 60_000 + 22_517;
+  const a = await newUser(); // A chỉ đọc; B không cần tài khoản: lượt của B vào thẳng DO với giờ do test đặt
+  const staleRaw = Date.now() - 2 * HOUR + 12_345; // giờ lẻ do ai đó ghi trực tiếp: phản hồi vẫn phải làm tròn
+  if (sourceDown) {
+    await env.DB.prepare("INSERT INTO job_cache VALUES (?,?,?,?)").bind("arbeitnow:p1", staleRaw, null, JSON.stringify([oldAd()])).run();
+    fetchSpy.mockRestore();
+    fetchSpy = spyFetch(() => new Response("boom", { status: 503 }));
+  }
+  const viaB = await env.JOB_SOURCES.getByName("v1").search(QUERY, bTime);
+  expect(viaB.sources).toHaveLength(1);
+
+  const resA = await search(a, QUERY);
+  const textA = await resA.text();
+  expect(resA.status).toBe(200);
+  const { sources } = JSON.parse(textA) as SearchResult;
+  for (const source of [...sources, ...viaB.sources]) {
+    expect(source.fetchedAt! % BUCKET).toBe(0);
+  }
+  expect(sources[0]!.fetchedAt).toBe(sourceDown ? bucketOf(staleRaw) : bucketOf(bTime));
+  expect(textA).not.toContain(String(bTime));
+
+  const row = await env.DB.prepare("SELECT fetched_at, failed_at FROM job_cache").first<{ fetched_at: number; failed_at: number | null }>();
+  if (sourceDown) {
+    expect(row!.failed_at).toBe(bucketOf(bTime));
+    expect(row!.fetched_at).toBe(staleRaw); // giờ lẻ do test ghi trực tiếp; markFailed không đụng tới cột này
+  } else {
+    expect(row!.fetched_at).toBe(bucketOf(bTime));
+    expect(row!.failed_at).toBeNull();
+  }
+  expect(JSON.stringify(row)).not.toContain(String(bTime));
+});
+
 // ---------- D1 hỏng không được thành bão gọi nguồn ----------
 
 // Mối đe dọa: kẻ (hay một sự cố) làm D1 từ chối ghi. Nếu mất dấu "vừa tải" / "vừa lỗi" thì mỗi lượt tìm lại gọi nguồn,
@@ -398,7 +442,7 @@ test("đệm 2 giờ tuổi, nguồn 500: 200 với tin cũ, state stale; lượ
   expect(res.status).toBe(200);
   const body = (await res.json()) as SearchResult;
   expect(body.ads.map((a) => a.id)).toEqual(["arbeitnow:cu-1"]);
-  expect(body.sources).toEqual([{ source: "arbeitnow", state: "stale", fetchedAt: then }]);
+  expect(body.sources).toEqual([{ source: "arbeitnow", state: "stale", fetchedAt: bucketOf(then) }]);
   expect(fetchSpy).toHaveBeenCalledTimes(1);
 
   const again = await search(user);
@@ -408,14 +452,14 @@ test("đệm 2 giờ tuổi, nguồn 500: 200 với tin cũ, state stale; lượ
 
   // Tin cũ vẫn nằm đó, không bị ghi đè bằng rỗng.
   const kept = await env.DB.prepare("SELECT fetched_at, failed_at, payload FROM job_cache").first<{ fetched_at: number; failed_at: number; payload: string }>();
-  expect(kept!.fetched_at).toBe(then);
-  expect(kept!.failed_at).toBeGreaterThan(then);
+  expect(kept!.fetched_at).toBe(bucketOf(then));
+  expect(kept!.failed_at).toBeGreaterThan(bucketOf(then));
   expect(kept!.payload).toContain("arbeitnow:cu-1");
 });
 
-test("qua 5 phút thì thử nguồn lại, và hồi phục thì fresh", async () => {
+test("qua 15 phút (5 phút + 10 phút làm tròn) thì thử nguồn lại, và hồi phục thì fresh", async () => {
   const now = Date.now();
-  await env.DB.prepare("INSERT INTO job_cache VALUES (?,?,?,?)").bind("arbeitnow:p1", now - 2 * HOUR, now - 6 * 60_000, JSON.stringify([oldAd()])).run();
+  await env.DB.prepare("INSERT INTO job_cache VALUES (?,?,?,?)").bind("arbeitnow:p1", now - 2 * HOUR, now - 16 * 60_000, JSON.stringify([oldAd()])).run();
   const user = await newUser();
   const res = await search(user);
   expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -456,10 +500,10 @@ test.each([
   const res = await search(await newUser());
   expect(res.status).toBe(200);
   const body = (await res.json()) as SearchResult;
-  expect(body.sources[0]).toEqual({ source: "arbeitnow", state: "stale", fetchedAt: then });
+  expect(body.sources[0]).toEqual({ source: "arbeitnow", state: "stale", fetchedAt: bucketOf(then) });
   expect(body.ads).toHaveLength(1);
   const kept = await env.DB.prepare("SELECT fetched_at, payload FROM job_cache").first<{ fetched_at: number; payload: string }>();
-  expect(kept).toEqual({ fetched_at: then, payload: expect.stringContaining("arbeitnow:cu-1") });
+  expect(kept).toEqual({ fetched_at: bucketOf(then), payload: expect.stringContaining("arbeitnow:cu-1") });
 });
 
 test("truy vấn không khớp tin nào: 200 với danh sách rỗng, state fresh (không phải lỗi)", async () => {
@@ -506,7 +550,7 @@ test("adsFor với maxAgeMs 20 giờ dùng đệm 19 giờ tuổi mà không g�
   await writeCache(env.DB, "arbeitnow:p1", [oldAd()], then);
   const stub = env.JOB_SOURCES.getByName(crypto.randomUUID());
   const got = await stub.adsFor("arbeitnow", "arbeitnow:p1", 20 * HOUR, Date.now());
-  expect(got).toEqual({ ads: [oldAd()], status: { source: "arbeitnow", state: "fresh", fetchedAt: then } });
+  expect(got).toEqual({ ads: [oldAd()], status: { source: "arbeitnow", state: "fresh", fetchedAt: bucketOf(then) } });
   expect(fetchSpy).not.toHaveBeenCalled();
   // Cũng đệm đó, với 1 giờ thì phải tải lại.
   const again = await stub.adsFor("arbeitnow", "arbeitnow:p1", HOUR, Date.now());

@@ -86,12 +86,13 @@
 				"period": 60
 			}
 		},
-		// Tìm tin theo người dùng: mỗi lượt có thể kéo một lần gọi nguồn ra ngoài (khi đệm hết hạn).
+		// Tìm tin theo người dùng: mỗi lượt có thể kéo một lần gọi nguồn ra ngoài (khi đệm hết hạn), và mỗi lượt là
+		// một request Durable Object, mà hạn mức 100.000 request/ngày dùng chung với chat (RoomDO, InviteDO).
 		{
 			"name": "SEARCH_LIMIT",
 			"namespace_id": "1004",
 			"simple": {
-				"limit": 10,
+				"limit": 5,
 				"period": 60
 			}
 		}
