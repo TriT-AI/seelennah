@@ -1,4 +1,4 @@
-/* Màn Tìm việc (Jobs, JobsAi, JobsCv, JobsProfile, JobsAsk). Mọi tên lớp bắt đầu bằng jobs để không đè lớp dùng chung. */
+/* Màn Tìm việc (Jobs, JobsAi, JobsCv, JobsProfile, JobsAsk, JobsSearch, JobsTracker, JobsAdCard). Mọi tên lớp bắt đầu bằng jobs để không đè lớp dùng chung. */
 
 /* Ô chọn: giống ô nhập, kèm mũi tên của hệ điều hành. Cỡ chữ ≥ 16px để Safari không tự phóng to. */
 .jobs select { width: 100%; min-height: 54px; padding: 14px 18px; font: inherit; font-size: max(16px, var(--f)); font-weight: 400; color: inherit; background: var(--surface); border: 1px solid transparent; border-radius: 20px; }
@@ -23,3 +23,35 @@
 .jobs__lines > div { display: grid; gap: 2px; }
 .jobs__lines dt { color: var(--muted); font-size: calc(var(--f) * 0.88); }
 .jobs__lines dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Chip chứa chữ do người dùng hay hồ sơ đặt: bẻ chữ dài thay vì tràn ngang. */
+.jobs__chip { max-width: 100%; height: auto; padding-block: 8px; }
+.jobs__chip > span { min-width: 0; overflow-wrap: anywhere; }
+.jobs__chip input[type="radio"] { width: 22px; min-height: 22px; height: 22px; padding: 0; flex: none; accent-color: var(--accent); }
+.jobs__chip input { flex: none; }
+
+/* Thẻ tin: chữ của tin là dữ liệu của người lạ, luôn bẻ được chữ dài kiểu Đức (Softwareentwicklungsingenieur...). */
+.jobs__ad { min-width: 0; gap: 10px; }
+.jobs__ad > * { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.jobs__title { font-size: calc(var(--f) * 1.1); line-height: 1.25; }
+.jobs__meta { color: var(--muted); }
+.jobs__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.jobs__tags:empty { display: none; }
+.jobs__badge { padding: 4px 12px; border-radius: 14px; background: var(--soft); font-size: calc(var(--f) * 0.82); font-weight: 600; }
+.jobs__badge--state { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.jobs__score { display: grid; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--soft); }
+.jobs__score ul { margin: 0; padding-left: 20px; }
+.jobs__ad .jobs__text { white-space: pre-line; } /* tin có xuống dòng: giữ, nhưng gộp dòng trắng thừa */
+.jobs__more { justify-self: start; min-height: 44px; padding: 0 12px; }
+.jobs__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; }
+.jobs__row > button, .jobs__row > .jobs__open { min-width: 0; min-height: 44px; padding: 0 8px; }
+/* Thẻ đã trắng: nút phụ dùng màu nhạt để còn thấy nút. */
+.jobs__ad button.secondary { background: var(--soft); }
+
+/* Link chạm được: cao ≥ 44px, và đủ rộng cho link ghi công nguồn (Adzuna đòi tối thiểu 116×23px). */
+.jobs__link, .jobs__open { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 116px; padding: 0 8px; color: inherit; font-weight: 600; }
+.jobs__source { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; color: var(--muted); font-size: calc(var(--f) * 0.88); }
+.jobs__open { border-radius: 20px; background: var(--surface); text-decoration: none; }
+.jobs__ad .jobs__open { background: var(--soft); }
+.jobs__ad .jobs__row > .jobs__open, .jobs__ad .jobs__row > button.danger { grid-column: 1 / -1; }
+.jobs__ai { display: grid; gap: 10px; }
