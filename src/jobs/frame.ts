@@ -7,6 +7,41 @@
 // Chỉ khung do chính ta dựng (<cv>, <profile>, <job>) mới có "<" thật.
 export const defang = (text: string) => text.replaceAll("<", "‹");
 
+// ---------- Làm sạch chữ trước khi kiểm và trước khi in ----------
+//
+// Bộ kiểm số liệu và văn phong phải chạy trên ĐÚNG chữ sẽ được in ra file. Nếu hai bên thấy hai thứ khác nhau thì bộ kiểm
+// bị lừa: "1<rộng 0>2 %" được kiểm thành hai số 1 và 2 (đều "đã biết"), còn file in "12 %". Nên mọi chữ (của AI, của người
+// dùng gõ, của tin dán) đi qua `cleanChars` ngay lúc vào, và `cleanText` của document.ts (chữ in) dùng đúng hàm này.
+//
+// Danh sách ĐEN không đủ (luôn sót một ký tự), nên bỏ theo LOẠI: điều khiển, định dạng (rộng 0, đổi hướng chữ, ký tự thẻ
+// U+E0000...), nửa cặp thay thế lẻ, vùng riêng, dấu phân đoạn dòng/đoạn, và mọi ký tự "Default_Ignorable" (bộ chọn biến thể,
+// bộ đệm Hangul U+115F, U+1160, U+3164, U+FFA0). Cộng ô braille trống U+2800 (không thuộc nhóm nào trên nhưng vô hình).
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+const ODD_SPACE = /[\p{Zs}]/gu;
+// Chữ số không phải ASCII (toàn chiều rộng, Ả Rập, toán học...) và chỉ số trên/dưới: đổi sang 0-9 bằng NFKC từng ký tự.
+const ODD_DIGIT = /[\p{Nd}\u00b2\u00b3\u00b9\u2070\u2074-\u2079\u2080-\u2089]/gu;
+const IS_DIGIT = /^\p{Nd}$/u;
+
+/** Giá trị 0-9 của một chữ số Unicode: mỗi bộ chữ số (Ả Rập, Devanagari, toán học...) là các dãy 10 ký tự liền nhau, bắt đầu từ số 0. */
+const digitOf = (ch: string): string => {
+  const ascii = ch.normalize("NFKC");
+  if (/^[0-9]$/.test(ascii)) return ascii; // toàn chiều rộng, chỉ số trên/dưới, chữ số toán học (NFKC đã gộp)
+  let start = ch.codePointAt(0)!;
+  while (start > 0 && IS_DIGIT.test(String.fromCodePoint(start - 1))) start--;
+  return String((ch.codePointAt(0)! - start) % 10);
+};
+
+/**
+ * NFC, khoảng trắng lạ (NBSP...) thành khoảng trắng thường, bỏ chữ vô hình (giữ `\n`), đổi chữ số lạ sang 0-9.
+ * Chỉ đổi từng ký tự một: không chuẩn hóa NFKC cả chuỗi (làm ﬁ thành fi, ™ thành TM, và làm chữ dài ra).
+ */
+export const cleanChars = (text: string): string =>
+  text
+    .normalize("NFC")
+    .replace(ODD_SPACE, " ")
+    .replace(HIDDEN, (ch) => (ch === "\n" ? "\n" : ""))
+    .replace(ODD_DIGIT, digitOf);
+
 // Cắt theo đơn vị UTF-16 nhưng không để lại nửa ký tự (cặp thay thế bị cắt đôi).
 export const clip = (text: string, max: number) => {
   const cut = text.slice(0, max);
@@ -79,7 +114,7 @@ export const jsonBytes = (value: unknown): number => new TextEncoder().encode(JS
  * Khóa của đối tượng không bị đụng tới (trường lạ vẫn bị từ chối ở bước kiểm khuôn).
  */
 export const calm = (value: unknown): unknown => {
-  if (typeof value === "string") return value.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
+  if (typeof value === "string") return cleanChars(value.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ")).trim();
   if (Array.isArray(value)) return value.map(calm);
   if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, calm(item)]));
   return value;

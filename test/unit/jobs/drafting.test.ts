@@ -207,3 +207,23 @@ describe("exportBlockers", () => {
     expect(exportBlockers(d, sampleContact(), input(), "letter").length).toBeGreaterThan(0);
   });
 });
+
+describe("exportBlockers: kiểm đúng chữ sẽ được in (review I5, M3)", () => {
+  const withText = (text: string) => {
+    const l = letter();
+    l.paragraphs[1] = { kind: "evidence", text, source: { from: "ai" } };
+    return { ...draft(), letter: l, cv: sampleCv(), reviewedAt: 1 };
+  };
+  test("'1<ZWSP>2 %' in ra thành '12 %': số 12 không có nguồn thì chặn", () => {
+    const d = withText("Ich habe den Umsatz um 1\u200b2 % gesteigert.");
+    expect(exportBlockers(d, sampleContact(), { ...input(), draft: d }, "letter").some((b) => b.includes("12"))).toBe(true);
+  });
+  test("chữ số toàn chiều rộng '１２' cũng bị coi là 12", () => {
+    const d = withText("Ich habe den Umsatz um １２ % gesteigert.");
+    expect(exportBlockers(d, sampleContact(), { ...input(), draft: d }, "letter").some((b) => b.includes("12"))).toBe(true);
+  });
+  test("chữ sạch có số đã biết thì không chặn", () => {
+    const d = withText("Ich habe 2 Mio. Nutzer betreut.");
+    expect(exportBlockers(d, sampleContact(), { ...input(), draft: d }, "letter")).toEqual([]);
+  });
+});

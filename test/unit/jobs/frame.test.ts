@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { boundedText, clip, defang, firstValid, isPlainObject, jsonBytes } from "../../../src/jobs/frame";
+import { boundedText, calm, cleanChars, clip, defang, firstValid, isPlainObject, jsonBytes } from "../../../src/jobs/frame";
+import { tidy } from "../../../src/jobs/draft";
 import { AI_MAX_CONTENT, AI_MAX_MESSAGES, AI_MAX_TOTAL } from "../../../src/jobs/limits";
 
 // Mối đe dọa: chữ không đáng tin (CV, tin tuyển dụng) phá khung dữ liệu bằng thẻ đóng.
@@ -49,4 +50,27 @@ test("ba trần của POST /api/ai", () => {
 test("calm đổi ký tự điều khiển và khoảng trắng thừa trong mọi chuỗi, kể cả lồng nhau, và cắt hai đầu", async () => {
   const { calm } = await import("../../../src/jobs/frame");
   expect(calm({ a: "  x\ny\t z\u0000 ", b: ["q\r\nr", { c: "ok" }], n: 5, t: true, z: null })).toEqual({ a: "x y z", b: ["q r", { c: "ok" }], n: 5, t: true, z: null });
+});
+
+// Review I5, M3, M4: kiểm số và văn phong phải chạy trên ĐÚNG chữ sẽ được in. Chữ vô hình (rộng 0, ký tự thẻ, bộ đệm Hangul,
+// ô braille trống...) và chữ số "lạ" (toàn chiều rộng, Ả Rập, mũ, toán học) làm hai bên thấy hai thứ khác nhau.
+test("cleanChars bỏ chữ vô hình, giữ xuống dòng và chữ Đức, Việt", () => {
+  const hidden = ["\u200b", "\u200d", "\u2060", "\u00ad", "\ufeff", "\u202e", "\u206a", "\ufff9", "\u{e0041}", "\ufe0f", "\u115f", "\u1160", "\u3164", "\uffa0", "\u2800", "\ud800"];
+  for (const ch of hidden) expect(cleanChars(`a${ch}b`), JSON.stringify(ch)).toBe("ab");
+  expect(cleanChars("ä ö ü ß € Trương Thị Ánh\nZeile 2")).toBe("ä ö ü ß € Trương Thị Ánh\nZeile 2");
+  expect(cleanChars("a\u00a0b\u2009c")).toBe("a b c");
+});
+
+test("cleanChars đổi chữ số lạ thành ASCII, không đổi độ dài của chữ khác", () => {
+  expect(cleanChars("１２")).toBe("12");
+  expect(cleanChars("١٢")).toBe("12");
+  expect(cleanChars("𝟏𝟐")).toBe("12");
+  expect(cleanChars("m²")).toBe("m2");
+  expect(cleanChars("x₃")).toBe("x3");
+  expect(cleanChars("Größe ﬁnal ™")).toBe("Größe ﬁnal ™");
+});
+
+test("calm và tidy cũng làm sạch (đường của chữ AI và chữ người dùng gõ)", () => {
+  expect(calm({ a: ["1\u200b2 %", "x\u{e0041}y", "\uff11\uff12"] })).toEqual({ a: ["12 %", "xy", "12"] });
+  expect(tidy("1\u200b2\nm\u00b2\u3164")).toBe("12\nm2");
 });

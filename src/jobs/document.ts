@@ -3,6 +3,7 @@
 // đều qua `cleanText`: chữ do AI hay tin tuyển dụng mang tới có thể chứa ký tự rộng 0, NBSP, ký tự đổi hướng chữ...
 // Thuần logic: không đụng DOM, mạng hay React.
 import type { Contact, CvEntry, Draft } from "./draft";
+import { cleanChars } from "./frame";
 import { contactInAd } from "./truth";
 import { WRITING, type WritingRules } from "./writing";
 
@@ -23,12 +24,7 @@ const LANG_TAG = { de: "de-DE", en: "en-GB" } as const;
  * chữ đảo ngược) và ký tự điều khiển (trừ xuống dòng), đổi mọi loại khoảng trắng lạ (NBSP...) thành khoảng trắng thường.
  * Phông không có glyph cho các ký tự này (ô vuông trong PDF) và XML 1.0 cấm một số trong chúng (DOCX hỏng).
  */
-export const cleanText = (text: string): string =>
-  text
-    .normalize("NFC")
-    .replace(/[   -   　]/g, " ")
-    .replace(/[­͏؜᠎​-‏‪-‮⁠-⁩﻿]/g, "")
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, (ch) => (ch === "\n" ? "\n" : ""));
+export const cleanText = (text: string): string => cleanChars(text);
 
 const clean = (text: string) => cleanText(text).trim();
 const compact = (parts: string[]) => parts.map(clean).filter((p) => p !== "");

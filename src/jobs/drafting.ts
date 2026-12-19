@@ -3,6 +3,7 @@
 // Mối đe dọa: AI trả lời sai mãi và app cứ gọi lại, đốt tiền AI của người dùng; hoặc một lượt viết lại tệ hơn lượt trước
 // mà vẫn thay chỗ bản tốt. Vì vậy tổng số lần gọi KHÔNG BAO GIỜ quá 1 + MAX_REWRITES, và luôn giữ bản tốt nhất.
 import type { Contact, CvBody, Draft, Letter, Source } from "./draft";
+import { cleanChars } from "./frame";
 import { type Issue, lintCv, lintLetter } from "./lint";
 import type { Message } from "./prompts";
 import { checkCvTruth, checkLetterTruth, corpusOf, type Corpus, isBlocking, sourceOf, verifySource } from "./truth";
@@ -128,6 +129,18 @@ export async function writeCv(ask: Ask, input: WriteInput): Promise<{ cv: CvBody
 
 // ---------- Điều chặn xuất ----------
 
+/**
+ * Chữ sẽ được IN là chữ đã qua `cleanChars` (document.ts). Cổng xuất kiểm đúng chữ đó, không kiểm bản lưu: bản lưu có thể
+ * còn chữ vô hình hay chữ số lạ (máy cũ, server sửa) làm bộ kiểm thấy "1" và "2" trong khi file in "12" (review I5).
+ */
+const printed = (text: string) => cleanChars(text);
+const printedLetter = (l: Letter): Letter => ({ ...l, contactPerson: l.contactPerson && printed(l.contactPerson), paragraphs: l.paragraphs.map((p) => ({ ...p, text: printed(p.text) })) });
+const printedCv = (cv: CvBody): CvBody => {
+  const item = <T extends { text: string }>(x: T): T => ({ ...x, text: printed(x.text) });
+  const entry = (e: CvBody["experience"][number]) => ({ ...e, title: printed(e.title), org: printed(e.org), place: printed(e.place), items: e.items.map(item) });
+  return { headline: cv.headline && item(cv.headline), experience: cv.experience.map(entry), education: cv.education.map(entry), skills: cv.skills.map((s) => ({ ...item(s), label: printed(s.label) })) };
+};
+
 const where = (field: string): string => {
   const [head, index] = field.split(".");
   if (head === "paragraphs") return `đoạn ${Number(index) + 1} của thư`;
@@ -157,16 +170,18 @@ export function exportBlockers(draft: Draft, contact: Contact | undefined, input
       out.push("Chưa có thư. Hãy viết thư trước.");
     } else {
       if (draft.letter.paragraphs.some((p) => p.text.trim() === "")) out.push("Có đoạn thư còn trống. Hãy viết nốt hoặc viết lại.");
-      const letter = checkedLetter(draft.letter, live);
-      for (const issue of letterIssues(draft.letter, live)) {
+      const shown = printedLetter(draft.letter);
+      const letter = checkedLetter(shown, live);
+      for (const issue of letterIssues(shown, live)) {
         if (isBlocking(issue, sourceOf(issue.field, letter, null) ?? { from: "ai" })) out.push(blockMessage(issue, issue.field));
       }
     }
   } else if (!draft.cv) {
     out.push("Chưa có CV. Hãy viết CV trước.");
   } else {
-    const cv = checkedCv(draft.cv, live);
-    for (const issue of cvIssues(draft.cv, live)) {
+    const shown = printedCv(draft.cv);
+    const cv = checkedCv(shown, live);
+    for (const issue of cvIssues(shown, live)) {
       if (isBlocking(issue, sourceOf(issue.field, null, cv) ?? { from: "ai" })) out.push(blockMessage(issue, issue.field));
     }
   }

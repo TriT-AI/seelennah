@@ -3,7 +3,7 @@
 // Theo khuôn parseLeanProfile: trường lạ thì bỏ cả đối tượng (không âm thầm lọc), chuỗi có ký tự điều khiển thì từ chối,
 // đếm ký tự theo code point, và đo trần byte của từng phần bằng jsonBytes.
 // Thuần logic: không đụng DOM, mạng hay React.
-import { isPlainObject, jsonBytes } from "./frame";
+import { cleanChars, isPlainObject, jsonBytes } from "./frame";
 import { isLang, type Lang } from "./writing";
 
 export type Warmth = "neutral" | "warm" | "personal";
@@ -60,11 +60,11 @@ const MAX_STORY = 100;
 
 /**
  * Chữ dán từ web hay mang tab, \r, ký tự điều khiển. Bản đã lưu không được chứa chúng (parse từ chối), nên làm sạch
- * TRƯỚC khi lưu: \r\n thành \n, tab thành khoảng trắng, các ký tự điều khiển khác bị bỏ. Ký tự rộng 0 và NBSP để nguyên
- * ở đây (bộ kiểm tra chỉ đúng vị trí); `cleanText` của document.ts xử lý chúng lúc xuất file.
+ * TRƯỚC khi lưu: \r\n thành \n, tab thành khoảng trắng, các ký tự điều khiển khác bị bỏ, và `cleanChars` bỏ chữ vô hình, đổi
+ * chữ số lạ sang 0-9. Bộ kiểm số liệu và `cleanText` lúc in nhờ vậy thấy cùng một chữ (review I5).
  */
 export const tidy = (text: string): string =>
-  text.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, (ch) => (ch === "\n" ? "\n" : ""));
+  cleanChars(text.replace(/\r\n?/g, "\n").replace(/\t/g, " "));
 
 /** Cỡ một đoạn chữ trong ô, tính như JSON (byte UTF-8, xuống dòng thành `\\n`, bỏ hai dấu nháy). Dùng cho trần của tin và đoạn giới thiệu. */
 export const textBytes = (text: string): number => jsonBytes(text) - 2;
