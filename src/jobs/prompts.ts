@@ -27,12 +27,13 @@ const MAX_ANSWER = 2000;
 // Cả các ký tự NHÌN GIỐNG "<" và ">" cũng bị đổi ("＜/ads＞", "﹤/ads﹥", "〈/ads〉", "‹/ads›"): mô hình đọc chúng như thẻ
 // đóng nếu để nguyên. Hai tập ký tự:
 //  - dạng NFKC của chúng là "<" hay ">" (U+FF1C, U+FE64, U+FF1E, U+FE65; test quét toàn Unicode để chắc không sót);
-//  - dạng nhìn giống dù NFKC không gộp (〈 〉, 〈 〉, ‹ ›, ⟨ ⟩, ❮ ❯, ᐸ ᐳ...).
+//  - dạng NFKD của chúng chứa "<" hay ">": "≮" (U+226E) và "≯" (U+226F) NFKC giữ nguyên nhưng NFKD tách thành "<" + U+0338;
+//  - dạng nhìn giống dù NFK* không gộp (〈 〉, 〈 〉, ‹ ›, ⟨ ⟩, ❮ ❯, ❰ ❱, ᐸ ᐳ, ˱ ˲, ⦑ ⦒, ⦓ ⦔, ⦕ ⦖...).
 // Không chuẩn hóa NFKC cả chuỗi: NFKC làm chữ dài ra (một ký tự thành tới 18) nên phá trần độ dài, và sửa chữ của người dùng
 // (ﬁ thành fi, ™ thành TM). Đổi riêng từng ký tự thì không đổi độ dài và không đụng chữ khác.
 // Kết quả luôn là "‹" và "›" (không bao giờ "<" hay ">"), nên "</ads>" giả chỉ có thể thành "‹/ads›".
-const LOOKS_LIKE_OPEN = /[<\uff1c\ufe64\u3008\u2329\u2039\u27e8\u27ea\u276e\u276c\u1438\u02c2\u29fc\u3016\u300a\u3010\u3014\u2985\u27e6]/gu;
-const LOOKS_LIKE_CLOSE = /[\uff1e\ufe65\u3009\u232a\u203a\u27e9\u27eb\u276f\u276d\u1433\u02c3\u29fd\u3017\u300b\u3011\u3015\u2986\u27e7]/gu;
+const LOOKS_LIKE_OPEN = /[<\uff1c\ufe64\u3008\u2329\u2039\u27e8\u27ea\u276e\u276c\u1438\u02c2\u29fc\u3016\u300a\u3010\u3014\u2985\u27e6\u2770\u2991\u2993\u2995\u02f1\u226e]/gu;
+const LOOKS_LIKE_CLOSE = /[\uff1e\ufe65\u3009\u232a\u203a\u27e9\u27eb\u276f\u276d\u1433\u02c3\u29fd\u3017\u300b\u3011\u3015\u2986\u27e7\u2771\u2992\u2994\u2996\u02f2\u226f]/gu;
 export const defang = (text: string) => text.replace(LOOKS_LIKE_OPEN, "\u2039").replace(LOOKS_LIKE_CLOSE, "\u203a");
 
 // Cắt theo đơn vị UTF-16 nhưng không để lại nửa ký tự (cặp thay thế bị cắt đôi).

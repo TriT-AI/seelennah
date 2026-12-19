@@ -175,8 +175,8 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-const HIDDEN_ONE = new RegExp(HIDDEN.source, "u");
-const MARKS_ONE = /\p{M}{4}/u;
+export const HIDDEN_ONE = new RegExp(HIDDEN.source, "u");
+export const MARKS_ONE = /\p{M}{4}/u;
 const points = (text: string) => Array.from(text).length;
 
 // Một chuỗi đã "sạch" là chuỗi mà `cleanLine`/`cleanText` có thể đã trả ra: không ký tự ẩn, ở dạng NFC, độ dài đúng.

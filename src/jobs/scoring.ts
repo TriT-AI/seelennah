@@ -12,13 +12,14 @@
 //     trường lạ, nhãn lạ bị bỏ, nhãn trùng giữ mục đầu).
 // Prompt chỉ nhận hồ sơ gọn và tin: không có tham số CV, câu trả lời hay token (token chỉ có ở `askAi`).
 import type { JobAd } from "./ads";
-import { AD_LIMITS } from "./ads";
+import { AD_LIMITS, HIDDEN, HIDDEN_ONE, MARKS_ONE } from "./ads";
 import type { LeanProfile } from "./profile";
 import { clip, defang, firstValid, type Message } from "./prompts";
 
 export const MAX_SCORED = 10;
 export type Score = { score: number; reasons: string[] };
 
+const MAX_ENTRIES = 2 * MAX_SCORED;
 const MAX_REASONS = 3;
 const MAX_REASON = 80;
 
@@ -54,16 +55,26 @@ const SYSTEM = [
   'Reply with JSON only: no prose, no markdown fence. The reply must be exactly one object of this shape, with no other keys: {"scores":[{"ad":"a1","score":0,"reasons":["..."]}]}. "ad" is the label of the ad (a1, a2, ...), "score" is an integer from 0 to 100.',
 ].join("\n\n");
 
-/** Một tin thành một dòng JSON, đã cắt theo trần của tin, rồi vô hiệu hóa dấu ngoặc nhọn. */
+/**
+ * Lớp 3 không được trông vào việc tin đã qua `parseJobAd`. `JSON.stringify` thoát \n \r \t nhưng KHÔNG thoát U+2028, U+2029
+ * và U+0085 (cả ba là dấu xuống dòng với nhiều bộ cắt dòng và mô hình), nên một tin chưa kiểm dựng được "dòng" giả. Vì vậy
+ * mỗi chuỗi tự được làm sạch ở đây: ba dấu đó thành "\n" (JSON sẽ thoát thành `\n` trong chuỗi), mọi ký tự ẩn khác
+ * (cùng bộ `HIDDEN` với `parseJobAd`: U+3164, bộ chọn biến thể, đảo chiều, khối tag...) bị bỏ. Tin đã sạch thì không đổi.
+ */
+const tidy = (text: string): string =>
+  text.replace(/[\u0085\u2028\u2029]/g, "\n").replace(HIDDEN, (ch) => (ch === "\n" ? "\n" : ""));
+
+/** Một tin thành một dòng JSON, đã làm sạch và cắt theo trần của tin, rồi vô hiệu hóa dấu ngoặc nhọn. */
 function adLine(ad: JobAd, index: number): string {
+  const field = (text: string, max: number) => clip(tidy(text), max);
   const row = {
     ad: `a${index + 1}`,
-    title: clip(ad.title, AD_LIMITS.title),
-    company: clip(ad.company, AD_LIMITS.company),
-    location: clip(ad.location, AD_LIMITS.location),
+    title: field(ad.title, AD_LIMITS.title),
+    company: field(ad.company, AD_LIMITS.company),
+    location: field(ad.location, AD_LIMITS.location),
     remote: ad.remote === true ? "yes" : ad.remote === false ? "no" : "unknown",
-    tags: ad.tags.slice(0, AD_LIMITS.tags).map((tag) => clip(tag, AD_LIMITS.tag)),
-    text: clip(ad.text, AD_LIMITS.text),
+    tags: ad.tags.slice(0, AD_LIMITS.tags).map((tag) => field(tag, AD_LIMITS.tag)),
+    text: field(ad.text, AD_LIMITS.text),
   };
   return sealAd(JSON.stringify(row));
 }
@@ -90,14 +101,17 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-// Ký tự điều khiển (kể cả xuống dòng) và ký tự định dạng vô hình (đảo chiều U+202E, rộng 0): trong một lý do ngắn chúng chỉ
-// có thể là thủ đoạn lừa mắt.
-const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const LABEL = /^a([1-9]\d?)$/;
 
+// Một lý do ngắn là chữ AI viết nên cũng đi qua đúng bộ kiểm của tin (`ads.ts`): ký tự điều khiển, định dạng, đảo chiều,
+// rộng 0, Hangul filler U+3164, bộ chọn biến thể... (`HIDDEN`) và chữ Zalgo (`MARKS_ONE`) chỉ có thể là thủ đoạn lừa mắt.
+// Khác tin: chữ không phải NFC (tiếng Việt tổ hợp) thì được chuẩn hóa về NFC chứ không bị từ chối, vì AI hay trả dạng đó
+// và từ chối sẽ làm mất cả điểm hợp lệ.
 const reasonOf = (value: unknown): string | null => {
-  if (typeof value !== "string" || HIDDEN.test(value)) return null;
-  const trimmed = value.trim();
+  if (typeof value !== "string") return null;
+  const text = value.normalize("NFC");
+  if (HIDDEN_ONE.test(text) || MARKS_ONE.test(text)) return null;
+  const trimmed = text.trim();
   const size = Array.from(trimmed).length;
   return size >= 1 && size <= MAX_REASON ? trimmed : null;
 };
@@ -109,7 +123,8 @@ const checkScores =
     const keys = Object.keys(value);
     if (keys.length !== 1 || keys[0] !== "scores") return null;
     const list = value.scores;
-    if (!Array.isArray(list) || list.length > MAX_SCORED) return null;
+    // Mô hình đôi khi thừa vài mục (nhãn ngoài danh sách): bỏ riêng chúng, đừng mất cả câu trả lời. Chỉ chặn mảng khổng lồ.
+    if (!Array.isArray(list) || list.length > MAX_ENTRIES) return null;
     const scores = new Map<number, Score>();
     for (const entry of list) {
       if (!isPlainObject(entry)) return null;
