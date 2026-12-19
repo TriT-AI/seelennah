@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { faceIdOn } from "../FaceId";
 import { PasskeyHelp } from "../PasskeyHelp";
-import { newRecoveryCode, unlock, unlockWithFaceId } from "../account";
+import { freshVault, newRecoveryCode, unlock, unlockWithFaceId } from "../account";
 import { type Me, api } from "../api";
 import { useAction } from "../useAction";
 import type { Vault } from "../vault";
@@ -27,8 +27,7 @@ export function UnlockScreen({ me, saved, onDone, onNewCode }: Props) {
   if (lost) {
     return (
       <Form title="Không còn mã" onBack={() => setLost(false)} onSubmit={() => run(async () => {
-        const fresh: Vault = { userId, name: name.trim(), backupKey: "", backupVersion: 0, rooms: kept, seen: {}, codeConfirmed: false };
-        const result = await newRecoveryCode(fresh);
+        const result = await newRecoveryCode(freshVault(saved, userId, name.trim()));
         if (losesRoom) await api("POST", "/pair/unpair");
         onNewCode(result.vault, result.code);
       })}>

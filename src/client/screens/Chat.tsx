@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayOf, runOf } from "../../study/days";
 import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { CUSTOM, MISS, type Miss, cleanPhrase, missText, saveMiss, savedMiss } from "../miss";
+import { AppsSheet } from "../AppsSheet";
 import { FaceIdPrompt } from "../FaceId";
-import { Flame } from "../Flame";
 import { Icon } from "../Icon";
 import { Orbs, type Tone, other, toneOf } from "../Orbs";
 import { isActive, subscribe } from "../lock";
@@ -19,6 +19,9 @@ import { SettingsScreen } from "./Settings";
 import { StudyScreen, todayFor } from "./Study";
 import { Form, Header } from "./Welcome";
 import { push } from "../nav";
+
+// Tìm việc có nhiều màn và lời nhắn AI: chỉ tải khi người dùng mở.
+const JobsScreen = lazy(() => import("./Jobs").then((m) => ({ default: m.JobsScreen })));
 
 type Props = {
   vault: Vault; me: Me; room: { id: string; partnerId: string };
@@ -67,6 +70,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const location = useLocationSharing(connection, room.id);
   const [settings, setSettings] = useState(false);
   const [study, setStudy] = useState(false);
+  const [jobs, setJobs] = useState(false);
   const unread = useUnread(state, room.partnerId, study);
   const store = useStudy(me.userId);
   useHour();
@@ -74,7 +78,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   useEffect(() => connection.setRun(run), [connection, run?.from, run?.to]);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
-  const [sheet, setSheet] = useState<"none" | "distance" | "miss" | "changeMiss" | "tampered">("none");
+  const [sheet, setSheet] = useState<"none" | "apps" | "distance" | "miss" | "changeMiss" | "tampered">("none");
   const [phrase, setPhrase] = useState(vault.missPhrase ?? "");
   const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
   const [missTip, setMissTip] = useState(false);
@@ -107,6 +111,14 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       pair={{ partner, location, changeMiss: () => { setSettings(false); changeMiss(); } }} />;
   }
 
+  if (jobs) {
+    return (
+      <Suspense fallback={null}>
+        <JobsScreen userId={me.userId} onBack={() => setJobs(false)} />
+      </Suspense>
+    );
+  }
+
   const runs = { myRun: state.myRun, partnerRun: state.partnerRun };
   if (study) {
     return <StudyScreen store={store} unread={unread} onBack={() => setStudy(false)}
@@ -131,8 +143,9 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   return (
     <main className={`chat chat--${tone}`}>
       <header className="chat__header">
-        <button type="button" className="icon" aria-label={fire?.streak ? `Học, chuỗi ${fire.streak} ngày` : "Học"} onClick={() => push(() => setStudy(true))}>
-          {fire?.streak ? <span className="streak" aria-hidden="true"><Flame mood={fire.mood} streak={fire.streak} /><b>{fire.streak}</b></span> : <Icon name="study" />}
+        <button type="button" className="icon apps-btn" aria-label={fire?.streak ? `Ứng dụng, chuỗi ${fire.streak} ngày` : "Ứng dụng"} onClick={() => setSheet("apps")}>
+          <Icon name="apps" />
+          {fire?.streak ? <b className="apps-btn__badge" aria-hidden="true">{fire.streak}</b> : null}
         </button>
         <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
           mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))}>
@@ -163,6 +176,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
           <p>Hãy tắt app rồi mở lại. Nếu vẫn còn cảnh báo, hỏi {partner} xem tin có khớp không, và đừng nhắn chuyện quan trọng cho tới khi rõ.</p>
         </Sheet>
       )}
+      {sheet === "apps" && <AppsSheet streak={fire?.streak} onClose={() => setSheet("none")}
+        onPick={(app) => push(() => { setSheet("none"); if (app === "study") setStudy(true); else setJobs(true); })} />}
       {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
       {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
         onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}

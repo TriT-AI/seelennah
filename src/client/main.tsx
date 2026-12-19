@@ -2,6 +2,7 @@ import "./styles.css";
 import "./styles/install.css";
 import "./styles/welcome.css";
 import "./styles/setup.css";
+import "./styles/jobs.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

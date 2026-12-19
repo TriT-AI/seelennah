@@ -32,3 +32,13 @@ export const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!success) return c.json({ error: "slow_down" }, 429);
   await next();
 };
+
+/**
+ * Hạn mức gọi AI theo NGƯỜI DÙNG (không theo địa chỉ mạng), để một tài khoản không biến server thành máy gọi AI
+ * hộ không giới hạn. Phải đặt sau `requireUser`, và chặn trước khi có bất kỳ lệnh gọi ra ngoài nào.
+ */
+export const aiLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.AI_LIMIT.limit({ key: c.get("userId") });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};

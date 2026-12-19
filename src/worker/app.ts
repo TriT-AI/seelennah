@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { ai } from "./ai";
 import { auth } from "./auth";
+import { jobs } from "./jobs";
 import { pairs } from "./pairs";
 import { push } from "./push";
 import { apiHeaders, rateLimit, requireSameOrigin } from "./security";
@@ -12,8 +14,10 @@ app.use("/api/*", apiHeaders, requireSameOrigin);
 app.get("/api/health", (c) => c.json({ ok: true }));
 app.use("/api/*", rateLimit, bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "too_large" }, 413) }));
 
+app.route("/api", ai);
 app.route("/api", auth);
 app.route("/api", push);
+app.route("/api", jobs);
 app.route("/api", pairs);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));

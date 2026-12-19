@@ -234,7 +234,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .chat { --mine: var(--warm); --theirs: var(--cool); height: var(--height); display: flex; flex-direction: column; }
 .chat--cool { --mine: var(--cool); --theirs: var(--warm); }
 .chat__header {
-  display: grid; grid-template-columns: 48px 1fr 48px; align-items: center;
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center;
   /* Vùng an toàn (59–62pt ở máy có Dynamic Island) còn dư vài điểm dưới Island (đáy ở khoảng 48pt): lấn lên 6px cho header gọn.
      Máy cũ chỉ có thanh trạng thái 20pt thì không lấn, kẻo đè lên giờ. */
   padding: calc(2px + max(env(safe-area-inset-top) - 6px, min(env(safe-area-inset-top), 20px))) 10px 6px;
@@ -322,6 +322,14 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 .sheet__head { display: flex; align-items: center; justify-content: space-between; }
 .sheet__head h2 { font-size: calc(var(--f) * 1.4); letter-spacing: -0.02em; }
 .sheet__head .icon { margin-right: -12px; }
+/* Bảng Ứng dụng: mỗi lựa chọn là một hàng lớn, icon bên trái, chữ bên phải. */
+button.app-choice { justify-content: flex-start; gap: 14px; min-height: 68px; padding: 10px 16px; border-radius: 24px; background: var(--surface); color: var(--text); text-align: left; font-weight: 400; }
+.app-choice__icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 16px; color: var(--ink); }
+.app-choice__icon--warm { background: var(--warm); }
+.app-choice__icon--cool { background: var(--cool); }
+.app-choice__text { display: grid; gap: 2px; min-width: 0; }
+.app-choice__text > b { font-size: calc(var(--f) * 1.06); }
+.app-choice__text > span { color: var(--muted); font-size: calc(var(--f) * 0.88); }
 .sheet::backdrop { background: rgb(10 8 22 / 0.6); }
 .seen { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 22px; background: var(--surface); }
 .seen i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--dot); }
@@ -377,8 +385,9 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 .hero__start--rescue, .poke { background: linear-gradient(100deg, var(--warm), var(--cool)); color: var(--ink); }
 .poke { padding-block: 8px; line-height: 1.25; overflow-wrap: anywhere; }
 .poke:disabled { background: var(--surface); color: var(--text); opacity: 1; }
-.streak { display: grid; justify-items: center; font-size: calc(var(--f) * 1.5); }
-.streak b { font-size: calc(var(--f) * 0.76); font-weight: 800; line-height: 1; }
+.apps-btn { position: relative; }
+/* Chuỗi ngày học nằm ở góc icon Ứng dụng, để lời nhắc giữ lửa không mất khi gộp nút Học vào đây. */
+.apps-btn__badge { position: absolute; top: 6px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 9px; background: var(--warm); color: var(--ink); font-size: 11px; font-weight: 800; line-height: 1; }
 
 .lessons { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .lessons li:last-child:nth-child(odd) { grid-column: 1 / -1; }

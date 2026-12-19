@@ -11,7 +11,13 @@ Mọi giá trị nhị phân truyền đi ở dạng base64url không đệm. `|
 
 ## Bản sao khóa
 
-XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi và khóa của từng phòng.
+XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi, khóa của từng phòng, và `jobKey` nếu đã mở Tìm việc (bản sao cũ không có trường này vẫn mở được).
+
+Tương thích về sau: trường ở cấp ngoài cùng mà bản app này không biết (do bản app mới hơn thêm vào) được **giữ nguyên** trong vault và ghi lại mỗi khi máy này ghi bản sao. Không giữ thì máy chạy bản cũ lặng lẽ xóa dữ liệu của bản mới mỗi lần đổi tên hay đổi mã.
+
+- Trường lạ không bao giờ đè trường đã biết (`name`, `rooms`, `jobKey`): khi ghi, trường đã biết luôn lấy từ vault, và trường lạ trùng tên trường đã biết bị bỏ. `__proto__` cũng bị bỏ.
+- Trường lạ theo luật "bản sao thắng": mỗi lần gộp bản sao mới hơn, tập trường lạ trong vault được **thay** bằng tập của bản sao, không cộng dồn.
+- Không cần giới hạn riêng cho cỡ: chỉ ai có `backupKey` mới tạo được bản sao mở ra được, và server chỉ nhận bản sao tối đa 20.000 ký tự base64url. Vì thay chứ không cộng dồn, trường lạ trong vault không bao giờ lớn hơn một bản sao server đã nhận.
 
 ## Mở bản sao bằng passkey
 
@@ -56,6 +62,71 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
   - Máy nhận bỏ qua bản có `t` cũ hơn, sai dạng, `from` sau `to`, hoặc `to` quá ngày mai. Chuỗi chung là đoạn giao của hai chuỗi, nên người kia khai gian cũng không dài hơn chuỗi của mình.
   - Máy chỉ gửi **sau khi** nhận trang tin đầu tiên. Trang đó có bản mình từng gửi; máy nối nó với chuỗi trên máy, để máy mới không xóa chuỗi đang có.
 
+## Tìm việc
+
+Hồ sơ của một người (CV, câu trả lời, cài đặt AI) được mã hóa bằng khóa riêng của người đó. Cặp đôi không dùng chung, và server không có khóa.
+
+### Khóa
+
+- `jobKey` = 32 byte ngẫu nhiên, tạo **một lần** ở lần mở phần Tìm việc đầu tiên, cất trong vault và trong bản sao khóa (xem "Bản sao khóa").
+- Máy mới khôi phục từ bản sao: nếu bản sao trên server đã có `jobKey` thì máy dùng đúng khóa đó ("khóa của server thắng"), không tạo khóa mới. Tạo khóa mới sẽ làm các ô đã lưu không mở được.
+
+### Ô dữ liệu
+
+- `slot` = HKDF-SHA256(`jobKey`, info `seelennah/jobs-slot/v1:<tên ô>`), 16 byte, dạng 22 ký tự base64url. Server chỉ thấy `slot`, không thấy tên ô.
+- `box` = XChaCha20-Poly1305 với `jobKey`, nonce ngẫu nhiên 24 byte, dạng `nonce(24) || bản mã`. AAD là JSON `["seelennah/jobs/v1", userId, slot]`.
+- Nội dung là JSON tối đa 32.000 byte **trước khi mã hóa**, đệm theo khối 1.024 byte (ISO/IEC 7816-4). `box` dài 40 đến 45.000 ký tự base64url.
+- AAD có `userId` và `slot`: tráo bản mã sang người khác, hoặc sang ô khác của cùng người, đều không mở được.
+
+| Ô | Chứa |
+|---|---|
+| `ai` | URL, token, model của AI người dùng tự chọn |
+| `cv` | Chữ CV đầy đủ |
+| `answers` | Câu trả lời bộ câu hỏi hồ sơ |
+| `profile` | Tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa |
+| `settings` | Cài đặt phần Tìm việc |
+
+Mỗi người tối đa 32 ô (app hiện dùng 5, còn chỗ cho ô sau này) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
+
+### API ô
+
+Đều phải đăng nhập, và chỉ thao tác trên ô của chính người gọi.
+
+| API | Việc |
+|---|---|
+| `GET /api/jobs/slots` | Lấy mọi ô của mình: `slot`, `box`, `version` |
+| `PUT /api/jobs/slots/:slot` | Ghi một ô, body `{box, version}` |
+| `DELETE /api/jobs/slots` | Xóa mọi ô của mình |
+
+- `version` = 0 nghĩa là ô mới. Ô chưa có mà `version` khác 0, hoặc ô đã có mà `version` không khớp, thì trả 409 `stale`. Mỗi lần ghi thành công, `version` tăng 1 và được trả về dạng `{version}`. Sai khuôn (`slot`, `box`, `version`) thì trả 400 `invalid`.
+- Ô mới khiến người này vượt 32 ô, hoặc ghi (ô mới hay ghi đè) khiến tổng ký tự của người này vượt 400.000, thì trả 409 `full`. Cả hai trần được kiểm trong cùng một câu SQL với việc ghi nên gửi song song cũng không vượt được. Ghi đè ô đã có mà không làm tổng vượt trần thì vẫn được. Nếu `version` không khớp thì luôn là `stale`, kể cả khi ghi đó cũng vượt trần.
+- Vì sao có `version`? Hai máy cùng sửa một ô: máy ghi sau không được lặng lẽ đè bản của máy ghi trước. Máy bị 409 phải tải lại, gộp, rồi ghi lại.
+
+### Chuyển tiếp AI
+
+`POST /api/ai` (phải đăng nhập) chuyển một lượt gọi tới AI mà người dùng tự chọn. Vì sao cần server? Trình duyệt bị CORS chặn gọi thẳng hầu hết nhà cung cấp.
+
+Server **thấy trong bộ nhớ** mọi thứ máy gửi tới AI (CV, câu trả lời, hồ sơ, bản soạn), token, và câu trả lời của AI trên đường về, vì nhà cung cấp AI cần đọc được chữ thật. Server không ghi, không log, không lưu nội dung, và không bao giờ thấy ô nào ở dạng đọc được qua API ô.
+
+Ngoài nội dung, server (và ai đọc được log truy cập của Cloudflare) còn **biết**: tên máy chủ AI người dùng chọn (ví dụ `api.openai.com`), lúc nào có lượt gọi, và cỡ của từng lượt gọi lẫn câu trả lời. Không cần đọc nội dung cũng đoán được nhiều: một lượt rất lớn ngay sau khi lưu CV là lượt phân tích CV, các lượt nhỏ liên tiếp là lúc đang trả lời câu hỏi.
+
+Vì URL do người dùng nhập, server có thể bị lợi dụng để gọi vào mạng nội bộ (SSRF). Server chỉ chấp nhận URL thỏa **tất cả**:
+
+- Chỉ `https`, cổng mặc định.
+- Không phải địa chỉ IP trần, không phải `localhost`.
+- Không có đuôi `.local`, `.internal`, `.localhost`, `.lan`, `.home.arpa`.
+- Không phải chính host của app.
+- Kiểm tra nằm **trong** `callAi` (hàm gọi ra ngoài), không chỉ ở route: nơi nào gọi `callAi` cũng không bỏ qua được.
+- Không có query hay hash.
+- Chặt hơn các điều trên (`isAllowedAiUrl`): chuỗi thô dài tối đa 500 ký tự, chỉ gồm ASCII nhìn thấy được (không khoảng trắng hay ký tự điều khiển), và **trước khi phân tích** không được chứa `%`, `\`, `?`, `#` hay `..`. Đuôi tên miền phải là chữ (hoặc `xn--…`), nên `intranet` và mọi dạng số đều bị chặn. Đường dẫn chỉ gồm chữ, số, `_`, `.`, `/`, `-`. Giới hạn đã biết: tên miền công khai mà DNS trỏ về địa chỉ nội bộ **không** bị chặn, vì `fetch` của Workers không ghim được DNS.
+
+Khi gọi:
+
+- Không theo chuyển hướng (redirect): chuyển hướng là cách vượt kiểm tra URL.
+- Hết 60 giây thì hủy. Phản hồi của nhà cung cấp tối đa 256 KB.
+- Tối đa 20 lượt mỗi phút mỗi người.
+- Lỗi của nhà cung cấp chỉ được phân loại rồi báo lại, **không chép nguyên văn**, vì nó có thể chứa token hay nội dung của người dùng.
+
 ## Giới hạn đã biết
 
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
@@ -63,6 +134,10 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
 - Server biết ai ghép với ai, thời gian và cỡ tin (làm tròn 256 byte). Bản `streak` mới thường tới lúc học xong, nên server đoán được giờ học.
 - Server trả bản `streak` cũ lúc vừa mở app thì máy không biết, nên lửa có thể hiện thiếu ngày.
 - Người deploy có thể phát tán code đã sửa.
+- Tìm việc: server thấy trong bộ nhớ mọi thứ máy gửi tới AI (CV, câu trả lời, hồ sơ, bản soạn), token, và câu trả lời của AI trên đường về (`POST /api/ai`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
+- Tìm việc: server biết người này có dùng Tìm việc, số ô và cỡ ô (làm tròn 1 KB).
+- Tìm việc: server biết tên máy chủ AI người dùng chọn, lúc gọi và cỡ của từng lượt gọi AI.
+- Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.
 
 ## Thông báo
 

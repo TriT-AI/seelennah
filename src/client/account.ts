@@ -1,4 +1,4 @@
-import { openBackup, sealBackup } from "../crypto/backup";
+import { type BackupData, openBackup, sealBackup, unknownFields } from "../crypto/backup";
 import { type Bytes, fromBase64Url, toBase64Url } from "../crypto/encoding";
 import { deriveRecovery, generateRecoveryCode, parseRecoveryCode, signRecovery } from "../crypto/recovery";
 import { unwrapBackupKey, wrapBackupKey } from "../crypto/wrap";
@@ -37,8 +37,17 @@ async function finishScan(flowId: string, { response, prf }: Awaited<ReturnType<
   return { userId, id: response.id, prf, wrappedKey };
 }
 
-const sealed = (vault: Pick<Vault, "name" | "rooms">, key: Uint8Array) =>
-  sealBackup({ name: vault.name, rooms: vault.rooms }, key);
+/**
+ * Mọi lần ghi bản sao đều qua đây, nên phải mang theo mọi thứ cần giữ: jobKey (thiếu là mất khóa), và trường lạ
+ * của bản app mới hơn (thiếu là xóa dữ liệu của máy kia).
+ */
+const sealed = ({ name, rooms, jobKey, backupExtra }: Pick<Vault, "name" | "rooms" | "jobKey" | "backupExtra">, key: Uint8Array) =>
+  sealBackup({ name, rooms, ...(jobKey && { jobKey }) }, key, backupExtra);
+
+/** Vault không còn trường lạ cũ; `extra` (nếu có) là bộ trường lạ mới. Thay, không cộng dồn. */
+function withExtra<T extends { backupExtra?: Record<string, unknown> }>({ backupExtra: _old, ...vault }: T, extra: Record<string, unknown> | undefined) {
+  return { ...vault, ...(extra && { backupExtra: extra }) };
+}
 
 export async function signUp(name: string): Promise<{ vault: Vault; code: string }> {
   const { flowId, options } = await api<Flow<RegistrationOptions>>("POST", "/auth/signup/options", {});
@@ -155,6 +164,9 @@ async function openVault(me: Me, backupKey: Bytes): Promise<Vault> {
   const data = await openBackup(me.backup, backupKey);
   const rooms = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
   const vault: Vault = { userId: me.userId, name: data.name, backupKey: toBase64Url(backupKey), backupVersion: me.backupVersion, rooms, seen: {}, codeConfirmed: true };
+  if (data.jobKey) vault.jobKey = data.jobKey;
+  const extra = unknownFields(data);
+  if (extra) vault.backupExtra = extra;
   const saved = await loadVault();
   if (saved?.userId === me.userId && saved.missPhrase) vault.missPhrase = saved.missPhrase;
   await saveVault(vault);
@@ -201,6 +213,19 @@ export async function replacePasskey(name: string): Promise<void> {
   setOwners([response.id]);
 }
 
+/**
+ * "Không còn mã": vault để bắt đầu lại. Máy này từng mở đúng tài khoản này thì giữ mọi khóa nó còn,
+ * kể cả jobKey: bỏ jobKey thì bản sao mới không có, lần sau ensureJobKey tạo khóa mới và mọi ô
+ * Tìm việc đã khóa bằng khóa cũ trên server không mở được nữa. Khóa của tài khoản khác thì không mang sang.
+ */
+export function freshVault(saved: Vault | null, userId: string, name: string): Vault {
+  const mine = saved?.userId === userId ? saved : null;
+  return {
+    userId, name, backupKey: "", backupVersion: 0, rooms: mine?.rooms ?? {}, seen: {}, codeConfirmed: false,
+    ...(mine?.jobKey && { jobKey: mine.jobKey }), ...(mine?.backupExtra && { backupExtra: mine.backupExtra }),
+  };
+}
+
 /** `fresh`: bắt đầu lại khi không còn mã cũ. */
 export async function newRecoveryCode(fresh?: Vault): Promise<{ vault: Vault; code: string }> {
   const me = await api<Me>("GET", "/me");
@@ -219,7 +244,7 @@ export async function newRecoveryCode(fresh?: Vault): Promise<{ vault: Vault; co
   return { vault, code };
 }
 
-const staleVault = () => userError("Mã khôi phục đã được đổi ở máy khác. Tắt app, mở lại rồi nhập mã mới nhé.");
+export const staleVault = () => userError("Mã khôi phục đã được đổi ở máy khác. Tắt app, mở lại rồi nhập mã mới nhé.");
 
 /**
  * Gộp bản sao trên server vào máy này. Trả về null nếu không mở được, nghĩa là
@@ -227,33 +252,49 @@ const staleVault = () => userError("Mã khôi phục đã được đổi ở m�
  */
 export async function syncWithBackup(vault: Vault, me: Pick<Me, "backup" | "backupVersion">): Promise<Vault | null> {
   if (vault.backupVersion === me.backupVersion) return vault;
+  const opened = await readBackup(vault, me.backup);
+  if (!opened) return null;
+  const { key, data } = opened;
+  const theirs = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
+  // jobKey: khóa của server thắng. Dữ liệu Tìm việc đã khóa bằng khóa trên server;
+  // khóa chỉ có trong máy thì có thể server chưa từng nhận.
+  const jobKey = data.jobKey ?? vault.jobKey;
+  // Trường lạ: bản sao thắng, thay hẳn bộ cũ (bản mới hơn có thể đã bỏ một trường).
+  return {
+    ...withExtra(vault, unknownFields(data)), backupKey: key, backupVersion: me.backupVersion, rooms: { ...theirs, ...vault.rooms },
+    codeConfirmed: vault.codeConfirmed && key === vault.backupKey, ...(jobKey && { jobKey }),
+  };
+}
+
+/**
+ * Mở bản sao trên server bằng khóa của máy này, kể cả khóa đang chờ của mã mới.
+ * Trả về null nếu không mở được: mã khôi phục đã đổi ở máy khác.
+ */
+export async function readBackup(vault: Vault, backup: string): Promise<{ key: string; data: BackupData } | null> {
   for (const key of [vault.backupKey, vault.pendingBackupKey]) {
     if (!key) continue;
-    const data = await openBackup(me.backup, fromBase64Url(key)).catch(() => null);
-    if (!data) continue;
-    const theirs = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
-    return {
-      ...vault, backupKey: key, backupVersion: me.backupVersion, rooms: { ...theirs, ...vault.rooms },
-      codeConfirmed: vault.codeConfirmed && key === vault.backupKey,
-    };
+    const data = await openBackup(backup, fromBase64Url(key)).catch(() => null);
+    if (data) return { key, data };
   }
   return null;
 }
 
-/** Sửa dữ liệu bí mật trên máy, rồi cập nhật bản sao đã mã hóa trên server. */
-export async function saveEverywhere(change: (vault: Vault) => Vault): Promise<void> {
+/**
+ * Sửa dữ liệu bí mật trên máy, rồi cập nhật bản sao đã mã hóa trên server.
+ * Trả về vault đúng như bản server vừa nhận.
+ */
+export async function saveEverywhere(change: (vault: Vault) => Vault): Promise<Vault> {
   for (let attempt = 0; ; attempt++) {
     const me = await api<Me>("GET", "/me");
     const saved = await loadVault();
     const synced = saved && (await syncWithBackup(saved, me));
     if (!synced) throw staleVault();
-    const { backupKey, backupVersion, rooms, codeConfirmed } = synced;
-    const vault = await updateVault((v) => change({ ...v, backupKey, backupVersion, rooms, codeConfirmed }));
+    const { backupKey, backupVersion, rooms, codeConfirmed, jobKey, backupExtra } = synced;
+    const vault = await updateVault((v) => change({ ...withExtra(v, backupExtra), backupKey, backupVersion, rooms, codeConfirmed, ...(jobKey && { jobKey }) }));
     try {
       const backup = await sealed(vault, fromBase64Url(vault.backupKey));
       const { version } = await api<{ version: number }>("PUT", "/backup", { backup, version: vault.backupVersion });
-      await updateVault((v) => ({ ...v, backupVersion: version }));
-      return;
+      return await updateVault((v) => ({ ...v, backupVersion: version }));
     } catch (error) {
       if (attempt > 1 || !(error instanceof ApiError) || error.code !== "stale") throw error;
     }

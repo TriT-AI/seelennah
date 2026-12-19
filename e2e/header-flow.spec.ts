@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { openApp } from "./phone";
 
 // Thanh điều hướng kiểu iPhone: nhỏ, sát mép trên, không để nội dung lộ ra phía trên nó.
 // Tiêu đề lớn nằm trong nội dung; cuộn qua thì tiêu đề nhỏ hiện ở giữa thanh.
@@ -93,7 +94,7 @@ test("thanh điều hướng kiểu iOS, và đổi màn có chuyển động pu
 
   await page.getByRole("button", { name: "Quay lại" }).click();
   await expect(page.getByRole("heading", { name: "Chào An" })).toBeVisible();
-  await page.getByRole("button", { name: "Học tiếng Đức" }).click();
+  await openApp(page, "Học tiếng Đức");
   await expect(page.getByRole("heading", { name: "Học tiếng Đức", level: 1 })).toBeVisible();
   await expectAtTop(page);
   await scrollToEnd(page);

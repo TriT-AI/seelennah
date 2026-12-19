@@ -74,10 +74,12 @@ test("máy chưa bật passkey: chỉ đường bằng chuỗi nút", async ({ b
   expect(order).toEqual([...order].sort((a, b) => a - b));
 });
 
-test("Home lần đầu: học tiếng Đức chỉ là dòng nhỏ", async ({ browser }) => {
+test("Home lần đầu: Học và Tìm việc chỉ là một dòng nhỏ", async ({ browser }) => {
   const page = await newPhone(browser);
   await signUp(page, "Nam");
-  await expect(page.getByRole("button", { name: "Học tiếng Đức" })).toHaveClass(/\blink\b/);
+  await expect(page.getByRole("button", { name: "Học và Tìm việc" })).toHaveClass(/\blink\b/);
+  await expect(page.getByRole("button", { name: "Học tiếng Đức" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tìm việc", exact: true })).toHaveCount(0);
   await expect(page.getByText("Ghép với người ấy")).toBeVisible();
   await expect(page.getByText("Nên ghép khi ở cạnh nhau hoặc đang gọi điện.")).toBeVisible();
 });

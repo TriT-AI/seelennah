@@ -1,55 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, type Page, type Response, expect, test } from "@playwright/test";
+import { type Page, type Response, expect, test } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
 import { selectable, swipeBack } from "./gestures";
+import { faceId, haveAccount, keepCode, newPhone, openApp } from "./phone";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
-
-/** Face ID có nhận ra chủ máy không. Giả trong trang, vì passkey ảo quét sai vài lần là tự khóa hẳn. */
-const faceId = (page: Page, ok: boolean) => page.evaluate((value) => sessionStorage.setItem("face-id", value), ok ? "ok" : "no");
-
-/** Màn chào chỉ có hai nút; người đã có tài khoản chọn cách vào trong một bảng. */
-const haveAccount = (page: Page, way: "Passkey" | "Mã khôi phục") =>
-  page.getByRole("button", { name: "Tôi đã có tài khoản" }).click()
-    .then(() => page.getByRole("dialog").getByRole("button", { name: new RegExp(`^${way}`) }).click());
-
-let phones = 0;
-
-async function newPhone(browser: Browser, position: { latitude: number; longitude: number }) {
-  const context = await browser.newContext({
-    permissions: ["geolocation", "clipboard-read", "clipboard-write"],
-    geolocation: position,
-    // Mỗi máy một địa chỉ mạng, để không dùng chung hạn mức đăng nhập. Cloudflare thật luôn ghi đè header này.
-    extraHTTPHeaders: { "CF-Connecting-IP": `192.0.2.${++phones}` },
-  });
-  await context.clock.install(); // đồng hồ vẫn chạy bình thường, nhưng tua nhanh được thay vì ngồi chờ thật
-  const page = await context.newPage();
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", hasPrf: true, transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
-  });
-  await page.addInitScript(() => {
-    const real = navigator.credentials.get.bind(navigator.credentials);
-    navigator.credentials.get = async (options) => {
-      const asked = JSON.parse(sessionStorage.getItem("asked") ?? "[]");
-      sessionStorage.setItem("asked", JSON.stringify([...asked, options?.mediation ?? "bắt buộc"]));
-      if (sessionStorage.getItem("face-id") === "no") throw new DOMException("", "NotAllowedError");
-      return real(options);
-    };
-  });
-  return page;
-}
-
-async function keepCode(page: Page): Promise<string> {
-  await expect(page.locator(".code li")).toHaveCount(9);
-  const groups = await page.locator(".code li").allTextContents();
-  await page.getByRole("button", { name: "Đã cất" }).click();
-  await page.getByRole("button", { name: "Để sau" }).click();
-  return groups.join("-");
-}
 
 async function signUp(page: Page, name: string): Promise<string> {
   await page.goto("/");
@@ -206,7 +163,7 @@ test("vuốt từ mép trái để về chat, từ Cài đặt và từ màn H�
   await an.getByRole("button", { name: "Cài đặt" }).click();
   await swipeBack(an);
   await expect(an.getByLabel("Tin nhắn mới")).toBeVisible();
-  await an.getByRole("button", { name: "Học", exact: true }).click();
+  await openApp(an, "Học tiếng Đức");
   await expect(an.getByRole("heading", { name: /^Học / })).toBeVisible();
   await swipeBack(an);
   await expect(an.getByLabel("Tin nhắn mới")).toBeVisible();
@@ -442,7 +399,7 @@ const listen = (page: Page) => page.evaluate(() => {
 const heard = (page: Page): Promise<number[]> => page.evaluate(() => (window as any).heard.splice(0));
 
 test("học thẻ: tự học, kiểm tra, xong 10 từ thì app thôi nhắc", async () => {
-  await an.getByRole("button", { name: "Học", exact: true }).click();
+  await openApp(an, "Học tiếng Đức");
   await expect(an.getByText("Cùng Bình Bí Danh nhóm lửa nhé")).toBeVisible();
   await expect(an.getByRole("button", { name: "Học 10 từ hôm nay" })).toBeVisible();
   await shot(an, "1-home");
@@ -537,7 +494,7 @@ test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở
   await expect(an.getByRole("button", { name: "Đã chọc ✓" })).toBeDisabled();
   await expect(binh.getByText("🔥 Giữ lửa với mình nha!")).toBeVisible();
 
-  await binh.getByRole("button", { name: "Học", exact: true }).click();
+  await openApp(binh, "Học tiếng Đức");
   await expect(binh.getByText("An Bí Danh xong rồi, chờ bạn đó")).toBeVisible();
   await shot(binh, "9-partner-waits");
   await binh.getByRole("button", { name: "Học 10 từ hôm nay" }).click();
@@ -546,7 +503,7 @@ test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở
   await shot(binh, "10-end-both");
   await binh.getByRole("button", { name: "Xong", exact: true }).click();
   await binh.getByRole("button", { name: "Quay lại" }).click();
-  await expect(binh.getByRole("button", { name: "Học, chuỗi 1 ngày" })).toBeVisible();
+  await expect(binh.getByRole("button", { name: "Ứng dụng, chuỗi 1 ngày" })).toBeVisible();
 
   // An đang xem màn học thì thấy lửa cháy ngay.
   await expect(an.getByText("Xong hôm nay rồi, mai gặp nhé")).toBeVisible();
@@ -591,7 +548,7 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
 
   // Mở lại app vẫn còn, và trên máy không nằm ở dạng đọc được.
   await an.reload();
-  await an.getByRole("button", { name: "Học, chuỗi 1 ngày" }).click();
+  await openApp(an, "Học tiếng Đức");
   await expect(an.getByRole("button", { name: /Gia đình/ })).toContainText(/\d+ trên 1\d\d từ/);
   const saved = await an.evaluate(() => new Promise<object>((done) => {
     const open = indexedDB.open("seelennah");
@@ -612,7 +569,7 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
   // Tắt âm thanh thì nhớ luôn.
   await an.getByRole("button", { name: "Tắt âm thanh" }).click();
   await an.reload();
-  await an.getByRole("button", { name: /^Học,/ }).click();
+  await openApp(an, "Học tiếng Đức");
   await listen(an);
   await an.getByRole("button", { name: /Nhà ở/ }).click();
   await reveal(an);
@@ -643,7 +600,7 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
   const asked: string[] = [];
   an.on("request", (r) => { if (!r.url().startsWith("blob:")) asked.push(r.url()); });
   const packed = an.waitForResponse(/\.bin$/);
-  await an.getByRole("button", { name: /^Học/ }).click();
+  await openApp(an, "Học tiếng Đức");
   expect((await packed).ok()).toBe(true);
   await (await packed).finished();
   await an.getByRole("button", { name: /Mua đồ/ }).click();

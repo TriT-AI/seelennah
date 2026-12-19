@@ -1,0 +1,82 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type JobData, type JobStore, loadJobs, saveJob, wipeJobs } from "./jobs";
+import { STALE_NOTE } from "./jobsFlow";
+import { freshAfterStale } from "./jobsStale";
+import { errorText } from "./errors";
+import { useAction } from "./useAction";
+
+export type Jobs = {
+  /** Null khi đang tải hoặc tải hỏng (xem `loadError`). */
+  store: JobStore | null;
+  loadError: string | null;
+  busy: boolean;
+  error: string | null;
+  /** Máy khác vừa đổi phần đang sửa và màn hình đã đổi sang bản của máy đó. */
+  notice: string | null;
+  /** Tăng mỗi khi có stale. Màn sửa dùng làm `key` để dựng lại ô nhập từ dữ liệu mới, không giữ chữ sửa trên nền cũ. */
+  revision: number;
+  /** Chạy một việc (gọi AI, lưu...). Đang có việc khác chạy thì bỏ qua: không bấm đúp được. */
+  run: (action: () => Promise<unknown>) => Promise<void>;
+  save: <K extends keyof JobData>(name: K, value: Exclude<JobData[K], undefined>) => Promise<void>;
+  wipe: () => Promise<void>;
+  reload: () => void;
+};
+
+/**
+ * Dữ liệu Tìm việc trên máy này (đã giải mã), theo khuôn useStudy.
+ * Gặp `stale` (máy khác vừa ghi): thay dữ liệu đang hiện bằng bản mới và tăng `revision` để các màn sửa dựng lại từ
+ * bản đó (loadJobs, trong freshAfterStale, mở lại đường ghi nên ô nhập cũ không được sống tiếp). Không bao giờ tự ghi lại giá trị cũ.
+ */
+export function useJobs(userId: string): Jobs {
+  const [store, setStore] = useState<JobStore | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const action = useAction();
+  const inFlight = useRef(false);
+  const [revision, setRevision] = useState(0);
+  const [stale, setStale] = useState(false); // tới khi một lần lưu thành công (người dùng đã xem bản mới và sửa trên đó)
+  const staleError = useRef<unknown>(null);
+
+  const reload = useCallback(() => {
+    setLoadError(null);
+    loadJobs(userId).then(setStore, (e: unknown) => setLoadError(errorText(e)));
+  }, [userId]);
+  useEffect(reload, [reload]);
+
+  const run = async (job: () => Promise<unknown>) => {
+    if (inFlight.current) return; // useAction.busy cập nhật chậm một nhịp: chặn bấm đúp bằng ref
+    inFlight.current = true;
+    try {
+      await action.run(job);
+    } finally {
+      inFlight.current = false;
+    }
+  };
+
+  const save = useCallback(
+    async <K extends keyof JobData>(name: K, value: Exclude<JobData[K], undefined>) => {
+      try {
+        await saveJob(userId, name, value);
+      } catch (e) {
+        const fresh = await freshAfterStale(userId, e);
+        if (fresh) {
+          setStore(fresh);
+          setRevision((r) => r + 1);
+          staleError.current = e;
+          setStale(true);
+        }
+        throw e;
+      }
+      setStale(false);
+      setStore((current) => (current ? { ...current, data: { ...current.data, [name]: value } } : current));
+    },
+    [userId],
+  );
+
+  const wipe = useCallback(async () => {
+    await wipeJobs();
+    setLoadError(null); // xóa được gọi cả từ màn lỗi "khóa ở máy khác": không còn ô nào thì lần sau tạo khóa mới là đúng
+    setStore({ data: {}, unreadable: [] });
+  }, []);
+
+  return { store, loadError, busy: action.busy, error: action.cause !== null && action.cause === staleError.current ? null : action.error, notice: stale ? STALE_NOTE : null, revision, run, save, wipe, reload };
+}
