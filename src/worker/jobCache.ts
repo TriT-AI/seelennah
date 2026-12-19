@@ -83,8 +83,10 @@ const evict = (db: D1Database): D1PreparedStatement =>
     )
     .bind(CACHE.maxRows);
 
+export const isCacheKey = (key: string): boolean => KEY.test(key);
+
 const checkKey = (key: string) => {
-  if (!KEY.test(key)) throw new Error("bad_cache_key"); // không chép khóa vào thông báo
+  if (!isCacheKey(key)) throw new Error("bad_cache_key"); // không chép khóa vào thông báo
 };
 
 export async function writeCache(db: D1Database, key: string, ads: JobAd[], now: number): Promise<void> {
