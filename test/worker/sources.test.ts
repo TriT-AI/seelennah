@@ -130,7 +130,7 @@ test("chuyển hướng tới mạng nội bộ: source_down, đúng một lần
 
 test("không đi theo links.next trong trả lời", async () => {
   const send = vi.fn(async (_url: string) => ok(page([rawAd()], { links: { next: "https://169.254.169.254/" } })));
-  const result = await arbeitnow.load("arbeitnow:p1", send as never);
+  const result = await arbeitnow.load("arbeitnow:p1", null, send as never);
   expect(Array.isArray(result)).toBe(true);
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0]![0]).toBe(URL1);
@@ -141,9 +141,9 @@ test("không đi theo links.next trong trả lời", async () => {
 test("4 MB + 1 byte: source_too_big; đúng 4 MB thì nhận", async () => {
   const pad = (size: number) => new Response(`{"data":[]}${" ".repeat(size - 11)}`, { status: 200, headers: JSON_TYPE });
   const send = vi.fn(async () => pad(4 * MB + 1));
-  expect(await arbeitnow.load("arbeitnow:p1", send as never)).toEqual({ error: "source_too_big" });
+  expect(await arbeitnow.load("arbeitnow:p1", null, send as never)).toEqual({ error: "source_too_big" });
   const sendOk = vi.fn(async () => pad(4 * MB));
-  expect(await arbeitnow.load("arbeitnow:p1", sendOk as never)).toEqual([]);
+  expect(await arbeitnow.load("arbeitnow:p1", null, sendOk as never)).toEqual([]);
 });
 
 test("dòng gần như vô tận: dừng đọc giữa chừng và hủy luồng", async () => {
@@ -198,7 +198,7 @@ test("send ném TimeoutError hay AbortError: source_timeout; lỗi khác: source
 test("json hợp lệ nhưng không phải {data: []} thì adapter báo source_bad", async () => {
   for (const body of [{ data: "x" }, { data: {} }, {}, [], "x", null, 5, { data: null }]) {
     const send = vi.fn(async () => ok(JSON.stringify(body)));
-    expect(await arbeitnow.load("arbeitnow:p1", send as never)).toEqual({ error: "source_bad" });
+    expect(await arbeitnow.load("arbeitnow:p1", null, send as never)).toEqual({ error: "source_bad" });
   }
 });
 
@@ -237,7 +237,7 @@ test("khóa đệm không phụ thuộc truy vấn", async () => {
 test("khóa lạ: source_bad và không gọi send", async () => {
   const send = vi.fn(async () => ok(page([])));
   for (const key of ["arbeitnow:p4", "arbeitnow:p0", "arbeitnow:p1&x=1", "adzuna:p1", "", "../x"]) {
-    expect(await arbeitnow.load(key, send as never)).toEqual({ error: "source_bad" });
+    expect(await arbeitnow.load(key, null, send as never)).toEqual({ error: "source_bad" });
   }
   expect(send).not.toHaveBeenCalled();
 });
@@ -246,7 +246,7 @@ test("trang mẫu 3 tin (tốt, javascript:, slug ../x) thành đúng 1 JobAd", 
   const send = vi.fn(async () =>
     ok(page([rawAd(), rawAd({ slug: "evil-1", url: "javascript:alert(1)" }), rawAd({ slug: "../x" })])),
   );
-  const result = await arbeitnow.load("arbeitnow:p1", send as never);
+  const result = await arbeitnow.load("arbeitnow:p1", null, send as never);
   expect(result).toEqual([
     {
       id: "arbeitnow:ui-ux-86585",
@@ -276,7 +276,7 @@ test.each([
   ["null", null],
 ])("created_at %s thì posted rỗng, tin vẫn giữ", async (_name, created_at) => {
   const send = vi.fn(async () => ok(page([rawAd({ created_at })])));
-  const result = await arbeitnow.load("arbeitnow:p1", send as never);
+  const result = await arbeitnow.load("arbeitnow:p1", null, send as never);
   expect(Array.isArray(result) && result).toHaveLength(1);
   expect((result as { posted: string }[])[0]!.posted).toBe("");
 });
@@ -296,29 +296,29 @@ test.each([
   ["location không phải chuỗi", { location: { x: 1 } }],
 ])("tin sai khuôn bị bỏ từng tin: %s", async (_name, over) => {
   const send = vi.fn(async () => ok(page([rawAd({ slug: "bad-1", ...over }), rawAd({ slug: "good-1", url: "https://www.arbeitnow.com/jobs/good-1" })])));
-  const result = await arbeitnow.load("arbeitnow:p1", send as never);
+  const result = await arbeitnow.load("arbeitnow:p1", null, send as never);
   expect((result as { id: string }[]).map((ad) => ad.id)).toEqual(["arbeitnow:good-1"]);
 });
 
 test("không có tin nào dùng được dù data không rỗng: source_bad (nguồn đổi khuôn)", async () => {
   const send = vi.fn(async () => ok(page([rawAd({ remote: "true" }), rawAd({ remote: "false", slug: "b" }), 5, null, "x"])));
-  expect(await arbeitnow.load("arbeitnow:p1", send as never)).toEqual({ error: "source_bad" });
+  expect(await arbeitnow.load("arbeitnow:p1", null, send as never)).toEqual({ error: "source_bad" });
 });
 
 test("data rỗng thật thì là danh sách rỗng, không phải lỗi", async () => {
   const send = vi.fn(async () => ok(page([])));
-  expect(await arbeitnow.load("arbeitnow:p1", send as never)).toEqual([]);
+  expect(await arbeitnow.load("arbeitnow:p1", null, send as never)).toEqual([]);
 });
 
 test("tin trùng slug chỉ giữ một", async () => {
   const send = vi.fn(async () => ok(page([rawAd(), rawAd({ title: "Khác" })])));
-  expect(await arbeitnow.load("arbeitnow:p1", send as never)).toHaveLength(1);
+  expect(await arbeitnow.load("arbeitnow:p1", null, send as never)).toHaveLength(1);
 });
 
 test("600 tin: chỉ đọc 500 tin đầu", async () => {
   const data = Array.from({ length: 600 }, (_, i) => rawAd({ slug: `job-${i}`, url: `https://www.arbeitnow.com/jobs/job-${i}` }));
   const send = vi.fn(async () => ok(page(data)));
-  const result = (await arbeitnow.load("arbeitnow:p1", send as never)) as { id: string }[];
+  const result = (await arbeitnow.load("arbeitnow:p1", null, send as never)) as { id: string }[];
   expect(result).toHaveLength(500);
   expect(result[499]!.id).toBe("arbeitnow:job-499");
 });
@@ -326,7 +326,7 @@ test("600 tin: chỉ đọc 500 tin đầu", async () => {
 test("mô tả 300.000 ký tự: text ≤ 1.000, không còn thẻ; tiêu đề độc thành chữ trơ", async () => {
   const description = `<p>${"Wir suchen Verstärkung. ".repeat(14_000)}</p><script>alert(1)</script>`;
   const send = vi.fn(async () => ok(page([rawAd({ description, title: "<b>Koch</b>&lt;script&gt;\u202E", company_name: "A<script>x</script>B" })])));
-  const [ad] = (await arbeitnow.load("arbeitnow:p1", send as never)) as { text: string; title: string; company: string }[];
+  const [ad] = (await arbeitnow.load("arbeitnow:p1", null, send as never)) as { text: string; title: string; company: string }[];
   expect(description.length).toBeGreaterThan(300_000);
   expect(Array.from(ad!.text).length).toBeLessThanOrEqual(1000);
   expect(ad!.text).not.toMatch(/[<>]/);
@@ -338,7 +338,7 @@ test("tags và job_types gộp, bỏ trùng, tối đa 5 mục × 40 ký tự", 
   const send = vi.fn(async () =>
     ok(page([rawAd({ tags: ["a", "b", "a", "c", "x".repeat(100)], job_types: ["d", "e", "f"] })])),
   );
-  const [ad] = (await arbeitnow.load("arbeitnow:p1", send as never)) as { tags: string[] }[];
+  const [ad] = (await arbeitnow.load("arbeitnow:p1", null, send as never)) as { tags: string[] }[];
   expect(ad!.tags).toEqual(["a", "b", "c", "x".repeat(39) + "…", "d"]);
 });
 
@@ -398,4 +398,12 @@ test("readCapped nhận tín hiệu: hủy thì dừng đọc và ném", async (
   const body = stalledBody().body;
   await expect(readCapped(body, MB, ctrl.signal)).rejects.toThrow();
   expect(body!.locked).toBe(true); // reader vẫn giữ, nhưng đã hủy: không còn đọc nền
+});
+
+test("Arbeitnow bỏ qua truy vấn: cùng một URL dù truy vấn là gì hay null", async () => {
+  const urls: string[] = [];
+  const send = vi.fn(async (input: unknown) => { urls.push(String(input)); return ok(page([rawAd()])); });
+  await arbeitnow.load("arbeitnow:p1", null, send as never);
+  await arbeitnow.load("arbeitnow:p1", { title: "Geheim-Titel", region: "Geheim-Ort", remoteOnly: true }, send as never);
+  expect(urls).toEqual([URL1, URL1]);
 });

@@ -80,6 +80,8 @@ export class Socket {
 export async function resetJobCache(): Promise<void> {
   await env.DB.prepare("DELETE FROM job_cache").run();
   await runInDurableObject(env.JOB_SOURCES.getByName("v1"), async (instance) => {
-    (instance as unknown as { known: Map<string, unknown> }).known.clear();
+    const inner = instance as unknown as { known: Map<string, unknown>; spent: number[] };
+    inner.known.clear();
+    inner.spent = [];
   });
 }

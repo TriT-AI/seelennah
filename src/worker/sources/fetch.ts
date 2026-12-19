@@ -6,7 +6,7 @@ import { readCapped } from "../capped";
 export type SourceError = "source_down" | "source_bad" | "source_too_big" | "source_timeout";
 
 const TIMEOUT_MS = 10_000;
-const MAX_URL = 1000;
+export const MAX_URL = 1000;
 
 // Arbeitnow: đúng một đường dẫn, đúng một tham số `page` từ 1 tới 3, không gì khác.
 const ARBEITNOW = /^https:\/\/www\.arbeitnow\.com\/api\/job-board-api\?page=[1-3]$/;

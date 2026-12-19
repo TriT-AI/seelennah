@@ -42,7 +42,7 @@ async function loadAds(query = Q(SENTINEL), send: Send = () => json(reply(rawAd(
   const src = source();
   const [key] = await src.keys(query);
   const fetcher = sender(send);
-  return { key: key!, fetcher, result: await src.load(key!, fetcher) };
+  return { key: key!, fetcher, result: await src.load(key!, query, fetcher) };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -95,11 +95,38 @@ test("không có nơi thì không gửi where; không gọi lại URL nào trong
   expect(redirect.result).toEqual({ error: "source_down" });
 });
 
-test("load một khóa chưa từng qua keys (hay khóa lạ): source_bad, không gọi mạng", async () => {
+test("load: khóa không khớp truy vấn, khóa lạ, hay khóa nguồn khác thì source_bad, không gọi mạng", async () => {
   const fetcher = sender(() => json(reply(rawAd())));
-  expect(await source().load("adzuna:" + "0".repeat(32), fetcher)).toEqual({ error: "source_bad" });
-  expect(await source().load("arbeitnow:p1", fetcher)).toEqual({ error: "source_bad" });
+  const [key] = await source().keys(Q("Koch", "Berlin"));
+  expect(await source().load(key!, Q("Bäcker", "Berlin"), fetcher)).toEqual({ error: "source_bad" }); // truy vấn B, khóa của A
+  expect(await source().load(key!, Q("Koch", "Hamburg"), fetcher)).toEqual({ error: "source_bad" });
+  expect(await source().load("adzuna:" + "0".repeat(32), Q("Koch", "Berlin"), fetcher)).toEqual({ error: "source_bad" });
+  expect(await source().load("arbeitnow:p1", Q("Koch", "Berlin"), fetcher)).toEqual({ error: "source_bad" });
+  expect(await adzuna(APP_ID, "khac-key").load(key!, Q("Koch", "Berlin"), fetcher)).toEqual({ error: "source_bad" }); // HMAC theo app_key
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+test("load với truy vấn null: skipped needs_query, không gọi mạng (khóa hợp lệ hay không)", async () => {
+  const fetcher = sender(() => json(reply(rawAd())));
+  const [key] = await source().keys(Q("Koch", "Berlin"));
+  expect(await source().load(key!, null, fetcher)).toEqual({ skipped: "needs_query" });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+test("truy vấn chuẩn hóa ra rỗng hay URL quá dài: skipped unusable_query, không gọi mạng", async () => {
+  const fetcher = sender(() => json(reply(rawAd())));
+  for (const query of [Q("(m/w/d)", ""), Q("😀".repeat(60), "😀".repeat(60))]) {
+    const [key] = await source().keys(query);
+    expect(await source().load(key!, query, fetcher)).toEqual({ skipped: "unusable_query" });
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+test("gửi đi đúng chuỗi đã chuẩn hóa (cũng là chuỗi đã băm)", async () => {
+  const { fetcher } = await loadAds(Q("Ｅｎｔｗｉｃｋｌｅｒ (m/w/d)", "  MÜNCHEN "));
+  const url = new URL(calls(fetcher)[0]!);
+  expect(url.searchParams.get("what")).toBe("entwickler");
+  expect(url.searchParams.get("where")).toBe("munchen");
 });
 
 // ---------- Key không lộ ----------
@@ -258,3 +285,104 @@ test("route, nguồn tốt: trả tin Adzuna; D1 chỉ có khóa băm, không c�
   expect(logged(all)).not.toContain(APP_KEY);
   expect(logged(all)).not.toContain(SENTINEL);
 });
+
+// ---------- Sửa D: nội dung đệm là hàm thuần của khóa; ngân sách; truy vấn null ----------
+//
+// Mối đe dọa 1 (đầu độc đệm chung): kẻ tìm "E̷n̷t̷w̷i̷c̷k̷l̷e̷r̷" (gạch ngang ghép) hay "Ｅｎｔｗｉｃｋｌｅｒ" (toàn chiều rộng). Khóa
+//   đệm băm chuỗi ĐÃ CHUẨN HÓA ("entwickler"), nhưng nếu gửi đi chuỗi THÔ thì Adzuna trả 0 tin và khóa đó (dùng chung với
+//   người tìm "Entwickler" thật) bị ghi rỗng cho mọi người. Gửi đi đúng chuỗi đã băm thì đệm không còn bị đầu độc.
+// Mối đe dọa 2 (đốt hạn mức): một người tìm liên tục các chuỗi khác nhau để cạn key Adzuna của chủ dự án.
+// Mối đe dọa 3 (bão lùi): truy vấn quá dài (emoji) làm URL quá 1000 ký tự thì không gọi được; không được markFailed
+//   (backoff 5 phút cho CẢ nguồn là vô lý vì một truy vấn xấu).
+
+const ARBEIT_URL = /^https:\/\/www\.arbeitnow\.com\//;
+const arbeitPage = {
+  data: [{ slug: "dev-1", company_name: "Haus GmbH", title: "Entwickler", description: "x", remote: false, url: "https://www.arbeitnow.com/jobs/companies/haus/dev-1", tags: [], job_types: [], location: "Berlin", created_at: 1_735_689_600 }],
+};
+/** Adzuna (không phân biệt hoa thường, như thật) chỉ có tin khi `what` đúng là "entwickler"; Arbeitnow luôn có một tin. */
+function upstream() {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : (input as Request).url;
+    if (ARBEIT_URL.test(url)) return json(arbeitPage);
+    return json(new URL(url).searchParams.get("what")?.toLowerCase() === "entwickler" ? reply(rawAd({ title: "Entwickler", location: { display_name: "München" } })) : reply());
+  });
+}
+const adzunaUrls = (spy: ReturnType<typeof upstream>) => spy.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith("https://api.adzuna.com/"));
+const cacheRows = async () => (await env.DB.prepare("SELECT * FROM job_cache ORDER BY cache_key").all()).results;
+const freshStub = () => env.JOB_SOURCES.getByName(crypto.randomUUID());
+
+test.each([
+  ["gạch ngang ghép", "E̷n̷t̷w̷i̷c̷k̷l̷e̷r̷"],
+  ["toàn chiều rộng", "Ｅｎｔｗｉｃｋｌｅｒ"],
+])("đệm không bị đầu độc: tìm kiểu %s gửi đi đúng chuỗi như tìm thường, đệm giống hệt", async (_name, weird) => {
+  const spy = upstream();
+  const plain = await freshStub().search(Q("Entwickler", "München"));
+  expect(plain.ads.map((a) => a.id)).toEqual(["adzuna:4812345678"]);
+  const plainUrl = adzunaUrls(spy);
+  const plainRows = await cacheRows();
+  expect(plainRows).toHaveLength(1);
+
+  await resetJobCache();
+  spy.mockClear();
+  const tricky = await freshStub().search(Q(weird, "München"));
+  expect(adzunaUrls(spy)).toEqual(plainUrl); // cùng URL: cùng what, cùng where
+  expect(await cacheRows()).toEqual(plainRows); // cùng khóa, cùng payload (kể cả fetched_at, đã làm tròn)
+  expect(tricky.ads.map((a) => a.id)).toEqual(["adzuna:4812345678"]);
+});
+
+test("adsFor không có truy vấn (cron PR 4): bỏ Adzuna, không gọi nguồn, không markFailed, không ghi đệm", async () => {
+  const spy = upstream();
+  const [key] = await source().keys(Q("Entwickler", "Berlin"));
+  const got = await freshStub().adsFor("adzuna", key!, 3_600_000, Date.now());
+  expect(got).toEqual({ ads: [], status: { source: "adzuna", state: "down", fetchedAt: null } });
+  expect(adzunaUrls(spy)).toEqual([]);
+  expect(await cacheRows()).toEqual([]); // không có cả hàng failed_at
+});
+
+test("truy vấn dài quá (URL mã hóa vượt 1000 ký tự): bỏ Adzuna, không gọi, không markFailed, không ghi đệm", async () => {
+  const spy = upstream();
+  Object.assign(env, { JOBS_SOURCES: "arbeitnow,adzuna" });
+  const long = "😀".repeat(60);
+  const res = await freshStub().search(Q(long, long));
+  expect(adzunaUrls(spy)).toEqual([]);
+  expect(res.sources.find((s) => s.source === "adzuna")).toEqual({ source: "adzuna", state: "down", fetchedAt: null });
+  expect((await cacheRows()).filter((r) => String(r.cache_key).startsWith("adzuna:"))).toEqual([]);
+  // Lần sau một truy vấn bình thường vẫn gọi được ngay (không có backoff).
+  await freshStub().search(Q("Entwickler", ""));
+  expect(adzunaUrls(spy)).toHaveLength(1);
+});
+
+test("ngân sách: tối đa 20 lần gọi Adzuna mỗi phút; hết thì bỏ Adzuna (down, không markFailed), Arbeitnow vẫn trả tin", async () => {
+  const spy = upstream();
+  Object.assign(env, { JOBS_SOURCES: "arbeitnow,adzuna" });
+  const stub = freshStub();
+  const NOW = 1_800_000_000_000;
+  for (let i = 0; i < 20; i++) await stub.search(Q(`beruf${i}`, ""), NOW + i * 1000);
+  expect(adzunaUrls(spy)).toHaveLength(20);
+  const res = await stub.search(Q("beruf-moi", ""), NOW + 21_000);
+  expect(adzunaUrls(spy)).toHaveLength(20); // lần thứ 21 không gọi
+  expect(res.sources.find((s) => s.source === "adzuna")).toEqual({ source: "adzuna", state: "down", fetchedAt: null });
+  expect(res.sources.find((s) => s.source === "arbeitnow")!.state).toBe("fresh");
+  const keys = (await cacheRows()).filter((r) => String(r.cache_key).startsWith("adzuna:"));
+  expect(keys).toHaveLength(20); // khóa của lần bị chặn không có hàng nào, kể cả failed_at
+  expect(keys.every((r) => r.failed_at === null)).toBe(true);
+  // Sang phút sau thì có ngân sách lại.
+  await stub.search(Q("beruf-moi", ""), NOW + 80_000);
+  expect(adzunaUrls(spy)).toHaveLength(21);
+});
+
+test("ngân sách: tối đa 500 lần gọi Adzuna mỗi ngày dù trải đều từng phút", async () => {
+  const spy = upstream();
+  const stub = freshStub();
+  const NOW = 1_800_000_000_000;
+  let last = NOW;
+  for (let i = 0; i < 505; i++) {
+    last = NOW + i * 61_000; // mỗi 61 giây một lượt: không bao giờ chạm trần theo phút, 505 lượt = 8,6 giờ
+    await stub.search(Q(`beruf${i}`, ""), last);
+  }
+  expect(adzunaUrls(spy)).toHaveLength(500);
+  await stub.search(Q("beruf-moi", ""), last + 61_000);
+  expect(adzunaUrls(spy)).toHaveLength(500);
+  await stub.search(Q("beruf-moi", ""), NOW + 25 * 3_600_000); // hơn một ngày sau thì có lại
+  expect(adzunaUrls(spy)).toHaveLength(501);
+}, 60_000);

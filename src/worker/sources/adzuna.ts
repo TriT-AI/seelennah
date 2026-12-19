@@ -1,7 +1,7 @@
 import { AD_LIMITS, cleanLine, cleanText, parseJobAd, type JobAd } from "../../jobs/ads";
 import { normalise, type SearchQuery } from "../../jobs/search";
-import { fetchSourceJson, type SourceError } from "./fetch";
-import type { Source } from "./index";
+import { fetchSourceJson, MAX_URL } from "./fetch";
+import type { Loaded, Source } from "./index";
 
 // Adzuna (https://api.adzuna.com): nguồn phụ, TẮT mặc định (xem `enabledSources`). Khác Arbeitnow, Adzuna có tìm phía
 // server, nên Adzuna THẤY chức danh và nơi (từ IP của server, không biết ai hỏi). Đó là lý do nguồn này phải do chủ dự án
@@ -9,6 +9,10 @@ import type { Source } from "./index";
 //
 // Key (`app_id`, `app_key`) là của chủ dự án, nằm trong Worker secret, và Adzuna đặt chúng trong URL. Vì vậy URL và thân
 // trả lời không bao giờ được chép vào kết quả, log hay D1: `fetchSourceJson` chỉ trả lỗi đã phân loại.
+//
+// TODO(owner): khi đã có key thật, gọi thử một lần và đối chiếu `redirect_url` với trả lời thật: Adzuna có thể gắn
+// `utm_source` / `app_id` vào link (để tính lượt bấm cho đúng app). Kiểm xem `parseJobAd` (host cho phép, độ dài URL) có
+// nhận link đó không, và `app_id` trong link có phải là app_id của ta (lộ vô hại, nhưng nên biết) hay của Adzuna. Chưa đổi gì.
 //
 // Điều khoản Adzuna (đọc kỹ trước khi bật): gói miễn phí để thử; dùng quá 14 ngày cần giấy phép; mỗi tin phải gắn chữ hay
 // logo "Adzuna" (>= 116x23 px) có link về adzuna.de (giao diện lo, Task 10); ngừng dùng thì phải xóa dữ liệu lấy từ Adzuna.
@@ -25,26 +29,26 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 // ---------- Khóa đệm ----------
 
-/** 32 ký tự hex đầu của SHA-256. Một chiều: đọc khóa trong D1 không suy ra được truy vấn. */
-async function digest(text: string): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+// Chuỗi gửi đi và chuỗi băm là CÙNG MỘT chuỗi: `normalise` của chức danh và của nơi. Nhờ vậy nội dung đệm là hàm thuần của
+// khóa. Nếu gửi chuỗi thô ("E̷n̷t̷w̷i̷c̷k̷l̷e̷r̷", "Ｅｎｔｗｉｃｋｌｅｒ") mà băm chuỗi chuẩn hóa ("entwickler"), một người có thể làm
+// Adzuna trả 0 tin rồi ghi đệm rỗng vào khóa của người tìm "Entwickler" thật (đầu độc đệm dùng chung).
+const normalised = (query: SearchQuery) => ({ what: normalise(query.title), where: normalise(query.region) });
+
+/**
+ * Khóa đệm: 32 ký tự hex đầu của HMAC-SHA256, khóa HMAC là `app_key` của chủ dự án (đã là secret của Worker, không cần
+ * thêm secret nào). KHÔNG phải "một chiều" theo nghĩa mạnh: SHA-256 không muối trên chức danh và thành phố thì đảo bằng
+ * từ điển được (thử mọi chức danh x thành phố thường gặp). HMAC với secret khiến người chỉ đọc được D1 không thử đoán ngược
+ * được. Giới hạn còn lại: payload trong đệm là các tin khớp truy vấn, nên người đọc D1 vẫn suy ra truy vấn từ chính tin.
+ * Đổi `app_key` thì khóa đổi, đệm cũ thành mồ côi (hết hạn dần, chỉ mất một lượt tải lại).
+ */
+async function digest(secret: string, text: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const hmacKey = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const bytes = new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, encoder.encode(`seelennah-adzuna-cache-v1\n${text}`)));
   return Array.from(bytes.slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// `load(key)` chỉ nhận khóa (băm), nhưng Adzuna cần chính truy vấn để gọi. Truy vấn nằm tạm ở ĐÂY, trong bộ nhớ của Durable
-// Object, giữa lúc `keys` (đăng ký) và `load` (dùng) của cùng một lượt tìm. Không ghi đâu, không log. Chặn phình: tối đa
-// 64 mục, mục quá 2 phút thì bỏ (một lượt tìm xong trong vài giây).
-const PENDING_MAX = 64;
-const PENDING_MS = 120_000;
-const pending = new Map<string, { what: string; where: string; at: number }>();
-
-function remember(key: string, what: string, where: string): void {
-  const now = Date.now();
-  pending.delete(key); // đưa xuống cuối (mới nhất)
-  for (const [k, v] of pending) if (now - v.at > PENDING_MS) pending.delete(k);
-  while (pending.size >= PENDING_MAX) pending.delete(pending.keys().next().value as string);
-  pending.set(key, { what, where, at: now });
-}
+const keyOf = async (secret: string, { what, where }: { what: string; where: string }) => `adzuna:${await digest(secret, `${what}\n${where}`)}`;
 
 // ---------- Tin ----------
 
@@ -86,25 +90,32 @@ function toAd(value: unknown): JobAd | null {
 
 // ---------- Nguồn ----------
 
-/** Nguồn Adzuna. `appId`, `appKey` chỉ dùng để dựng URL; không bao giờ rời khỏi hàm này dưới dạng chữ. */
+/** Nguồn Adzuna. `appId`, `appKey` chỉ dùng để dựng URL và khóa đệm; không bao giờ rời khỏi hàm này dưới dạng chữ. */
 export function adzuna(appId: string, appKey: string): Source {
   return {
     name: "adzuna",
+    metered: true,
     // Một khóa mỗi (chức danh, nơi) đã chuẩn hóa. `remoteOnly` không đổi khóa: lọc sau, ở `matchAds`.
-    keys: async (query: SearchQuery) => {
-      const key = `adzuna:${await digest(`${normalise(query.title)}\n${normalise(query.region)}`)}`;
-      remember(key, query.title, query.region);
-      return [key];
-    },
-    load: async (key: string, send?: typeof fetch): Promise<JobAd[] | { error: SourceError }> => {
-      const wanted = KEY.test(key) ? pending.get(key) : undefined;
-      if (!wanted) return { error: "source_bad" };
+    keys: async (query: SearchQuery) => [await keyOf(appKey, normalised(query))],
+    load: async (key: string, query: SearchQuery | null, send?: typeof fetch): Promise<Loaded> => {
+      if (!KEY.test(key)) return { error: "source_bad" };
+      // Không có truy vấn (cron của PR 4 chỉ có khóa; băm không đảo được): chưa thể gọi, nhưng đó không phải lỗi của nguồn.
+      if (query === null) return { skipped: "needs_query" };
+      const wanted = normalised(query);
+      // Khóa phải đúng là khóa của truy vấn này: người gọi không đưa được truy vấn A để ghi kết quả vào khóa của B.
+      if ((await keyOf(appKey, wanted)) !== key) return { error: "source_bad" };
+      // Chuẩn hóa ra rỗng (chỉ "(m/w/d)") thì Adzuna trả mọi thứ: vô nghĩa, và `matchAds` cũng sẽ không lọc được gì.
+      if (wanted.what === "") return { skipped: "unusable_query" };
       // `URLSearchParams` mã hóa mọi giá trị: `&`, `#`, `/../` trong truy vấn không đổi được cấu trúc URL.
       const params = new URLSearchParams({ app_id: appId, app_key: appKey, what: wanted.what });
       if (wanted.where !== "") params.set("where", wanted.where);
       params.set("results_per_page", String(MAX_ADS));
       params.set("max_days_old", "30");
-      const result = await fetchSourceJson(`https://api.adzuna.com/v1/api/jobs/de/search/1?${params}`, { maxBytes: MAX_BYTES }, send);
+      const url = `https://api.adzuna.com/v1/api/jobs/de/search/1?${params}`;
+      // Truy vấn tiếng Việt hay emoji mã hóa thành 9-12 ký tự mỗi chữ: có thể vượt trần URL. Đó là truy vấn xấu, không phải
+      // nguồn hỏng, nên bỏ qua thay vì để `fetchSourceJson` báo `source_bad` (làm cả nguồn bị lùi 5 phút).
+      if (url.length > MAX_URL) return { skipped: "unusable_query" };
+      const result = await fetchSourceJson(url, { maxBytes: MAX_BYTES }, send);
       if ("error" in result) return result;
       const results = isObject(result.json) ? result.json.results : undefined;
       if (!Array.isArray(results)) return { error: "source_bad" };

@@ -136,6 +136,9 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
 
 - **Arbeitnow** (`www.arbeitnow.com/api/job-board-api`): API công khai, có tài liệu, không cần key. Không có tìm phía server (chỉ có `?page=`, mỗi trang 300 tin, khoảng 2,2 MB), nên server tải cả trang rồi tự lọc. Vì vậy Arbeitnow **không bao giờ thấy truy vấn**. Điều khoản của họ bắt buộc có link về Arbeitnow.com và chỉ cho dùng phi thương mại; app ghi nguồn và link trên từng tin.
 - **Adzuna** (nguồn phụ, **tắt mặc định**): chỉ bật khi chủ dự án tự đăng ký key và đồng ý điều khoản. Adzuna có tìm phía server, nên **thấy chức danh và nơi** (từ IP của server, không biết ai hỏi).
+  - Khóa đệm là 32 hex đầu của **HMAC-SHA256** (khóa HMAC là `app_key`, secret của Worker) trên `chức danh đã chuẩn hóa \n nơi đã chuẩn hóa`. Chuỗi gửi tới Adzuna (`what`, `where`) là **đúng chuỗi đã chuẩn hóa đó**, không phải chuỗi người dùng gõ, nên nội dung đệm là hàm thuần của khóa: không ai đầu độc được khóa của người khác bằng chữ giả dạng (dấu ghép, chữ toàn chiều rộng...). `load` tự tính lại khóa từ truy vấn và từ chối nếu lệch.
+  - Không có truy vấn (cron của PR 4 chỉ có khóa) thì Adzuna bị **bỏ qua lần đó**, không tính là lỗi (không lùi 5 phút, không ghi đệm). Truy vấn mà URL mã hóa vượt 1000 ký tự cũng bị bỏ qua như vậy.
+  - **Ngân sách**: tối đa 20 lần gọi Adzuna không có đệm mỗi phút và 500 mỗi ngày, chung cho mọi người (đếm trong bộ nhớ của `JobSourceDO`, hằng `METERED_BUDGET`). Hết thì Adzuna hiện là `down` (hay `stale` nếu còn bản cũ), Arbeitnow vẫn trả tin.
 - **Bundesagentur für Arbeit Jobsuche: không dùng.** Điều khoản của BA (§ 2a Abs. 3) cấm dùng robot hay giao diện lập trình không được phép, và BA không có API công khai chính thức. Chỉ thêm khi có văn bản cho phép.
 - Không crawl LinkedIn, Indeed, StepStone hay trang nào cấm trong điều khoản.
 
@@ -196,7 +199,7 @@ Trả lời luôn `no-store`.
 - Tìm việc: server biết tên máy chủ AI người dùng chọn, lúc gọi và cỡ của từng lượt gọi AI.
 - Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.
 - Tìm việc: server thấy chức danh, nơi và cờ từ xa trong bộ nhớ lúc tìm (`POST /api/jobs/search`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
-- Tìm việc: Adzuna (nếu bật) thấy chức danh và nơi từ IP của server, không biết ai hỏi. `job_cache` không có người dùng, nhưng cho thấy có ai đó vừa tìm một truy vấn: khóa băm SHA-256 của truy vấn ngắn thì đoán ngược được, và chính các tin trong đệm cũng lộ truy vấn.
+- Tìm việc: Adzuna (nếu bật) thấy chức danh và nơi từ IP của server, không biết ai hỏi. `job_cache` không có người dùng, nhưng cho thấy có ai đó vừa tìm một truy vấn: chính các tin trong đệm (khớp truy vấn) đã lộ truy vấn. Khóa không phải "một chiều" tuyệt đối: một SHA-256 không muối trên chức danh và thành phố đảo được bằng từ điển, nên khóa dùng HMAC với `app_key`; ai đọc được D1 mà không có `app_key` thì không thử đoán ngược khóa được, nhưng vẫn đọc được tin trong payload. `app_key` lộ hay đổi thì khóa cũ thành mồ côi hoặc đoán được. Bộ đếm ngân sách Adzuna nằm trong bộ nhớ nên mất khi Durable Object bị đẩy ra (hạn mức ngày có thể được đếm lại từ 0).
 - Tìm việc: `job_cache` và phản hồi cho thấy "có ai đó đã dùng Tìm việc trong khoảng 10 phút này" (giờ tải/lỗi làm tròn xuống 10 phút, xem trên). Không lộ giờ chính xác hay là ai. Còn lộ thêm: lượt tìm kích hoạt tải lại chậm hơn lượt gặp đệm còn mới, nên độ trễ của phản hồi là một gợi ý về việc có người vừa kích hoạt tải lại. Lịch tải lại không phụ thuộc người dùng (cron của PR 4) sẽ xóa cả hai điểm rò này.
 - Tìm việc: server hay nguồn có thể đưa tin giả. Máy làm sạch và kiểm link, nhưng không biết tin thật hay giả.
 - Tìm việc: mở tin gốc thì trang nguồn thấy IP của người dùng.

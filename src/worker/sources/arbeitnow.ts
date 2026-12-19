@@ -1,6 +1,7 @@
 import { AD_LIMITS, cleanLine, cleanText, parseJobAd, type JobAd } from "../../jobs/ads";
-import { fetchSourceJson, type SourceError } from "./fetch";
-import type { Source } from "./index";
+import type { SearchQuery } from "../../jobs/search";
+import { fetchSourceJson } from "./fetch";
+import type { Loaded, Source } from "./index";
 
 // Arbeitnow (https://www.arbeitnow.com/api/job-board-api): API công khai, không key. KHÔNG có tìm phía server: ta tải cả
 // trang (300 tin, khoảng 2,2 MB) rồi tự lọc, nên Arbeitnow không bao giờ thấy truy vấn của ai.
@@ -53,7 +54,8 @@ function toAd(value: unknown): JobAd | null {
   });
 }
 
-async function load(key: string, send?: typeof fetch): Promise<JobAd[] | { error: SourceError }> {
+// `query` bị bỏ qua: Arbeitnow không có tìm phía server, mọi truy vấn dùng chung một trang đệm.
+async function load(key: string, _query: SearchQuery | null, send?: typeof fetch): Promise<Loaded> {
   const match = KEY.exec(key);
   if (!match) return { error: "source_bad" };
   const result = await fetchSourceJson(`https://www.arbeitnow.com/api/job-board-api?page=${match[1]}`, { maxBytes: MAX_BYTES }, send);

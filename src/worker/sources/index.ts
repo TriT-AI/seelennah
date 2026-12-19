@@ -7,11 +7,27 @@ import type { SourceError } from "./fetch";
 
 export type { SourceError } from "./fetch";
 
-/** `keys` trả các khóa đệm cần cho một truy vấn; `load` tải một khóa. PR 4 gọi hai hàm này y như PR 3. */
+/**
+ * Kết quả `load`: tin, hay lỗi đã phân loại (nguồn hỏng: DO ghi dấu lỗi và lùi lại), hay `skipped` (nguồn KHÔNG được gọi
+ * lần này vì lý do nằm ở phía ta, không phải lỗi của nguồn: DO bỏ nguồn, không ghi dấu lỗi, không ghi đệm).
+ * - `needs_query`: nguồn cần chính truy vấn để gọi mà người gọi không có (cron của PR 4 chỉ có khóa);
+ * - `unusable_query`: truy vấn không dùng được (rỗng sau chuẩn hóa, hay URL mã hóa quá dài).
+ */
+export type Loaded = JobAd[] | { error: SourceError } | { skipped: "needs_query" | "unusable_query" };
+
+/**
+ * `keys` trả các khóa đệm cần cho một truy vấn; `load` tải một khóa. PR 4 gọi hai hàm này y như PR 3, với `query = null`.
+ *
+ * `load` nhận cả khóa lẫn truy vấn: nguồn có tìm phía server (Adzuna) tự tính lại khóa từ truy vấn và từ chối nếu lệch,
+ * rồi gửi đi ĐÚNG chuỗi đã băm, để nội dung đệm là hàm thuần của khóa. Nguồn không tìm phía server (Arbeitnow) bỏ qua truy vấn.
+ * Truy vấn chỉ đi qua tham số, không nguồn nào được giữ nó sau khi `load` trả về.
+ * `metered`: mỗi lần `load` thật sự gọi ra ngoài tốn hạn mức key của chủ dự án, nên DO giữ ngân sách (xem JobSourceDO).
+ */
 export type Source = {
   name: SourceName;
+  metered?: boolean;
   keys(query: SearchQuery): Promise<string[]>;
-  load(key: string, send?: typeof fetch): Promise<JobAd[] | { error: SourceError }>;
+  load(key: string, query: SearchQuery | null, send?: typeof fetch): Promise<Loaded>;
 };
 
 /**
