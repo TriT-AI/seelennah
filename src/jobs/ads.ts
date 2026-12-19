@@ -24,7 +24,8 @@ export const AD_LIMITS = { title: 150, company: 100, location: 100, tag: 40, tag
 
 export const AD_HOSTS: Record<SourceName, readonly string[]> = {
   arbeitnow: ["www.arbeitnow.com"],
-  adzuna: ["www.adzuna.de"],
+  // TODO(owner): verify against a live response when a key exists (host of `redirect_url`).
+  adzuna: ["www.adzuna.de", "adzuna.de"],
 };
 
 // ---------- Làm sạch chữ ----------

@@ -168,7 +168,7 @@ describe("isSafeAdUrl", () => {
   });
 
   it("danh sách host đúng như kế hoạch", () => {
-    expect(AD_HOSTS).toEqual({ arbeitnow: ["www.arbeitnow.com"], adzuna: ["www.adzuna.de"] });
+    expect(AD_HOSTS).toEqual({ arbeitnow: ["www.arbeitnow.com"], adzuna: ["www.adzuna.de", "adzuna.de"] });
   });
 });
 
