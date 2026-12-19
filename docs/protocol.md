@@ -87,6 +87,8 @@ Hồ sơ của một người (CV, câu trả lời, cài đặt AI) được m�
 | `settings` | Cài đặt phần Tìm việc |
 | `tracker` | Các tin đã lưu và trạng thái: quan tâm, đã nộp, bỏ qua |
 
+Đọc ô `tracker` có hai tầng: cấu trúc sai (không phải `{items: [...]}`, khóa lạ, quá 60 mục, `id` trùng, hay quá 30.000 byte) thì ô "không đọc được" và không bị ghi đè; còn **một mục hỏng riêng lẻ** (link sai khuôn, host nguồn không còn nằm trong danh sách cho phép, trường sai) thì chỉ mục đó bị bỏ và đếm vào `store.dropped.tracker`. Mục bị bỏ mất thật ở lần ghi ô kế tiếp, nên giao diện phải báo cho người dùng. Lý do: nếu không, đổi danh sách host sẽ khóa cả ô vĩnh viễn.
+
 Mỗi người tối đa 32 ô (app hiện dùng 6, còn chỗ cho ô sau này) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
 
 ### API ô

@@ -2,8 +2,8 @@
 // server chỉ thấy một hộp kín. Thuần logic: không DOM, mạng hay React.
 //
 // Đọc lại từ server vẫn là dữ liệu KHÔNG đáng tin (máy khác, bản cũ, lỗi), nên `parseTracker` kiểm từng trường bằng đúng bộ
-// kiểm của `parseJobAd` (ký tự ẩn, độ dài, link chỉ https đúng host nguồn). Ô sai khuôn thì bị coi là không đọc được và
-// KHÔNG bị ghi đè; vì vậy `track` không bao giờ được tạo ra bảng mà `parseTracker` từ chối (nó ném lỗi trước khi ghi).
+// kiểm của `parseJobAd` (ký tự ẩn, độ dài, link chỉ https đúng host nguồn). Ô sai CẤU TRÚC thì bị coi là không đọc được và
+// KHÔNG bị ghi đè (mục hỏng riêng lẻ thì bị bỏ và đếm, xem `readTracker`); vì vậy `track` không bao giờ được tạo ra bảng mà `parseTracker` từ chối (nó ném lỗi trước khi ghi).
 import { parseJobAd, type JobAd, type SourceName } from "./ads";
 
 export type TrackStatus = "interested" | "applied" | "skipped";
@@ -53,8 +53,16 @@ function parseItem(value: unknown): TrackerItem | null {
 
 const sizeOf = (tracker: Tracker): number => new TextEncoder().encode(JSON.stringify(tracker)).length;
 
-/** Bảng hợp lệ (bản sao mới) hoặc `null`: trường lạ, `id` trùng, link không an toàn, chuỗi quá trần, quá 60 mục hay 30.000 byte. */
-export function parseTracker(value: unknown): Tracker | null {
+/**
+ * Đọc bảng từ dữ liệu không đáng tin, theo hai tầng:
+ *  - CẤU TRÚC nghiêm: không phải `{items: [...]}`, khóa lạ, quá 60 mục, `id` trùng, hay quá 30.000 byte thì `null` (ô bị
+ *    coi là không đọc được và không bị ghi đè: có thể là dữ liệu thật mà ta chỉ không hiểu);
+ *  - TỪNG MỤC mềm: một mục hỏng (link sai khuôn, host nguồn không còn được phép, trường sai) thì bị BỎ và đếm vào `dropped`.
+ *    Nếu không, đổi danh sách host (hay một bản app cũ ghi mục xấu) sẽ khóa cả ô vĩnh viễn, lối ra duy nhất là xóa hết.
+ * Mục bị bỏ sẽ mất khi người dùng ghi ô lần sau: giao diện phải nói với họ (xem `dropped`). Không bao giờ nới luật mục:
+ * mục còn lại đã qua đúng `parseItem` như trước.
+ */
+export function readTracker(value: unknown): { tracker: Tracker; dropped: number } | null {
   if (!isPlainObject(value)) return null;
   const keys = Object.keys(value);
   if (keys.length !== 1 || keys[0] !== "items") return null;
@@ -62,14 +70,25 @@ export function parseTracker(value: unknown): Tracker | null {
   if (!Array.isArray(raw) || raw.length > MAX_TRACKED) return null;
   const items: TrackerItem[] = [];
   const seen = new Set<string>();
+  let dropped = 0;
   for (let i = 0; i < raw.length; i++) {
     const item = parseItem(raw[i]);
-    if (!item || seen.has(item.id)) return null;
+    if (!item) {
+      dropped++;
+      continue;
+    }
+    if (seen.has(item.id)) return null; // id trùng là cấu trúc hỏng, không phải một mục hỏng
     seen.add(item.id);
     items.push(item);
   }
   const tracker = { items };
-  return sizeOf(tracker) <= MAX_TRACKER_BYTES ? tracker : null;
+  return sizeOf(tracker) <= MAX_TRACKER_BYTES ? { tracker, dropped } : null;
+}
+
+/** Bảng hợp lệ HOÀN TOÀN (bản sao mới) hoặc `null`: chỉ cần một mục hỏng là `null`. Dùng `readTracker` để đọc dữ liệu của server. */
+export function parseTracker(value: unknown): Tracker | null {
+  const read = readTracker(value);
+  return read && read.dropped === 0 ? read.tracker : null;
 }
 
 // Thứ tự bỏ khi đầy: skipped trước (người dùng đã bảo không quan tâm), rồi interested, applied cuối (là hồ sơ thật đã nộp).

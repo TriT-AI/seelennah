@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { JobAd } from "../../../src/jobs/ads";
-import { MAX_TRACKED, MAX_TRACKER_BYTES, parseTracker, track, untrack, type Tracker, type TrackStatus } from "../../../src/jobs/tracker";
+import { MAX_TRACKED, MAX_TRACKER_BYTES, parseTracker, readTracker, track, untrack, type Tracker, type TrackStatus } from "../../../src/jobs/tracker";
 
 // Mối đe dọa: bảng theo dõi là dữ liệu mã hóa của chính người dùng, nhưng vẫn là dữ liệu KHÔNG đáng tin khi đọc lại
 // (máy khác, bản cũ, lỗi). Hai điều không được xảy ra:
@@ -229,3 +229,42 @@ describe("parseTracker", () => {
   });
 });
 
+
+describe("readTracker (đọc dữ liệu của server: mục hỏng bị bỏ, cấu trúc hỏng thì null)", () => {
+  const item = (over: Record<string, unknown> = {}) => ({
+    id: "arbeitnow:job-1", source: "arbeitnow", title: "Koch", company: "Haus", location: "Berlin",
+    url: "https://www.arbeitnow.com/jobs/x", status: "interested", at: "2025-01-02", ...over,
+  });
+
+  test("bỏ từng mục hỏng và đếm, giữ thứ tự mục còn lại", () => {
+    const good1 = item({ id: "arbeitnow:a" });
+    const good2 = item({ id: "arbeitnow:b" });
+    const read = readTracker({ items: [good1, item({ id: "arbeitnow:x", url: "https://evil.test/x" }), null, "chuỗi", item({ id: "arbeitnow:y", status: "hired" }), good2] });
+    expect(read).toEqual({ tracker: { items: [good1, good2] }, dropped: 4 });
+  });
+
+  test("bảng sạch: dropped 0, và parseTracker cho cùng kết quả", () => {
+    const raw = { items: [item()] };
+    expect(readTracker(raw)).toEqual({ tracker: raw, dropped: 0 });
+    expect(parseTracker(raw)).toEqual(raw);
+  });
+
+  test("parseTracker vẫn nghiêm: một mục hỏng là null", () => {
+    expect(parseTracker({ items: [item(), item({ id: "arbeitnow:x", url: "https://evil.test/x" })] })).toBeNull();
+  });
+
+  test.each([
+    ["không phải mảng", { items: "x" }],
+    ["khóa lạ", { items: [], extra: 1 }],
+    ["id trùng giữa hai mục tốt", { items: [item(), item({ status: "applied" })] }],
+    ["61 mục (dù toàn mục hỏng)", { items: Array.from({ length: 61 }, () => null) }],
+    ["không phải đối tượng", []],
+  ])("cấu trúc hỏng thì null: %s", (_name, value) => {
+    expect(readTracker(value)).toBeNull();
+  });
+
+  test("vượt 30.000 byte thì null, kể cả khi còn mục hỏng bị bỏ", () => {
+    const wide = Array.from({ length: 20 }, (_, i) => item({ id: `arbeitnow:job-${i}`, title: "ệ".repeat(150), company: "ệ".repeat(100), location: "ệ".repeat(100), url: `https://www.arbeitnow.com/${"a".repeat(400)}${i}` }));
+    expect(readTracker({ items: [...wide, null] })).toBeNull();
+  });
+});
