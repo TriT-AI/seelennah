@@ -5,7 +5,7 @@ import { b64, newUser, request, type User } from "./helpers";
 /**
  * Mối đe dọa: máy chủ chỉ giữ bản mã của ô Tìm việc, nhưng vẫn phải chặn
  * (1) người lạ đọc/ghi/xóa ô của người khác, (2) hai máy ghi đè nhau lặng lẽ (mất dữ liệu),
- * (3) một người nhồi vô hạn ô để chiếm chỗ trong D1.
+ * (3) một người nhồi quá nhiều ô, hoặc quá nhiều ký tự, để chiếm chỗ trong D1 (cả database chỉ 500 MB).
  */
 const slot = () => b64(16); // 16 byte -> 22 ký tự base64url
 const box = (length = 60) => "A".repeat(length);
@@ -14,7 +14,7 @@ const list = async (user: User) =>
   (await (await request("GET", "/api/jobs/slots", { user })).json<{ slots: { slot: string; box: string; version: number }[] }>()).slots;
 const count = async (userId: string) =>
   (await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs_slot WHERE user_id = ?").bind(userId).first<{ n: number }>())!.n;
-/** Chèn thẳng vào D1 để dựng đủ 200 ô nhanh, không qua 200 request. */
+/** Chèn thẳng vào D1 để dựng đủ 32 ô nhanh, không qua 32 request. */
 const fill = (userId: string, n: number) =>
   env.DB.batch(Array.from({ length: n }, () => env.DB.prepare("INSERT INTO jobs_slot VALUES (?,?,?,1)").bind(userId, slot(), box())));
 
@@ -61,11 +61,11 @@ test("B mượn tên ô của A để vượt kiểm tra: ô của B chưa có t
   expect(await count(b.id)).toBe(0);
   expect(await list(a)).toEqual([{ slot: s, box: box(50), version: 1 }]);
 
-  // Cũng không lách được trần 200 bằng cách mượn tên ô của A.
-  await fill(b.id, 200);
+  // Cũng không lách được trần 32 ô bằng cách mượn tên ô của A.
+  await fill(b.id, 32);
   const full = await put(b, s, { box: box(60), version: 0 });
   expect([full.status, await full.json()]).toEqual([409, { error: "full" }]);
-  expect(await count(b.id)).toBe(200);
+  expect(await count(b.id)).toBe(32);
 });
 
 test("user_id trong body hay query bị bỏ qua: luôn lấy từ phiên", async () => {
@@ -151,38 +151,116 @@ test("hai PUT song song tạo ô mới cùng slot, cùng version 0: đúng một
   expect((await list(user))[0]!.version).toBe(1);
 });
 
-test("ô thứ 201 -> 409 full; ghi đè ô đã có khi đủ 200 vẫn được", async () => {
+test("ô thứ 33 -> 409 full; ghi đè ô đã có khi đủ 32 vẫn được", async () => {
   const user = await newUser(), s = slot();
   await put(user, s, { box: box(50), version: 0 });
-  await fill(user.id, 199);
-  expect(await count(user.id)).toBe(200);
+  await fill(user.id, 31);
+  expect(await count(user.id)).toBe(32);
 
   const extra = await put(user, slot(), { box: box(), version: 0 });
   expect([extra.status, await extra.json()]).toEqual([409, { error: "full" }]);
-  expect(await count(user.id)).toBe(200);
+  expect(await count(user.id)).toBe(32);
 
   const overwrite = await put(user, s, { box: box(55), version: 1 });
   expect([overwrite.status, await overwrite.json()]).toEqual([200, { version: 2 }]);
-  expect(await count(user.id)).toBe(200);
+  expect(await count(user.id)).toBe(32);
 
-  // Đủ 200 mà version sai trên ô đã có: vẫn là stale, không phải full.
+  // Đủ 32 mà version sai trên ô đã có: vẫn là stale, không phải full.
   const stale = await put(user, s, { box: box(56), version: 1 });
   expect([stale.status, await stale.json()]).toEqual([409, { error: "stale" }]);
 });
 
-test("trần 200 ô tính riêng từng người; chỗ trống của người khác không giúp được", async () => {
+test("trần 32 ô tính riêng từng người; chỗ trống của người khác không giúp được", async () => {
   const a = await newUser(), b = await newUser();
-  await fill(a.id, 200);
+  await fill(a.id, 32);
   expect((await put(b, slot(), { box: box(), version: 0 })).status).toBe(200);
   expect((await put(a, slot(), { box: box(), version: 0 })).status).toBe(409);
 });
 
-test("nhiều PUT ô mới song song khi còn 1 chỗ: không vượt 200", async () => {
+test("nhiều PUT ô mới song song khi còn 1 chỗ: không vượt 32", async () => {
   const user = await newUser();
-  await fill(user.id, 199);
+  await fill(user.id, 31);
   const results = await Promise.all(Array.from({ length: 6 }, () => put(user, slot(), { box: box(), version: 0 })));
   expect(results.filter((r) => r.status === 200)).toHaveLength(1);
-  expect(await count(user.id)).toBe(200);
+  expect(await count(user.id)).toBe(32);
+});
+
+// --- Trần tổng số ký tự mỗi người: 400.000 (kẻ tấn công: 50 tài khoản/ngày x 32 ô x 45 KB sẽ lấp đầy D1) ---
+const MAX_CHARS = 400_000;
+const total = async (userId: string) =>
+  (await env.DB.prepare("SELECT COALESCE(SUM(length(box)), 0) AS n FROM jobs_slot WHERE user_id = ?").bind(userId).first<{ n: number }>())!.n;
+/** Dựng sẵn đúng `chars` ký tự rải trên các ô lớn, rồi trả về tên ô đầu tiên và cỡ của nó. */
+async function fillChars(userId: string, chars: number) {
+  const slots: string[] = [];
+  const stmts = [];
+  for (let left = chars; left > 0; left -= 45_000) {
+    const s = slot();
+    slots.push(s);
+    stmts.push(env.DB.prepare("INSERT INTO jobs_slot VALUES (?,?,?,1)").bind(userId, s, box(Math.min(left, 45_000))));
+  }
+  await env.DB.batch(stmts);
+  return slots;
+}
+
+test("ghi làm tổng vượt 400.000 ký tự -> 409 full, không ghi gì", async () => {
+  const user = await newUser();
+  await fillChars(user.id, 360_000); // 8 ô x 45.000
+  const over = await put(user, slot(), { box: box(40_001), version: 0 });
+  expect([over.status, await over.json()]).toEqual([409, { error: "full" }]);
+  expect(await total(user.id)).toBe(360_000);
+  expect(await count(user.id)).toBe(8);
+
+  // Đúng 400.000 thì được; sau đó một ô nhỏ nhất cũng không lọt.
+  expect((await put(user, slot(), { box: box(40_000), version: 0 })).status).toBe(200);
+  expect(await total(user.id)).toBe(MAX_CHARS);
+  const tiny = await put(user, slot(), { box: box(40), version: 0 });
+  expect([tiny.status, await tiny.json()]).toEqual([409, { error: "full" }]);
+  expect(await total(user.id)).toBe(MAX_CHARS);
+});
+
+test("đang ở trần ký tự: ghi đè ô đã có cùng cỡ vẫn được, còn ghi đè làm lớn hơn thì full (không phải stale)", async () => {
+  const user = await newUser();
+  const [first] = await fillChars(user.id, MAX_CHARS); // 8 ô 45.000 + 1 ô 40.000
+  const rows = await list(user);
+  const big = rows.find((r) => r.slot === first)!, small = rows.find((r) => r.box.length === 40_000)!;
+  expect(await total(user.id)).toBe(MAX_CHARS);
+
+  // Cùng cỡ: phần "ô khác" trong tổng loại chính ô này ra, nên không bị đếm hai lần.
+  const same = await put(user, big.slot, { box: "B".repeat(45_000), version: big.version });
+  expect([same.status, await same.json()]).toEqual([200, { version: 2 }]);
+  expect(await total(user.id)).toBe(MAX_CHARS);
+
+  // Nhỏ lại thì được, rồi lớn lại đúng tới trần cũng được.
+  expect((await put(user, big.slot, { box: box(100), version: 2 })).status).toBe(200);
+  expect((await put(user, big.slot, { box: box(45_000), version: 3 })).status).toBe(200);
+  expect(await total(user.id)).toBe(MAX_CHARS);
+
+  // Ô 40.000 nở lên 45.000 thì tổng thành 405.000: full.
+  const grow = await put(user, small.slot, { box: box(45_000), version: small.version });
+  expect([grow.status, await grow.json()]).toEqual([409, { error: "full" }]);
+  expect((await list(user)).find((r) => r.slot === small.slot)!.box.length).toBe(40_000);
+
+  // Version sai mà còn làm vượt trần: vẫn là stale, vì đó mới là lý do thật.
+  const stale = await put(user, small.slot, { box: box(45_000), version: small.version + 5 });
+  expect([stale.status, await stale.json()]).toEqual([409, { error: "stale" }]);
+});
+
+test("trần ký tự tính riêng từng người: A đã đầy không làm B bị chặn", async () => {
+  const a = await newUser(), b = await newUser();
+  await fillChars(a.id, MAX_CHARS);
+  expect((await put(a, slot(), { box: box(), version: 0 })).status).toBe(409);
+  expect((await put(b, slot(), { box: box(45_000), version: 0 })).status).toBe(200);
+  expect(await total(b.id)).toBe(45_000);
+  expect(await total(a.id)).toBe(MAX_CHARS);
+});
+
+test("nhiều PUT song song khi còn 45.000 chỗ: không vượt 400.000 ký tự", async () => {
+  const user = await newUser();
+  await fillChars(user.id, 355_000); // còn đúng 45.000
+  const results = await Promise.all(Array.from({ length: 6 }, () => put(user, slot(), { box: box(45_000), version: 0 })));
+  expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+  expect(results.filter((r) => r.status === 409)).toHaveLength(5);
+  expect(await total(user.id)).toBe(MAX_CHARS);
 });
 
 test("DELETE /api/jobs/slots chỉ xóa ô của mình", async () => {

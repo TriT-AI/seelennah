@@ -86,7 +86,7 @@ Hồ sơ của một người (CV, câu trả lời, cài đặt AI) được m�
 | `profile` | Tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa |
 | `settings` | Cài đặt phần Tìm việc |
 
-Mỗi người tối đa 200 ô.
+Mỗi người tối đa 32 ô (app hiện dùng 5, còn chỗ cho ô sau này) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
 
 ### API ô
 
@@ -99,7 +99,7 @@ Mỗi người tối đa 200 ô.
 | `DELETE /api/jobs/slots` | Xóa mọi ô của mình |
 
 - `version` = 0 nghĩa là ô mới. Ô chưa có mà `version` khác 0, hoặc ô đã có mà `version` không khớp, thì trả 409 `stale`. Mỗi lần ghi thành công, `version` tăng 1 và được trả về dạng `{version}`. Sai khuôn (`slot`, `box`, `version`) thì trả 400 `invalid`.
-- Ô mới khiến tổng vượt 200 thì trả 409 `full`.
+- Ô mới khiến người này vượt 32 ô, hoặc ghi (ô mới hay ghi đè) khiến tổng ký tự của người này vượt 400.000, thì trả 409 `full`. Cả hai trần được kiểm trong cùng một câu SQL với việc ghi nên gửi song song cũng không vượt được. Ghi đè ô đã có mà không làm tổng vượt trần thì vẫn được. Nếu `version` không khớp thì luôn là `stale`, kể cả khi ghi đó cũng vượt trần.
 - Vì sao có `version`? Hai máy cùng sửa một ô: máy ghi sau không được lặng lẽ đè bản của máy ghi trước. Máy bị 409 phải tải lại, gộp, rồi ghi lại.
 
 ### Chuyển tiếp AI

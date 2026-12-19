@@ -3,23 +3,35 @@ import { matches, PATTERN, readBody } from "./input";
 import { requireUser } from "./session";
 import type { AppEnv } from "./types";
 
-const MAX_SLOTS = 200;
+/**
+ * Hai trần, đều tính riêng từng người. D1 gói miễn phí chỉ 500 MB cho cả database, và khi đầy thì
+ * mọi lần ghi của mọi người đều hỏng (đăng nhập, đăng ký, ghép cặp). Đăng ký mở (50 tài khoản/ngày),
+ * nên kẻ tấn công có thể lấp từng tài khoản: 32 ô x 45.000 ký tự = 1,4 MB, tối đa 400.000 ký tự (400 KB) mỗi người.
+ * 32 ô là chỗ cho các ô sau này (bản nháp, theo dõi); app hiện chỉ dùng 5.
+ */
+const MAX_SLOTS = 32;
+const MAX_USER_CHARS = 400_000;
 
 /**
- * Một câu SQL duy nhất vừa kiểm `version`, vừa áp trần 200 ô, vừa ghi. Không đọc trước rồi mới ghi,
- * nên hai máy ghi cùng lúc không thể cùng thắng (lost update), và nhiều request "ô mới" song song
+ * Một câu SQL duy nhất vừa kiểm `version`, vừa áp hai trần (32 ô, 400.000 ký tự), vừa ghi. Không đọc trước
+ * rồi mới ghi, nên hai máy ghi cùng lúc không thể cùng thắng (lost update), và nhiều request song song
  * không thể cùng lọt qua trần.
  *
- * - SELECT chỉ ra hàng khi: ô đã có (để ghi đè), hoặc ô mới (`version` = 0) mà người này còn dưới 200 ô.
- *   Ô chưa có mà `version` khác 0 thì không ra hàng, nên không bao giờ tạo ô.
+ * - SELECT chỉ ra hàng khi cả hai điều kiện đúng:
+ *   (1) ô đã có (để ghi đè), hoặc ô mới (`version` = 0) mà người này còn dưới 32 ô. Ô chưa có mà
+ *       `version` khác 0 thì không ra hàng, nên không bao giờ tạo ô.
+ *   (2) tổng ký tự của các ô KHÁC của người này, cộng hộp mới, không quá 400.000. Loại chính ô đang ghi
+ *       (`slot <> ?2`) để ghi đè cùng cỡ ở sát trần vẫn được, không bị đếm hai lần.
+ *   Độ dài do SQLite tính từ chính hộp đã lưu, không tin con số nào máy gửi lên.
  * - Hàng ra rồi mà trùng khóa (ô đã có) thì rơi vào DO UPDATE, và chỉ ghi khi `version` còn khớp.
- * - `user_id` luôn là tham số ?1 lấy từ phiên: đếm ô, tìm ô và ghi đều giới hạn trong ô của người gọi.
+ * - `user_id` luôn là tham số ?1 lấy từ phiên: đếm ô, cộng ký tự, tìm ô và ghi đều giới hạn trong ô của người gọi.
  */
 const WRITE = `
 INSERT INTO jobs_slot (user_id, slot, box, version)
 SELECT ?1, ?2, ?3, ?4 + 1
-WHERE EXISTS (SELECT 1 FROM jobs_slot WHERE user_id = ?1 AND slot = ?2)
-   OR (?4 = 0 AND (SELECT COUNT(*) FROM jobs_slot WHERE user_id = ?1) < ?5)
+WHERE (EXISTS (SELECT 1 FROM jobs_slot WHERE user_id = ?1 AND slot = ?2)
+       OR (?4 = 0 AND (SELECT COUNT(*) FROM jobs_slot WHERE user_id = ?1) < ?5))
+  AND (SELECT COALESCE(SUM(length(box)), 0) FROM jobs_slot WHERE user_id = ?1 AND slot <> ?2) + length(?3) <= ?6
 ON CONFLICT (user_id, slot) DO UPDATE SET box = excluded.box, version = jobs_slot.version + 1
 WHERE jobs_slot.version = ?4`;
 
@@ -40,13 +52,14 @@ export const jobs = new Hono<AppEnv>()
       return c.json({ error: "invalid" }, 400);
     }
     const userId = c.get("userId");
-    const { meta } = await c.env.DB.prepare(WRITE).bind(userId, slot, box, version, MAX_SLOTS).run();
+    const { meta } = await c.env.DB.prepare(WRITE).bind(userId, slot, box, version, MAX_SLOTS, MAX_USER_CHARS).run();
     if (meta.changes > 0) return c.json({ version: version + 1 });
 
-    // Không ghi được. Chỉ để chọn đúng lý do trả về: ô đã có hoặc version khác 0 thì là stale;
-    // ô chưa có, version 0 mà vẫn bị từ chối thì chỉ còn do đủ 200 ô. Việc ghi đã bị từ chối nên đọc thêm ở đây vô hại.
-    const exists = await c.env.DB.prepare("SELECT 1 AS x FROM jobs_slot WHERE user_id = ? AND slot = ?").bind(userId, slot).first();
-    return c.json({ error: exists || version !== 0 ? "stale" : "full" }, 409);
+    // Không ghi được. Chỉ để chọn đúng lý do trả về; việc ghi đã bị từ chối nên đọc thêm ở đây vô hại.
+    // Version không khớp (ô đã có mà khác version, hoặc ô chưa có mà version khác 0) là stale, vì máy phải
+    // tải lại trước. Version khớp mà vẫn bị từ chối thì chỉ còn do trần: đủ 32 ô, hoặc quá 400.000 ký tự.
+    const current = await c.env.DB.prepare("SELECT version FROM jobs_slot WHERE user_id = ? AND slot = ?").bind(userId, slot).first<{ version: number }>();
+    return c.json({ error: (current?.version ?? 0) === version ? "full" : "stale" }, 409);
   })
 
   .delete("/jobs/slots", async (c) => {
