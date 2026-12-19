@@ -62,6 +62,23 @@ export const jobs = new Hono<AppEnv>()
     return c.json({ error: (current?.version ?? 0) === version ? "full" : "stale" }, 409);
   })
 
+  /**
+   * Xóa MỘT ô, đúng `version`. Một câu SQL có `user_id` từ phiên: biết `slot` của người khác cũng không chạm được ô của họ
+   * (câu không khớp hàng nào). `version` bắt buộc khớp, để máy cũ không xóa bản mà máy kia vừa sửa.
+   * Ô đã không còn thì coi là xong (xóa lặp lại không lỗi); ô còn mà `version` khác thì `stale`.
+   */
+  .delete("/jobs/slots/:slot", async (c) => {
+    const slot = c.req.param("slot"), { version } = await readBody(c);
+    if (!matches(slot, PATTERN.jobSlot) || typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
+      return c.json({ error: "invalid" }, 400);
+    }
+    const userId = c.get("userId");
+    const { meta } = await c.env.DB.prepare("DELETE FROM jobs_slot WHERE user_id = ?1 AND slot = ?2 AND version = ?3").bind(userId, slot, version).run();
+    if (meta.changes > 0) return c.json({ ok: true });
+    const current = await c.env.DB.prepare("SELECT version FROM jobs_slot WHERE user_id = ? AND slot = ?").bind(userId, slot).first<{ version: number }>();
+    return current ? c.json({ error: "stale" }, 409) : c.json({ ok: true });
+  })
+
   .delete("/jobs/slots", async (c) => {
     await c.env.DB.prepare("DELETE FROM jobs_slot WHERE user_id = ?").bind(c.get("userId")).run();
     return c.json({ ok: true });

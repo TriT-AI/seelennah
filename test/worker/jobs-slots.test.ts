@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { b64, newUser, request, type User } from "./helpers";
 
 /**
@@ -281,4 +281,96 @@ test("xóa tài khoản thì mọi ô của người đó biến mất, ô ngư�
   expect((await request("DELETE", "/api/account", { user: a })).status).toBe(200);
   expect(await count(a.id)).toBe(0);
   expect(await count(b.id)).toBe(1);
+});
+
+/**
+ * Xóa MỘT ô (mỗi bản soạn nằm trong một ô riêng, nên xóa bản soạn phải xóa được đúng bản mã đó).
+ * Mối đe dọa: người khác đã đăng nhập muốn xóa bản soạn của bạn bằng `slot` của bạn (slot không bí mật với server);
+ * một trang lạ mượn phiên để xóa (CSRF); một máy cũ của chính bạn xóa bản mà máy kia vừa sửa.
+ */
+describe("DELETE một ô", () => {
+  const del = (user: User | undefined, s: string, body: unknown, headers?: Record<string, string>) =>
+    request("DELETE", `/api/jobs/slots/${s}`, { user, body, headers });
+
+  test("chưa đăng nhập: 401. Sai Origin: 403 và ô còn nguyên", async () => {
+    const user = await newUser(), s = slot();
+    await put(user, s, { box: box(), version: 0 });
+    expect((await del(undefined, s, { version: 1 })).status).toBe(401);
+    expect((await del(user, s, { version: 1 }, { Origin: "https://evil.test" })).status).toBe(403);
+    expect(await count(user.id)).toBe(1);
+  });
+
+  test("B biết slot của A và đúng version vẫn không xóa được ô của A", async () => {
+    const a = await newUser(), b = await newUser(), s = slot();
+    await put(a, s, { box: box(50), version: 0 });
+    const res = await del(b, s, { version: 1 });
+    expect([res.status, await res.json()]).toEqual([200, { ok: true }]); // B không có ô nào: coi như đã xóa
+    expect(await list(a)).toEqual([{ slot: s, box: box(50), version: 1 }]);
+  });
+
+  test("B có ô cùng slot: xóa chỉ chạm ô của B", async () => {
+    const a = await newUser(), b = await newUser(), s = slot();
+    await put(a, s, { box: box(50), version: 0 });
+    await put(b, s, { box: box(60), version: 0 });
+    expect((await del(b, s, { version: 1 })).status).toBe(200);
+    expect(await list(b)).toEqual([]);
+    expect(await list(a)).toEqual([{ slot: s, box: box(50), version: 1 }]);
+  });
+
+  test("sai version: 409 stale, ô còn. Đúng version: xóa. Xóa lần nữa: vẫn ok", async () => {
+    const user = await newUser(), s = slot();
+    await put(user, s, { box: box(50), version: 0 });
+    const stale = await del(user, s, { version: 2 });
+    expect([stale.status, await stale.json()]).toEqual([409, { error: "stale" }]);
+    expect(await count(user.id)).toBe(1);
+
+    const ok = await del(user, s, { version: 1 });
+    expect([ok.status, await ok.json()]).toEqual([200, { ok: true }]);
+    expect(await list(user)).toEqual([]);
+
+    const again = await del(user, s, { version: 1 });
+    expect([again.status, await again.json()]).toEqual([200, { ok: true }]);
+  });
+
+  test("máy cũ (version cũ) không xóa được bản mà máy kia vừa ghi", async () => {
+    const user = await newUser(), s = slot();
+    await put(user, s, { box: box(50), version: 0 });
+    await put(user, s, { box: box(51), version: 1 });
+    expect((await del(user, s, { version: 1 })).status).toBe(409);
+    expect((await list(user))[0]!.box).toBe(box(51));
+  });
+
+  test.each([
+    ["slot 21 ký tự", b64(16).slice(0, 21), { version: 1 }],
+    ["slot có dấu chấm", `${b64(16).slice(0, 21)}.`, { version: 1 }],
+    ["thiếu version", slot(), {}],
+    ["version 0", slot(), { version: 0 }],
+    ["version -1", slot(), { version: -1 }],
+    ["version 1.5", slot(), { version: 1.5 }],
+    ["version là chuỗi", slot(), { version: "1" }],
+    ["version quá lớn", slot(), { version: 2 ** 53 }],
+  ])("sai khuôn -> 400 invalid, không xóa gì: %s", async (_name, s, body) => {
+    const user = await newUser(), keep = slot();
+    await put(user, keep, { box: box(), version: 0 });
+    const res = await del(user, s, body);
+    expect([res.status, await res.json()]).toEqual([400, { error: "invalid" }]);
+    expect(await count(user.id)).toBe(1);
+  });
+
+  test("đủ 32 ô: xóa một ô rồi ghi ô mới với version 0 được (trần tính lại)", async () => {
+    const user = await newUser(), s = slot();
+    await put(user, s, { box: box(50), version: 0 });
+    await fill(user.id, 31);
+    expect((await put(user, slot(), { box: box(), version: 0 })).status).toBe(409);
+    expect((await del(user, s, { version: 1 })).status).toBe(200);
+    expect((await put(user, slot(), { box: box(), version: 0 })).status).toBe(200);
+    expect(await count(user.id)).toBe(32);
+  });
+
+  test("DELETE cả kho vẫn chạy như cũ", async () => {
+    const user = await newUser();
+    await put(user, slot(), { box: box(), version: 0 });
+    expect((await request("DELETE", "/api/jobs/slots", { user })).status).toBe(200);
+    expect(await count(user.id)).toBe(0);
+  });
 });
