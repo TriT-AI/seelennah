@@ -85,8 +85,11 @@ Hồ sơ của một người (CV, câu trả lời, cài đặt AI) được m�
 | `answers` | Câu trả lời bộ câu hỏi hồ sơ |
 | `profile` | Tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa |
 | `settings` | Cài đặt phần Tìm việc |
+| `contact` | Họ tên, địa chỉ, email, điện thoại do người dùng tự gõ, để in phần đầu thư và đầu CV |
+| `drafts` | Mục lục bản soạn: `id`, vị trí, công ty, lúc sửa |
+| `draft:<id>` | Một bản soạn: thị trường (`market: "de"`), ngôn ngữ, tin tuyển dụng, giả thuyết, chuyện đã chọn, thư, CV. `id` là 16 byte ngẫu nhiên, 22 ký tự base64url. Info HKDF là `seelennah/jobs-slot/v1:draft:<id>`. Tối đa 20 bản. |
 
-Mỗi người tối đa 32 ô (app hiện dùng 5, còn chỗ cho ô sau này) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
+Mỗi người tối đa 32 ô (app dùng 7 ô cố định, cộng tối đa 20 bản soạn, nên còn 5 ô trống) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
 
 ### API ô
 
@@ -97,9 +100,11 @@ Mỗi người tối đa 32 ô (app hiện dùng 5, còn chỗ cho ô sau này) 
 | `GET /api/jobs/slots` | Lấy mọi ô của mình: `slot`, `box`, `version` |
 | `PUT /api/jobs/slots/:slot` | Ghi một ô, body `{box, version}` |
 | `DELETE /api/jobs/slots` | Xóa mọi ô của mình |
+| `DELETE /api/jobs/slots/:slot` | Xóa một ô của mình, body `{version}` |
 
 - `version` = 0 nghĩa là ô mới. Ô chưa có mà `version` khác 0, hoặc ô đã có mà `version` không khớp, thì trả 409 `stale`. Mỗi lần ghi thành công, `version` tăng 1 và được trả về dạng `{version}`. Sai khuôn (`slot`, `box`, `version`) thì trả 400 `invalid`.
 - Ô mới khiến người này vượt 32 ô, hoặc ghi (ô mới hay ghi đè) khiến tổng ký tự của người này vượt 400.000, thì trả 409 `full`. Cả hai trần được kiểm trong cùng một câu SQL với việc ghi nên gửi song song cũng không vượt được. Ghi đè ô đã có mà không làm tổng vượt trần thì vẫn được. Nếu `version` không khớp thì luôn là `stale`, kể cả khi ghi đó cũng vượt trần.
+- `DELETE /api/jobs/slots/:slot` chỉ xóa khi `version` khớp. Ô đã không còn thì trả `{ok:true}`. Ô còn mà `version` khác thì 409 `stale`. Sai khuôn (`slot` không phải 22 ký tự base64url, `version` không phải số nguyên từ 1 trở lên) thì 400 `invalid`. Câu SQL luôn có `user_id` lấy từ phiên, nên biết `slot` của người khác cũng không xóa được ô của họ. Vì sao cần: xóa một bản soạn phải xóa luôn bản mã trên server, chứ không để mồ côi chiếm chỗ trong 32 ô.
 - Vì sao có `version`? Hai máy cùng sửa một ô: máy ghi sau không được lặng lẽ đè bản của máy ghi trước. Máy bị 409 phải tải lại, gộp, rồi ghi lại.
 
 ### Chuyển tiếp AI
@@ -127,6 +132,16 @@ Khi gọi:
 - Tối đa 20 lượt mỗi phút mỗi người.
 - Lỗi của nhà cung cấp chỉ được phân loại rồi báo lại, **không chép nguyên văn**, vì nó có thể chứa token hay nội dung của người dùng.
 
+### Soạn hồ sơ và xuất file
+
+- Tin tuyển dụng do người dùng tự dán. Nó là chữ của người lạ: chỉ nằm trong khung `<job>`, mọi dấu `<` trong đó bị đổi đi, và system prompt nói rõ chữ trong khung là dữ liệu, không phải lệnh. App **không** tự mở trang web của công ty.
+- Mỗi lượt AI (đọc tin, chọn chuyện, viết thư, viết CV, viết lại) đi qua `POST /api/ai`, bằng AI của chính người dùng. Giả thuyết chưa được người dùng xác nhận không bao giờ vào prompt viết thư.
+- Chữ AI trả về chỉ được nhận khi đúng khuôn JSON. Luật văn phong, nguồn và số liệu do code kiểm sau mỗi lần AI viết, không dựa vào việc dặn AI. Nguồn AI tự khai ("từ CV") chỉ được giữ khi câu trích nằm thật trong CV.
+- PDF và DOCX được tạo **ngay trên máy**, không có request nào tới server khi tạo. Thư viện (`pdf-lib`, `@pdf-lib/fontkit`, `fflate`) và phông Arimo được đóng gói cùng app, chỉ tải khi mở màn xuất, và chạy dưới CSP hiện có (không `font-src`: phông được đọc thành byte bằng `fetch` cùng origin).
+- Siêu dữ liệu của file chỉ có tiêu đề và tên người dùng. Không có tên công cụ, không có id, không có token. File không chứa liên kết, form, tệp đính kèm, JavaScript hay macro.
+- Chữ không đáng tin đi vào định dạng có cú pháp: PDF vẽ chữ thành mã glyph của phông, nên không thành cú pháp PDF. DOCX là XML nên mọi chữ phải qua hàm thoát ký tự và bỏ ký tự XML 1.0 cấm.
+- Xuất qua bảng chia sẻ của hệ điều hành cần một cú chạm mới của người dùng, nên việc tạo file và việc chia sẻ là hai lần bấm.
+
 ## Giới hạn đã biết
 
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
@@ -138,6 +153,10 @@ Khi gọi:
 - Tìm việc: server biết người này có dùng Tìm việc, số ô và cỡ ô (làm tròn 1 KB).
 - Tìm việc: server biết tên máy chủ AI người dùng chọn, lúc gọi và cỡ của từng lượt gọi AI.
 - Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.
+- Soạn hồ sơ: lúc soạn, server thấy trong bộ nhớ tin tuyển dụng, CV, câu trả lời và bản soạn trên đường tới AI (như mọi lượt `POST /api/ai`).
+- Soạn hồ sơ: server đếm được số ô, nên biết người này có bao nhiêu bản soạn, kèm cỡ mỗi bản (làm tròn 1 KB). Không biết bản nào của công ty nào.
+- Soạn hồ sơ: file đã chia sẻ (PDF, DOCX) nằm ngoài sự bảo vệ của Seelennah.
+- Soạn hồ sơ: phông Arimo được nhúng theo giấy phép OFL-1.1.
 
 ## Thông báo
 

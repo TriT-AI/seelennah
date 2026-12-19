@@ -108,7 +108,7 @@ Chưa có AI        Có AI            Có hồ sơ          Hằng ngày
 - `jobKey` = 32 byte ngẫu nhiên, tạo ở lần mở phần Việc đầu tiên, cất trong vault và bản sao khóa, giống `studyKey` của phần Học. Khôi phục bằng mã khôi phục như tiến độ học. Server đã có `jobKey` trong bản sao thì máy dùng lại khóa đó.
 - Cặp khóa `jobBox` (khóa công khai, khóa bí mật) sinh trên máy. Khóa bí mật cất cùng `jobKey`. Khóa công khai gửi lên server để niêm phong kết quả.
 - Bảng D1 `jobs_slot (user_id, slot, box, version)`, cùng khuôn với `study`. `slot` = 16 byte HKDF-SHA256(`jobKey`, info `seelennah/jobs-slot/v1:<tên ô>`). Bản mã: XChaCha20-Poly1305 bằng `jobKey`, AAD `["seelennah/jobs/v1", userId, slot]`, đệm 1 KB.
-- Các ô: `cv` (chữ CV), `answers`, `profile` (tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa; [Đề xuất] thêm khi lập kế hoạch PR 1), `ai` (URL, token, model), `drafts` (bản soạn), `tracker`, `settings`. Mỗi ô tối đa 32.000 byte (JSON, trước khi mã hóa), mỗi người tối đa 200 ô. [Đề xuất]
+- Các ô: `cv` (chữ CV), `answers`, `profile` (tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa; [Đề xuất] thêm khi lập kế hoạch PR 1), `ai` (URL, token, model), `contact` (họ tên, địa chỉ, email, điện thoại để in đầu thư; [Đề xuất] thêm khi lập kế hoạch PR 2), `drafts` (mục lục bản soạn) cùng `draft:<id>` (mỗi bản một ô; [Đề xuất] thêm khi lập kế hoạch PR 2), `tracker`, `settings`. Mỗi ô tối đa 32.000 byte (JSON, trước khi mã hóa). Trần mỗi người sau PR 1 là 32 ô và 400.000 ký tự, nên bản soạn tối đa 20. [Đề xuất]
 - Xóa tài khoản thì xóa theo (`ON DELETE CASCADE`).
 
 | API, đều cần đăng nhập | Việc |
@@ -116,6 +116,7 @@ Chưa có AI        Có AI            Có hồ sơ          Hằng ngày
 | `GET /api/jobs/slots` | Lấy mọi ô của mình |
 | `PUT /api/jobs/slots/:slot` | Ghi một ô; `version` cũ thì 409 |
 | `DELETE /api/jobs/slots` | Xóa mọi ô của mình |
+| `DELETE /api/jobs/slots/:slot` | Xóa một ô của mình, đúng `version` (PR 2) |
 
 ### Kho tự động
 
