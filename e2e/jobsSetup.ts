@@ -123,7 +123,7 @@ export async function layout(page: Page, testInfo: TestInfo, step: string, schem
     const found = await page.evaluate(() => {
       const shown = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest(".visually-hidden"); };
       const label = (el: Element) => (el.getAttribute("aria-label") ?? el.textContent ?? el.tagName).trim().slice(0, 30);
-      const small = [...document.querySelectorAll("button, label.jobs__chip")].filter(shown)
+      const small = [...document.querySelectorAll("button, label.jobs__chip, a.jobs__open, a.jobs__link")].filter(shown)
         .filter((el) => el.getBoundingClientRect().height < 44).map((el) => `${label(el)} (${Math.round(el.getBoundingClientRect().height)}px)`);
       const fields = [...document.querySelectorAll("input:not([type=checkbox]):not([type=file]), textarea, select")].filter(shown)
         .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map(label);
@@ -133,4 +133,21 @@ export async function layout(page: Page, testInfo: TestInfo, step: string, schem
     await page.screenshot({ path: testInfo.outputPath(`${step}-${scheme}-${width}.png`), fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });
+}
+
+/**
+ * Từ màn chào tới màn tổng quan Tìm việc với hồ sơ đã có (AI giả trả ANALYSIS, không hỏi thêm câu nào).
+ * Trả mã khôi phục của tài khoản mới.
+ */
+export async function toOverview(page: Page, fake: FakeAi, name: string): Promise<string> {
+  const code = await signUp(page, name);
+  await openJobs(page);
+  await connectAi(page);
+  await cvBox(page).fill(CV);
+  fake.noQuestions = true;
+  await page.getByRole("button", { name: "Lưu CV" }).click();
+  await expect(page.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
+  await page.getByRole("button", { name: "Lưu và tiếp tục" }).click();
+  await expect(page.getByText("Đã trả lời 0/8 câu hỏi thêm.")).toBeVisible();
+  return code;
 }
