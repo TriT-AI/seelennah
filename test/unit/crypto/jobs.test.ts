@@ -81,3 +81,32 @@ test.each([
   const slot = await jobSlot(key, "cv");
   await expect(sealJobSlot(key, userId, slot, value)).rejects.toThrow("no_value");
 });
+
+// ---------- Ô bản soạn: tên có phần động (draft:<id>) ----------
+
+const ID1 = "AAAAAAAAAAAAAAAAAAAAAA", ID2 = "BBBBBBBBBBBBBBBBBBBBBB";
+
+test("jobSlot của draft:<id>: 22 ký tự, khác nhau theo id, khác ô drafts và các ô cố định", async () => {
+  const key = newJobKey();
+  const a = await jobSlot(key, `draft:${ID1}`), b = await jobSlot(key, `draft:${ID2}`);
+  expect(a).toMatch(/^[\w-]{22}$/);
+  expect(a).not.toBe(b);
+  expect(a).not.toBe(await jobSlot(key, "drafts"));
+  expect(await jobSlot(key, `draft:${ID1}`)).toBe(a);
+  expect(await jobSlot(key, "contact")).not.toBe(await jobSlot(key, "drafts"));
+});
+
+test.each([["draft:bad"], [`draft:${ID1}:x`], [`draft:${ID1.slice(1)}`], ["draft:"], [`draft:${ID1}/`], ["draft:../etc/passwd/xxxxxxx"]])(
+  "jobSlot từ chối tên ô sai: %s",
+  async (name) => {
+    await expect(jobSlot(newJobKey(), name as never)).rejects.toThrow("bad_slot_name");
+  },
+);
+
+test("AAD gắn với slot: bản mã của bản soạn A không mở được ở ô của bản soạn B", async () => {
+  const key = newJobKey();
+  const a = await jobSlot(key, `draft:${ID1}`), b = await jobSlot(key, `draft:${ID2}`);
+  const box = await sealJobSlot(key, "u1", a, { x: 1 });
+  expect(await openJobSlot(key, "u1", a, box)).toEqual({ x: 1 });
+  await expect(openJobSlot(key, "u1", b, box)).rejects.toThrow();
+});

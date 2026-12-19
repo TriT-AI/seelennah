@@ -62,6 +62,8 @@ vi.mock("../../src/client/api", () => {
   };
 });
 
+/** Các trường bản soạn khi không có bản nào (thêm ở PR 2). */
+const NO_DRAFTS = { drafts: {}, unreadableDrafts: [], missingDrafts: [] };
 const puts = () => fake.calls.filter((c) => c.startsWith("PUT"));
 const rowOf = (slot: string, userId = "u1") => fake.rows.get(userId)!.find((r) => r.slot === slot)!;
 const PROFILE = {
@@ -116,18 +118,18 @@ test("đổi máy (module mới, cùng jobKey) vẫn đọc được", async () 
 
 test("dữ liệu rỗng: chưa có ô nào, và ô settings rỗng không làm hỏng", async () => {
   const { loadJobs, saveJob } = await openApp();
-  expect(await loadJobs("u1")).toEqual({ data: {}, unreadable: [] });
+  expect(await loadJobs("u1")).toEqual({ data: {}, unreadable: [], ...NO_DRAFTS });
   await saveJob("u1", "settings", {});
   await saveJob("u1", "cv", "");
   const store = await loadJobs("u1");
-  expect(store).toEqual({ data: { settings: {}, cv: "" }, unreadable: [] });
+  expect(store).toEqual({ data: { settings: {}, cv: "" }, unreadable: [], ...NO_DRAFTS });
 });
 
 test("ô lạ (tên không biết) bị bỏ qua, không thành unreadable", async () => {
   const { loadJobs, saveJob } = await openApp();
   await saveJob("u1", "cv", "CV");
   fake.rows.get("u1")!.push({ slot: "lalalalalalalalalalalaa", box: "x".repeat(60), version: 3 });
-  expect(await loadJobs("u1")).toEqual({ data: { cv: "CV" }, unreadable: [] });
+  expect(await loadJobs("u1")).toEqual({ data: { cv: "CV" }, unreadable: [], ...NO_DRAFTS });
 });
 
 // ---------- Review Focus 4: ô server trả về là dữ liệu không đáng tin ----------
@@ -246,7 +248,7 @@ test("saveJob gặp 409 stale: tải lại, ném lời tiếng Việt, lỗi man
   const err = await a.saveJob("u1", "cv", "bản cũ của A").catch((e) => e);
   expect(err).toMatchObject({ name: "UserError", message: STALE });
   expect(a.isStale(err)).toBe(true);
-  expect(err.store).toEqual({ data: { cv: "bản MỚI của máy kia" }, unreadable: [] });
+  expect(err.store).toEqual({ data: { cv: "bản MỚI của máy kia" }, unreadable: [], ...NO_DRAFTS });
   expect(fake.calls).toEqual(["PUT /jobs/slots/" + (await jobSlot(fake.jobKey!, "cv")), "GET /jobs/slots"]);
 });
 
@@ -364,7 +366,7 @@ test("ghi undefined (lọt qua kiểu vì các trường của JobData đều t�
   fake.calls.length = 0;
   await expect(saveJob("u1", "cv", undefined as never)).rejects.toMatchObject({ name: "UserError" });
   expect(puts()).toEqual([]);
-  expect(await (await openApp()).loadJobs("u1")).toEqual({ data: { cv: "CV thật" }, unreadable: [] });
+  expect(await (await openApp()).loadJobs("u1")).toEqual({ data: { cv: "CV thật" }, unreadable: [], ...NO_DRAFTS });
 });
 
 test("lỗi mạng/server khi ghi: lời chung, không lộ mã lỗi hay nội dung lỗi", async () => {
@@ -402,10 +404,10 @@ test("wipeJobs xóa hết và quên version cũ (version ≥ 2 trước khi xóa
   expect(rowOf(await jobSlot(fake.jobKey!, "cv")).version).toBe(3);
   await wipeJobs();
   expect(fake.calls).toContain("DELETE /jobs/slots");
-  expect(await loadJobs("u1")).toEqual({ data: {}, unreadable: [] });
+  expect(await loadJobs("u1")).toEqual({ data: {}, unreadable: [], ...NO_DRAFTS });
   await saveJob("u1", "cv", "mới"); // ô mới lại: version 0, không bị stale
   expect(rowOf(await jobSlot(fake.jobKey!, "cv")).version).toBe(1); // version đã bắt đầu lại từ 1
-  expect(await loadJobs("u1")).toEqual({ data: { cv: "mới" }, unreadable: [] }); // 1 < 3 nhưng không phải bản lùi
+  expect(await loadJobs("u1")).toEqual({ data: { cv: "mới" }, unreadable: [], ...NO_DRAFTS }); // 1 < 3 nhưng không phải bản lùi
 });
 
 test("sau wipeJobs, ô do máy khác ghi lại (version lại từ 1) không bị coi là bản lùi", async () => {
@@ -414,7 +416,7 @@ test("sau wipeJobs, ô do máy khác ghi lại (version lại từ 1) không b�
   await wipeJobs();
   const other = await openApp();
   await other.saveJob("u1", "cv", "từ máy khác");
-  expect(await loadJobs("u1")).toEqual({ data: { cv: "từ máy khác" }, unreadable: [] });
+  expect(await loadJobs("u1")).toEqual({ data: { cv: "từ máy khác" }, unreadable: [], ...NO_DRAFTS });
 });
 
 test("hai tài khoản trên cùng máy không dùng chung version", async () => {

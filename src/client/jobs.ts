@@ -1,4 +1,5 @@
-import { jobSlot, type JobSlotName, openJobSlot, sealJobSlot } from "../crypto/jobs";
+import { type FixedSlotName, jobSlot, type JobSlotName, openJobSlot, sealJobSlot } from "../crypto/jobs";
+import { type Contact, type Draft, type DraftIndex, MAX_DRAFTS, parseContact, parseDraft, parseDraftIndex } from "../jobs/draft";
 import type { Analysis, Qa } from "../jobs/prompts";
 import { parseLeanProfile } from "../jobs/profile";
 import { api } from "./api";
@@ -12,21 +13,36 @@ export type JobData = {
   profile?: Analysis;
   answers?: { qa: Qa[]; done: boolean };
   settings?: {};
+  contact?: Contact;
+  /** Mục lục bản soạn. Từng bản nằm ở ô `draft:<id>` riêng, và ở `JobStore.drafts`. */
+  drafts?: DraftIndex;
 };
-export type JobStore = { data: JobData; unreadable: JobSlotName[] };
+/**
+ * `unreadable`: ô cố định không mở được. `drafts`: các bản soạn đọc được (theo id). `unreadableDrafts`: id có trong mục lục
+ * nhưng không mở được (không được ghi hay xóa). `missingDrafts`: id có trong mục lục nhưng server không còn ô.
+ */
+export type JobStore = {
+  data: JobData;
+  unreadable: FixedSlotName[];
+  drafts: Record<string, Draft>;
+  unreadableDrafts: string[];
+  missingDrafts: string[];
+};
 
-const NAMES: JobSlotName[] = ["ai", "cv", "answers", "profile", "settings"];
+const NAMES: FixedSlotName[] = ["ai", "cv", "answers", "profile", "settings", "contact", "drafts"];
+const emptyStore = (): JobStore => ({ data: {}, unreadable: [], drafts: {}, unreadableDrafts: [], missingDrafts: [] });
+const draftName = (id: string): JobSlotName => `draft:${id}`;
 
 /**
  * Trạng thái lần tải gần nhất: version từng ô, các ô không được ghi đè, và bản dữ liệu đã tải.
  * `highest` là version cao nhất từng thấy trong phiên trang này (kể cả lần ghi của chính mình).
  */
-type Known = { versions: Partial<Record<JobSlotName, number>>; highest: Partial<Record<JobSlotName, number>>; unreadable: JobSlotName[]; store: JobStore; outdated?: true };
+type Known = { versions: Record<string, number>; highest: Record<string, number>; unreadable: string[]; store: JobStore; outdated?: true };
 // Theo từng tài khoản: hai tài khoản đăng nhập lần lượt trên cùng máy không được dùng nhầm version của nhau.
 const known = new Map<string, Known>();
 // Ô vừa bị 409 `stale` và người gọi CHƯA tải lại: ghi tiếp sẽ đè dữ liệu của máy kia bằng giá trị cũ, nên bị chặn
 // (không gọi mạng) cho tới khi `loadJobs` chạy xong. Chỉ `loadJobs` xóa dấu, không phải việc tải ngầm trong saveJob.
-const needsReload = new Map<string, Set<JobSlotName>>();
+const needsReload = new Map<string, Set<string>>();
 
 const STALE_TEXT = "Dữ liệu đã đổi ở máy khác. Đã tải lại, thử lại nhé.";
 
@@ -58,7 +74,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * Giá trị đọc từ server là dữ liệu KHÔNG đáng tin dù đã mở được (máy khác, bản cũ, hay lỗi có thể ghi
  * sai khuôn). Sai khuôn thì trả undefined: ô đó bị coi là không đọc được và không bị ghi đè.
  */
-const SHAPES: { [K in JobSlotName]: (value: unknown) => JobData[K] | undefined } = {
+const SHAPES: { [K in FixedSlotName]: (value: unknown) => JobData[K] | undefined } = {
   ai: (v) => (isObject(v) && typeof v.url === "string" && typeof v.token === "string" && typeof v.model === "string" ? { url: v.url, token: v.token, model: v.model } : undefined),
   cv: (v) => (typeof v === "string" ? v : undefined),
   answers: (v) => {
@@ -76,6 +92,8 @@ const SHAPES: { [K in JobSlotName]: (value: unknown) => JobData[K] | undefined }
     return profile ? { summary: v.summary, profile } : undefined;
   },
   settings: (v) => (isObject(v) ? {} : undefined),
+  contact: (v) => parseContact(v) ?? undefined,
+  drafts: (v) => parseDraftIndex(v) ?? undefined,
 };
 
 async function getKey() {
@@ -87,21 +105,30 @@ async function getKey() {
   }
 }
 
-async function fetchStore(userId: string, key: Awaited<ReturnType<typeof ensureJobKey>>): Promise<JobStore> {
-  let slots: { slot: string; box: string; version: number }[];
+type Key = Awaited<ReturnType<typeof ensureJobKey>>;
+type Row = { slot: string; box: string; version: number };
+
+/**
+ * `probe`: tên ô bản soạn mà máy biết là mình đã ghi (hoặc vừa bị `stale` khi ghi) nhưng mục lục chưa có. Ô như vậy vẫn nằm
+ * trên server (ví dụ máy kia ghi mục lục trước), nên lấy version của nó, để lần ghi lại không bị `stale` mãi. Ô đó không
+ * được mở và không hiện trong `drafts`: chưa có trong mục lục thì chưa phải của danh sách.
+ */
+async function fetchStore(userId: string, key: Key, probe: string[] = []): Promise<JobStore> {
+  let slots: Row[];
   try {
-    ({ slots } = await api<{ slots: { slot: string; box: string; version: number }[] }>("GET", "/jobs/slots"));
+    ({ slots } = await api<{ slots: Row[] }>("GET", "/jobs/slots"));
   } catch (error) {
     throw failed(error, "Không tải được dữ liệu Tìm việc. Kiểm tra mạng rồi thử lại.");
   }
   const before = known.get(userId);
   const byId = new Map(slots.map((s) => [s.slot, s]));
-  const data: Record<string, unknown> = {};
-  const store: JobStore = { data: {}, unreadable: [] };
+  const store = emptyStore();
   const state: Known = { versions: {}, highest: { ...before?.highest }, unreadable: [], store };
-  for (const name of NAMES) {
+
+  /** Mở một ô. "missing": server không có ô. "bad": có nhưng không đọc được (khóa sai, sai khuôn, hay bản lùi). */
+  const open = async <T>(name: JobSlotName, shape: (value: unknown) => T | undefined): Promise<{ value: T } | "missing" | "bad"> => {
     const row = byId.get(await jobSlot(key, name));
-    if (!row) continue; // ô chưa có: bỏ trống, ghi lần đầu với version 0. Slot lạ (không khớp tên nào) không bao giờ được tra tới.
+    if (!row) return "missing"; // ô chưa có: bỏ trống, ghi lần đầu với version 0. Slot lạ (không khớp tên nào) không bao giờ được tra tới.
     state.versions[name] = row.version;
     // Server trả bản có version THẤP hơn đã thấy trong phiên này: có thể là bản cũ được đưa lại (AEAD không phát hiện,
     // vì bản cũ vẫn là hộp hợp lệ). Coi như không đọc được và không ghi đè. Lùi giữa các phiên (mở app lại) thì
@@ -109,19 +136,47 @@ async function fetchStore(userId: string, key: Awaited<ReturnType<typeof ensureJ
     const seen = state.highest[name];
     if (seen !== undefined && row.version < seen) {
       state.unreadable.push(name);
-      continue;
+      return "bad";
     }
     state.highest[name] = row.version;
     try {
-      const value = SHAPES[name](await openJobSlot(key, userId, row.slot, row.box));
+      const value = shape(await openJobSlot(key, userId, row.slot, row.box));
       if (value === undefined) throw new Error("shape");
-      data[name] = value;
+      return { value };
     } catch {
       state.unreadable.push(name);
+      return "bad";
     }
+  };
+
+  const data: Record<string, unknown> = {};
+  for (const name of NAMES) {
+    const result = await open(name, SHAPES[name]);
+    if (typeof result === "object") data[name] = result.value;
   }
   store.data = data as JobData;
-  store.unreadable = [...state.unreadable];
+
+  // Bản soạn: chỉ khi mục lục mở được. Mục lục hỏng thì không với tới bản nào (và không ghi đè lên chúng).
+  const listed = new Set<string>();
+  for (const { id } of store.data.drafts?.items ?? []) {
+    listed.add(draftName(id));
+    // `d.id` bên trong phải khớp id trong mục lục: bản mã hợp lệ của bản soạn khác (hay của phiên bản lạ) không được nhận.
+    const result = await open(draftName(id), (v) => { const d = parseDraft(v); return d && d.id === id ? d : undefined; });
+    if (result === "missing") store.missingDrafts.push(id);
+    else if (result === "bad") store.unreadableDrafts.push(id);
+    else store.drafts[id] = result.value;
+  }
+  const orphans = new Set([...Object.keys(before?.versions ?? {}).filter((n) => n.startsWith("draft:")), ...probe]);
+  for (const name of orphans) {
+    if (listed.has(name)) continue;
+    const row = byId.get(await jobSlot(key, name as JobSlotName));
+    if (!row) continue;
+    state.versions[name] = row.version;
+    state.highest[name] = Math.max(state.highest[name] ?? 0, row.version);
+  }
+
+  store.unreadable = state.unreadable.filter((n): n is FixedSlotName => !n.startsWith("draft:"));
+  state.unreadable = [...state.unreadable];
   known.set(userId, state);
   return copy(store);
 }
@@ -133,21 +188,43 @@ export async function loadJobs(userId: string): Promise<JobStore> {
   return store;
 }
 
-/**
- * Ghi một ô. Không bao giờ ghi đè ô `unreadable`: ô đó có thể là dữ liệu thật mà máy này chỉ không đọc
- * được (khóa sai, bản hỏng); đè lên là mất vĩnh viễn.
- */
-export async function saveJob<K extends JobSlotName>(userId: string, name: K, value: Exclude<JobData[K], undefined>): Promise<void> {
-  const key = await getKey();
+const UNREADABLE_TEXT = "Ô này đang có dữ liệu mà máy không đọc được. Để tránh mất dữ liệu, Seelennah không ghi đè lên nó.";
+
+async function stateOf(userId: string, key: Key): Promise<Known> {
+  return known.get(userId) ?? (await fetchStore(userId, key), known.get(userId)!);
+}
+
+/** Không ghi đè ô không đọc được, và không ghi tiếp ô vừa bị `stale` khi người gọi chưa tải lại. Không gọi mạng. */
+function guard(userId: string, state: Known, name: string): void {
   if (needsReload.get(userId)?.has(name)) {
-    const current = known.get(userId);
-    if (current && !current.outdated) throw new StaleJobsError(copy(current.store));
+    if (!state.outdated) throw new StaleJobsError(copy(state.store));
     throw userError("Dữ liệu đã đổi ở máy khác. Hãy tải lại rồi thử lại nhé.");
   }
-  const state = known.get(userId) ?? (await fetchStore(userId, key), known.get(userId)!);
-  if (state.unreadable.includes(name)) {
-    throw userError("Ô này đang có dữ liệu mà máy không đọc được. Để tránh mất dữ liệu, Seelennah không ghi đè lên nó.");
-  }
+  if (state.unreadable.includes(name)) throw userError(UNREADABLE_TEXT);
+}
+
+/**
+ * Máy khác đã ghi. Đánh dấu TRƯỚC khi tải lại: tải hỏng cũng không mở đường ghi đè. Rồi tải bản mới nhất
+ * (và version mới), đưa cho người gọi trong lỗi. Không tự ghi lại thay người dùng.
+ */
+async function staleError(userId: string, key: Key, state: Known, name: string): Promise<StaleJobsError> {
+  const marks = needsReload.get(userId) ?? new Set<string>();
+  needsReload.set(userId, marks.add(name));
+  state.outdated = true; // tải lại mà hỏng thì bản đang giữ đã cũ, không được đưa cho người gọi như "mới"
+  const previous = { ...state.versions };
+  const store = await fetchStore(userId, key, name.startsWith("draft:") ? [name] : []);
+  // Tải lại làm version của MỌI ô mới đi, nên ô nào máy kia đã đổi (đổi, mới có, hoặc mất) cũng phải chặn:
+  // nếu không, người dùng ghi tiếp ô đó bằng giá trị cũ với version mới và đè lên dữ liệu của máy kia.
+  // (Nếu tải lại hỏng thì versions cũ còn nguyên, server tự trả stale cho ô đã đổi.)
+  const fresh = known.get(userId)!.versions;
+  for (const other of new Set([...Object.keys(previous), ...Object.keys(fresh)])) if (previous[other] !== fresh[other]) marks.add(other);
+  return new StaleJobsError(store);
+}
+
+/** Niêm phong và ghi MỘT ô với version đang biết. Dùng chung cho ô cố định, ô bản soạn và mục lục. */
+async function writeSlot(userId: string, key: Key, name: JobSlotName, value: unknown): Promise<void> {
+  const state = await stateOf(userId, key);
+  guard(userId, state, name);
   const slot = await jobSlot(key, name);
   let box: string;
   try {
@@ -161,24 +238,87 @@ export async function saveJob<K extends JobSlotName>(userId: string, name: K, va
     state.versions[name] = version;
     state.highest[name] = version;
   } catch (error) {
-    if (error instanceof ApiError && error.code === "stale") {
-      // Máy khác đã ghi. Đánh dấu TRƯỚC khi tải lại: tải hỏng cũng không mở đường ghi đè. Rồi tải bản mới nhất
-      // (và version mới), đưa cho người gọi trong lỗi. Không tự ghi lại thay người dùng.
-      const marks = needsReload.get(userId) ?? new Set<JobSlotName>();
-      needsReload.set(userId, marks.add(name));
-      state.outdated = true; // tải lại mà hỏng thì bản đang giữ đã cũ, không được đưa cho người gọi như "mới"
-      const previous = { ...state.versions };
-      const store = await fetchStore(userId, key);
-      // Tải lại làm version của MỌI ô mới đi, nên ô nào máy kia đã đổi (đổi, mới có, hoặc mất) cũng phải chặn:
-      // nếu không, người dùng ghi tiếp ô đó bằng giá trị cũ với version mới và đè lên dữ liệu của máy kia.
-      // (Nếu tải lại hỏng thì versions cũ còn nguyên, server tự trả stale cho ô đã đổi.)
-      const fresh = known.get(userId)!.versions;
-      for (const other of NAMES) if (previous[other] !== fresh[other]) marks.add(other);
-      throw new StaleJobsError(store);
-    }
+    if (error instanceof ApiError && error.code === "stale") throw await staleError(userId, key, state, name);
     if (error instanceof ApiError && error.code === "full") throw userError("Đã đầy chỗ lưu cho Tìm việc.");
     throw failed(error, "Không lưu được. Kiểm tra mạng rồi thử lại.");
   }
+}
+
+/**
+ * Ghi một ô cố định. Không bao giờ ghi đè ô `unreadable`: ô đó có thể là dữ liệu thật mà máy này chỉ không đọc
+ * được (khóa sai, bản hỏng); đè lên là mất vĩnh viễn.
+ */
+export async function saveJob<K extends FixedSlotName>(userId: string, name: K, value: Exclude<JobData[K], undefined>): Promise<void> {
+  const key = await getKey();
+  await writeSlot(userId, key, name, value);
+  (await stateOf(userId, key)).store.data[name] = structuredClone(value) as never; // bản đã tải phản ánh cả lần ghi của mình
+}
+
+// ---------- Bản soạn ----------
+
+const indexOf = (state: Known): DraftIndex => state.store.data.drafts ?? { v: 1, items: [] };
+
+/**
+ * Lưu một bản soạn: ghi ô `draft:<id>` TRƯỚC, rồi mới ghi mục lục. Mục lục hỏng giữa chừng (máy khác ghi trước, mất mạng)
+ * thì bản soạn vẫn nằm trên server, không mất; ghi lại sau khi tải lại là đủ.
+ * Không gọi mạng khi: đủ MAX_DRAFTS bản, bản này hay mục lục không đọc được, hoặc đang chờ tải lại sau `stale`.
+ */
+export async function saveDraft(userId: string, draft: Draft): Promise<void> {
+  const key = await getKey();
+  const state = await stateOf(userId, key);
+  const name = draftName(draft.id);
+  guard(userId, state, "drafts");
+  guard(userId, state, name);
+  const index = indexOf(state);
+  const exists = index.items.some((item) => item.id === draft.id);
+  if (!exists && index.items.length >= MAX_DRAFTS) throw userError(`Đã có ${MAX_DRAFTS} bản soạn. Xóa bớt bản cũ nhé.`);
+  await writeSlot(userId, key, name, draft);
+  const entry = { id: draft.id, role: draft.role, company: draft.company, updatedAt: draft.updatedAt };
+  const next: DraftIndex = { v: 1, items: exists ? index.items.map((item) => (item.id === draft.id ? entry : item)) : [...index.items, entry] };
+  await writeSlot(userId, key, "drafts", next);
+  state.store.data.drafts = next;
+  state.store.drafts[draft.id] = structuredClone(draft);
+  state.store.missingDrafts = state.store.missingDrafts.filter((id) => id !== draft.id);
+}
+
+/** Chỉ bỏ mục khỏi mục lục (cho bản mà server không còn ô). Không đụng ô bản soạn. */
+export async function forgetDraft(userId: string, id: string): Promise<void> {
+  const key = await getKey();
+  const state = await stateOf(userId, key);
+  guard(userId, state, "drafts");
+  const next: DraftIndex = { v: 1, items: indexOf(state).items.filter((item) => item.id !== id) };
+  await writeSlot(userId, key, "drafts", next);
+  state.store.data.drafts = next;
+  state.store.missingDrafts = state.store.missingDrafts.filter((x) => x !== id);
+  delete state.store.drafts[id];
+}
+
+/**
+ * Xóa một bản soạn: xóa ô trên server (đúng version đang biết) TRƯỚC, rồi mới bỏ mục khỏi mục lục. Nếu xóa ô hỏng thì mục
+ * lục không đổi và bản soạn còn nguyên. Nếu xóa ô được mà ghi mục lục hỏng thì lần tải sau báo "không còn trên server" và
+ * người dùng bỏ khỏi danh sách (forgetDraft); chỗ trong 32 ô đã được trả.
+ */
+export async function deleteDraft(userId: string, id: string): Promise<void> {
+  const key = await getKey();
+  const state = await stateOf(userId, key);
+  const name = draftName(id);
+  guard(userId, state, "drafts");
+  guard(userId, state, name);
+  const version = state.versions[name];
+  if (version !== undefined) {
+    try {
+      await api("DELETE", `/jobs/slots/${await jobSlot(key, name)}`, { version });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "stale") throw await staleError(userId, key, state, name);
+      throw failed(error, "Không xóa được bản soạn. Kiểm tra mạng rồi thử lại.");
+    }
+    delete state.versions[name];
+    delete state.highest[name];
+  }
+  const next: DraftIndex = { v: 1, items: indexOf(state).items.filter((item) => item.id !== id) };
+  await writeSlot(userId, key, "drafts", next);
+  state.store.data.drafts = next;
+  delete state.store.drafts[id];
 }
 
 /** Xóa mọi ô của mình trên server. */

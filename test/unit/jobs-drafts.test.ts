@@ -1,0 +1,246 @@
+import { beforeEach, expect, test, vi } from "vitest";
+import type { ApiError } from "../../src/client/errors";
+import { type Bytes, randomBytes } from "../../src/crypto/encoding";
+import { jobSlot, openJobSlot, sealJobSlot } from "../../src/crypto/jobs";
+import { MAX_DRAFTS } from "../../src/jobs/draft";
+import { sampleContact, sampleDraft } from "./jobs/sample";
+
+/**
+ * Mối đe dọa: (1) server tráo bản mã giữa hai bản soạn, hoặc đưa lại bản cũ; (2) hai máy cùng ghi mục lục;
+ * (3) xóa một bản soạn mà bản mã vẫn nằm trên server, chiếm chỗ trong 32 ô.
+ * "Server" trong bộ nhớ như jobs-data.test.ts, thêm DELETE từng ô. Mã hóa là mã thật.
+ */
+type Row = { slot: string; box: string; version: number };
+const fake = vi.hoisted(() => ({
+  rows: new Map<string, Row[]>(),
+  calls: [] as string[],
+  writes: [] as { method: string; slot: string; version: number }[],
+  me: "u1",
+  jobKey: null as Bytes | null,
+  deleteStale: false,
+}));
+
+vi.mock("../../src/client/jobKey", () => ({ ensureJobKey: async () => fake.jobKey! }));
+
+vi.mock("../../src/client/api", () => {
+  const latest = async () => (await import("../../src/client/errors")).ApiError;
+  return {
+    api: async (method: string, path: string, body?: { box?: string; version: number }) => {
+      fake.calls.push(`${method} ${path}`);
+      const rows = fake.rows.get(fake.me) ?? [];
+      fake.rows.set(fake.me, rows);
+      if (method === "GET" && path === "/jobs/slots") return { slots: structuredClone(rows) };
+      const slot = path.slice("/jobs/slots/".length);
+      if (method === "PUT" && path.startsWith("/jobs/slots/")) {
+        fake.writes.push({ method, slot, version: body!.version });
+        const row = rows.find((r) => r.slot === slot);
+        if ((!row && body!.version !== 0) || (row && row.version !== body!.version)) throw new (await latest())(409, "stale");
+        if (!row && rows.length >= 32) throw new (await latest())(409, "full");
+        if (row) Object.assign(row, { box: body!.box, version: row.version + 1 });
+        else rows.push({ slot, box: body!.box!, version: 1 });
+        return { version: rows.find((r) => r.slot === slot)!.version };
+      }
+      if (method === "DELETE" && path.startsWith("/jobs/slots/")) {
+        fake.writes.push({ method, slot, version: body!.version });
+        const row = rows.find((r) => r.slot === slot);
+        if (row && (row.version !== body!.version || fake.deleteStale)) throw new (await latest())(409, "stale");
+        if (row) rows.splice(rows.indexOf(row), 1);
+        return { ok: true };
+      }
+      if (method === "DELETE" && path === "/jobs/slots") {
+        fake.rows.set(fake.me, []);
+        return { ok: true };
+      }
+      throw new (await latest())(404, "not_found");
+    },
+  };
+});
+
+const ID_A = "AAAAAAAAAAAAAAAAAAAAAA", ID_B = "BBBBBBBBBBBBBBBBBBBBBB";
+const draft = (id: string, patch: object = {}) => ({ ...sampleDraft(), id, ...patch });
+const rowOf = (slot: string) => fake.rows.get("u1")!.find((r) => r.slot === slot)!;
+const writes = () => fake.writes.filter((w) => w.method === "PUT" || w.method === "DELETE");
+const slotOf = (name: Parameters<typeof jobSlot>[1]) => jobSlot(fake.jobKey!, name);
+const openAt = async (name: Parameters<typeof jobSlot>[1]) => openJobSlot(fake.jobKey!, "u1", await slotOf(name), rowOf(await slotOf(name)).box);
+
+async function openApp() {
+  vi.resetModules();
+  return import("../../src/client/jobs");
+}
+
+beforeEach(() => {
+  fake.rows.clear();
+  fake.calls.length = 0;
+  fake.writes.length = 0;
+  fake.me = "u1";
+  fake.deleteStale = false;
+  fake.jobKey = randomBytes(32);
+});
+
+test("saveDraft rồi loadJobs: bản soạn và mục lục đều có; máy khác cùng jobKey cũng đọc được", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A, { role: "Dev", company: "Acme" }));
+  const store = await a.loadJobs("u1");
+  expect(store.drafts[ID_A]).toEqual(draft(ID_A, { role: "Dev", company: "Acme" }));
+  expect(store.drafts[ID_A]!.market).toBe("de");
+  expect(store.data.drafts).toEqual({ v: 1, items: [{ id: ID_A, role: "Dev", company: "Acme", updatedAt: sampleDraft().updatedAt }] });
+  expect(store.unreadableDrafts).toEqual([]);
+  const b = await openApp();
+  expect((await b.loadJobs("u1")).drafts[ID_A]!.id).toBe(ID_A);
+});
+
+test("saveDraft ghi ô bản soạn TRƯỚC, rồi mới ghi mục lục; ghi lại cập nhật mục thay vì thêm mục", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A, { role: "Một" }));
+  expect(writes().map((w) => w.slot)).toEqual([await slotOf(`draft:${ID_A}`), await slotOf("drafts")]);
+  await a.saveDraft("u1", draft(ID_A, { role: "Hai", updatedAt: 5 }));
+  const store = await a.loadJobs("u1");
+  expect(store.data.drafts!.items).toEqual([{ id: ID_A, role: "Hai", company: "Beispiel GmbH", updatedAt: 5 }]);
+  expect(rowOf(await slotOf(`draft:${ID_A}`)).version).toBe(2);
+});
+
+test("server đặt bản mã của bản soạn A vào ô của B: B không đọc được, A vẫn đọc được, và B không bị ghi hay xóa", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A));
+  await a.saveDraft("u1", draft(ID_B));
+  rowOf(await slotOf(`draft:${ID_B}`)).box = rowOf(await slotOf(`draft:${ID_A}`)).box;
+  const store = await a.loadJobs("u1");
+  expect(store.unreadableDrafts).toEqual([ID_B]);
+  expect(Object.keys(store.drafts)).toEqual([ID_A]);
+  fake.writes.length = 0;
+  await expect(a.saveDraft("u1", draft(ID_B))).rejects.toMatchObject({ name: "UserError" });
+  await expect(a.deleteDraft("u1", ID_B)).rejects.toMatchObject({ name: "UserError" });
+  expect(fake.writes).toEqual([]);
+});
+
+test("bản đọc được nhưng id bên trong khác id của mục lục, hoặc market khác de: không đọc được và không bị ghi đè", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A));
+  await a.saveDraft("u1", draft(ID_B));
+  const slotA = await slotOf(`draft:${ID_A}`), slotB = await slotOf(`draft:${ID_B}`);
+  rowOf(slotA).box = await sealJobSlot(fake.jobKey!, "u1", slotA, draft(ID_B)); // hợp lệ, nhưng id bên trong sai
+  rowOf(slotB).box = await sealJobSlot(fake.jobKey!, "u1", slotB, { ...draft(ID_B), market: "vn" });
+  const store = await a.loadJobs("u1");
+  expect([...store.unreadableDrafts].sort()).toEqual([ID_A, ID_B]);
+  expect(store.drafts).toEqual({});
+  fake.writes.length = 0;
+  await expect(a.saveDraft("u1", draft(ID_A))).rejects.toMatchObject({ name: "UserError" });
+  expect(fake.writes).toEqual([]);
+});
+
+test("mục lục có id mà server không có ô: missingDrafts; forgetDraft chỉ ghi lại mục lục", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A));
+  const slot = await slotOf(`draft:${ID_A}`);
+  fake.rows.set("u1", fake.rows.get("u1")!.filter((r) => r.slot !== slot));
+  const store = await a.loadJobs("u1");
+  expect(store.missingDrafts).toEqual([ID_A]);
+  expect(store.unreadableDrafts).toEqual([]);
+  fake.writes.length = 0;
+  await a.forgetDraft("u1", ID_A);
+  expect(fake.writes.map((w) => [w.method, w.slot])).toEqual([["PUT", await slotOf("drafts")]]);
+  expect((await openAt("drafts") as { items: unknown[] }).items).toEqual([]);
+  expect((await a.loadJobs("u1")).missingDrafts).toEqual([]);
+});
+
+test(`bản thứ ${MAX_DRAFTS + 1}: ném lỗi tiếng Việt, không gọi mạng`, async () => {
+  const a = await openApp();
+  const ids = Array.from({ length: MAX_DRAFTS }, (_, i) => `${String(i).padStart(2, "A")}${"A".repeat(20)}`);
+  for (const id of ids) await a.saveDraft("u1", draft(id));
+  expect(fake.rows.get("u1")!.length).toBe(MAX_DRAFTS + 1);
+  fake.calls.length = 0;
+  await expect(a.saveDraft("u1", draft(ID_B))).rejects.toThrow(`Đã có ${MAX_DRAFTS} bản soạn. Xóa bớt bản cũ nhé.`);
+  expect(fake.calls).toEqual([]);
+  await a.saveDraft("u1", draft(ids[3]!, { role: "đổi" })); // sửa bản đã có thì vẫn được
+});
+
+test("hai máy cùng tạo bản soạn: máy 2 ghi được ô bản soạn nhưng stale ở mục lục; tải lại rồi lưu lại thì mục lục có cả hai", async () => {
+  const m1 = await openApp();
+  await m1.loadJobs("u1");
+  const m2 = await openApp();
+  await m2.loadJobs("u1");
+  await m1.saveDraft("u1", draft(ID_A));
+  const err = await m2.saveDraft("u1", draft(ID_B)).catch((e) => e);
+  expect(m2.isStale(err)).toBe(true);
+  expect(err.store.drafts[ID_A]).toBeDefined(); // thấy bản của máy 1
+  expect(err.store.drafts[ID_B]).toBeUndefined(); // bản của mình chưa vào mục lục
+  expect(rowOf(await slotOf(`draft:${ID_B}`))).toBeDefined(); // nhưng ô bản soạn đã ghi, không mất
+
+  // Chưa tải lại thì ghi bị chặn (không đè mục lục của máy 1).
+  fake.writes.length = 0;
+  await expect(m2.saveDraft("u1", draft(ID_B))).rejects.toMatchObject({ name: "UserError" });
+  expect(fake.writes).toEqual([]);
+
+  await m2.loadJobs("u1");
+  await m2.saveDraft("u1", draft(ID_B));
+  expect(fake.writes[0]).toEqual({ method: "PUT", slot: await slotOf(`draft:${ID_B}`), version: 1 }); // version 1, không stale
+  const final = await m2.loadJobs("u1");
+  expect(final.data.drafts!.items.map((i) => i.id).sort()).toEqual([ID_A, ID_B]);
+  expect(Object.keys(final.drafts).sort()).toEqual([ID_A, ID_B]);
+  expect((await m1.loadJobs("u1").catch(() => null))?.drafts[ID_B]).toBeDefined();
+});
+
+test("deleteDraft: DELETE đúng version trước, rồi PUT mục lục; ô biến khỏi server", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A));
+  await a.saveDraft("u1", draft(ID_B));
+  fake.writes.length = 0;
+  await a.deleteDraft("u1", ID_A);
+  const slotA = await slotOf(`draft:${ID_A}`);
+  expect(fake.writes.map((w) => [w.method, w.slot, w.version])).toEqual([["DELETE", slotA, 1], ["PUT", await slotOf("drafts"), 2]]);
+  expect(fake.rows.get("u1")!.some((r) => r.slot === slotA)).toBe(false);
+  const store = await a.loadJobs("u1");
+  expect(Object.keys(store.drafts)).toEqual([ID_B]);
+  expect(store.data.drafts!.items.map((i) => i.id)).toEqual([ID_B]);
+});
+
+test("deleteDraft gặp 409 stale ở bước xóa: StaleJobsError, mục lục không đổi", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A));
+  const before = rowOf(await slotOf("drafts")).box;
+  fake.deleteStale = true;
+  const err = await a.deleteDraft("u1", ID_A).catch((e: ApiError) => e);
+  expect(a.isStale(err)).toBe(true);
+  expect(rowOf(await slotOf("drafts")).box).toBe(before);
+  expect(fake.writes.filter((w) => w.method === "PUT" && w.version >= 2)).toEqual([]);
+});
+
+test("ô mục lục không đọc được: mọi bản soạn không với tới, và không ghi đè", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A));
+  const slot = await slotOf("drafts");
+  rowOf(slot).box = await sealJobSlot(fake.jobKey!, "u1", slot, { v: 1, items: [{ id: "bad" }] });
+  const store = await a.loadJobs("u1");
+  expect(store.unreadable).toEqual(["drafts"]);
+  expect(store.drafts).toEqual({});
+  fake.writes.length = 0;
+  await expect(a.saveDraft("u1", draft(ID_B))).rejects.toMatchObject({ name: "UserError" });
+  expect(fake.writes).toEqual([]);
+});
+
+test("wipeJobs xóa cả bản soạn; contact lưu rồi đọc lại được; contact sai khuôn nằm trong unreadable", async () => {
+  const a = await openApp();
+  await a.saveJob("u1", "contact", sampleContact());
+  await a.saveDraft("u1", draft(ID_A));
+  const store = await a.loadJobs("u1");
+  expect(store.data.contact).toEqual(sampleContact());
+  await a.wipeJobs();
+  expect(await a.loadJobs("u1")).toEqual({ data: {}, unreadable: [], drafts: {}, unreadableDrafts: [], missingDrafts: [] });
+
+  const slot = await slotOf("contact");
+  fake.rows.set("u1", [{ slot, box: await sealJobSlot(fake.jobKey!, "u1", slot, { name: 5 }), version: 1 }]);
+  const bad = await (await openApp()).loadJobs("u1");
+  expect(bad.unreadable).toEqual(["contact"]);
+});
+
+test("bản soạn đổi chỗ sau khi đã thấy version cao hơn (bản cũ được đưa lại): coi như không đọc được", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A, { role: "v1" }));
+  const slot = await slotOf(`draft:${ID_A}`);
+  const old = { ...rowOf(slot) };
+  await a.saveDraft("u1", draft(ID_A, { role: "v2" }));
+  await a.loadJobs("u1");
+  Object.assign(rowOf(slot), { box: old.box, version: old.version }); // server đưa lại bản cũ
+  const store = await a.loadJobs("u1");
+  expect(store.unreadableDrafts).toEqual([ID_A]);
+});
