@@ -52,12 +52,19 @@ const decodeEntities = (text: string): string =>
     return String.fromCodePoint(code);
   });
 
-// Ký tự không bao giờ được có trong chữ hiển thị (trừ \n, xử lý riêng):
-//  - điều khiển (Cc), dấu phân dòng/đoạn Unicode (Zl, Zp), nửa cặp thay thế mồ côi (Cs);
-//  - ký tự đảo chiều: U+202A–202E, U+2066–2069, U+200E/200F, U+061C. Dùng để làm "photo.exe" thành "photo.fdp.exe";
-//  - ký tự rộng 0: U+200B–200D, U+2060–2064, U+FEFF, U+00AD (nối mềm);
-//  - khối "tag" U+E0000–E007F: vô hình, dùng để giấu chỉ dẫn cho AI.
-const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}­؜​-‏‪-‮⁠-⁤⁦-⁩﻿\u{E0000}-\u{E007F}]/gu;
+// Ký tự không bao giờ được có trong chữ hiển thị (trừ \n, xử lý riêng). Dùng THUỘC TÍNH Unicode thay cho danh sách tay,
+// vì danh sách tay luôn sót (bộ chọn biến thể U+FE00 và U+E0100, Hangul filler U+3164, U+180E...) và đó là chỗ giấu chỉ dẫn cho AI:
+//  - Cc điều khiển, Cs nửa cặp thay thế mồ côi, Zl/Zp dấu phân dòng/đoạn Unicode;
+//  - Cf định dạng: ký tự đảo chiều (U+202E làm "photo.exe" thành "photo.fdp.exe"), rộng 0, nối mềm, khối "tag" U+E0000...;
+//  - Co vùng riêng (không ai đọc được);
+//  - Default_Ignorable_Code_Point: mọi ký tự mà bộ vẽ chữ được phép bỏ qua (bộ chọn biến thể, filler, U+034F...).
+// Không dùng \p{Cn} (chưa gán): ký tự mới của Unicode sẽ thành "cấm" và chữ thật sẽ bị mất.
+// Cùng MỘT biểu thức ở worker (làm sạch) và `parseJobAd` (kiểm lại ở máy).
+// Hệ quả đã chấp nhận: U+200D (nối emoji) là Cf nên chuỗi emoji ghép (gia đình, cờ) tách thành từng emoji.
+export const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+
+// Hơn 3 dấu kết hợp liên tiếp (chữ "Zalgo") chỉ để phá bố cục: tiếng Việt cần tối đa 2.
+const MANY_MARKS = /(\p{M}{3})\p{M}+/gu;
 
 /** Bỏ thẻ bằng một lượt quét trái sang phải với `indexOf`. Không dùng regex có thể backtracking. */
 function stripTags(raw: string): string {
@@ -114,6 +121,7 @@ function toText(html: string): string {
     .replace(/[\t\f\v]/g, " ")
     .replace(HIDDEN, (ch) => (ch === "\n" ? "\n" : ""))
     .normalize("NFC")
+    .replace(MANY_MARKS, "$1")
     .replace(/[^\S\n]+/g, " ") // gồm cả nbsp
     .replace(/^ | $|(?<=\n) | (?=\n)/g, "")
     .replace(/\n{3,}/g, "\n\n")
@@ -157,7 +165,7 @@ export function isSafeAdUrl(source: SourceName, url: unknown): url is string {
 // ---------- Kiểm khuôn ----------
 
 const KEYS = ["id", "source", "title", "company", "location", "remote", "url", "posted", "tags", "text"];
-const ID = /^(arbeitnow|adzuna):[\w.-]{1,120}$/;
+const ID = /^(arbeitnow|adzuna):[A-Za-z0-9][\w.-]{0,119}$/; // không bắt đầu bằng dấu chấm ("..")
 const POSTED = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -167,16 +175,17 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 };
 
 const HIDDEN_ONE = new RegExp(HIDDEN.source, "u");
+const MARKS_ONE = /\p{M}{4}/u;
 const points = (text: string) => Array.from(text).length;
 
 // Một chuỗi đã "sạch" là chuỗi mà `cleanLine`/`cleanText` có thể đã trả ra: không ký tự ẩn, ở dạng NFC, độ dài đúng.
 // Không so sánh với kết quả làm sạch lần hai vì làm sạch không idempotent (`&amp;lt;` → `&lt;` → `<`).
 const cleanLineOk = (value: unknown, min: number, max: number): value is string =>
-  typeof value === "string" && value.length <= max * 2 && value === value.trim() && !HIDDEN_ONE.test(value) &&
+  typeof value === "string" && value.length <= max * 2 && value === value.trim() && !HIDDEN_ONE.test(value) && !MARKS_ONE.test(value) &&
   value === value.normalize("NFC") && points(value) >= min && points(value) <= max;
 
 const cleanTextOk = (value: unknown, max: number): value is string =>
-  typeof value === "string" && value.length <= max * 2 && !HIDDEN_ONE.test(value.replace(/\n/g, "")) &&
+  typeof value === "string" && value.length <= max * 2 && !HIDDEN_ONE.test(value.replace(/\n/g, "")) && !MARKS_ONE.test(value) &&
   value === value.normalize("NFC") && points(value) <= max;
 
 const validDate = (value: unknown): value is string => {
@@ -204,8 +213,10 @@ export function parseJobAd(value: unknown): JobAd | null {
   if (!cleanLineOk(title, 1, AD_LIMITS.title) || !cleanLineOk(company, 0, AD_LIMITS.company) || !cleanLineOk(location, 0, AD_LIMITS.location)) return null;
   if (remote !== null && typeof remote !== "boolean") return null;
   if (!isSafeAdUrl(source, url) || !validDate(posted)) return null;
+  const href = new URL(url).href; // dạng chuẩn: host hạ chữ thường, bỏ "./" trong đường dẫn
+  if (href.length > AD_LIMITS.url) return null;
   if (!Array.isArray(tags) || tags.length > AD_LIMITS.tags) return null;
   if (!tags.every((tag) => cleanLineOk(tag, 1, AD_LIMITS.tag))) return null;
   if (!cleanTextOk(text, AD_LIMITS.text)) return null;
-  return { id, source, title, company, location, remote, url, posted, tags: [...tags] as string[], text };
+  return { id, source, title, company, location, remote, url: href, posted, tags: [...tags] as string[], text };
 }

@@ -285,7 +285,7 @@ test.each([
   ["remote chuỗi", { remote: "true" }],
   ["thiếu remote", { remote: undefined }],
   ["title không phải chuỗi", { title: 5 }],
-  ["title toàn khoảng trắng và ký tự ẩn", { title: " ​‮ " }],
+  ["title toàn khoảng trắng và ký tự ẩn", { title: " \u200B\u202E " }],
   ["slug có ký tự lạ", { slug: "a b" }],
   ["slug rỗng", { slug: "" }],
   ["slug 121 ký tự", { slug: "a".repeat(121) }],
@@ -325,7 +325,7 @@ test("600 tin: chỉ đọc 500 tin đầu", async () => {
 
 test("mô tả 300.000 ký tự: text ≤ 1.000, không còn thẻ; tiêu đề độc thành chữ trơ", async () => {
   const description = `<p>${"Wir suchen Verstärkung. ".repeat(14_000)}</p><script>alert(1)</script>`;
-  const send = vi.fn(async () => ok(page([rawAd({ description, title: "<b>Koch</b>&lt;script&gt;‮", company_name: "A<script>x</script>B" })])));
+  const send = vi.fn(async () => ok(page([rawAd({ description, title: "<b>Koch</b>&lt;script&gt;\u202E", company_name: "A<script>x</script>B" })])));
   const [ad] = (await arbeitnow.load("arbeitnow:p1", send as never)) as { text: string; title: string; company: string }[];
   expect(description.length).toBeGreaterThan(300_000);
   expect(Array.from(ad!.text).length).toBeLessThanOrEqual(1000);
@@ -369,4 +369,33 @@ test("readCapped: đọc đủ, báo too_big khi vượt, ném khi không có th
   expect(await readCapped(stream("x".repeat(11)), 10)).toBe("too_big");
   expect(await readCapped(stream("x".repeat(10)), 10)).toBe("x".repeat(10));
   await expect(readCapped(null, 10)).rejects.toThrow();
+});
+
+// ---------- Sau review lô B: hạn giờ phải bao cả lúc đọc thân ----------
+
+const stalledBody = () =>
+  new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('{"data":[')); } }), {
+    status: 200,
+    headers: JSON_TYPE,
+  });
+
+test("thân trả lời treo mãi sau 10 giây: source_timeout, không treo", async () => {
+  // Dùng tín hiệu điều khiển được thay cho hẹn giờ thật: bắn "hết giờ" sau khi đã bắt đầu đọc thân.
+  const ctrl = new AbortController();
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(ctrl.signal);
+  setTimeout(() => ctrl.abort(new DOMException("timed out", "TimeoutError")), 30);
+  const send = vi.fn(async () => stalledBody());
+  const outcome = await Promise.race([
+    fetchSourceJson(URL1, { maxBytes: MB }, send as never),
+    new Promise((resolve) => setTimeout(() => resolve("HUNG"), 2000)),
+  ]);
+  expect(outcome).toEqual({ error: "source_timeout" });
+});
+
+test("readCapped nhận tín hiệu: hủy thì dừng đọc và ném", async () => {
+  const ctrl = new AbortController();
+  setTimeout(() => ctrl.abort(), 20);
+  const body = stalledBody().body;
+  await expect(readCapped(body, MB, ctrl.signal)).rejects.toThrow();
+  expect(body!.locked).toBe(true); // reader vẫn giữ, nhưng đã hủy: không còn đọc nền
 });

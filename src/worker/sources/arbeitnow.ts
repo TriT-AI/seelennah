@@ -12,7 +12,7 @@ export const ARBEITNOW_PAGES = 1;
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_ADS = 500;
 const KEY = /^arbeitnow:p([1-3])$/;
-const SLUG = /^[\w.-]{1,120}$/;
+const SLUG = /^[A-Za-z0-9][\w.-]{0,119}$/;
 const MIN_TIME = 946_684_800; // 2000-01-01: trước mốc này thì là giá trị rác (0, 1970...)
 const FUTURE_SLACK = 3600; // lệch đồng hồ tối đa 1 giờ
 
@@ -38,7 +38,7 @@ function toAd(value: unknown): JobAd | null {
   if (typeof remote !== "boolean") return null; // "true" (chuỗi) nghĩa là nguồn đã đổi khuôn: bỏ tin
   if (typeof url !== "string") return null;
   if (!isStrings(tags ?? []) || !isStrings(job_types ?? [])) return null;
-  const labels = [...new Set([...((tags ?? []) as string[]), ...((job_types ?? []) as string[])].map((t) => cleanLine(t, AD_LIMITS.tag)).filter(Boolean))];
+  const labels = [...new Set([...((tags ?? []) as string[]).slice(0, 20), ...((job_types ?? []) as string[]).slice(0, 20)].map((t) => cleanLine(t, AD_LIMITS.tag)).filter(Boolean))];
   return parseJobAd({
     id: `arbeitnow:${slug}`,
     source: "arbeitnow",

@@ -58,9 +58,9 @@ describe("cleanText", () => {
   });
 
   it("bỏ ký tự đảo chiều, rộng 0, điều khiển, ký tự thẻ vô hình", () => {
-    const bad = "‪‫‬‭‮⁦⁧⁨⁩​‌‍⁠﻿‎‏؜­\u0000\u0007\u001B\u007F\u0085\u{E0041}\u{E0001}";
+    const bad = "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069\u200B\u200C\u200D\u2060\uFEFF\u200E\u200F\u061C\u00AD\u0000\u0007\u001B\u007F\u0085\u{E0041}\u{E0001}";
     expect(cleanText(`Ko${bad}ch`, 1000)).toBe("Koch");
-    expect(cleanText("txt‮exe.pdf", 1000)).toBe("txtexe.pdf");
+    expect(cleanText("txt\u202Eexe.pdf", 1000)).toBe("txtexe.pdf");
   });
 
   it("bỏ nửa cặp thay thế mồ côi", () => {
@@ -113,7 +113,7 @@ describe("cleanLine", () => {
     expect(cleanLine("a<br>b\nc\r\nd<p>e</p>", 1000)).toBe("a b c d e");
   });
   it("toàn khoảng trắng thì rỗng", () => {
-    expect(cleanLine(" \n\t​ ‮ ", 1000)).toBe("");
+    expect(cleanLine(" \n\t\u200B \u202E ", 1000)).toBe("");
   });
   it("cũng bỏ script và cắt", () => {
     expect(cleanLine("Koch<script>x</script> (m/w/d)", 1000)).toBe("Koch (m/w/d)");
@@ -142,7 +142,7 @@ describe("isSafeAdUrl", () => {
     "https://arbeitnow.com/x",
     "https://www.arbeitnow.com\\@evil.test/",
     "https://www.arbeitnow.com/a b",
-    "https://www.arbeitnow.com/‮fdp",
+    "https://www.arbeitnow.com/\u202Efdp",
     "https://www.arbeitnow.com/x\n",
     " https://www.arbeitnow.com/x",
     "//www.arbeitnow.com/x",
@@ -215,8 +215,8 @@ describe("parseJobAd", () => {
     ["title rỗng", { ...sample(), title: "" }],
     ["title toàn khoảng trắng", { ...sample(), title: "   " }],
     ["title 151 ký tự", { ...sample(), title: "t".repeat(151) }],
-    ["title có U+202E", { ...sample(), title: "Koch‮gnp" }],
-    ["title có rộng 0", { ...sample(), title: "Ko​ch" }],
+    ["title có U+202E", { ...sample(), title: "Koch\u202Egnp" }],
+    ["title có rộng 0", { ...sample(), title: "Ko\u200Bch" }],
     ["title có xuống dòng", { ...sample(), title: "Ko\nch" }],
     ["title có khoảng trắng đầu", { ...sample(), title: " Koch" }],
     ["title không NFC", { ...sample(), title: "Köln" }],
@@ -229,7 +229,7 @@ describe("parseJobAd", () => {
     ["tag không phải chuỗi", { ...sample(), tags: [1] }],
     ["tags không phải mảng", { ...sample(), tags: "IT" }],
     ["text 1.001 ký tự", { ...sample(), text: "x".repeat(1001) }],
-    ["text có U+202E", { ...sample(), text: "a‮b" }],
+    ["text có U+202E", { ...sample(), text: "a\u202Eb" }],
     ["text có ký tự điều khiển", { ...sample(), text: "a\u0000b" }],
     ["remote chuỗi", { ...sample(), remote: "true" }],
     ["remote số", { ...sample(), remote: 1 }],
@@ -258,5 +258,90 @@ describe("parseJobAd", () => {
     parseJobAd({ ...sample(), text: "x".repeat(5_000_000) });
     parseJobAd({ ...sample(), tags: Array(1_000_000).fill("a") });
     expect(performance.now() - start).toBeLessThan(200);
+  });
+});
+
+// ---------- Sau review lô B ----------
+
+const sample = (): JobAd => ({
+  id: "arbeitnow:ui-ux-86585",
+  source: "arbeitnow",
+  title: "Softwareentwickler (m/w/d)",
+  company: "Haus GmbH",
+  location: "Berlin",
+  remote: false,
+  url: "https://www.arbeitnow.com/jobs/companies/haus/ui-ux-86585",
+  posted: "2025-01-01",
+  tags: ["IT"],
+  text: "Wir suchen",
+});
+
+describe("ký tự vô hình theo thuộc tính Unicode (không theo danh sách tay)", () => {
+  // Mỗi ký tự viết bằng \u để mã nguồn không chứa ký tự ẩn thật (Trojan Source).
+  const invisible: Array<[string, string]> = [
+    ["bộ chọn biến thể U+FE0F", "\uFE0F"],
+    ["bộ chọn biến thể U+FE00", "\uFE00"],
+    ["bộ chọn biến thể U+E0100", "\u{E0100}"],
+    ["bộ chọn biến thể U+E01EF", "\u{E01EF}"],
+    ["thực thể &#xE0100;", "&#xE0100;"],
+    ["U+180E", "\u180E"],
+    ["U+FFF9", "\uFFF9"],
+    ["U+206A", "\u206A"],
+    ["U+206F", "\u206F"],
+    ["U+0600", "\u0600"],
+    ["U+034F", "\u034F"],
+    ["U+1D173", "\u{1D173}"],
+    ["Hangul filler U+3164", "\u3164"],
+    ["Hangul filler U+115F", "\u115F"],
+    ["Hangul filler U+FFA0", "\uFFA0"],
+    ["vùng riêng U+E000", "\uE000"],
+    ["vùng riêng U+F0000", "\u{F0000}"],
+  ];
+
+  test.each(invisible)("cleanText và cleanLine bỏ %s", (_name, ch) => {
+    expect(cleanText(`Ko${ch}ch`, 1000)).toBe("Koch");
+    expect(cleanLine(`Ko${ch}ch`, 1000)).toBe("Koch");
+  });
+
+  test.each(invisible.filter(([, ch]) => !ch.startsWith("&")))("parseJobAd từ chối %s ở title, company, location, tag và text", (_name, ch) => {
+    for (const field of ["title", "company", "location", "text"] as const) {
+      expect(parseJobAd({ ...sample(), [field]: `a${ch}b` })).toBeNull();
+    }
+    expect(parseJobAd({ ...sample(), tags: [`a${ch}b`] })).toBeNull();
+  });
+
+  it("chữ thường vẫn nguyên: dấu tiếng Việt, ä, emoji", () => {
+    expect(cleanText("ä😀 Đặng Thị Hà", 1000)).toBe("ä😀 Đặng Thị Hà");
+    expect(parseJobAd({ ...sample(), title: "ä😀 Entwickler" })).not.toBeNull();
+  });
+});
+
+describe("id không bắt đầu bằng dấu chấm", () => {
+  test.each(["arbeitnow:..", "arbeitnow:.x", "arbeitnow:-x", "arbeitnow:_x"])("parseJobAd từ chối %s", (id) => {
+    expect(parseJobAd({ ...sample(), id })).toBeNull();
+  });
+  it("vẫn nhận id thường", () => {
+    expect(parseJobAd({ ...sample(), id: "arbeitnow:ui-ux_86585.v2" })).not.toBeNull();
+  });
+});
+
+describe("dấu kết hợp chồng chất (Zalgo)", () => {
+  const zalgo = `x${"\u0301".repeat(500)}b`; // x không có chữ ghép sẵn với dấu này, nên NFC không gộp
+  it("gộp còn tối đa 3 dấu liên tiếp", () => {
+    expect(cleanText(zalgo, 1000)).toBe(`x${"\u0301".repeat(3)}b`);
+    expect(cleanLine(zalgo, 1000)).toBe(`x${"\u0301".repeat(3)}b`);
+  });
+  it("dấu tiếng Việt thường (1 đến 2 dấu) không đổi", () => {
+    expect(cleanText("Việt Nam, ệ, Hà Nội", 1000)).toBe("Việt Nam, ệ, Hà Nội");
+  });
+  it("parseJobAd từ chối chuỗi có hơn 3 dấu liên tiếp", () => {
+    expect(parseJobAd({ ...sample(), title: zalgo })).toBeNull();
+  });
+});
+
+describe("link được lưu ở dạng chuẩn", () => {
+  it("parseJobAd trả parsed.href", () => {
+    const ad = parseJobAd({ ...sample(), url: "https://WWW.Arbeitnow.com/a/./b" });
+    expect(ad?.url).toBe("https://www.arbeitnow.com/a/b");
   });
 });

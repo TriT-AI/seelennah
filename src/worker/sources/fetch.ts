@@ -85,7 +85,7 @@ export async function fetchSourceJson(
       await res.body.cancel().catch(() => {});
       return { error: "source_too_big" };
     }
-    const raw = await readCapped(res.body, opts.maxBytes);
+    const raw = await readCapped(res.body, opts.maxBytes, signal);
     if (raw === "too_big") return { error: "source_too_big" };
     try {
       return { json: JSON.parse(raw) as unknown };
