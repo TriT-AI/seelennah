@@ -6,7 +6,7 @@
 // hay JavaScript, và siêu dữ liệu chỉ có tiêu đề và tên (không `Producer`, không `Creator`, không ngày tạo).
 // Phông thiếu chữ thì NÉM LỖI thay vì in ô vuông; thư quá 1 trang hay CV quá 2 trang cũng ném lỗi thay vì cắt chữ.
 import { PDFDocument, type PDFFont, type PDFPage, rgb } from "pdf-lib";
-import fontkit, { create } from "@pdf-lib/fontkit";
+import fontkit from "@pdf-lib/fontkit";
 import type { CvDoc, LetterDoc } from "../../jobs/document";
 import { wrapText } from "../../jobs/wrap";
 import type { FontBytes } from "./fonts";
@@ -19,14 +19,14 @@ const INK = rgb(0.07, 0.07, 0.07);
 type Fonts = { regular: PDFFont; bold: PDFFont };
 
 /** Mọi chuỗi của tài liệu: dùng để kiểm phông có đủ chữ trước khi vẽ. */
-const lettersOf = (doc: LetterDoc | CvDoc): string[] =>
+export const textsOf = (doc: LetterDoc | CvDoc): string[] =>
   "recipient" in doc
     ? [...doc.sender, doc.returnLine, ...doc.recipient, doc.placeDate, doc.subject, doc.salutation, ...doc.paragraphs, doc.closing, doc.name, doc.title]
     : [doc.title, doc.name, ...doc.contact, doc.headline ?? "", doc.skillsHeading, ...doc.sections.flatMap((s) => [s.heading, ...s.rows.flatMap((r) => [r.dates, r.title, r.org, ...r.lines])]), ...doc.skills.flatMap((s) => [s.label, s.text])];
 
 /** Các ký tự phông không có (không lặp lại). Xuống dòng và tab không tính. */
 export async function missingChars(texts: string[], fonts: FontBytes): Promise<string[]> {
-  const regular = create(fonts.regular), bold = create(fonts.bold);
+  const regular = fontkit.create(fonts.regular), bold = fontkit.create(fonts.bold);
   const out = new Set<string>();
   for (const text of texts) {
     for (const ch of text) {
@@ -39,7 +39,7 @@ export async function missingChars(texts: string[], fonts: FontBytes): Promise<s
 }
 
 async function start(doc: LetterDoc | CvDoc, bytes: FontBytes): Promise<{ pdf: PDFDocument; fonts: Fonts }> {
-  if ((await missingChars(lettersOf(doc), bytes)).length > 0) throw new Error("missing_chars");
+  if ((await missingChars(textsOf(doc), bytes)).length > 0) throw new Error("missing_chars");
   const pdf = await PDFDocument.create({ updateMetadata: false }); // không tự ghi Producer, Creator, ngày
   pdf.registerFontkit(fontkit);
   pdf.setTitle(doc.title);

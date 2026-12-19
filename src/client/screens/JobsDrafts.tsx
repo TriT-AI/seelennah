@@ -7,6 +7,7 @@ import type { AiConfig, JobStore } from "../jobs";
 import type { Jobs } from "../useJobs";
 import { JobsAd } from "./JobsAd";
 import { JobsContact } from "./JobsContact";
+import { JobsExport } from "./JobsExport";
 import { JobsGuess } from "./JobsGuess";
 import { JobsProblem } from "./JobsProblem";
 import { JobsReview } from "./JobsReview";
@@ -43,13 +44,8 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
     if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
     if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
     return (
-      <main className="page jobs">
-        <Header title={draft.role || "Bản soạn"} onBack={back} />
-        <div className="stack">
-          <p>Bản soạn đã xem xong. Phần xuất file PDF và Word sẽ có ở bước kế tiếp.</p>
-          <button type="button" className="secondary" onClick={() => void jobs.run(() => jobs.saveDraft({ ...draft, reviewedAt: null, updatedAt: Date.now() }))}>Xem lại</button>
-        </div>
-      </main>
+      <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile}
+        onBack={back} onContact={() => setView({ k: "contact" })} onReview={() => void jobs.run(() => jobs.saveDraft({ ...draft, reviewedAt: null, updatedAt: Date.now() }))} />
     );
   }
 
