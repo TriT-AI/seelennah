@@ -294,7 +294,10 @@ test("đang đọc tin cũ mà có tin mới thì được báo", async () => {
   const top = (await reading.boundingBox())!.y;
   await say(an, "tin mới toanh");
   await expect(binh.getByRole("button", { name: "Tin mới ↓" })).toBeVisible();
-  expect((await reading.boundingBox())!.y).toBeCloseTo(top, 0); // tin mới chèn ở đáy không đẩy chỗ đang đọc đi
+  // Tin mới chèn ở đáy không đẩy chỗ đang đọc đi. Dung sai 1 px, không phải 0,5: app bù bằng scrollTop, mà trình duyệt làm tròn
+  // scrollTop theo điểm ảnh còn bố cục thì lẻ (dòng cao 67,28 px...), nên lệch dưới nửa điểm ảnh là chuyện thường. Một lần
+  // bù hỏng thì lệch cả chiều cao một tin (hàng chục px), vẫn bị bắt.
+  expect(Math.abs((await reading.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
   await binh.getByRole("button", { name: "Tin mới ↓" }).click();
   await expect(binh.getByText("tin mới toanh")).toBeInViewport();
   await expect(binh.getByRole("button", { name: "Tin mới ↓" })).toHaveCount(0);
