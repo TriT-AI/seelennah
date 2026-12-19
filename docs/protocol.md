@@ -181,7 +181,7 @@ Trả lời luôn `no-store`.
 - Server làm sạch trước khi đệm: bỏ thẻ HTML, giải mã thực thể một lần, bỏ ký tự điều khiển, đảo chiều và rộng 0, cắt độ dài. Tin sai khuôn bị bỏ từng tin.
 - Chữ của tin chỉ hiện dạng văn bản (không bao giờ là HTML). Sạch chữ để dễ đọc và để AI không nhận thẻ, không phải hàng rào chống XSS.
 - Link chỉ mở khi `https` và đúng host của nguồn, **kiểm lại ở máy** (không tin server). Mở với `rel="noopener noreferrer"` và `referrerPolicy="no-referrer"`.
-- Tin gửi cho AI (`POST /api/ai`) nằm trong khung `<ads>...</ads>`, mọi `<` đổi thành `‹`, để tin độc không giả được thẻ đóng. AI phải trả đúng khuôn JSON, máy kiểm lại.
+- Tin gửi cho AI (`POST /api/ai`) nằm trong khung `<ads>...</ads>`, mọi `<` và mọi ký tự nhìn giống nó (`＜`, `﹤`, `〈`, `‹`...) đổi thành `‹`, và các ký tự giống `>` (`＞`, `﹥`, `〉`, `›`...) thành `›`, để tin độc không giả được thẻ đóng (`＜/ads＞` chỉ có thể thành `‹/ads›`). Cùng luật áp cho khung `<cv>` của CV. Trong khung `<ads>` mỗi tin là một dòng JSON, nhãn `a1`…`a10` do ta đặt. AI phải trả đúng khuôn JSON, máy kiểm lại.
 
 ## Giới hạn đã biết
 
