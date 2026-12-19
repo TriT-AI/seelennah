@@ -6,6 +6,7 @@ import { type Me, api } from "../api";
 import { useAction } from "../useAction";
 import type { Vault } from "../vault";
 import { CodeInput, Form } from "./Welcome";
+import { push } from "../nav";
 
 type Props = { me: Me; saved: Vault | null; onDone: () => Promise<void>; onNewCode: (vault: Vault, code: string) => void };
 
@@ -52,7 +53,7 @@ export function UnlockScreen({ me, saved, onDone, onNewCode }: Props) {
       <PasskeyHelp error={cause} />
       <button type="submit" disabled={busy || !code.trim()}>Mở khóa</button>
       {faceIdOn(me) && <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await unlockWithFaceId(); await onDone(); })}>Mở bằng passkey</button>}
-      <button type="button" className="plain" onClick={() => setLost(true)}>Tôi không còn mã</button>
+      <button type="button" className="plain" onClick={() => push(() => setLost(true))}>Tôi không còn mã</button>
       <button type="button" className="plain" disabled={busy} onClick={() => run(async () => { await api("POST", "/auth/logout"); await onDone(); })}>Đăng xuất</button>
     </Form>
   );

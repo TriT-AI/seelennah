@@ -11,6 +11,7 @@ Mục trong Đã duyệt có thể do task Nghiên cứu viết sau khi đọc w
 
 ## Khung bước
 
+0. **PR của mình bị 🔧 thì sửa PR đó trước.** Tìm PR Cải thiện đang mở có comment mới nhất của Duyệt PR bắt đầu bằng `🔧 Cần sửa` mà chưa có commit nào sau comment đó. Nếu có: checkout nhánh của PR, sửa đúng các điểm trong comment (đó là gợi ý, bạn được chọn cách khác nếu giải thích được), chạy lại test và phép đo, đẩy lên **cùng nhánh**, comment trả lời từng điểm, rồi dừng. Đây là việc của lần chạy hôm nay, không mở PR mới.
 1. **Tránh chất đống PR.** Xem PR đang mở (`gh pr list --state open` nếu có `gh`; nếu không thì `git ls-remote origin 'refs/heads/claude/cai-thien-*'`, đối chiếu với `git branch -r --merged origin/main`). Còn PR Cải thiện chưa được merge hoặc đóng thì **dừng**. Không xác định được (không có `gh`, nhánh cũ không rõ trạng thái) thì cứ làm tiếp. Khi dừng, kết thúc bằng một dòng: "Cải thiện <ngày>: còn PR chờ review, bỏ qua."
 2. **Chọn việc**, theo thứ tự:
    1. Mục đầu tiên trong phần **Đã duyệt** của `docs/tu-dong/backlog.md` mà còn `[ ]`.
@@ -44,6 +45,7 @@ Việc giao diện phải có con số trước và sau, giống việc hiệu n
 - **Không phá:** nút vẫn cao ít nhất 44 px, chữ ô nhập vẫn 16 px, `e2e/layout.spec.ts` vẫn xanh.
 - **Chạy e2e trên cloud:** mỗi lần chạy là một máy mới, trình duyệt lần trước đã cài không còn. Luôn chạy `npx playwright install chromium` trước (khoảng 20 giây). Không cài được thì dùng Chromium có sẵn bằng `executablePath` (tìm bằng `find /opt/pw-browsers -name chrome -type f`), và ghi rõ đã dùng bản nào.
 - **Khoảng trống lớn mà không phải cuộn vẫn là vấn đề.** Đừng đánh `[-]` một mục UI chỉ vì màn đã vừa. So số đo với ngưỡng ghi trong mục backlog.
+- **Đạt con số mà không đạt ý thì chưa xong.** Kéo giãn khung rỗng, đệm thêm padding hay đổi cách đo để lọt ngưỡng đều là gian lận chỉ số. Nếu chỉ đạt ngưỡng được bằng cách đó, đừng đẩy code: báo lại bằng số đo và hỏi chủ dự án, như PR #42 đã làm.
 
 ## Chỗ được sáng tạo
 

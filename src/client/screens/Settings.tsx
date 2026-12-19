@@ -10,6 +10,7 @@ import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
 import { LocationConsent, type LocationSharing } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
+import { push } from "../nav";
 
 type Props = {
   vault: Vault; me: Me; reload: () => Promise<void>; onBack: () => void; onNewCode: (vault: Vault, code: string) => void;
@@ -101,7 +102,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
         )}
         <section className="rows">
           <h2>{vault.name}</h2>
-          <button type="button" className="row" aria-label="Đổi tên gọi" onClick={() => setName(vault.name)}><Icon name="pen" />Tên gọi<Icon name="next" /></button>
+          <button type="button" className="row" aria-label="Đổi tên gọi" onClick={() => push(() => setName(vault.name))}><Icon name="pen" />Tên gọi<Icon name="next" /></button>
           {pushOn
             ? <button type="button" className="row" aria-label="Tắt thông báo" disabled={busy} onClick={() => run(async () => { await turnOffPush(); setPushOn(false); })}><Icon name="bell" />Thông báo<span className="switch switch--on" /></button>
             : <button type="button" className="row" aria-label="Bật thông báo" disabled={busy} onClick={() => run(async () => { await enablePush(); setPushOn(true); })}><Icon name="bell" />Thông báo<span className="switch" /></button>}
@@ -117,7 +118,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           {faceIdOn(me)
             ? <p className="row"><Icon name="check" />Passkey đọc được tin ở máy mới.</p>
             : <button type="button" className="row" onClick={() => setAskFaceId(true)}><Icon name="face" />Đọc tin ở máy mới bằng passkey</button>}
-          <button type="button" className="row" onClick={() => setFaceId("code")}><Icon name="face" />Đặt lại passkey</button>
+          <button type="button" className="row" onClick={() => push(() => setFaceId("code"))}><Icon name="face" />Đặt lại passkey</button>
           <button type="button" className="row" onClick={() => setAsk({
             title: "Đăng xuất?",
             text: `Khóa giải mã trên máy này sẽ bị xóa. Lần sau, bạn cần ${faceIdOn(me) ? "passkey hoặc mã khôi phục" : "mã khôi phục"} để đọc lại tin nhắn. Tiến độ học trên máy này cũng mất.`,
