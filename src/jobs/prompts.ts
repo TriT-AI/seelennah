@@ -5,6 +5,7 @@
 //  2. Chữ AI trả về cũng KHÔNG đáng tin: chỉ nhận khi khớp đúng khuôn (trường lạ, quá dài là bỏ).
 // Không hàm nào nhận hay trả khóa AI: việc gọi mạng nằm ở nơi khác.
 // Thuần logic: không đụng DOM, mạng hay React (worker cũng import file này).
+import { boundedText, clip, defang, firstValid, isPlainObject } from "./frame";
 import { type LeanProfile, MAX_ITEM, MAX_REGIONS, MAX_SKILLS, MAX_TITLES, parseLeanProfile } from "./profile";
 
 export type Message = { role: "system" | "user" | "assistant"; content: string };
@@ -19,17 +20,6 @@ const MAX_QUESTION = 300;
 const MAX_ANSWER = 2000;
 
 // ---------- Dựng lời nhắn ----------
-
-// MỌI dấu "<" trong chữ không đáng tin bị đổi thành "‹" (U+2039). Không cố nhận diện "thẻ cv" bằng regex:
-// biến thể có ký tự rộng 0, "<\/cv>", chữ hoa, khoảng trắng... đều thành vô hại vì không còn "<" nào để tạo thẻ.
-// Chỉ khung do chính ta dựng (<cv>, <profile>) mới có "<" thật.
-const defang = (text: string) => text.replaceAll("<", "\u2039");
-
-// Cắt theo đơn vị UTF-16 nhưng không để lại nửa ký tự (cặp thay thế bị cắt đôi).
-const clip = (text: string, max: number) => {
-  const cut = text.slice(0, max);
-  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
-};
 
 const clipCv = (cv: string) => clip(cv, MAX_CV);
 
@@ -131,66 +121,10 @@ export const questionMessages = (cv: string, profile: LeanProfile, qa: Qa[]): Me
 
 // ---------- Đọc câu trả lời ----------
 
-const MAX_REPLY = 100_000; // trả lời dài hơn thế chắc chắn không phải JSON ta cần
-const MAX_STARTS = 50; // chặn chuỗi toàn "{" bắt ta quét O(n²)
-
-// Trả vị trí dấu } đóng khối bắt đầu ở `start`, hoặc -1. Biết chuỗi "…" và dấu \ thoát, nên { } trong chuỗi không đếm.
-const closing = (text: string, start: number): number => {
-  let depth = 0;
-  let inString = false;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (inString) {
-      if (ch === "\\") i++;
-      else if (ch === '"') inString = false;
-    } else if (ch === '"') inString = true;
-    else if (ch === "{") depth++;
-    else if (ch === "}" && --depth === 0) return i;
-  }
-  return -1;
-};
-
-// Thử từng khối {…} cân đối ở cấp ngoài theo thứ tự, nhận khối đầu tiên qua được `check`.
-// Chịu được chữ dẫn, hàng rào ```json, và cả chữ có dấu { lẻ. Chỉ dùng JSON.parse, không eval.
-const firstValid = <T>(text: string, check: (value: unknown) => T | null): T | null => {
-  if (text.length > MAX_REPLY) return null;
-  let from = 0;
-  for (let tried = 0; tried < MAX_STARTS; tried++) {
-    const start = text.indexOf("{", from);
-    if (start < 0) return null;
-    const end = closing(text, start);
-    if (end < 0) {
-      from = start + 1;
-      continue;
-    }
-    try {
-      const result = check(JSON.parse(text.slice(start, end + 1)));
-      if (result) return result;
-    } catch {
-      // không phải JSON hợp lệ: thử khối kế
-    }
-    from = end + 1;
-  }
-  return null;
-};
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-};
-
-const text = (value: unknown, max: number): string | null => {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  const size = Array.from(trimmed).length;
-  return size >= 1 && size <= max ? trimmed : null;
-};
-
 const checkAnalysis = (value: unknown): Analysis | null => {
   if (!isPlainObject(value)) return null;
   if (Object.keys(value).some((key) => key !== "summary" && key !== "profile")) return null;
-  const summary = text(value.summary, MAX_SUMMARY);
+  const summary = boundedText(value.summary, MAX_SUMMARY);
   const profile = parseLeanProfile(value.profile);
   return summary && profile ? { summary, profile } : null;
 };
@@ -201,7 +135,7 @@ const checkTurn = (value: unknown): Turn | null => {
   if (keys.length !== 1) return null;
   if (keys[0] === "done") return value.done === true ? { done: true } : null;
   if (keys[0] === "question") {
-    const question = text(value.question, MAX_QUESTION);
+    const question = boundedText(value.question, MAX_QUESTION);
     return question ? { question } : null;
   }
   return null;

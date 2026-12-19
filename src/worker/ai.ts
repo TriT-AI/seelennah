@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { AI_MAX_CONTENT, AI_MAX_MESSAGES, AI_MAX_TOTAL } from "../jobs/limits";
 import type { Message } from "../jobs/prompts";
 import { isObject, matches, readBody } from "./input";
 import { aiLimit } from "./security";
@@ -106,22 +107,19 @@ async function readCapped(body: ReadableStream<Uint8Array> | null, max: number):
 }
 
 const ROLES = new Set(["system", "user", "assistant"]);
-const MAX_MESSAGES = 20;
-const MAX_CONTENT = 40_000;
-const MAX_TOTAL = 60_000;
 
 /** Chỉ giữ `role` và `content`: trường lạ (tool_calls, name...) không được chuyển đi. */
 function parseMessages(value: unknown): Message[] | null {
-  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_MESSAGES) return null;
+  if (!Array.isArray(value) || value.length < 1 || value.length > AI_MAX_MESSAGES) return null;
   const out: Message[] = [];
   let total = 0;
   for (const m of value) {
     if (!isObject(m) || typeof m.role !== "string" || !ROLES.has(m.role) || typeof m.content !== "string") return null;
-    if (m.content.length > MAX_CONTENT) return null;
+    if (m.content.length > AI_MAX_CONTENT) return null;
     total += m.content.length;
     out.push({ role: m.role as Message["role"], content: m.content });
   }
-  return total <= MAX_TOTAL ? out : null;
+  return total <= AI_MAX_TOTAL ? out : null;
 }
 
 export const ai = new Hono<AppEnv>()
