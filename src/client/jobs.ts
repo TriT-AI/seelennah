@@ -263,7 +263,10 @@ const indexOf = (state: Known): DraftIndex => state.store.data.drafts ?? { v: 1,
  * thì bản soạn vẫn nằm trên server, không mất; ghi lại sau khi tải lại là đủ.
  * Không gọi mạng khi: đủ MAX_DRAFTS bản, bản này hay mục lục không đọc được, hoặc đang chờ tải lại sau `stale`.
  */
-export async function saveDraft(userId: string, draft: Draft): Promise<void> {
+export async function saveDraft(userId: string, draft: Draft): Promise<JobStore> {
+  // Bản mà parseDraft từ chối (quá trần byte của một phần, thiếu chữ...) sẽ mở lại thành "không đọc được" và không bao giờ
+  // ghi đè được nữa. Nên không bao giờ ghi bản như vậy: báo ngay, không gọi mạng.
+  if (!parseDraft(JSON.parse(JSON.stringify(draft)))) throw userError("Bản soạn quá dài hoặc có chỗ chưa hợp lệ, nên chưa lưu được. Rút gọn rồi thử lại.");
   const key = await getKey();
   const state = await stateOf(userId, key);
   const name = draftName(draft.id);
@@ -279,10 +282,11 @@ export async function saveDraft(userId: string, draft: Draft): Promise<void> {
   state.store.data.drafts = next;
   state.store.drafts[draft.id] = structuredClone(draft);
   state.store.missingDrafts = state.store.missingDrafts.filter((id) => id !== draft.id);
+  return copy(state.store);
 }
 
 /** Chỉ bỏ mục khỏi mục lục (cho bản mà server không còn ô). Không đụng ô bản soạn. */
-export async function forgetDraft(userId: string, id: string): Promise<void> {
+export async function forgetDraft(userId: string, id: string): Promise<JobStore> {
   const key = await getKey();
   const state = await stateOf(userId, key);
   guard(userId, state, "drafts");
@@ -291,6 +295,7 @@ export async function forgetDraft(userId: string, id: string): Promise<void> {
   state.store.data.drafts = next;
   state.store.missingDrafts = state.store.missingDrafts.filter((x) => x !== id);
   delete state.store.drafts[id];
+  return copy(state.store);
 }
 
 /**
@@ -298,7 +303,7 @@ export async function forgetDraft(userId: string, id: string): Promise<void> {
  * lục không đổi và bản soạn còn nguyên. Nếu xóa ô được mà ghi mục lục hỏng thì lần tải sau báo "không còn trên server" và
  * người dùng bỏ khỏi danh sách (forgetDraft); chỗ trong 32 ô đã được trả.
  */
-export async function deleteDraft(userId: string, id: string): Promise<void> {
+export async function deleteDraft(userId: string, id: string): Promise<JobStore> {
   const key = await getKey();
   const state = await stateOf(userId, key);
   const name = draftName(id);
@@ -319,6 +324,7 @@ export async function deleteDraft(userId: string, id: string): Promise<void> {
   await writeSlot(userId, key, "drafts", next);
   state.store.data.drafts = next;
   delete state.store.drafts[id];
+  return copy(state.store);
 }
 
 /** Xóa mọi ô của mình trên server. */

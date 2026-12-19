@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type JobData, type JobStore, loadJobs, saveJob, wipeJobs } from "./jobs";
+import type { Draft } from "../jobs/draft";
+import { deleteDraft, forgetDraft, type JobData, type JobStore, loadJobs, saveDraft, saveJob, wipeJobs } from "./jobs";
 import { STALE_NOTE } from "./jobsFlow";
 import { freshAfterStale } from "./jobsStale";
 import { errorText } from "./errors";
@@ -18,6 +19,11 @@ export type Jobs = {
   /** Chạy một việc (gọi AI, lưu...). Đang có việc khác chạy thì bỏ qua: không bấm đúp được. */
   run: (action: () => Promise<unknown>) => Promise<void>;
   save: <K extends keyof JobData>(name: K, value: Exclude<JobData[K], undefined>) => Promise<void>;
+  /** Lưu một bản soạn (ô bản soạn rồi mục lục). Xử lý `stale` như `save`. */
+  saveDraft: (draft: Draft) => Promise<void>;
+  deleteDraft: (id: string) => Promise<void>;
+  /** Bỏ khỏi mục lục một bản mà server không còn ô. */
+  forgetDraft: (id: string) => Promise<void>;
   wipe: () => Promise<void>;
   reload: () => void;
 };
@@ -52,25 +58,51 @@ export function useJobs(userId: string): Jobs {
     }
   };
 
+  // Gặp `stale` thì thay bản đang hiện bằng bản của máy kia; lỗi khác chỉ ném tiếp.
+  const onStale = useCallback(
+    async (e: unknown) => {
+      const fresh = await freshAfterStale(userId, e);
+      if (fresh) {
+        setStore(fresh);
+        setRevision((r) => r + 1);
+        staleError.current = e;
+        setStale(true);
+      }
+    },
+    [userId],
+  );
+
   const save = useCallback(
     async <K extends keyof JobData>(name: K, value: Exclude<JobData[K], undefined>) => {
       try {
         await saveJob(userId, name, value);
       } catch (e) {
-        const fresh = await freshAfterStale(userId, e);
-        if (fresh) {
-          setStore(fresh);
-          setRevision((r) => r + 1);
-          staleError.current = e;
-          setStale(true);
-        }
+        await onStale(e);
         throw e;
       }
       setStale(false);
       setStore((current) => (current ? { ...current, data: { ...current.data, [name]: value } } : current));
     },
-    [userId],
+    [userId, onStale],
   );
+
+  /** Thao tác bản soạn trả về bản dữ liệu mới; cùng cách xử lý `stale` như `save`. */
+  const mutate = useCallback(
+    async (op: () => Promise<JobStore>) => {
+      try {
+        const next = await op();
+        setStale(false);
+        setStore(next);
+      } catch (e) {
+        await onStale(e);
+        throw e;
+      }
+    },
+    [onStale],
+  );
+  const saveDraftBound = useCallback((draft: Draft) => mutate(() => saveDraft(userId, draft)), [userId, mutate]);
+  const deleteDraftBound = useCallback((id: string) => mutate(() => deleteDraft(userId, id)), [userId, mutate]);
+  const forgetDraftBound = useCallback((id: string) => mutate(() => forgetDraft(userId, id)), [userId, mutate]);
 
   const wipe = useCallback(async () => {
     await wipeJobs();
@@ -78,5 +110,5 @@ export function useJobs(userId: string): Jobs {
     setStore({ data: {}, unreadable: [], drafts: {}, unreadableDrafts: [], missingDrafts: [] });
   }, []);
 
-  return { store, loadError, busy: action.busy, error: action.cause !== null && action.cause === staleError.current ? null : action.error, notice: stale ? STALE_NOTE : null, revision, run, save, wipe, reload };
+  return { store, loadError, busy: action.busy, error: action.cause !== null && action.cause === staleError.current ? null : action.error, notice: stale ? STALE_NOTE : null, revision, run, save, saveDraft: saveDraftBound, deleteDraft: deleteDraftBound, forgetDraft: forgetDraftBound, wipe, reload };
 }

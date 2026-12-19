@@ -1,0 +1,204 @@
+import { describe, expect, test } from "vitest";
+import {
+  adState, addHypothesis, draftStep, LANG_LABEL, newDraft, setHypothesis, setLang, setStory, withReading,
+} from "../../src/client/draftFlow";
+import { MAX_HYPOTHESES, parseDraft, type Draft } from "../../src/jobs/draft";
+import { SKIPPED } from "../../src/jobs/prompts";
+import { type Lang, WRITING } from "../../src/jobs/writing";
+import { sampleCv, sampleDraft, sampleLetter } from "./jobs/sample";
+
+const QA = [{ q: "a", a: "x" }, { q: "b", a: SKIPPED }, { q: "c", a: "z" }];
+const reading = () => sampleDraft().reading!;
+const full = (patch: Partial<Draft> = {}): Draft => ({ ...sampleDraft(), hypotheses: [{ text: "h", status: "confirmed", byUser: false }], story: 0, reviewedAt: 5, ...patch });
+
+describe("draftStep", () => {
+  test("từng tổ hợp", () => {
+    expect(draftStep(newDraft("tin", "", 1), QA)).toBe("ad");
+    expect(draftStep(full({ hypotheses: [{ text: "h", status: "open", byUser: false }] }), QA)).toBe("guess");
+    expect(draftStep(full({ story: null }), QA)).toBe("story");
+    expect(draftStep(full({ letter: null }), QA)).toBe("write");
+    expect(draftStep(full({ cv: null }), QA)).toBe("write");
+    expect(draftStep(full({ reviewedAt: null }), QA)).toBe("review");
+    expect(draftStep(full(), QA)).toBe("export");
+  });
+  test("Review Focus 3: story trỏ ra ngoài qa hoặc vào câu SKIPPED thì quay về bước chọn chuyện", () => {
+    expect(draftStep(full({ story: 4 }), QA)).toBe("story");
+    expect(draftStep(full({ story: 3 }), QA)).toBe("story");
+    expect(draftStep(full({ story: 1 }), QA)).toBe("story");
+    expect(draftStep(full({ story: -1 }), QA)).toBe("story");
+    expect(draftStep(full({ story: 2 }), QA)).toBe("export");
+  });
+});
+
+describe("newDraft / withReading / setLang", () => {
+  test("newDraft cho market de, id hợp lệ, và qua được parseDraft", () => {
+    const d = newDraft("Wir suchen\r\nDev\tx", "Über uns", 123);
+    expect(d.market).toBe("de");
+    expect(d.lang).toBe("de");
+    expect(d.ad).toBe("Wir suchen\nDev x");
+    expect(parseDraft(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    expect(newDraft("a", "", 1).id).not.toBe(newDraft("a", "", 1).id);
+  });
+  test("withReading: giả thuyết thành open, role và company điền sẵn, lang theo AI", () => {
+    const d = withReading(newDraft("x", "", 1), { ...reading(), lang: "en" });
+    expect(d.hypotheses.map((h) => [h.status, h.byUser])).toEqual([["open", false], ["open", false]]);
+    expect([d.role, d.company, d.lang]).toEqual(["Backend-Entwickler", "Beispiel GmbH", "en"]);
+    expect(withReading(newDraft("x", "", 1), { ...reading(), lang: "other" }).lang).toBe("de");
+    expect(parseDraft(JSON.parse(JSON.stringify(d)))).toEqual(d);
+  });
+  test("setLang chỉ nhận de/en; đổi sang ngôn ngữ hợp lệ thì xóa thư, CV, reviewedAt", () => {
+    const d = full();
+    expect(setLang(d, "fr" as Lang)).toBe(d);
+    expect(setLang(d, "__proto__" as Lang)).toBe(d);
+    const en = setLang(d, "en");
+    expect([en.lang, en.letter, en.cv, en.reviewedAt]).toEqual(["en", null, null, null]);
+    expect(setLang(d, "de")).toBe(d); // không đổi gì thì giữ nguyên bản
+  });
+  test("setStory xóa thư (viết theo chuyện cũ) và reviewedAt", () => {
+    const d = setStory(full(), 2, 9);
+    expect([d.story, d.letter, d.reviewedAt, d.updatedAt]).toEqual([2, null, null, 9]);
+    expect(d.cv).not.toBeNull();
+  });
+});
+
+describe("giả thuyết", () => {
+  test("setHypothesis, addHypothesis; thêm tới lần thứ 6 thì không thêm", () => {
+    let d = full({ hypotheses: [{ text: "a", status: "open", byUser: false }] });
+    d = setHypothesis(d, 0, { status: "confirmed" }, 7);
+    expect(d.hypotheses[0]!.status).toBe("confirmed");
+    expect(d.updatedAt).toBe(7);
+    expect(setHypothesis(d, 5, { status: "dropped" })).toBe(d);
+    for (let i = 0; i < 8; i++) d = addHypothesis(d, `mine ${i}`);
+    expect(d.hypotheses).toHaveLength(MAX_HYPOTHESES);
+    expect(d.hypotheses.at(-1)).toEqual({ text: "mine 3", status: "confirmed", byUser: true });
+  });
+  test("addHypothesis bỏ chữ rỗng và cắt chữ quá dài", () => {
+    const d = full({ hypotheses: [] });
+    expect(addHypothesis(d, "   ")).toBe(d);
+    expect(addHypothesis(d, "a".repeat(400)).hypotheses[0]!.text).toHaveLength(300);
+  });
+  test("không cho giả thuyết vượt trần byte hay rỗng (bản lưu sẽ thành 'không đọc được')", () => {
+    const heavy = Array.from({ length: 3 }, () => ({ text: "ệ".repeat(300), status: "confirmed" as const, byUser: true }));
+    const d = full({ hypotheses: heavy });
+    expect(addHypothesis(d, "ệ".repeat(300))).toBe(d);
+    const e = full();
+    expect(setHypothesis(e, 0, { text: "   " })).toBe(e);
+  });
+  test("mọi hàm sửa đặt reviewedAt null", () => {
+    const d = full();
+    for (const next of [setHypothesis(d, 0, { text: "x" }), addHypothesis(d, "y"), setLang(d, "en"), setStory(d, 2), withReading(d, reading())]) expect(next.reviewedAt).toBeNull();
+  });
+});
+
+describe("adState", () => {
+  test("9.000 byte nhận; 9.001 byte (chữ có dấu) không", () => {
+    expect(adState("a".repeat(9000)).canRead).toBe(true);
+    expect(adState("ệ".repeat(3000)).canRead).toBe(true);
+    const over = adState("ệ".repeat(3000) + "a");
+    expect(over.canRead).toBe(false);
+    expect(over.problem).toMatch(/dài/);
+    expect(over.bytes).toBe(9001);
+  });
+  test("chỉ khoảng trắng không đọc được", () => {
+    expect(adState("   \n ").canRead).toBe(false);
+  });
+});
+
+test("LANG_LABEL có đủ mọi ngôn ngữ của WRITING", () => {
+  expect(Object.keys(LANG_LABEL).sort()).toEqual(Object.keys(WRITING).sort());
+  expect(LANG_LABEL.de).toBe("Tiếng Đức");
+});
+
+test("bản mẫu dùng cho các test khác vẫn hợp lệ", () => {
+  expect(parseDraft(JSON.parse(JSON.stringify({ ...sampleDraft(), letter: sampleLetter(), cv: sampleCv() })))).not.toBeNull();
+});
+
+// ---------- Màn viết và xem lại ----------
+import { blankCv, blankLetter, editCvField, editParagraph, markReviewed, RULE_TEXT, segments, SOURCE_LABEL } from "../../src/client/draftFlow";
+import { exportBlockers } from "../../src/jobs/drafting";
+import type { Issue } from "../../src/jobs/lint";
+import { corpusOf } from "../../src/jobs/truth";
+import type { WriteInput } from "../../src/jobs/writePrompts";
+
+describe("segments", () => {
+  const issue = (position: number, text: string): Issue => ({ rule: "dash", field: "paragraphs.0", position, text });
+  test("nối các mảnh lại đúng bằng text", () => {
+    const text = "Ich — habe 🙂 viel";
+    const parts = segments(text, [issue(4, "—"), issue(11, "🙂")]);
+    expect(parts.map((p) => p.text).join("")).toBe(text);
+    expect(parts.filter((p) => p.issue).map((p) => p.text)).toEqual(["—", "🙂"]);
+  });
+  test("hai lỗi chồng nhau thì gộp thành một mảnh", () => {
+    const parts = segments("abcdefgh", [issue(1, "bcd"), issue(3, "def")]);
+    expect(parts.map((p) => p.text)).toEqual(["a", "bcdef", "gh"]);
+    expect(parts.filter((p) => p.issue)).toHaveLength(1);
+  });
+  test("lỗi không có độ rộng (length, unsourced) hoặc ngoài chuỗi bị bỏ qua", () => {
+    expect(segments("abc", [{ rule: "length", field: "paragraphs", position: 0, text: "" }, issue(10, "x")])).toEqual([{ text: "abc", issue: null }]);
+    expect(segments("", [])).toEqual([]);
+  });
+  test("chữ có thẻ HTML ra một mảnh text y nguyên (React tự thoát khi vẽ)", () => {
+    expect(segments("<script>alert(1)</script>", [])).toEqual([{ text: "<script>alert(1)</script>", issue: null }]);
+  });
+});
+
+describe("sửa tay", () => {
+  const input = (d: Draft): WriteInput => ({
+    cv: "Nordpay GmbH 2021", qa: QA, draft: d,
+    profile: { titles: [], skills: [], regions: [], languages: {}, seniority: "mid", contract: [], remote: "no", workAuth: "unknown" },
+  });
+  test("editParagraph đổi nguồn thành user và xóa reviewedAt; sau đó số của đoạn đó không còn chặn xuất", () => {
+    const l = sampleLetter();
+    l.paragraphs[1] = { ...l.paragraphs[1]!, text: "Bei 40 Prozent.", source: { from: "ai" } };
+    const d = full({ letter: l, cv: sampleCv(), reviewedAt: 5 });
+    const contact = { name: "A", street: "", city: "", email: "", phone: "" };
+    const draftReviewed = { ...d };
+    expect(exportBlockers(draftReviewed, contact, input(d), "letter").some((b) => b.includes("40"))).toBe(true);
+    const e = editParagraph(d, 1, "Bei 40 Prozent.", 99);
+    expect(e.letter!.paragraphs[1]!.source).toEqual({ from: "user" });
+    expect(e.reviewedAt).toBeNull();
+    expect(e.updatedAt).toBe(99);
+    expect(exportBlockers({ ...e, reviewedAt: 1 }, contact, input(e), "letter").some((b) => b.includes("40"))).toBe(false);
+  });
+  test("editParagraph bỏ qua chỉ số sai, cắt đoạn quá 900 ký tự, bỏ ký tự điều khiển", () => {
+    const d = full({ letter: sampleLetter() });
+    expect(editParagraph(d, 9, "x")).toBe(d);
+    expect(editParagraph({ ...d, letter: null }, 0, "x").letter).toBeNull();
+    expect(editParagraph(d, 0, "a".repeat(1000)).letter!.paragraphs[0]!.text).toHaveLength(900);
+    expect(editParagraph(d, 0, "a\u0000b\tc").letter!.paragraphs[0]!.text).toBe("ab c");
+  });
+  test("editParagraph cho phép xóa hết chữ (bản lưu vẫn mở lại được)", () => {
+    const e = editParagraph(full({ letter: sampleLetter() }), 2, "");
+    expect(parseDraft(JSON.parse(JSON.stringify(e)))).not.toBeNull();
+  });
+  test("editCvField: headline, câu thành tích, kỹ năng, tiêu đề mục; nguồn thành user", () => {
+    let d = full({ cv: sampleCv() });
+    d = editCvField(d, "headline", "Neu");
+    d = editCvField(d, "experience.0.items.0", "Ein Satz.");
+    d = editCvField(d, "skills.0.text", "Go");
+    d = editCvField(d, "education.0.org", "Uni");
+    expect(d.cv!.headline).toEqual({ text: "Neu", source: { from: "user" } });
+    expect(d.cv!.experience[0]!.items[0]).toEqual({ text: "Ein Satz.", source: { from: "user" } });
+    expect(d.cv!.skills[0]).toMatchObject({ text: "Go", source: { from: "user" } });
+    expect(d.cv!.education[0]).toMatchObject({ org: "Uni", source: { from: "user" } });
+    expect(d.reviewedAt).toBeNull();
+    expect(parseDraft(JSON.parse(JSON.stringify(d)))).not.toBeNull();
+  });
+  test("editCvField bỏ qua field lạ hay chỉ số sai", () => {
+    const d = full({ cv: sampleCv() });
+    for (const field of ["photo", "experience.9.items.0", "experience.0.items.9", "skills.9.text", "experience.0.from", "__proto__.x", ""]) expect(editCvField(d, field, "x")).toBe(d);
+  });
+  test("markReviewed đặt reviewedAt; blankLetter và blankCv qua được parseDraft", () => {
+    expect(markReviewed(full({ reviewedAt: null }), 77).reviewedAt).toBe(77);
+    const d = { ...full(), letter: blankLetter("warm"), cv: blankCv() };
+    expect(parseDraft(JSON.parse(JSON.stringify(d)))).not.toBeNull();
+    expect(blankLetter("personal").warmth).toBe("personal");
+  });
+});
+
+test("RULE_TEXT và SOURCE_LABEL có đủ khóa", () => {
+  expect(Object.keys(RULE_TEXT)).toHaveLength(17);
+  expect(Object.values(RULE_TEXT).every((t) => t.length > 5)).toBe(true);
+  expect(SOURCE_LABEL).toEqual({ cv: "Từ CV", answer: "Từ câu trả lời", ad: "Từ tin tuyển dụng", ai: "AI viết thêm", user: "Bạn viết" });
+  expect(corpusOf("", [], "", "").cv).toBe("");
+});

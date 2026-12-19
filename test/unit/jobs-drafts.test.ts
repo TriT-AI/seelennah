@@ -244,3 +244,12 @@ test("bản soạn đổi chỗ sau khi đã thấy version cao hơn (bản cũ 
   const store = await a.loadJobs("u1");
   expect(store.unreadableDrafts).toEqual([ID_A]);
 });
+
+test("bản soạn mà parseDraft sẽ từ chối (ví dụ đoạn thư quá 900 ký tự) không bao giờ được ghi: báo lỗi, không gọi mạng", async () => {
+  const a = await openApp();
+  const bad = draft(ID_A);
+  bad.letter!.paragraphs[0]!.text = "a".repeat(901);
+  fake.calls.length = 0;
+  await expect(a.saveDraft("u1", bad)).rejects.toMatchObject({ name: "UserError" });
+  expect(fake.calls).toEqual([]);
+});

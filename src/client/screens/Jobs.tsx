@@ -8,11 +8,12 @@ import { type Jobs, useJobs } from "../useJobs";
 import { JobsAi } from "./JobsAi";
 import { JobsAsk } from "./JobsAsk";
 import { JobsCv } from "./JobsCv";
+import { JobsDrafts } from "./JobsDrafts";
 import { JobsProfile } from "./JobsProfile";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Mode = "ai" | "cv" | "analyze" | "profile" | "ask";
+type Mode = "ai" | "cv" | "analyze" | "profile" | "ask" | "drafts";
 type Props = { userId: string; onBack: () => void };
 
 const WIPE_TEXT = "AI, token, CV, hồ sơ và các câu trả lời bị xóa khỏi server và khỏi máy này. Không khôi phục được.";
@@ -82,6 +83,7 @@ export function JobsScreen({ userId, onBack }: Props) {
   }
   if (view === "profile") return <JobsProfile jobs={jobs} ai={data.ai} cv={data.cv} existing={data.profile} onBack={back} onDone={done} />;
   if (view === "ask") return <JobsAsk jobs={jobs} ai={data.ai} cv={data.cv} profile={data.profile} answers={data.answers} onBack={back} onDone={done} onChangeAi={changeAi} />;
+  if (view === "drafts") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={back} />;
   return (
     <Overview jobs={jobs} info={info} profile={data.profile} count={data.answers?.qa.length ?? 0} onBack={onBack} onMode={setMode}
       onWipe={() => askWipe(WIPE_TEXT)} />
@@ -122,7 +124,8 @@ function Overview({ jobs, info, profile, count, onBack, onMode, onWipe }: { jobs
         {info && <p className="note" role="status">{info}</p>}
         <JobsProblem jobs={jobs} />
         <div className="actions">
-          <button type="button" onClick={() => onMode("profile")}>Sửa hồ sơ</button>
+          <button type="button" onClick={() => onMode("drafts")}>Soạn hồ sơ ứng tuyển</button>
+          <button type="button" className="secondary" onClick={() => onMode("profile")}>Sửa hồ sơ</button>
           <button type="button" className="secondary" onClick={() => onMode("cv")}>Sửa CV</button>
           {count < MAX_QUESTIONS && <button type="button" className="secondary" onClick={() => onMode("ask")}>Hỏi thêm</button>}
           <button type="button" className="secondary" onClick={() => onMode("ai")}>Đổi AI</button>

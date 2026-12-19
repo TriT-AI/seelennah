@@ -1,0 +1,189 @@
+// Logic thuần của các màn soạn hồ sơ: bước kế tiếp, tạo và sửa bản soạn, đếm byte tin tuyển dụng.
+// Không import React hay gọi mạng, để test chạy được trong Node. Mọi hàm sửa trả BẢN MỚI (không đổi bản cũ),
+// đặt `updatedAt` mới và `reviewedAt: null`: sửa bất cứ gì thì phải xem lại trước khi xuất.
+import {
+  type AdReading, type Draft, type Hypothesis, MAX_AD_BYTES, MAX_HYPOTHESES, MAX_HYPOTHESES_BYTES, MAX_HYPOTHESIS, newDraftId, textBytes, tidy,
+} from "../jobs/draft";
+import { clip, jsonBytes } from "../jobs/frame";
+import type { CvBody, Letter, SourceKind, Warmth } from "../jobs/draft";
+import type { Issue, RuleId } from "../jobs/lint";
+import { type Qa, SKIPPED } from "../jobs/prompts";
+import { isLang, type Lang } from "../jobs/writing";
+
+export type DraftStep = "ad" | "guess" | "story" | "write" | "review" | "export";
+
+/** Chữ giao diện tiếng Việt (không phải luật viết). */
+export const LANG_LABEL: Record<Lang, string> = { de: "Tiếng Đức", en: "Tiếng Anh" };
+
+/** `story` phải trỏ vào một câu trả lời có thật và không phải "(bỏ qua)": CV hay câu trả lời có thể đã đổi sau khi chọn. */
+export const storyValid = (d: Draft, qa: Qa[]): boolean => d.story !== null && Number.isInteger(d.story) && d.story >= 0 && d.story < qa.length && qa[d.story]!.a !== SKIPPED;
+
+export function draftStep(d: Draft, qa: Qa[]): DraftStep {
+  if (!d.reading) return "ad";
+  if (!d.hypotheses.some((h) => h.status === "confirmed")) return "guess";
+  if (!storyValid(d, qa)) return "story";
+  if (!d.letter || !d.cv) return "write";
+  if (d.reviewedAt === null) return "review";
+  return "export";
+}
+
+const edited = (d: Draft, patch: Partial<Draft>, now: number): Draft => ({ ...d, ...patch, updatedAt: now, reviewedAt: null });
+
+/** Danh sách giả thuyết có vừa trần byte của bản soạn không (parseDraft từ chối bản vượt trần, nên không được lưu vượt). */
+const fits = (hypotheses: Hypothesis[]) => jsonBytes(hypotheses) <= MAX_HYPOTHESES_BYTES;
+
+export function newDraft(ad: string, extra: string, now: number): Draft {
+  return {
+    v: 1, id: newDraftId(), market: "de", lang: "de", createdAt: now, updatedAt: now,
+    ad: tidy(ad).trim(), extra: tidy(extra).trim(), role: "", company: "",
+    reading: null, hypotheses: [], story: null, warmth: "warm", letter: null, cv: null, reviewedAt: null,
+  };
+}
+
+export function withReading(d: Draft, r: AdReading, now = Date.now()): Draft {
+  const hypotheses: Hypothesis[] = r.hypotheses.map((text) => ({ text, status: "open", byUser: false }));
+  return edited(d, { reading: r, hypotheses, role: r.role, company: r.company, lang: r.lang === "other" ? d.lang : r.lang, story: null }, now);
+}
+
+export function setLang(d: Draft, lang: Lang, now = Date.now()): Draft {
+  if (!isLang(lang) || lang === d.lang) return d;
+  // Thư và CV đã viết theo ngôn ngữ cũ: giữ lại là xuất ra file sai ngôn ngữ.
+  return edited(d, { lang, letter: null, cv: null }, now);
+}
+
+/** Đổi chuyện thì thư (viết theo chuyện cũ) bỏ đi; CV không phụ thuộc chuyện nên giữ. */
+export const setStory = (d: Draft, story: number, now = Date.now()): Draft => edited(d, { story, letter: null }, now);
+
+export function setHypothesis(d: Draft, i: number, patch: Partial<Hypothesis>, now = Date.now()): Draft {
+  const current = d.hypotheses[i];
+  if (!current) return d;
+  const next = { ...current, ...patch };
+  if (typeof next.text === "string") next.text = clip(next.text.trim(), MAX_HYPOTHESIS);
+  if (next.text === "") return d; // parseDraft đòi mỗi giả thuyết có chữ: không để bản lưu thành "không đọc được"
+  const hypotheses = d.hypotheses.map((h, k) => (k === i ? next : h));
+  return fits(hypotheses) ? edited(d, { hypotheses }, now) : d;
+}
+
+/** Điều người dùng tự biết: đã xác nhận ngay (họ là nguồn), tối đa MAX_HYPOTHESES. */
+export function addHypothesis(d: Draft, text: string, now = Date.now()): Draft {
+  const clean = clip(tidy(text).replace(/\s+/g, " ").trim(), MAX_HYPOTHESIS);
+  if (clean === "" || d.hypotheses.length >= MAX_HYPOTHESES) return d;
+  const hypotheses: Hypothesis[] = [...d.hypotheses, { text: clean, status: "confirmed", byUser: true }];
+  return fits(hypotheses) ? edited(d, { hypotheses }, now) : d;
+}
+
+/** Tin tuyển dụng đếm theo byte UTF-8 (trần của ô), không theo chữ: chữ có dấu tốn 2 đến 3 byte. */
+export function adState(ad: string): { bytes: number; canRead: boolean; problem: string | null } {
+  const text = tidy(ad).trim();
+  const bytes = textBytes(text);
+  const tooLong = bytes > MAX_AD_BYTES;
+  return { bytes, canRead: text !== "" && !tooLong, problem: tooLong ? "Tin dài quá. Chỉ dán phần mô tả công việc và yêu cầu." : null };
+}
+
+// ---------- Viết và xem lại ----------
+
+export const SOURCE_LABEL: Record<SourceKind, string> = {
+  cv: "Từ CV", answer: "Từ câu trả lời", ad: "Từ tin tuyển dụng", ai: "AI viết thêm", user: "Bạn viết",
+};
+
+/** Một câu tiếng Việt cho mỗi luật, hiện dưới ô sửa. */
+export const RULE_TEXT: Record<RuleId, string> = {
+  dash: "Có gạch ngang. Dùng dấu phẩy, hoặc tách thành hai câu.",
+  bullet: "Có gạch đầu dòng hoặc đánh số. Thư và câu thành tích viết liền thành câu.",
+  emoji: "Có biểu tượng cảm xúc.",
+  markup: "Có chữ đậm, nghiêng hoặc đề mục.",
+  paren: "Có ngoặc đơn xen ngang. Nói thẳng trong câu.",
+  colon_list: "Có dấu hai chấm mở đầu một danh sách.",
+  not_only: "Có kiểu \"không chỉ … mà còn …\", nghe như văn mẫu.",
+  tricolon: "Câu liệt kê ba ý này lặp lại ở câu khác.",
+  cliche: "Cụm sáo rỗng, nghe như văn mẫu.",
+  same_length: "Bốn câu liền nhau dài gần bằng nhau. Đổi nhịp một câu.",
+  length: "Thư ngắn hoặc dài hơn mức nên có (khoảng 250 đến 330 chữ).",
+  cv_item_long: "Câu thành tích dài hơn 30 chữ. Rút gọn.",
+  unknown_number: "Số này không có trong CV hay câu trả lời của bạn.",
+  unknown_year: "Năm này không có trong CV hay câu trả lời của bạn.",
+  unknown_org: "Nơi này không có trong CV của bạn.",
+  unknown_contact: "Tên người nhận không có trong tin tuyển dụng, nên thư dùng lời chào chung.",
+  unsourced: "AI viết thêm, không truy được về CV hay câu trả lời của bạn.",
+};
+
+/**
+ * Cắt `text` thành các mảnh, mảnh nào dính lỗi thì mang theo lỗi đầu tiên của nó. Nối các mảnh lại luôn bằng đúng `text`.
+ * Lỗi chồng nhau thì gộp thành một mảnh. Lỗi không có độ rộng hoặc nằm ngoài chuỗi (length, unsourced) bị bỏ qua.
+ * Chỉ trả chữ thường (không HTML): nơi vẽ phải dùng JSX thường để React tự thoát.
+ */
+export function segments(text: string, issues: Issue[]): { text: string; issue: Issue | null }[] {
+  const spans = issues
+    .filter((i) => i.text.length > 0 && i.position >= 0 && i.position < text.length)
+    .map((i) => ({ issue: i, start: i.position, end: Math.min(text.length, i.position + i.text.length) }))
+    .sort((a, b) => a.start - b.start);
+  const merged: typeof spans = [];
+  for (const span of spans) {
+    const last = merged.at(-1);
+    if (last && span.start < last.end) last.end = Math.max(last.end, span.end);
+    else merged.push({ ...span });
+  }
+  const out: { text: string; issue: Issue | null }[] = [];
+  let at = 0;
+  for (const span of merged) {
+    if (span.start > at) out.push({ text: text.slice(at, span.start), issue: null });
+    out.push({ text: text.slice(span.start, span.end), issue: span.issue });
+    at = span.end;
+  }
+  if (at < text.length) out.push({ text: text.slice(at), issue: null });
+  return out;
+}
+
+/** Sửa tay một đoạn thư: từ giờ đoạn này là chữ của bạn (nguồn `user`), bạn chịu trách nhiệm về nó. */
+export function editParagraph(d: Draft, i: number, text: string, now = Date.now()): Draft {
+  const paragraph = d.letter?.paragraphs[i];
+  if (!d.letter || !paragraph) return d;
+  const letter: Letter = { ...d.letter, paragraphs: d.letter.paragraphs.map((p, k) => (k === i ? { ...p, text: clip(tidy(text), 900), source: { from: "user" as const } } : p)) };
+  return edited(d, { letter }, now);
+}
+
+const USER = { from: "user" as const };
+
+/**
+ * Sửa tay một chỗ trong CV, theo `field` như Issue.field: `headline`, `experience.0.items.1`, `skills.2.text`,
+ * `education.0.org`... Chỗ nào không sửa được (ngày, chỉ số sai, tên lạ) thì trả đúng bản cũ.
+ */
+export function editCvField(d: Draft, field: string, text: string, now = Date.now()): Draft {
+  const cv = d.cv;
+  if (!cv) return d;
+  const value = clip(tidy(text).replace(/\s+/g, " "), 240);
+  const parts = field.split(".");
+  const index = (part: string | undefined, length: number) => (part !== undefined && /^\d+$/.test(part) && Number(part) < length ? Number(part) : -1);
+  let next: CvBody | null = null;
+  if (field === "headline" && cv.headline) {
+    next = { ...cv, headline: { text: value, source: USER } };
+  } else if (parts[0] === "skills" && (parts[2] === "text" || parts[2] === "label") && parts.length === 3) {
+    const i = index(parts[1], cv.skills.length);
+    if (i >= 0) next = { ...cv, skills: cv.skills.map((s, k) => (k === i ? { ...s, [parts[2]!]: parts[2] === "label" ? clip(value, 40) : value, source: USER } : s)) };
+  } else if ((parts[0] === "experience" || parts[0] === "education") && index(parts[1], cv[parts[0]].length) >= 0) {
+    const section = parts[0], i = index(parts[1], cv[section].length);
+    const entry = cv[section][i]!;
+    let changed = null as typeof entry | null;
+    if (parts.length === 4 && parts[2] === "items" && index(parts[3], entry.items.length) >= 0) {
+      const j = index(parts[3], entry.items.length);
+      changed = { ...entry, items: entry.items.map((item, k) => (k === j ? { text: value, source: USER } : item)) };
+    } else if (parts.length === 3 && (parts[2] === "title" || parts[2] === "org" || parts[2] === "place")) {
+      changed = { ...entry, [parts[2]]: clip(value, parts[2] === "place" ? 60 : 100), source: USER };
+    }
+    if (changed) next = { ...cv, [section]: cv[section].map((e, k) => (k === i ? changed : e)) };
+  }
+  return next ? edited(d, { cv: next }, now) : d;
+}
+
+export const markReviewed = (d: Draft, now = Date.now()): Draft => ({ ...d, reviewedAt: now });
+
+/** Khung trống cho "tự viết": mọi đoạn nguồn `user`, để người dùng điền ở màn xem lại. Bản này hợp lệ khi lưu. */
+export const blankLetter = (warmth: Warmth): Letter => ({
+  warmth, contactPerson: null,
+  paragraphs: (["problem", "evidence", "person", "close"] as const).map((kind) => ({ kind, text: "", source: USER })),
+});
+export const blankCv = (): CvBody => ({ headline: null, experience: [], education: [], skills: [] });
+
+/** Bỏ thư và/hoặc CV để viết lại. */
+export const clearWriting = (d: Draft, what: "letter" | "cv" | "both", now = Date.now()): Draft =>
+  edited(d, { letter: what === "cv" ? d.letter : null, cv: what === "letter" ? d.cv : null }, now);
