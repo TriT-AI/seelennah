@@ -72,3 +72,15 @@ export const boundedText = (value: unknown, max: number): string | null => {
 
 /** Cỡ của giá trị khi thành JSON, tính bằng byte UTF-8 (cũng là cỡ trước khi mã hóa vào một ô). */
 export const jsonBytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+
+/**
+ * Làm gọn mọi chuỗi trong một giá trị JSON do AI trả: ký tự điều khiển (xuống dòng, tab, \u0000...) thành một khoảng trắng,
+ * rồi cắt hai đầu. Chỉ dùng cho câu trả lời của AI, để một dấu xuống dòng thừa không làm hỏng cả bản viết.
+ * Khóa của đối tượng không bị đụng tới (trường lạ vẫn bị từ chối ở bước kiểm khuôn).
+ */
+export const calm = (value: unknown): unknown => {
+  if (typeof value === "string") return value.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ").trim();
+  if (Array.isArray(value)) return value.map(calm);
+  if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, calm(item)]));
+  return value;
+};

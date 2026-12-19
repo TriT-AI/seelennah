@@ -68,8 +68,7 @@ export function cvState(text: string) {
 
 /** Ô trả lời giới hạn chừng này; dài hơn thì bị cắt (khớp với giới hạn trong lời nhắn gửi AI). */
 export const MAX_ANSWER_UI = 2000;
-/** "Bỏ qua" vẫn ghi một lượt (có chữ, không rỗng) để AI biết đã hỏi và lượt hỏi không bị lặp. */
-export const SKIPPED = "(bỏ qua)";
+export { SKIPPED } from "../jobs/prompts";
 
 /** Câu trả lời đã gọn, hoặc null nếu rỗng (không bao giờ lưu câu trả lời rỗng). */
 export function cleanAnswer(text: string): string | null {

@@ -45,3 +45,8 @@ test("firstValid nhận khối đầu tiên qua được kiểm tra, chịu đư
 test("ba trần của POST /api/ai", () => {
   expect([AI_MAX_MESSAGES, AI_MAX_CONTENT, AI_MAX_TOTAL]).toEqual([20, 40_000, 60_000]);
 });
+
+test("calm đổi ký tự điều khiển và khoảng trắng thừa trong mọi chuỗi, kể cả lồng nhau, và cắt hai đầu", async () => {
+  const { calm } = await import("../../../src/jobs/frame");
+  expect(calm({ a: "  x\ny\t z\u0000 ", b: ["q\r\nr", { c: "ok" }], n: 5, t: true, z: null })).toEqual({ a: "x y z", b: ["q r", { c: "ok" }], n: 5, t: true, z: null });
+});

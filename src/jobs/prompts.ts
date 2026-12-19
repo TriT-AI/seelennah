@@ -12,6 +12,8 @@ export type Message = { role: "system" | "user" | "assistant"; content: string }
 export type Analysis = { summary: string; profile: LeanProfile };
 export type Turn = { question: string } | { done: true };
 export type Qa = { q: string; a: string };
+/** "Bỏ qua" vẫn ghi một lượt (có chữ, không rỗng) để AI biết đã hỏi và lượt hỏi không bị lặp. */
+export const SKIPPED = "(bỏ qua)";
 
 export const MAX_CV = 20_000;
 export const MAX_QUESTIONS = 8;
