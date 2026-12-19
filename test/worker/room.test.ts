@@ -371,3 +371,20 @@ test("tắt vị trí không xóa chuỗi học", async () => {
   wb.send({ t: "sync" });
   expect((await wb.next("page")).blobs.map((blob: any) => blob.kind)).toEqual(["streak"]);
 });
+
+// Kiểm tra sâu 2026-W51: phòng bị Cloudflare cho ngủ (hibernation) rồi đánh thức thì mất hết biến trong bộ nhớ.
+test("phòng ngủ dậy giữa chừng: gửi lại cùng id không tạo tin đôi, máy kia không mất tin", async () => {
+  const { a, b, wa, room } = await couple();
+  await countAlerts(room); // khỏi chờ 5 giây xác nhận trước khi phòng được ngủ
+  const m = msg();
+  wa.send(m);
+  const first = await wa.next("ack");
+  await evictDurableObject(env.ROOMS.getByName(room));
+  // Máy gửi không nhận được hồi âm nên nối lại và gửi lần nữa.
+  const again = await Socket.open(a);
+  again.send(m);
+  expect((await again.next("ack")).seq).toBe(first.seq);
+  const later = await Socket.open(b);
+  later.send({ t: "sync", after: 0 });
+  expect((await later.next("page")).messages.map((x: any) => x.id)).toEqual([m.id]);
+});
