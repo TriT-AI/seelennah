@@ -90,6 +90,13 @@ const orgKnown = (org: string, haystack: string) => {
 
 // ---------- Kiểm thư và CV ----------
 
+/** Người liên hệ có thật trong tin không: mọi chữ của tên (bỏ danh xưng) phải là một từ nguyên vẹn trong tin. */
+export function contactInAd(name: string, ad: string): boolean {
+  const haystack = normalize(ad);
+  const tokens = nameTokens(name);
+  return tokens.length > 0 && tokens.every((t) => hasWord(haystack, t));
+}
+
 /** Giả định `letter` đã qua `verifySource` ở mọi đoạn. */
 export function checkLetterTruth(letter: Letter, corpus: Corpus): Issue[] {
   const issues: Issue[] = [];
@@ -100,9 +107,7 @@ export function checkLetterTruth(letter: Letter, corpus: Corpus): Issue[] {
     if (p.source.from === "ai") issues.push({ rule: "unsourced", field, position: 0, text: "" });
   });
   if (letter.contactPerson !== null) {
-    const ad = normalize(corpus.ad);
-    const tokens = nameTokens(letter.contactPerson);
-    if (tokens.length === 0 || !tokens.every((t) => hasWord(ad, t))) issues.push({ rule: "unknown_contact", field: "contactPerson", position: 0, text: letter.contactPerson });
+    if (!contactInAd(letter.contactPerson, corpus.ad)) issues.push({ rule: "unknown_contact", field: "contactPerson", position: 0, text: letter.contactPerson });
   }
   return issues.sort((a, b) => a.field.localeCompare(b.field, "en", { numeric: true }) || a.position - b.position);
 }
