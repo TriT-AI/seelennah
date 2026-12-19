@@ -49,7 +49,7 @@ test.each<[string, unknown]>([
   ["thêm email", lệch((x) => (x.email = "a@b.de"))],
   ["thêm summary", lệch((x) => (x.summary = "tóm tắt"))],
   ["thêm name", lệch((x) => (x.name = "Nguyễn Văn A"))],
-  ["trường lạ tên __proto__", JSON.parse(JSON.stringify({ ...good() }).replace("{", '{"__proto__":{"x":1},'))],
+  ["trường lạ tên __proto__", JSON.parse('{"__proto__":{"x":1},' + JSON.stringify({ ...good() }).slice(1))],
   ["thiếu seniority", lệch((x) => delete x.seniority)],
   ["thiếu workAuth", lệch((x) => delete x.workAuth)],
   ["titles 6 phần tử", lệch((x) => (x.titles = ["a", "b", "c", "d", "e", "f"]))],
