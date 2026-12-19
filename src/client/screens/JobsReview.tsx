@@ -7,7 +7,8 @@ import type { LeanProfile } from "../../jobs/profile";
 import { isBlocking } from "../../jobs/truth";
 import type { WriteInput } from "../../jobs/writePrompts";
 import { askAi } from "../ai";
-import { editCvField, editParagraph, markReviewed, RULE_TEXT, segments, SOURCE_LABEL } from "../draftFlow";
+import { editCvField, editParagraph, LANG_LABEL, markReviewed, RULE_TEXT, segments, setLang, SOURCE_LABEL } from "../draftFlow";
+import { isLang, type Lang } from "../../jobs/writing";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import type { Jobs } from "../useJobs";
@@ -52,6 +53,7 @@ function Problems({ issues, source }: { issues: Issue[]; source: (field: string)
 export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
   const [work, setWork] = useState(draft); // bản đang sửa; chỉ lưu khi bấm nút lưu
   const [preview, setPreview] = useState<{ warmth: Warmth; letter: Letter } | null>(null);
+  const [lang, setLangChoice] = useState<Lang>(draft.lang);
   const ask: Ask = (messages) => askAi(ai, messages);
   const input = (d: Draft): WriteInput => ({ cv, qa, profile, draft: d });
   const letter = work.letter && checkedLetter(work.letter, input(work));
@@ -71,12 +73,15 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
     setPreview(null);
   };
 
+  // Đổi ngôn ngữ thì thư và CV đã viết bị bỏ (giữ lại là xuất ra file sai ngôn ngữ), và phải viết lại.
+  const rewriteIn = () => jobs.run(() => jobs.saveDraft(setLang(draft, lang)));
+
   const saveAndFinish = () => jobs.run(() => jobs.saveDraft(markReviewed(work)));
 
   const cvText = (field: string, label: string, value: string, source: Source) => (
     <label key={field}>
       {label}
-      <textarea rows={2} value={value} onChange={(e) => setWork(editCvField(work, field, e.target.value))} />
+      <textarea rows={Math.min(8, Math.max(2, Math.ceil(value.length / 28)))} value={value} onChange={(e) => setWork(editCvField(work, field, e.target.value))} />
       <SourceNote source={source} />
     </label>
   );
@@ -116,10 +121,10 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
                 <div key={i} className="stack">
                   <label>
                     {PARAGRAPH[p.kind] ?? p.kind}
-                    <textarea rows={5} value={p.text} onChange={(e) => setWork(editParagraph(work, i, e.target.value))} />
+                    <textarea rows={Math.min(14, Math.max(4, Math.ceil(p.text.length / 28)))} value={p.text} onChange={(e) => setWork(editParagraph(work, i, e.target.value))} />
                   </label>
                   <SourceNote source={shown.source} />
-                  {own.length > 0 && <Marked text={p.text} issues={own} />}
+                  {own.some((x) => x.text !== "") && <Marked text={p.text} issues={own} />}
                   <Problems issues={own} source={() => shown.source} />
                 </div>
               );
@@ -149,6 +154,20 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
           </section>
         )}
 
+        <section className="card stack" aria-label="Ngôn ngữ">
+          <label>
+            Ngôn ngữ của thư và CV
+            <select value={lang} onChange={(e) => isLang(e.target.value) && setLangChoice(e.target.value)}>
+              {(Object.keys(LANG_LABEL) as Lang[]).map((l) => <option key={l} value={l}>{LANG_LABEL[l]}</option>)}
+            </select>
+          </label>
+          {lang !== draft.lang && (
+            <>
+              <p className="hint">Thư và CV hiện có sẽ bị bỏ (kể cả chỗ bạn đã sửa) và AI viết lại bằng {LANG_LABEL[lang].toLowerCase()}.</p>
+              <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void rewriteIn()}>Viết lại bằng ngôn ngữ này</button>
+            </>
+          )}
+        </section>
         <JobsProblem jobs={jobs} />
         <button type="submit" disabled={jobs.busy || preview !== null}>Đã xem xong, lưu</button>
         {preview && <p className="hint">Dùng hoặc bỏ bản xem trước trước khi lưu.</p>}

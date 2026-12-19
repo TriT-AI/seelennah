@@ -56,10 +56,11 @@ export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
         <fieldset className="stack">
           <legend className="visually-hidden">Các câu trả lời của bạn</legend>
           {usable.map(({ item, i }) => (
-            <label key={i} className="card">
-              <span className="hint">{item.q}</span>
-              <span className="jobs__text">
-                <input type="radio" name="story" checked={pick === i} onChange={() => { setPick(i); setReason(null); }} /> {item.a}
+            <label key={i} className="card jobs__pick">
+              <input type="radio" name="story" checked={pick === i} onChange={() => { setPick(i); setReason(null); }} />
+              <span className="jobs__pickText">
+                <span className="hint">{item.q}</span>
+                <span className="jobs__text">{item.a}</span>
               </span>
             </label>
           ))}
