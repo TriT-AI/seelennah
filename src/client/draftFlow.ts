@@ -45,6 +45,9 @@ export function withReading(d: Draft, r: AdReading, now = Date.now()): Draft {
   return edited(d, { reading: r, hypotheses, role: r.role, company: r.company, lang: r.lang === "other" ? d.lang : r.lang, story: null }, now);
 }
 
+/** Tên vị trí AI không đọc được thì người dùng tự điền (xuất file đòi có tên vị trí). Cắt 80 ký tự như khuôn đọc tin. */
+export const setRole = (d: Draft, role: string, now = Date.now()): Draft => edited(d, { role: clip(tidy(role).replace(/\s+/g, " ").trim(), 80) }, now);
+
 export function setLang(d: Draft, lang: Lang, now = Date.now()): Draft {
   if (!isLang(lang) || lang === d.lang) return d;
   // Thư và CV đã viết theo ngôn ngữ cũ: giữ lại là xuất ra file sai ngôn ngữ.

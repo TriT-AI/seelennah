@@ -34,6 +34,12 @@ const count = (text: string, part: string) => text.split(part).length - 1;
 const all = (messages: { content: string }[]) => messages.map((m) => m.content).join("\n=====\n");
 
 describe("letterMessages", () => {
+  test("lời dặn 'không mở đầu bằng' nêu một CỤM mở đầu thật, không phải gốc từ có dấu * (review)", () => {
+    const system = (lang: "de" | "en") => letterMessages(input({ lang }), "warm")![0]!.content;
+    expect(system("en")).toContain('Do not open with "I am writing to apply"');
+    expect(system("en")).not.toContain('Do not open with "delve*"');
+    expect(system("de")).toContain('Do not open with "hiermit bewerbe ich mich"');
+  });
   test("trả null khi không có giả thuyết đã xác nhận", () => {
     expect(letterMessages(input({ hypotheses: [{ text: "x", status: "open", byUser: false }] }), "warm")).toBeNull();
     expect(letterMessages(input({ hypotheses: [] }), "warm")).toBeNull();

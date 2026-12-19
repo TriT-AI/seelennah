@@ -7,7 +7,7 @@ import type { LeanProfile } from "../../jobs/profile";
 import { isBlocking } from "../../jobs/truth";
 import type { WriteInput } from "../../jobs/writePrompts";
 import { askAi } from "../ai";
-import { editCvField, editParagraph, LANG_LABEL, markReviewed, RULE_TEXT, segments, setLang, SOURCE_LABEL } from "../draftFlow";
+import { editCvField, editParagraph, LANG_LABEL, markReviewed, RULE_TEXT, segments, setLang, setRole, SOURCE_LABEL } from "../draftFlow";
 import { isLang, type Lang } from "../../jobs/writing";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
@@ -92,6 +92,12 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
       <Header title="Xem lại" onBack={onBack} />
       <div className="stack">
         <p className="hint">Chữ được tô vàng bị app đánh dấu. Sửa tay thì chỗ đó thành chữ của bạn và bạn chịu trách nhiệm về nó.</p>
+
+        <label>
+          Tên vị trí ứng tuyển
+          <input value={work.role} maxLength={80} onChange={(e) => setWork(setRole(work, e.target.value))} />
+          {work.role.trim() === "" && <span className="error" role="alert">Điền tên vị trí. Không có thì chưa xuất được.</span>}
+        </label>
 
         {letter && work.letter && (
           <section className="card stack" aria-label="Thư">

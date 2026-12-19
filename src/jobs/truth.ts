@@ -49,12 +49,21 @@ export function verifySource(source: Source, corpus: Corpus): Source {
 // ---------- Số liệu ----------
 
 const NUMBER = /\d+(?:[.,]\d+)*/g;
+const YEAR = /^(19|20)\d{2}$/;
 /** Mỗi số thành chuỗi chỉ còn chữ số: "1.000" và "1000" là một; "2,5" và "2.5" là một; "24/7" là "24" và "7". */
 export const numbersIn = (text: string): string[] => (text.match(NUMBER) ?? []).map((n) => n.replace(/\D/g, ""));
 
+/**
+ * Số "đã biết" của một đoạn chữ: dạng ghép của `numbersIn`, cộng thêm MỌI NĂM đứng riêng giữa các dấu `.` hay `,`.
+ * "03.2020" ghép lại là "032020" nên năm 2020 không bao giờ được thấy; kiểu MM.YYYY là cách người Đức viết ngày.
+ * Chỉ thêm đoạn 4 chữ số dạng năm: nếu thêm mọi đoạn thì "2.000.000" sẽ làm số 2 thành "đã biết".
+ */
+const knownNumbers = (text: string): string[] =>
+  (text.match(NUMBER) ?? []).flatMap((n) => [n.replace(/\D/g, ""), ...n.split(/[.,]/).filter((part) => YEAR.test(part))]);
+
 const known = (corpus: Corpus, parts: ("cv" | "answers" | "ad")[]): Set<string> => {
   const texts = parts.flatMap((part) => (part === "answers" ? corpus.answers : [corpus[part]]));
-  return new Set(texts.flatMap(numbersIn));
+  return new Set(texts.flatMap(knownNumbers));
 };
 
 /** Các số trong `text` không có trong CV, câu trả lời hay tin (không trùng, theo thứ tự xuất hiện). */
@@ -62,8 +71,6 @@ export const unknownNumbers = (text: string, corpus: Corpus): string[] => {
   const have = known(corpus, ["cv", "answers", "ad"]);
   return [...new Set(numbersIn(text).filter((n) => !have.has(n)))];
 };
-
-const YEAR = /^(19|20)\d{2}$/;
 
 function numberIssues(field: string, text: string, have: Set<string>): Issue[] {
   const out: Issue[] = [];

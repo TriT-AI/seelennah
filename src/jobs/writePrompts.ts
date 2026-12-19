@@ -121,7 +121,7 @@ export const letterSystem = (rules: WritingRules, warmth: Warmth): string =>
     "You are a careful career assistant writing the cover letter of a person who applies for a job in Germany.",
     DATA_RULE,
     FACTS_RULE,
-    `The letter is written in ${LANGUAGE[rules.lang]}. It has four paragraphs in this order: problem, evidence, person, close. Together about ${rules.words.min} to ${rules.words.max} words, so that it fits on one A4 page. Do not open with "${rules.cliches[0]}". Do not write a salutation, a closing line or a signature: only the four paragraphs.`,
+    `The letter is written in ${LANGUAGE[rules.lang]}. It has four paragraphs in this order: problem, evidence, person, close. Together about ${rules.words.min} to ${rules.words.max} words, so that it fits on one A4 page. Do not open with "${rules.cliches.find((c) => c.includes(" ") && !c.includes("*")) ?? rules.cliches[0]}". Do not write a salutation, a closing line or a signature: only the four paragraphs.`,
     "Use only the guesses the user has confirmed about what the company needs. Treat them as the user's own view, and never state a guess as a fact about the company.",
     WARMTH[warmth],
     style(rules),

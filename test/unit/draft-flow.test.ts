@@ -114,7 +114,7 @@ test("bản mẫu dùng cho các test khác vẫn hợp lệ", () => {
 });
 
 // ---------- Màn viết và xem lại ----------
-import { blankCv, blankLetter, editCvField, editParagraph, markReviewed, RULE_TEXT, segments, SOURCE_LABEL } from "../../src/client/draftFlow";
+import { blankCv, blankLetter, editCvField, editParagraph, markReviewed, RULE_TEXT, segments, setRole, SOURCE_LABEL } from "../../src/client/draftFlow";
 import { exportBlockers } from "../../src/jobs/drafting";
 import type { Issue } from "../../src/jobs/lint";
 import { corpusOf } from "../../src/jobs/truth";
@@ -201,4 +201,25 @@ test("RULE_TEXT và SOURCE_LABEL có đủ khóa", () => {
   expect(Object.values(RULE_TEXT).every((t) => t.length > 5)).toBe(true);
   expect(SOURCE_LABEL).toEqual({ cv: "Từ CV", answer: "Từ câu trả lời", ad: "Từ tin tuyển dụng", ai: "AI viết thêm", user: "Bạn viết" });
   expect(corpusOf("", [], "", "").cv).toBe("");
+});
+
+describe("setRole", () => {
+  // Lỗi do review tìm ra: AI trả role rỗng thì bản soạn không bao giờ xuất được vì không có chỗ nào để điền.
+  test("điền tên vị trí: dọn chữ, cắt 80, xóa reviewedAt; rỗng thì giữ chỗ cũ không", () => {
+    const d = { ...sampleDraft(), role: "", reviewedAt: 5 };
+    const e = setRole(d, "  Backend\u0000-Entwickler  ", 77);
+    expect(e.role).toBe("Backend-Entwickler");
+    expect(e.reviewedAt).toBeNull();
+    expect(e.updatedAt).toBe(77);
+    expect(setRole(d, "x".repeat(200)).role).toHaveLength(80);
+    expect(parseDraft(JSON.parse(JSON.stringify(e)))).not.toBeNull();
+  });
+  test("bản có role rỗng thì exportBlockers nhắc điền; có role rồi thì hết", () => {
+    const contact = { name: "A", street: "", city: "", email: "", phone: "" };
+    const draft = { ...sampleDraft(), role: "", reviewedAt: 1 };
+    const input = { cv: "x", qa: [], profile: { titles: [], skills: [], regions: [], languages: {}, seniority: "mid" as const, contract: [], remote: "no" as const, workAuth: "unknown" as const }, draft };
+    expect(exportBlockers(draft, contact, input, "letter").some((b) => b.includes("tên vị trí"))).toBe(true);
+    const filled = setRole(draft, "Entwickler");
+    expect(exportBlockers({ ...filled, reviewedAt: 1 }, contact, { ...input, draft: filled }, "letter").some((b) => b.includes("tên vị trí"))).toBe(false);
+  });
 });

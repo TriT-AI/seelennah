@@ -7,7 +7,8 @@ import type { AppEnv } from "./types";
  * Hai trần, đều tính riêng từng người. D1 gói miễn phí chỉ 500 MB cho cả database, và khi đầy thì
  * mọi lần ghi của mọi người đều hỏng (đăng nhập, đăng ký, ghép cặp). Đăng ký mở (50 tài khoản/ngày),
  * nên kẻ tấn công có thể lấp từng tài khoản: 32 ô x 45.000 ký tự = 1,4 MB, tối đa 400.000 ký tự (400 KB) mỗi người.
- * 32 ô là chỗ cho các ô sau này (bản nháp, theo dõi); app hiện chỉ dùng 5.
+ * App dùng 7 ô cố định (ai, cv, answers, profile, settings, contact, drafts) và tối đa 20 bản soạn (draft:<id>): 27 trong 32 ô.
+ * Còn 5 ô trống cho các ô sau này; thêm ô cố định mới thì phải tính lại với MAX_DRAFTS (src/jobs/draft.ts).
  */
 const MAX_SLOTS = 32;
 const MAX_USER_CHARS = 400_000;

@@ -45,7 +45,7 @@ export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
     cv: draft.cv ?? blankCv(),
   })));
 
-  const what = !draft.letter ? "thư và CV" : "CV";
+  const what = !draft.letter && !draft.cv ? "thư và CV" : !draft.letter ? "thư" : "CV";
   return (
     <main className="page jobs">
       <Header title="Viết hồ sơ" onBack={onBack} />
@@ -56,6 +56,7 @@ export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
         </section>
         <p>AI của bạn sẽ viết {what} bằng {draft.lang === "de" ? "tiếng Đức" : "tiếng Anh"}, chỉ dùng CV, câu trả lời của bạn và những điều bạn đã xác nhận. App tự kiểm văn phong và số liệu sau khi AI viết.</p>
         {draft.letter && !draft.cv && <p className="note" role="status">Thư đã có. Còn CV.</p>}
+        {!draft.letter && draft.cv && <p className="note" role="status">CV đã có. Còn thư.</p>}
         <JobsProblem jobs={jobs} />
         <button type="button" disabled={jobs.busy} onClick={() => void write()}>{jobs.busy ? "AI đang viết…" : `Viết ${what}`}</button>
         <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void byHand()}>Tự viết</button>

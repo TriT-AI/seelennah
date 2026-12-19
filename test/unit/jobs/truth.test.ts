@@ -172,3 +172,23 @@ test("sourceOf trỏ field về đúng nguồn", () => {
   expect(sourceOf("contactPerson", letter, cv)).toBeNull();
   expect(sourceOf("paragraphs.9", letter, cv)).toBeNull();
 });
+
+describe("năm trong ngày kiểu Đức (MM.YYYY)", () => {
+  // Lỗi do review tìm ra: "03.2020" thành "032020" nên năm 2020 không bao giờ "đã biết", và mọi năm của CV đó bị chặn xuất.
+  const german = corpusOf("Entwickler bei Foo GmbH 03.2020 - 05.2022", [], "", "");
+  test("CV viết 03.2020 - 05.2022: các năm 2020 và 2022 là năm đã biết", () => {
+    const cv = sampleCv();
+    cv.experience = [{ from: "2020-03", to: "2022-05", title: "Entwickler", org: "Foo GmbH", place: "", items: [{ text: "Seit 2020 bei Foo.", source: { from: "ai" } }], source: { from: "ai" } }];
+    cv.education = [];
+    cv.headline = null;
+    cv.skills = [];
+    expect(checkCvTruth(cv, german).filter((i) => i.rule === "unknown_year")).toEqual([]);
+  });
+  test("năm không có trong CV vẫn bị bắt, và 2.000.000 không biến 2 thành số đã biết", () => {
+    expect(unknownNumbers("Seit 2019.", german)).toEqual(["2019"]);
+    expect(unknownNumbers("Wir haben 2 Kunden.", corpusOf("2.000.000 Nutzer", [], "", ""))).toEqual(["2"]);
+  });
+  test("numbersIn giữ dạng ghép như cũ", () => {
+    expect(numbersIn("03.2020")).toEqual(["032020"]);
+  });
+});

@@ -31,7 +31,17 @@ export function sentences(text: string, abbreviations: readonly string[]): Sente
     const body = raw.trim();
     if (body !== "") out.push({ start: start + lead, text: body, words: wordCount(body) });
   };
+  // Chữ viết tắt nhiều mảnh ("z. B."): dấu chấm ở mảnh đầu không được cắt câu, vì lúc đó chưa thấy hết cụm.
+  const inside = new Set<number>();
+  for (const abbr of abbreviations) {
+    if (!abbr.includes(" ")) continue;
+    for (let at = text.indexOf(abbr); at !== -1; at = text.indexOf(abbr, at + 1)) {
+      if (/\p{L}/u.test(text.charAt(at - 1))) continue;
+      for (let k = 0; k < abbr.length - 1; k++) if (abbr[k] === ".") inside.add(at + k);
+    }
+  }
   for (const match of text.matchAll(/[.!?]+(?=\s|$)/g)) {
+    if (inside.has(match.index)) continue;
     const end = match.index + match[0].length;
     const before = text.slice(0, match.index + 1);
     if (abbreviations.some((abbr) => before.endsWith(abbr) && !/\p{L}/u.test(before.charAt(before.length - abbr.length - 1)))) continue;

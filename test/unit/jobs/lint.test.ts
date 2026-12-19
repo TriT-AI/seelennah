@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { type Issue, lintCv, lintLetter, type RuleId, wordCount } from "../../../src/jobs/lint";
+import { type Issue, lintCv, lintLetter, type RuleId, sentences, wordCount } from "../../../src/jobs/lint";
 import { WRITING } from "../../../src/jobs/writing";
 import { sampleCv } from "./sample";
 
@@ -153,4 +153,15 @@ test("chữ khổng lồ không làm treo máy (không có regex lồng lượng
   const start = performance.now();
   lintLetter(nasty, de);
   expect(performance.now() - start).toBeLessThan(500);
+});
+
+describe("sentences: chữ viết tắt nhiều mảnh", () => {
+  // Lỗi do review tìm ra: "z. B." bị cắt thành hai câu ngay ở "z." vì lúc đó chưa thấy hết cụm.
+  test("z. B. và u. a. không cắt câu", () => {
+    expect(sentences("Ich arbeite z. B. mit Python und Java.", de.abbreviations).map((x) => x.text)).toEqual(["Ich arbeite z. B. mit Python und Java."]);
+    expect(sentences("Wir nutzen u. a. Go. Danach SQL.", de.abbreviations).map((x) => x.text)).toEqual(["Wir nutzen u. a. Go.", "Danach SQL."]);
+  });
+  test("chữ cái dính liền không phải viết tắt: 'Prinz. B. ...' vẫn cắt", () => {
+    expect(sentences("Das ist Prinz. B. kommt später.", de.abbreviations).length).toBeGreaterThanOrEqual(2);
+  });
 });
