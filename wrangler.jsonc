@@ -17,7 +17,9 @@
 	// "true": ai cũng đăng ký được. Khác "true": khóa đăng ký, người cũ vẫn dùng bình thường.
 	"vars": {
 		"SIGNUP_OPEN": "true",
-		"DAILY_SIGNUPS": "50"
+		"DAILY_SIGNUPS": "50",
+		// Nguồn tin tìm việc đang bật (cách nhau bằng dấu phẩy). "none" tắt hết.
+		"JOBS_SOURCES": "arbeitnow"
 	},
 	"d1_databases": [
 		{
