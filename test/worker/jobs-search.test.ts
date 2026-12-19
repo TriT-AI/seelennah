@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { JobAd } from "../../src/jobs/ads";
 import type { SearchResult } from "../../src/jobs/search";
 import { writeCache } from "../../src/worker/jobCache";
-import { newUser, request, type User } from "./helpers";
+import { newUser, request, resetJobCache, type User } from "./helpers";
 
 // Mối đe dọa:
 //  - Người lạ (chưa đăng nhập) hay trang web khác mượn trình duyệt của người dùng để đốt hạn mức và gọi nguồn.
@@ -46,7 +46,7 @@ const spyFetch = (impl: (url: string) => Promise<Response> | Response = () => pa
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => impl(typeof input === "string" ? input : (input as Request).url));
 
 beforeEach(async () => {
-  await env.DB.prepare("DELETE FROM job_cache").run();
+  await resetJobCache();
   fetchSpy = spyFetch();
 });
 afterEach(() => vi.restoreAllMocks());
@@ -321,6 +321,63 @@ test("5 lượt tìm cùng lúc, nguồn sập: vẫn 1 lần gọi, rồi 5 ph�
   expect(results.map((r) => r.status)).toEqual([502, 502, 502, 502, 502]);
   expect(fetchSpy).toHaveBeenCalledTimes(1);
   await search(users[0]);
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+});
+
+// ---------- D1 hỏng không được thành bão gọi nguồn ----------
+
+// Mối đe dọa: kẻ (hay một sự cố) làm D1 từ chối ghi. Nếu mất dấu "vừa tải" / "vừa lỗi" thì mỗi lượt tìm lại gọi nguồn,
+// và một tài khoản bấm liên tục biến thành bão vào Arbeitnow.
+test("D1 từ chối ghi sau lần tải tốt: 5 lượt tìm liên tiếp chỉ 1 lần gọi nguồn, không lượt nào 500", async () => {
+  const user = await newUser(); // newUser cũng ghi bằng batch: tạo trước khi D1 "hỏng"
+  vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("D1_ERROR: Geheim-Titel-77"));
+  const spies = spyLogs();
+  for (let i = 0; i < 5; i++) {
+    const res = await search(user);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as SearchResult;
+    expect(body.ads.map((a) => a.title)).toEqual([`${SENTINEL} (m/w/d)`]);
+    expect(body.sources[0]!.state).toBe("fresh");
+  }
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  expect(logged(spies)).not.toContain("Geheim-Titel-77"); // chỉ được log err.name, không log thông báo lỗi
+});
+
+test("nguồn sập và D1 từ chối ghi dấu lỗi: 5 lượt tìm chỉ 1 lần gọi nguồn (backoff nằm trong bộ nhớ)", async () => {
+  const user = await newUser();
+  vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("D1_ERROR"));
+  fetchSpy.mockRestore();
+  fetchSpy = spyFetch(() => new Response("boom", { status: 503 }));
+  const statuses: number[] = [];
+  for (let i = 0; i < 5; i++) statuses.push((await search(user)).status);
+  expect(statuses).toEqual([502, 502, 502, 502, 502]);
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+});
+
+test("nguồn sập, D1 không ghi được dấu lỗi, có tin cũ: vẫn trả tin cũ (stale) và chỉ gọi nguồn 1 lần", async () => {
+  const then = Date.now() - 2 * HOUR;
+  await writeCache(env.DB, "arbeitnow:p1", [oldAd()], then);
+  const user = await newUser();
+  vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("D1_ERROR"));
+  fetchSpy.mockRestore();
+  fetchSpy = spyFetch(() => new Response("boom", { status: 500 }));
+  for (let i = 0; i < 5; i++) {
+    const res = await search(user);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as SearchResult;
+    expect(body.ads.map((a) => a.id)).toEqual(["arbeitnow:cu-1"]);
+    expect(body.sources[0]!.state).toBe("stale");
+  }
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+});
+
+test("đệm còn mới: nhiều lượt tìm không đọc lại và phân tích lại payload từ D1 (nhớ tin trong bộ nhớ)", async () => {
+  const user = await newUser();
+  await search(user); // gọi nguồn, ghi đệm
+  const prepare = vi.spyOn(env.DB, "prepare");
+  for (let i = 0; i < 3; i++) expect((await search(user)).status).toBe(200);
+  const sqls = prepare.mock.calls.map(([sql]) => String(sql));
+  expect(sqls.filter((sql) => sql.includes("payload") && sql.startsWith("SELECT"))).toEqual([]);
   expect(fetchSpy).toHaveBeenCalledTimes(1);
 });
 

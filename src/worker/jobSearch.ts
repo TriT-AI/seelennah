@@ -27,7 +27,7 @@ export const jobSearch = new Hono<AppEnv>()
     if (!query) return c.json({ error: "invalid" }, 400);
     if (enabledSources(c.env).length === 0) return c.json({ error: "no_source" }, 503);
 
-    const result = await c.env.JOB_SOURCES.getByName("v1").search(query, Date.now());
+    const result = await c.env.JOB_SOURCES.getByName("v1").search(query);
     // Mọi nguồn đều "down" nghĩa là không nguồn nào có tin (kể cả bản cũ): báo lỗi thay vì trả danh sách rỗng như thể "không có việc".
     if (result.sources.every((source) => source.state === "down")) return c.json({ error: "source_down" }, 502);
     return c.json(result);

@@ -21,7 +21,7 @@ const encoder = new TextEncoder();
  * Quyết định có cần tải lại không. Còn mới thì dùng luôn (kể cả khi vừa có lỗi: bản mới hơn `maxAgeMs` vẫn dùng được);
  * không thì nếu nguồn vừa lỗi trong `retryMs` thì chờ (`backoff`), dù có hay không có bản cũ, để không dội vào nguồn đang sập.
  */
-export function decide(row: CacheRow | null, now: number, maxAgeMs: number): "fresh" | "refresh" | "backoff" {
+export function decide(row: Pick<CacheRow, "fetchedAt" | "failedAt"> | null, now: number, maxAgeMs: number): "fresh" | "refresh" | "backoff" {
   if (!row) return "refresh";
   if (row.fetchedAt > 0 && now - row.fetchedAt < maxAgeMs) return "fresh";
   if (row.failedAt !== null && now - row.failedAt < CACHE.retryMs) return "backoff";
@@ -29,8 +29,19 @@ export function decide(row: CacheRow | null, now: number, maxAgeMs: number): "fr
 }
 
 /** Bản cũ còn dùng được để trả khi nguồn lỗi: đã từng tải thành công và chưa quá `keepMs`. */
-export const usable = (row: CacheRow | null, now: number): row is CacheRow =>
+export const usable = (row: Pick<CacheRow, "fetchedAt"> | null, now: number): boolean =>
   row !== null && row.fetchedAt > 0 && now - row.fetchedAt <= CACHE.keepMs;
+
+/**
+ * Chỉ giờ, không đọc payload: để mỗi lượt tìm biết đệm còn mới không mà không phải đọc và phân tích lại ~1 MB JSON.
+ */
+export async function readMeta(db: D1Database, key: string): Promise<Pick<CacheRow, "fetchedAt" | "failedAt"> | null> {
+  const row = await db
+    .prepare("SELECT fetched_at, failed_at FROM job_cache WHERE cache_key = ?")
+    .bind(key)
+    .first<{ fetched_at: number; failed_at: number | null }>();
+  return row ? { fetchedAt: row.fetched_at, failedAt: row.failed_at } : null;
+}
 
 /**
  * Tin trong D1 không được tin: ai sửa được hàng (hay một lỗi cũ) có thể để lại link `javascript:`. Mỗi tin qua

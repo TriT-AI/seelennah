@@ -1,4 +1,4 @@
-import { createExecutionContext } from "cloudflare:test";
+import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { app } from "../../src/worker/app";
 import { hashToken } from "../../src/worker/session";
@@ -71,4 +71,15 @@ export class Socket {
     if (this.closed === null) throw new Error("socket vẫn mở");
     return this.closed;
   }
+}
+
+/**
+ * Xóa đệm D1 VÀ trí nhớ của Durable Object tìm tin. Trí nhớ sống lâu hơn từng test (instance "v1" không bị hủy giữa các test),
+ * nên chỉ xóa D1 là chưa đủ để có đệm trống.
+ */
+export async function resetJobCache(): Promise<void> {
+  await env.DB.prepare("DELETE FROM job_cache").run();
+  await runInDurableObject(env.JOB_SOURCES.getByName("v1"), async (instance) => {
+    (instance as unknown as { known: Map<string, unknown> }).known.clear();
+  });
 }

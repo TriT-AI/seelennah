@@ -5,7 +5,7 @@ import { adzuna } from "../../src/worker/sources/adzuna";
 import { isAllowedSourceUrl } from "../../src/worker/sources/fetch";
 import { enabledSources } from "../../src/worker/sources/index";
 import type { Bindings } from "../../src/worker/types";
-import { newUser, request } from "./helpers";
+import { newUser, request, resetJobCache } from "./helpers";
 
 // Mối đe dọa:
 //  - Key của chủ dự án (Adzuna đặt key trong URL) lọt vào kết quả, thân trả lời của route, log hay D1 qua một thông báo lỗi.
@@ -201,7 +201,7 @@ test.each([
 
 const ORIGINAL = { JOBS_SOURCES: env.JOBS_SOURCES };
 beforeEach(async () => {
-  await env.DB.prepare("DELETE FROM job_cache").run();
+  await resetJobCache();
   Object.assign(env, { JOBS_SOURCES: "adzuna", ADZUNA_APP_ID: APP_ID, ADZUNA_APP_KEY: APP_KEY });
 });
 afterEach(() => {
