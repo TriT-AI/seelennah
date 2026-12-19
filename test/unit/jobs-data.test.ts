@@ -72,6 +72,9 @@ const PROFILE = {
   },
 };
 const AI = { url: "https://api.openai.com/v1", token: "sk-test-abc123", model: "gpt-x" };
+const TRACKER = {
+  items: [{ id: "arbeitnow:job-1", source: "arbeitnow", title: "Koch (m/w/d)", company: "Haus GmbH", location: "Berlin", url: "https://www.arbeitnow.com/jobs/x", status: "applied", at: "2025-01-02" }],
+};
 const ANSWERS = { qa: [{ q: "Bạn thích gì?", a: "Backend." }], done: false };
 
 /** Mở app: nạp lại module nghĩa là bộ nhớ (version, ô đọc không được) mất như vừa mở trang. */
@@ -99,9 +102,10 @@ test("lưu rồi tải lại được", async () => {
   await saveJob("u1", "answers", ANSWERS);
   await saveJob("u1", "profile", PROFILE as never);
   await saveJob("u1", "settings", {});
+  await saveJob("u1", "tracker", TRACKER as never);
   const store = await loadJobs("u1");
   expect(store.unreadable).toEqual([]);
-  expect(store.data).toEqual({ ai: AI, cv: "CV của tôi", answers: ANSWERS, profile: PROFILE, settings: {} });
+  expect(store.data).toEqual({ ai: AI, cv: "CV của tôi", answers: ANSWERS, profile: PROFILE, settings: {}, tracker: TRACKER });
 });
 
 test("đổi máy (module mới, cùng jobKey) vẫn đọc được", async () => {
@@ -193,12 +197,15 @@ test("ô mở được nhưng sai khuôn -> unreadable, không bị ghi đè", a
   await put("answers", { qa: [{ q: "a" }], done: true });
   await put("profile", { summary: "x", profile: { titles: "sai" } });
   await put("settings", "không phải đối tượng");
+  await put("tracker", { items: [{ ...TRACKER.items[0], url: "javascript:alert(1)" }] }); // mã hóa đúng, nhưng link xấu
   const store = await loadJobs("u1");
-  expect([...store.unreadable].sort()).toEqual(["ai", "answers", "cv", "profile", "settings"]);
+  expect([...store.unreadable].sort()).toEqual(["ai", "answers", "cv", "profile", "settings", "tracker"]);
   expect(store.data).toEqual({});
   fake.calls.length = 0;
   await expect(saveJob("u1", "cv", "đè")).rejects.toMatchObject({ name: "UserError" });
   expect(puts()).toEqual([]);
+  await expect(saveJob("u1", "tracker", TRACKER as never)).rejects.toMatchObject({ name: "UserError" });
+  expect(puts()).toEqual([]); // ô tracker sai khuôn không bị ghi đè
 });
 
 test("ô profile thiếu summary, hoặc answers thiếu done -> unreadable", async () => {

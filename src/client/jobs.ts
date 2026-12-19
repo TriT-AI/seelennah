@@ -1,6 +1,7 @@
 import { jobSlot, type JobSlotName, openJobSlot, sealJobSlot } from "../crypto/jobs";
 import type { Analysis, Qa } from "../jobs/prompts";
 import { parseLeanProfile } from "../jobs/profile";
+import { parseTracker, type Tracker } from "../jobs/tracker";
 import { api } from "./api";
 import { ApiError, errorText, userError } from "./errors";
 import { ensureJobKey } from "./jobKey";
@@ -12,10 +13,11 @@ export type JobData = {
   profile?: Analysis;
   answers?: { qa: Qa[]; done: boolean };
   settings?: {};
+  tracker?: Tracker;
 };
 export type JobStore = { data: JobData; unreadable: JobSlotName[] };
 
-const NAMES: JobSlotName[] = ["ai", "cv", "answers", "profile", "settings"];
+const NAMES: JobSlotName[] = ["ai", "cv", "answers", "profile", "settings", "tracker"];
 
 /**
  * Trạng thái lần tải gần nhất: version từng ô, các ô không được ghi đè, và bản dữ liệu đã tải.
@@ -76,6 +78,7 @@ const SHAPES: { [K in JobSlotName]: (value: unknown) => JobData[K] | undefined }
     return profile ? { summary: v.summary, profile } : undefined;
   },
   settings: (v) => (isObject(v) ? {} : undefined),
+  tracker: (v) => parseTracker(v) ?? undefined,
 };
 
 async function getKey() {
