@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { AD_HOSTS, type JobAd } from "../../src/jobs/ads";
 import { track, type Tracker } from "../../src/jobs/tracker";
-import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay, scoreNotice, snippet, sourceCredit, sourceNote, visibleAds } from "../../src/client/jobsList";
+import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay, mergeInbox, scoreNotice, snippet, sourceCredit, sourceNote, visibleAds } from "../../src/client/jobsList";
 
 const ad = (n: number, over: Partial<JobAd> = {}): JobAd => ({
   id: `arbeitnow:job-${n}`, source: "arbeitnow", title: `Entwickler ${n}`, company: "Haus GmbH", location: "Berlin", remote: false,
@@ -154,5 +154,33 @@ describe("lời báo", () => {
     expect(scoreNotice(10)).toBe("Hồ sơ gọn và 10 tin này sẽ được gửi tới AI bạn chọn.");
     expect(scoreNotice(25)).toBe("Hồ sơ gọn và 10 tin này sẽ được gửi tới AI bạn chọn.");
     expect(scoreNotice(3)).toBe("Hồ sơ gọn và 3 tin này sẽ được gửi tới AI bạn chọn.");
+  });
+});
+
+describe("mergeInbox", () => {
+  const job = (id: string, n: number, score: number, createdAt: number) => ({ id, ad: ad(n), score, reasons: [`lý do ${id}`], createdAt });
+
+  test("xếp theo điểm giảm dần, hòa thì hộp mới hơn trước", () => {
+    const out = mergeInbox([job("a", 1, 40, 100), job("b", 2, 90, 100), job("c", 3, 40, 200)]);
+    expect(out.map((e) => e.ad.id)).toEqual(["arbeitnow:job-2", "arbeitnow:job-3", "arbeitnow:job-1"]);
+  });
+
+  test("gộp trùng ad.id: giữ điểm cao nhất và lý do của nó, nhưng nhớ mọi id hộp để xóa hết", () => {
+    const out = mergeInbox([job("old", 1, 60, 100), job("new", 1, 90, 50), job("mid", 1, 70, 300)]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ score: 90, reasons: ["lý do new"], createdAt: 50 });
+    expect([...out[0]!.ids].sort()).toEqual(["mid", "new", "old"]);
+  });
+
+  test("cùng điểm thì giữ hộp mới hơn; hộp rỗng thì không có gì", () => {
+    expect(mergeInbox([job("a", 1, 50, 100), job("b", 1, 50, 200)])[0]).toMatchObject({ reasons: ["lý do b"] });
+    expect(mergeInbox([])).toEqual([]);
+  });
+
+  test("không sửa đầu vào", () => {
+    const input = [job("a", 1, 10, 1), job("b", 1, 20, 2)];
+    const copy = structuredClone(input);
+    mergeInbox(input);
+    expect(input).toEqual(copy);
   });
 });

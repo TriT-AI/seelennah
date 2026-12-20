@@ -1,4 +1,4 @@
-/* Màn Tìm việc (Jobs, JobsAi, JobsCv, JobsProfile, JobsAsk, JobsSearch, JobsTracker, JobsAdCard). Mọi tên lớp bắt đầu bằng jobs để không đè lớp dùng chung. */
+/* Màn Tìm việc (Jobs, JobsAi, JobsCv, JobsProfile, JobsAsk, JobsSearch, JobsTracker, JobsAdCard, JobsAuto, JobsInbox). Mọi tên lớp bắt đầu bằng jobs để không đè lớp dùng chung. */
 
 /* Ô chọn: giống ô nhập, kèm mũi tên của hệ điều hành. Cỡ chữ ≥ 16px để Safari không tự phóng to. */
 .jobs select { width: 100%; min-height: 54px; padding: 14px 18px; font: inherit; font-size: max(16px, var(--f)); font-weight: 400; color: inherit; background: var(--surface); border: 1px solid transparent; border-radius: 20px; }
