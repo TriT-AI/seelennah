@@ -6,7 +6,7 @@ const BLOCK = 1024;
 export const MAX_JSON_BYTES = 32_000;
 
 /** Tên ô chỉ nằm trong máy: server chỉ thấy `slot` (đã băm), không thấy tên. */
-export type JobSlotName = "ai" | "cv" | "answers" | "profile" | "settings";
+export type JobSlotName = "ai" | "cv" | "answers" | "profile" | "settings" | "tracker";
 
 const aad = (userId: string, slot: string) => JSON.stringify(["seelennah/jobs/v1", userId, slot]);
 

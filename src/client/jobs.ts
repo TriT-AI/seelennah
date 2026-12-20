@@ -1,6 +1,7 @@
 import { jobSlot, type JobSlotName, openJobSlot, sealJobSlot } from "../crypto/jobs";
 import type { Analysis, Qa } from "../jobs/prompts";
 import { parseLeanProfile } from "../jobs/profile";
+import { readTracker, type Tracker } from "../jobs/tracker";
 import { api } from "./api";
 import { ApiError, errorText, userError } from "./errors";
 import { ensureJobKey } from "./jobKey";
@@ -12,10 +13,15 @@ export type JobData = {
   profile?: Analysis;
   answers?: { qa: Qa[]; done: boolean };
   settings?: {};
+  tracker?: Tracker;
 };
-export type JobStore = { data: JobData; unreadable: JobSlotName[] };
+/**
+ * `dropped`: số mục đọc được nhưng bị bỏ vì không còn hợp lệ (nay chỉ ô tracker). Chúng mất thật khi ghi ô lần sau, nên
+ * giao diện phải báo trước. Rỗng nếu không bỏ gì.
+ */
+export type JobStore = { data: JobData; unreadable: JobSlotName[]; dropped: Partial<Record<JobSlotName, number>> };
 
-const NAMES: JobSlotName[] = ["ai", "cv", "answers", "profile", "settings"];
+const NAMES: JobSlotName[] = ["ai", "cv", "answers", "profile", "settings", "tracker"];
 
 /**
  * Trạng thái lần tải gần nhất: version từng ô, các ô không được ghi đè, và bản dữ liệu đã tải.
@@ -76,6 +82,7 @@ const SHAPES: { [K in JobSlotName]: (value: unknown) => JobData[K] | undefined }
     return profile ? { summary: v.summary, profile } : undefined;
   },
   settings: (v) => (isObject(v) ? {} : undefined),
+  tracker: (v) => readTracker(v)?.tracker,
 };
 
 async function getKey() {
@@ -97,7 +104,7 @@ async function fetchStore(userId: string, key: Awaited<ReturnType<typeof ensureJ
   const before = known.get(userId);
   const byId = new Map(slots.map((s) => [s.slot, s]));
   const data: Record<string, unknown> = {};
-  const store: JobStore = { data: {}, unreadable: [] };
+  const store: JobStore = { data: {}, unreadable: [], dropped: {} };
   const state: Known = { versions: {}, highest: { ...before?.highest }, unreadable: [], store };
   for (const name of NAMES) {
     const row = byId.get(await jobSlot(key, name));
@@ -113,9 +120,14 @@ async function fetchStore(userId: string, key: Awaited<ReturnType<typeof ensureJ
     }
     state.highest[name] = row.version;
     try {
-      const value = SHAPES[name](await openJobSlot(key, userId, row.slot, row.box));
+      const opened = await openJobSlot(key, userId, row.slot, row.box);
+      const value = SHAPES[name](opened);
       if (value === undefined) throw new Error("shape");
       data[name] = value;
+      if (name === "tracker") {
+        const lost = readTracker(opened)?.dropped ?? 0;
+        if (lost > 0) store.dropped.tracker = lost;
+      }
     } catch {
       state.unreadable.push(name);
     }

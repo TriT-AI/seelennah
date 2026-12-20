@@ -1,0 +1,105 @@
+// Phần thuần của màn Tìm việc và Theo dõi: lọc, cắt chữ, định dạng ngày, lời báo. Không React, không DOM, không mạng.
+// Mọi chuỗi trả ra ở đây vẫn chỉ được vẽ bằng JSX thường (xem JobsAdCard): chữ của tin là dữ liệu.
+import { isSafeAdUrl, type JobAd, type SourceName } from "../jobs/ads";
+import { MAX_SCORED } from "../jobs/scoring";
+import type { SourceStatus } from "../jobs/search";
+import type { Tracker, TrackerItem, TrackStatus } from "../jobs/tracker";
+
+export type ListedAd = JobAd & { status?: TrackStatus };
+
+/** Ẩn tin đã `skipped`, gắn trạng thái cho tin đã theo dõi. `hidden` là số tin bị ẩn. */
+export function visibleAds(ads: JobAd[], tracker: Tracker | undefined): { ads: ListedAd[]; hidden: number } {
+  const status = new Map((tracker?.items ?? []).map((item) => [item.id, item.status] as const));
+  const out: ListedAd[] = [];
+  let hidden = 0;
+  for (const ad of ads) {
+    const s = status.get(ad.id);
+    if (s === "skipped") hidden++;
+    else out.push(s ? { ...ad, status: s } : { ...ad });
+  }
+  return { ads: out, hidden };
+}
+
+/** Cắt theo ký tự Unicode (code point) nên không cắt đôi emoji; có cắt thì thêm `…`. */
+export function snippet(text: string, max: number): string {
+  const points = Array.from(text);
+  const limit = Math.max(0, Math.floor(max));
+  return points.length <= limit ? text : `${points.slice(0, limit).join("")}…`;
+}
+
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MAX_AGO = 30; // quá ngần này ngày thì hiện ngày cụ thể: "40 ngày trước" ít giúp được gì
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Số ngày kể từ epoch của một ngày "YYYY-MM-DD" hợp lệ (kể cả đúng lịch: không có 30/02), hoặc null. */
+const dayNumber = (value: string): number | null => {
+  const m = DAY.exec(value);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+  return Math.round(date.getTime() / 86_400_000);
+};
+
+/** "hôm nay", "hôm qua", "3 ngày trước", hoặc "dd/MM" (khi quá 30 ngày). Rỗng nếu ngày không có hay không hợp lệ. */
+export function formatPosted(posted: string, today: string): string {
+  const then = dayNumber(posted);
+  const now = dayNumber(today);
+  if (then === null || now === null) return "";
+  const ago = now - then;
+  if (ago <= 0) return "hôm nay"; // ngày ở tương lai (đồng hồ lệch) cũng là hôm nay
+  if (ago === 1) return "hôm qua";
+  if (ago <= MAX_AGO) return `${ago} ngày trước`;
+  return `${posted.slice(8, 10)}/${posted.slice(5, 7)}`;
+}
+
+/** Ngày theo giờ của máy, "YYYY-MM-DD" (cùng khuôn với `at` của bảng theo dõi). */
+export const localDay = (now: Date): string => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+const NAMES: Record<SourceName, string> = { arbeitnow: "Arbeitnow", adzuna: "Adzuna" };
+
+/**
+ * Lời báo về một nguồn: `null` khi tin còn mới. Giờ tự định dạng (giờ của máy), không nhờ ICU. `fetchedAt` từ server đã
+ * làm tròn 10 phút nên ở đây không cần làm tròn lại.
+ */
+export function sourceNote(status: SourceStatus): string | null {
+  const name = NAMES[status.source];
+  if (status.state === "fresh") return null;
+  if (status.state === "down") return `${name} đang lỗi.`;
+  if (status.fetchedAt === null || !Number.isFinite(status.fetchedAt)) return `Tin từ ${name} có thể đã cũ vì nguồn đang lỗi.`;
+  const at = new Date(status.fetchedAt);
+  if (Number.isNaN(at.getTime())) return `Tin từ ${name} có thể đã cũ vì nguồn đang lỗi.`;
+  return `Tin từ ${name} lấy lúc ${pad(at.getHours())}:${pad(at.getMinutes())} ${pad(at.getDate())}/${pad(at.getMonth() + 1)}, nguồn đang lỗi nên có thể đã cũ.`;
+}
+
+/** Link mở tin gốc: chỉ khi qua `isSafeAdUrl` ở MÁY (không tin server hay bảng đã lưu), nếu không thì `null` và không vẽ link. */
+export const adLink = (ad: Pick<JobAd, "source" | "url">): string | null => (isSafeAdUrl(ad.source, ad.url) ? ad.url : null);
+
+/**
+ * Ghi công nguồn: chữ (không ảnh, không logo tải từ ngoài; CSP `img-src 'self' data:` giữ nguyên) và link về trang chủ nguồn.
+ * Hằng số của app, không lấy từ tin. Arbeitnow đòi nêu nguồn kèm link (điều khoản mục 11); Adzuna đòi ghi công "Adzuna"
+ * kèm link tới adzuna.de.
+ */
+export function sourceCredit(source: SourceName): { label: string; href: string } {
+  return source === "adzuna" ? { label: "Adzuna", href: "https://www.adzuna.de" } : { label: "Arbeitnow.com", href: "https://www.arbeitnow.com" };
+}
+
+/** Một mục của bảng theo dõi thành `JobAd` tối thiểu, để đổi trạng thái bằng `track` (chỉ các trường của mục được dùng). */
+export const itemAd = (item: TrackerItem): JobAd => ({
+  id: item.id, source: item.source, title: item.title, company: item.company, location: item.location,
+  remote: null, url: item.url, posted: "", tags: [], text: "",
+});
+
+/** Chia bảng theo trạng thái, giữ thứ tự (mới thay đổi nằm trước). */
+export function groupTracked(tracker: Tracker | undefined): Record<TrackStatus, TrackerItem[]> {
+  const out: Record<TrackStatus, TrackerItem[]> = { interested: [], applied: [], skipped: [] };
+  for (const item of tracker?.items ?? []) out[item.status].push(item);
+  return out;
+}
+
+/** Mục bị bỏ khi đọc bảng (không còn hợp lệ) mất thật khi ghi lần sau: người dùng phải được biết. */
+export const droppedNote = (count: number | undefined): string | null =>
+  count !== undefined && count > 0 ? `${count} mục không còn đọc được đã được bỏ khỏi danh sách.` : null;
+
+/** Cạnh nút "Chấm bằng AI": nói đúng số tin sẽ rời máy (tối đa `MAX_SCORED`). */
+export const scoreNotice = (shown: number): string => `Hồ sơ gọn và ${Math.min(shown, MAX_SCORED)} tin này sẽ được gửi tới AI bạn chọn.`;
