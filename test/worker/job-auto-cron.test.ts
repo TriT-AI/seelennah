@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import worker from "../../src/worker/index";
 import { runWeekly } from "../../src/worker/scheduled";
 import { spyConsole } from "../support/console-spy";
+import { randomBytes, toBase64Url } from "../../src/crypto/encoding";
 import { b64, newUser, request } from "./helpers";
 
 // Mối đe dọa (cron tuần và hạn mức toàn cục):
@@ -20,12 +21,13 @@ const DAY = 86_400_000;
 const SEALED_MARK = `sealed-gia-${b64(12)}`; // nếu cron có đọc `sealed` thì chuỗi này lộ ra trong SQL/phản hồi/log
 const QUERY = { title: "Koch", region: "Berlin", remoteOnly: false };
 
-type Seed = { status?: "on" | "paused"; nextRunAt: number };
-async function seedAuto(userId: string, { status = "on", nextRunAt }: Seed) {
+type Seed = { status?: "on" | "paused"; nextRunAt: number; lastRunAt?: number | null; createdAt?: number };
+async function seedAuto(userId: string, { status = "on", nextRunAt, lastRunAt = null, createdAt = nextRunAt }: Seed) {
   await env.DB.prepare(
-    "INSERT INTO jobs_auto (user_id, sealed, kek_version, box_public_key, own_host, daily_cap, status, next_run_at, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-  ).bind(userId, SEALED_MARK, 1, b64(32), "app.test", 10, status, nextRunAt, nextRunAt).run();
+    "INSERT INTO jobs_auto (user_id, sealed, kek_version, box_public_key, own_host, daily_cap, status, last_run_at, next_run_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+  ).bind(userId, SEALED_MARK, 1, b64(32), "app.test", 10, status, lastRunAt, nextRunAt, createdAt).run();
 }
+const rowExists = async (userId: string) => (await env.DB.prepare("SELECT 1 AS x FROM jobs_auto WHERE user_id = ?").bind(userId).first()) !== null;
 const seedInbox = (userId: string, id: string, createdAt: number) =>
   env.DB.prepare("INSERT INTO jobs_inbox (user_id, id, sealed, created_at) VALUES (?,?,?,?)").bind(userId, id, "box", createdAt).run();
 const inboxIds = async (userId: string) =>
@@ -45,11 +47,16 @@ function spiedEnv() {
   return { sqls, env: { ...env, DB } as typeof env };
 }
 
-/** DO giả: ghi tên người được `arm()`, không chạm báo thức thật. */
+/** DO giả: ghi tên người được `arm()` và `disarm()`, không chạm báo thức thật. */
 function fakeAuto(armImpl: (name: string) => Promise<void> = async () => {}) {
-  const armed: string[] = [];
-  const JOB_AUTO = { getByName: (name: string) => ({ arm: async () => { armed.push(name); await armImpl(name); } }) };
-  return { armed, env: { ...env, JOB_AUTO } as unknown as typeof env };
+  const armed: string[] = [], disarmed: string[] = [];
+  const JOB_AUTO = {
+    getByName: (name: string) => ({
+      arm: async () => { armed.push(name); await armImpl(name); },
+      disarm: async () => { disarmed.push(name); },
+    }),
+  };
+  return { armed, disarmed, env: { ...env, JOB_AUTO } as unknown as typeof env };
 }
 
 beforeEach(async () => {
@@ -82,6 +89,84 @@ test("hộp mồ côi (hàng jobs_auto đã mất) quá hạn vẫn bị dọn, 
   await seedInbox(user.id, "new-or-0123456789ab", now - 2 * DAY);
   await runWeekly(env, now);
   expect(await inboxIds(user.id)).toEqual(["new-or-0123456789ab"]);
+});
+
+// ---------- Hàng tạm dừng bị bỏ rơi ----------
+
+// Mối đe dọa (I2): hàng `paused` không bao giờ tự mất, mà trần `JOBS_AUTO_MAX` đếm mọi hàng. Kẻ tạo vài tài khoản rác (đăng ký mở), mỗi tài khoản
+// PUT một URL https bất kỳ với token giả, chạy một lần rồi `paused` (ai_auth) và giữ chỗ vĩnh viễn: người dùng thật nhận 409 `full` mãi.
+// Người thật bỏ app cũng giữ chỗ y vậy. Cron tuần xóa hàng `paused` quá 14 ngày (tính từ lúc tạm dừng, chính là `last_run_at`).
+// Cùng quy tắc này trả lời cho xoay KEK (I5): bản mã cũ của hàng `paused` không nằm lại quá 14 ngày, nên chỉ cần giữ `JOBS_KEK_OLD` 14 ngày.
+const PAUSE_KEEP = 14 * DAY;
+
+test("hàng paused quá 14 ngày (từ lúc tạm dừng) bị xóa, kể cả sealed; paused mới hơn, hàng on (dù cũ) và người khác còn nguyên", async () => {
+  const [old, edge, fresh, on, noRun] = [await newUser(), await newUser(), await newUser(), await newUser(), await newUser()];
+  const now = Date.now();
+  await seedAuto(old.id, { status: "paused", nextRunAt: now - 40 * DAY, lastRunAt: now - 15 * DAY });
+  await seedAuto(edge.id, { status: "paused", nextRunAt: now - 40 * DAY, lastRunAt: now - PAUSE_KEEP + 60_000 }); // chưa tới 14 ngày
+  await seedAuto(fresh.id, { status: "paused", nextRunAt: now - 40 * DAY, lastRunAt: now - DAY });
+  await seedAuto(on.id, { status: "on", nextRunAt: now + DAY, lastRunAt: now - 90 * DAY, createdAt: now - 90 * DAY }); // `on` không bao giờ bị xóa theo tuổi
+  await seedAuto(noRun.id, { status: "paused", nextRunAt: now - 40 * DAY, lastRunAt: null, createdAt: now - 20 * DAY }); // chưa ghi giờ chạy: lấy giờ bật
+
+  const fake = fakeAuto();
+  await runWeekly(fake.env, now);
+
+  expect(await rowExists(old.id)).toBe(false);
+  expect(await rowExists(noRun.id)).toBe(false);
+  for (const keep of [edge, fresh, on]) expect(await rowExists(keep.id), keep.id).toBe(true);
+  expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM jobs_auto WHERE sealed = ?").bind(SEALED_MARK).first<{ n: number }>())!.n).toBe(3); // sealed của hàng bị xóa đã đi theo
+  expect(fake.disarmed.sort()).toEqual([old.id, noRun.id].sort()); // storage của DO (bảng seen) cũng được dọn
+});
+
+test("xóa hàng paused không đụng hộp còn hạn của người đó (hộp có hạn 30 ngày riêng)", async () => {
+  const user = await newUser();
+  const now = Date.now();
+  await seedAuto(user.id, { status: "paused", nextRunAt: now - 40 * DAY, lastRunAt: now - 20 * DAY });
+  await seedInbox(user.id, "con-han-0123456789ab", now - 20 * DAY);
+  await runWeekly(fakeAuto().env, now);
+  expect(await rowExists(user.id)).toBe(false);
+  expect(await inboxIds(user.id)).toEqual(["con-han-0123456789ab"]);
+});
+
+test("trần JOBS_AUTO_MAX được giải phóng: đầy toàn hàng paused cũ thì người mới bật được sau cron, và trước cron thì 409 full", async () => {
+  const now = Date.now();
+  const ghosts = await Promise.all([newUser(), newUser(), newUser()]);
+  for (const g of ghosts) await seedAuto(g.id, { status: "paused", nextRunAt: now - 40 * DAY, lastRunAt: now - 30 * DAY });
+  const newcomer = await newUser();
+  const jobKey = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]) as CryptoKeyPair;
+  const boxPublicKey = toBase64Url(new Uint8Array((await crypto.subtle.exportKey("raw", jobKey.publicKey)) as ArrayBuffer));
+  const body = { aiUrl: "https://khung-llm.example.org/v1", aiToken: `tok-gia-${b64(18)}`, model: "gia-model", profile: { titles: ["Koch"], skills: [], regions: [], languages: {}, seniority: "mid", contract: [], remote: "no", workAuth: "yes" }, boxPublicKey, dailyCap: 10 };
+  const ON = { JOBS_AUTO_MAX: "3", JOBS_KEK: toBase64Url(randomBytes(32)), JOBS_KEK_VERSION: "1" };
+
+  expect((await request("PUT", "/api/jobs/auto", { user: newcomer, body, env: ON })).status).toBe(409);
+  await runWeekly(fakeAuto().env, now);
+  expect((await request("PUT", "/api/jobs/auto", { user: newcomer, body, env: ON })).status).toBe(200);
+});
+
+test("cron chỉ động tới tối đa 5 DO để dọn storage, nhưng xóa MỌI hàng paused quá hạn trong một câu", async () => {
+  const now = Date.now();
+  const users = await Promise.all(Array.from({ length: 8 }, () => newUser()));
+  for (const u of users) await seedAuto(u.id, { status: "paused", nextRunAt: now - 40 * DAY, lastRunAt: now - 30 * DAY });
+  const fake = fakeAuto();
+  await runWeekly(fake.env, now);
+  for (const u of users) expect(await rowExists(u.id)).toBe(false);
+  expect(fake.disarmed).toHaveLength(5);
+});
+
+test("dọn storage DO hỏng không chặn phần còn lại: hàng vẫn xóa, và vẫn dựng lại báo thức mất", async () => {
+  const [ghost, stale] = [await newUser(), await newUser()];
+  const now = Date.now();
+  await seedAuto(ghost.id, { status: "paused", nextRunAt: now - 40 * DAY, lastRunAt: now - 30 * DAY });
+  await seedAuto(stale.id, { nextRunAt: now - 4 * DAY });
+  const spy = spyConsole();
+  const secret = `tok-${b64(12)}`;
+  const armed: string[] = [];
+  const JOB_AUTO = { getByName: (name: string) => ({ arm: async () => { armed.push(name); }, disarm: async () => { throw new RangeError(`hỏng ${secret}`); } }) };
+  await runWeekly({ ...env, JOB_AUTO } as unknown as typeof env, now);
+  expect(await rowExists(ghost.id)).toBe(false);
+  expect(armed).toEqual([stale.id]);
+  expect(spy.text()).toContain("RangeError");
+  expect(spy.text()).not.toContain(secret);
 });
 
 // ---------- Dựng lại báo thức ----------
