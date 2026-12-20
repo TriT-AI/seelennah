@@ -15,7 +15,7 @@ const MAX_BODY = 2 * 1024;
 
 /**
  * Tìm tin. Truy vấn (chức danh, nơi, cờ từ xa) đi trong THÂN, không trong URL, và chỉ sống trong bộ nhớ: route này
- * không ghi nó, không log nó, không gắn nó với người dùng. Đệm nằm ở D1 `job_cache`, dùng chung, theo nguồn và trang.
+ * không ghi nó, không log nó, không gắn nó với người dùng. Đệm nằm ở D1 `job_cache`, dùng chung, theo nguồn và trang (nguồn có truy vấn thì theo HMAC của truy vấn đã chuẩn hóa).
  *
  * Thứ tự là luật: đăng nhập, rồi hạn mức theo người dùng, rồi trần thân, rồi mới kiểm khuôn và gọi Durable Object
  * (nơi duy nhất có thể gọi ra nguồn ngoài).

@@ -107,12 +107,12 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi }: P
             <span>Chỉ việc từ xa</span>
           </label>
         </section>
-        <p className="hint">Chỉ chức danh, nơi và lựa chọn từ xa được gửi tới server để lọc tin, không được lưu. Arbeitnow không biết bạn tìm gì.</p>
+        <p className="hint">Chỉ chức danh, nơi và lựa chọn từ xa được gửi tới server để lọc tin, không được lưu. Arbeitnow không biết bạn tìm gì.</p>{/* TODO: khi bật Adzuna (PR 4), câu này phải nêu Adzuna là bên nhận chức danh và nơi. */}
         <button type="submit" disabled={jobs.busy || !query}>{jobs.busy && !result ? "Đang tìm…" : "Tìm"}</button>
         <JobsProblem jobs={jobs} />
 
         {notes.map((note) => <p key={note} className="warning" role="status">{note}</p>)}
-        {result && result.ads.length === 0 && <p role="status">Chưa thấy tin hợp. Thử chức danh ngắn hơn hoặc bỏ chọn nơi.</p>}
+        {result && view.ads.length === 0 && <p role="status">Chưa thấy tin hợp. Thử chức danh ngắn hơn hoặc bỏ chọn nơi.</p>}
         {view.hidden > 0 && <p className="hint" role="status">Đã ẩn {view.hidden} tin bạn bỏ qua</p>}
         {toScore.length > 0 && (
           <div className="jobs__ai">

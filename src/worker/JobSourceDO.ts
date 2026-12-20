@@ -6,16 +6,6 @@ import { enabledSources, type Source } from "./sources";
 import type { Bindings } from "./types";
 
 /**
- * Gọi nguồn tin, đệm và lọc. Một instance duy nhất (tên "v1"), không dùng `ctx.storage`: không có gì để rò.
- *
- * Vì sao là Durable Object mà không phải Worker: một trang Arbeitnow ~2,2 MB JSON, Worker gói miễn phí chỉ có 10 ms CPU
- * còn DO có 30 giây; và một instance cho mọi người nên mỗi khóa đệm có đúng một lần gọi nguồn dù N người tìm cùng lúc.
- *
- * Truy vấn chỉ đi qua THAM SỐ của các hàm gọi nhau (`search` -> `fromSource` -> `load` -> `source.load`) và biến cục bộ lúc
- * lọc. Không hàm nào gán nó vào trường của `this` (`known`, `queues`, `spent`), khóa đệm, D1, `console` hay thông báo lỗi.
- * `adsFor` (PR 4) không nhận truy vấn: nguồn cần truy vấn thì bị bỏ qua (xem `Loaded`), không đoán.
- */
-/**
  * Ngân sách lần gọi ra nguồn có tính hạn mức (`metered`, tức Adzuna), CHUNG cho mọi người dùng vì key là của chủ dự án.
  * Không có nó, một người đổi chuỗi tìm liên tục (mỗi chuỗi một khóa đệm mới) đốt hết hạn mức của mọi người, hay làm key
  * bị Adzuna khóa. Đặt DƯỚI hạn mức gói thử của Adzuna (chưa kiểm số thật: [Đề xuất]); hết thì bỏ nguồn đó, không phạt nó.
@@ -34,6 +24,16 @@ function newer(stored: Pick<CacheRow, "fetchedAt" | "failedAt"> | null, mem: Kno
   return at(mem) >= at(stored) ? mem : stored;
 }
 
+/**
+ * Gọi nguồn tin, đệm và lọc. Một instance duy nhất (tên "v1"), không dùng `ctx.storage`: không có gì để rò.
+ *
+ * Vì sao là Durable Object mà không phải Worker: một trang Arbeitnow ~2,2 MB JSON, Worker gói miễn phí chỉ có 10 ms CPU
+ * còn DO có 30 giây; và một instance cho mọi người nên mỗi khóa đệm có đúng một lần gọi nguồn dù N người tìm cùng lúc.
+ *
+ * Truy vấn chỉ đi qua THAM SỐ của các hàm gọi nhau (`search` -> `fromSource` -> `load` -> `source.load`) và biến cục bộ lúc
+ * lọc. Không hàm nào gán nó vào trường của `this` (`known`, `queues`, `spent`), khóa đệm, D1, `console` hay thông báo lỗi.
+ * `adsFor` (PR 4) không nhận truy vấn: nguồn cần truy vấn thì bị bỏ qua (xem `Loaded`), không đoán.
+ */
 export class JobSourceDO extends DurableObject<Bindings> {
   // Mỗi khóa đệm một "hàng chờ": đọc đệm, quyết định, gọi nguồn, ghi đệm là MỘT lượt, không xen nhau. Lượt sau thấy đệm
   // mới của lượt trước và không gọi nguồn nữa (single-flight). Giữ trong bộ nhớ, tự xóa khi hết người chờ.
