@@ -18,7 +18,7 @@ App chat mã hóa đầu cuối cho cặp đôi. Chủ dự án làm để **h�
 - Ba ngoại lệ. Hai cái đầu chỉ trong bộ nhớ, không ghi, không log:
   - `POST /api/ai` giữ nội dung và token tạm trên đường tới AI của người dùng.
   - `POST /api/jobs/search` giữ chức danh, nơi và cờ từ xa tạm để lọc tin, và không gắn chúng với người dùng trong đệm.
-  - Cái thứ ba (Tự động, chỉ khi người dùng bật) có ghi xuống D1, nhưng **chỉ dạng bản mã**: token AI, URL AI và hồ sơ gọn nằm trong `sealed`, mã hóa bằng khóa dẫn xuất từ Worker secret `JOBS_KEK`. Dạng đọc được chỉ có trong bộ nhớ lúc báo thức chạy, không bao giờ ghi, không log, không chép vào lỗi (chỉ `err.name`; `last_error` là mã cố định). Kết quả chấm chỉ tồn tại thành hộp niêm phong bằng khóa công khai của người dùng, server không mở lại được. Xóa hết khi tắt hay xóa tài khoản.
+  - Cái thứ ba (Tự động, chỉ khi người dùng bật) có ghi xuống D1, nhưng **chỉ dạng bản mã**: token AI, URL AI và hồ sơ gọn nằm trong `sealed`, mã hóa bằng khóa dẫn xuất từ Worker secret `JOBS_KEK`. Dạng đọc được chỉ có trong bộ nhớ lúc `PUT /api/jobs/auto` niêm phong và lúc báo thức chạy, không bao giờ ghi, không log, không chép vào lỗi (chỉ `err.name`; `last_error` là mã cố định). Kết quả chấm chỉ tồn tại thành hộp niêm phong bằng khóa công khai của người dùng, server không mở lại được. Xóa hết khi tắt hay xóa tài khoản.
 - API mới mặc định phải đăng nhập (`requireUser`), và kiểm tra người gọi thuộc đúng cặp.
 - Không `dangerouslySetInnerHTML`, không nới CSP, không thêm script bên thứ ba.
 - Không tự viết thuật toán mã hóa.
