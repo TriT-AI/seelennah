@@ -3,7 +3,7 @@ import { type Analysis, MAX_QUESTIONS } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
 import { KEY_ELSEWHERE } from "../jobKey";
 import { lockedBy, stepOf, WIPE_BLIND, WIPE_TEXT } from "../jobsFlow";
-import { type AutoStatus, getAutoStatus } from "../jobsAuto";
+import { type AutoStatus, disableAuto, getAutoStatus } from "../jobsAuto";
 import { profileLines } from "../profileForm";
 import { type Jobs, useJobs } from "../useJobs";
 import { JobsAi } from "./JobsAi";
@@ -30,12 +30,20 @@ export function JobsScreen({ userId, onBack }: Props) {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [info, setInfo] = useState<string | null>(null); // lời nhắn ngắn trên màn tổng quan (ví dụ: dừng hỏi vì hết chỗ lưu)
   // Trạng thái Tự động (chỉ một lời hỏi trạng thái, KHÔNG tải hộp): quyết định có hiện mục Tự động và Việc mới ở màn tổng quan hay không.
-  // Hỏi lỗi thì coi như chưa biết (null) và ẩn mục: không chặn gì của Tìm việc.
+  // Hỏi lỗi (mạng hay trả lời lệch khuôn) thì KHÔNG giữ im lặng: `autoError` bật để màn tổng quan hiện một dòng báo cố định kèm "Thử lại" và "Tắt Tự động".
+  // Vì sao: nếu lỗi làm ẩn cả mục Tự động thì người dùng mất đúng lối thoát "tắt là xóa hết" (kẻ ghi được D1 làm trả lời lệch khuôn mãi mãi thì token của họ
+  // nằm lại server mà không còn nút nào để bấm). Trạng thái đã biết trước đó (`auto`) được giữ nguyên, không xóa vì một lần hỏi lỗi.
   const [auto, setAuto] = useState<AutoStatus | null>(null);
+  const [autoError, setAutoError] = useState(false);
   // Số tin trong hộp, chỉ biết sau khi người dùng mở hộp (hộp không tải ngầm): null là chưa biết.
   const [inboxCount, setInboxCount] = useState<number | null>(null);
-  const refreshAuto = useCallback(() => getAutoStatus().then(setAuto, () => setAuto(null)), []);
+  const refreshAuto = useCallback(() => getAutoStatus().then((next) => { setAuto(next); setAutoError(false); }, () => setAutoError(true)), []);
   useEffect(() => { void refreshAuto(); }, [refreshAuto]);
+  // Tắt khi không hỏi được trạng thái: DELETE chạy được cả khi GET lệch khuôn, và gọi khi chưa bật vẫn 200.
+  const turnOffAuto = () => disableAuto().then(
+    () => { setInboxCount(null); setInfo("Đã tắt Tự động. Token và hộp trên server đã bị xóa."); return refreshAuto(); },
+    (error: unknown) => setInfo(error instanceof Error ? error.message : "Không tắt được Tự động. Thử lại sau."),
+  );
   const { store } = jobs;
 
   // Xóa không cần khóa (server xóa mọi ô của người gọi), nên đây cũng là lối ra khi máy không đọc được gì.
@@ -107,7 +115,7 @@ export function JobsScreen({ userId, onBack }: Props) {
   if (view === "search") return <JobsSearch jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} onBack={back} onChangeAi={changeAi} />;
   if (view === "tracker") return <JobsTracker jobs={jobs} tracker={data.tracker} dropped={store.dropped.tracker} onBack={back} />;
   return (
-    <Overview jobs={jobs} info={info} auto={auto} inboxCount={inboxCount} profile={data.profile} count={data.answers?.qa.length ?? 0} tracked={data.tracker?.items.length ?? 0} onBack={onBack} onMode={setMode}
+    <Overview jobs={jobs} info={info} auto={auto} autoError={autoError} onRetryAuto={() => void refreshAuto()} onTurnOffAuto={() => void turnOffAuto()} inboxCount={inboxCount} profile={data.profile} count={data.answers?.qa.length ?? 0} tracked={data.tracker?.items.length ?? 0} onBack={onBack} onMode={setMode}
       onWipe={() => askWipe(WIPE_TEXT)} />
   );
 }
@@ -128,7 +136,7 @@ const autoLabel = (auto: AutoStatus): string => {
   return auto.status === "paused" ? "Tự động (tạm dừng)" : "Tự động (đang bật)";
 };
 
-function Overview({ jobs, info, auto, inboxCount, profile, count, tracked, onBack, onMode, onWipe }: { jobs: Jobs; info: string | null; auto: AutoStatus | null; inboxCount: number | null; profile: Analysis; count: number; tracked: number; onBack: () => void; onMode: (mode: Mode) => void; onWipe: () => void }) {
+function Overview({ jobs, info, auto, autoError, onRetryAuto, onTurnOffAuto, inboxCount, profile, count, tracked, onBack, onMode, onWipe }: { jobs: Jobs; info: string | null; auto: AutoStatus | null; autoError: boolean; onRetryAuto: () => void; onTurnOffAuto: () => void; inboxCount: number | null; profile: Analysis; count: number; tracked: number; onBack: () => void; onMode: (mode: Mode) => void; onWipe: () => void }) {
   return (
     <main className="page jobs">
       <Header title="Tìm việc" onBack={onBack} />
@@ -151,6 +159,16 @@ function Overview({ jobs, info, auto, inboxCount, profile, count, tracked, onBac
         <p className="hint">Đã trả lời {count}/{MAX_QUESTIONS} câu hỏi thêm.</p>
         {info && <p className="note" role="status">{info}</p>}
         <JobsProblem jobs={jobs} />
+        {autoError && (
+          <section className="card" aria-labelledby="auto-unknown">
+            <h2 id="auto-unknown">Tự động</h2>
+            <p className="warning" role="status">Không hỏi được trạng thái Tự động.</p>
+            <div className="actions">
+              <button type="button" className="secondary" onClick={onRetryAuto}>Thử lại</button>
+              {(!auto || auto.enabled) && <button type="button" className="danger" onClick={onTurnOffAuto}>Tắt Tự động</button>}
+            </div>
+          </section>
+        )}
         <div className="actions">
           <button type="button" onClick={() => onMode("search")}>Tìm việc hợp</button>
           {auto?.enabled && <button type="button" className="secondary" onClick={() => onMode("inbox")}>{inboxCount ? `Việc mới (${inboxCount})` : "Việc mới"}</button>}

@@ -102,7 +102,7 @@ export function JobsAuto({ ai, profile, status, onStatus, onBack }: Props) {
             </section>
             <section className="card" aria-labelledby="auto-when">
               <h2 id="auto-when">Chạy lúc nào</h2>
-              <p>Mỗi ngày một lần, trong khoảng từ nửa đêm tới sáng sớm giờ Đức (khoảng 3 đến 7 giờ sáng). Lượt đầu tiên là ngày mai.</p>
+              <p>Mỗi ngày một lần, khoảng 3 đến 7 giờ sáng giờ Đức. Lượt đầu tiên là ngày mai.</p>
             </section>
             <section className="card jobs__lean" aria-labelledby="auto-cost">
               <h2 id="auto-cost">Tốn tiền AI của bạn</h2>

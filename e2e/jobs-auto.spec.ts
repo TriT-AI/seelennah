@@ -110,6 +110,36 @@ test("công tắc server tắt và chưa có hàng: không có mục Tự độn
   await an.unroute(AUTO);
 });
 
+// Mối đe dọa (review cuối, M1): trả lời trạng thái lệch khuôn (kẻ ghi được D1 đặt daily_cap = 99, hay mạng chập chờn) từng làm ẩn cả mục Tự động,
+// nên người dùng mất đúng lối thoát "tắt là xóa hết". Nay có dòng báo cố định, "Thử lại", và "Tắt Tự động" gọi thẳng DELETE.
+test("hỏi trạng thái Tự động lỗi (lệch khuôn hay mất mạng): dòng báo cố định, Thử lại, và vẫn có Tắt Tự động gọi DELETE", async () => {
+  const bad = { available: true, enabled: true, status: "on", dailyCap: 99, lastRunAt: null, lastCount: -1, lastError: "BIMATLOI x" };
+  const status = await fakeStatus(an, bad);
+  await reopen(an);
+  const block = an.locator("section", { has: an.getByRole("heading", { name: "Tự động", level: 2 }) }).filter({ hasText: "Không hỏi được trạng thái Tự động." });
+  await expect(block).toBeVisible();
+  expect(await block.innerText()).not.toContain("BIMATLOI"); // chữ cố định, không lộ thân trả lời lệch khuôn
+  await expect(block.getByRole("button", { name: "Thử lại" })).toBeVisible();
+  await expect(block.getByRole("button", { name: "Tắt Tự động" })).toBeVisible();
+  await expect(autoButton(an)).toHaveCount(0); // chưa biết trạng thái thì không đoán
+
+  // Thử lại: server hết lệch khuôn thì dòng báo biến mất.
+  status.reply = OFF;
+  await block.getByRole("button", { name: "Thử lại" }).click();
+  await expect(block).toHaveCount(0);
+
+  // Mất mạng: cùng dòng báo, và "Tắt Tự động" vẫn gọi DELETE (chạy được cả khi GET hỏng).
+  await an.unroute(AUTO);
+  await an.route(AUTO, async (route: Route) => (route.request().method() === "GET" ? route.abort("failed") : route.fallback()));
+  await reopen(an);
+  await expect(block).toBeVisible();
+  const deleted = an.waitForRequest((r) => r.method() === "DELETE" && new URL(r.url()).pathname === "/api/jobs/auto");
+  await block.getByRole("button", { name: "Tắt Tự động" }).click();
+  await deleted;
+  await expect(an.getByText("Đã tắt Tự động. Token và hộp trên server đã bị xóa.")).toBeVisible();
+  await an.unroute(AUTO);
+});
+
 test("màn Tự động nói rõ server giữ gì, đúng từng chữ hồ sơ gọn, chạy lúc nào, tốn bao nhiêu, tắt thì xóa hết", async () => {
   await reopen(an);
   await expect(inboxButton(an)).toHaveCount(0); // chưa bật thì chưa có hộp
@@ -120,7 +150,7 @@ test("màn Tự động nói rõ server giữ gì, đúng từng chữ hồ sơ 
   await expect(page.getByText("Địa chỉ AI, token và tên model của bạn.", { exact: false })).toBeVisible();
   await expect(page.getByText("CV, câu trả lời và phần tóm tắt không được gửi.", { exact: false })).toBeVisible();
   await expect(page.getByText("nó ghi được vào hộp nhưng không đọc lại được", { exact: false })).toBeVisible();
-  await expect(page.getByText("từ nửa đêm tới sáng sớm giờ Đức", { exact: false })).toBeVisible();
+  await expect(page.getByText("khoảng 3 đến 7 giờ sáng giờ Đức", { exact: false })).toBeVisible();
   await expect(page.getByText("tối đa 3 lượt gọi AI", { exact: false })).toBeVisible();
   await expect(page.getByText("tính vào tài khoản AI của bạn, không phải của app", { exact: false })).toBeVisible();
   await expect(page.getByText("server xóa token, hồ sơ gọn và mọi hộp \"Việc mới\" ngay lập tức", { exact: false })).toBeVisible();
