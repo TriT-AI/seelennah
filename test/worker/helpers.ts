@@ -1,4 +1,4 @@
-import { createExecutionContext } from "cloudflare:test";
+import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { app } from "../../src/worker/app";
 import { hashToken } from "../../src/worker/session";
@@ -19,7 +19,7 @@ export function request(method: string, path: string, opts: { user?: User; body?
       ...opts.headers,
     },
     ...(opts.body !== undefined && { body: JSON.stringify(opts.body) }),
-  }, { ...env, AUTH_LIMIT: unlimited, API_LIMIT: unlimited, AI_LIMIT: unlimited, ...opts.env } as never, createExecutionContext());
+  }, { ...env, AUTH_LIMIT: unlimited, API_LIMIT: unlimited, AI_LIMIT: unlimited, SEARCH_LIMIT: unlimited, ...opts.env } as never, createExecutionContext());
 }
 
 export const b64 = (length: number) =>
@@ -71,4 +71,17 @@ export class Socket {
     if (this.closed === null) throw new Error("socket vẫn mở");
     return this.closed;
   }
+}
+
+/**
+ * Xóa đệm D1 VÀ trí nhớ của Durable Object tìm tin. Trí nhớ sống lâu hơn từng test (instance "v1" không bị hủy giữa các test),
+ * nên chỉ xóa D1 là chưa đủ để có đệm trống.
+ */
+export async function resetJobCache(): Promise<void> {
+  await env.DB.prepare("DELETE FROM job_cache").run();
+  await runInDurableObject(env.JOB_SOURCES.getByName("v1"), async (instance) => {
+    const inner = instance as unknown as { known: Map<string, unknown>; spent: number[] };
+    inner.known.clear();
+    inner.spent = [];
+  });
 }

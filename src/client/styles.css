@@ -214,8 +214,8 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 @keyframes fly-out { 0% { left: 0; opacity: 0; transform: scale(0.4); } 20%, 75% { opacity: 1; } 50% { transform: scale(1.5) rotate(-10deg); } 100% { left: calc(100% - 1.2em); opacity: 0; transform: scale(0.8); } }
 @keyframes fly-in { 0% { left: calc(100% - 1.2em); opacity: 0; transform: scale(0.4); } 20%, 75% { opacity: 1; } 50% { transform: scale(1.5) rotate(10deg); } 100% { left: 0; opacity: 0; transform: scale(0.8); } }
 @keyframes pop { from { opacity: 0; transform: scale(0.8) translateY(12px); } }
-@keyframes rise { from { transform: translateY(40%); opacity: 0; } }
-@keyframes sink { to { transform: translateY(40%); opacity: 0; } }
+@keyframes rise { from { transform: translateY(100%); } }
+@keyframes sink { to { transform: translateY(100%); } }
 @keyframes fade { to { opacity: 0; } }
 
 .code { list-style: none; padding: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; background: var(--surface); border-radius: 28px; font: 600 calc(var(--f) * 1.18) ui-monospace, Menlo, monospace; text-align: center; }
@@ -314,9 +314,9 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 
 .sheet {
   width: 100%; max-width: 480px; margin: auto auto 0; border: 0; border-radius: 36px 36px 0 0; background: var(--bg); color: var(--text);
-  padding: 0; animation: rise 0.3s ease-out;
+  padding: 0; animation: rise 0.4s var(--ease-ios); /* trượt trọn từ đáy như bảng của iOS, đà dừng mềm */
 }
-.sheet--closing { animation: sink 0.2s ease-in forwards; }
+.sheet--closing { animation: sink 0.2s var(--ease-ios) forwards; }
 .sheet--closing::backdrop { animation: fade 0.2s forwards; }
 .sheet > .stack { padding: 18px 22px calc(22px + env(safe-area-inset-bottom)); }
 .sheet__head { display: flex; align-items: center; justify-content: space-between; }

@@ -85,8 +85,14 @@ Hồ sơ của một người (CV, câu trả lời, cài đặt AI) được m�
 | `answers` | Câu trả lời bộ câu hỏi hồ sơ |
 | `profile` | Tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa |
 | `settings` | Cài đặt phần Tìm việc |
+| `contact` | Họ tên, địa chỉ, email, điện thoại do người dùng tự gõ, để in phần đầu thư và đầu CV |
+| `drafts` | Mục lục bản soạn: `id`, vị trí, công ty, lúc sửa |
+| `draft:<id>` | Một bản soạn: thị trường (`market: "de"`), ngôn ngữ, tin tuyển dụng, giả thuyết, chuyện đã chọn, thư, CV. `id` là 16 byte ngẫu nhiên, 22 ký tự base64url. Info HKDF là `seelennah/jobs-slot/v1:draft:<id>`. Tối đa 20 bản. |
+| `tracker` | Các tin đã lưu và trạng thái: quan tâm, đã nộp, bỏ qua |
 
-Mỗi người tối đa 32 ô (app hiện dùng 5, còn chỗ cho ô sau này) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
+Đọc ô `tracker` có hai tầng: cấu trúc sai (không phải `{items: [...]}`, khóa lạ, quá 60 mục, `id` trùng, hay quá 30.000 byte) thì ô "không đọc được" và không bị ghi đè; còn **một mục hỏng riêng lẻ** (link sai khuôn, host nguồn không còn nằm trong danh sách cho phép, trường sai) thì chỉ mục đó bị bỏ và đếm vào `store.dropped.tracker`. Mục bị bỏ mất thật ở lần ghi ô kế tiếp, nên giao diện phải báo cho người dùng. Lý do: nếu không, đổi danh sách host sẽ khóa cả ô vĩnh viễn.
+
+Mỗi người tối đa 32 ô (app dùng 8 ô cố định, cộng tối đa 20 bản soạn: 28 trên 32 ô, còn 4 ô trống) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
 
 ### API ô
 
@@ -97,9 +103,11 @@ Mỗi người tối đa 32 ô (app hiện dùng 5, còn chỗ cho ô sau này) 
 | `GET /api/jobs/slots` | Lấy mọi ô của mình: `slot`, `box`, `version` |
 | `PUT /api/jobs/slots/:slot` | Ghi một ô, body `{box, version}` |
 | `DELETE /api/jobs/slots` | Xóa mọi ô của mình |
+| `DELETE /api/jobs/slots/:slot` | Xóa một ô của mình, body `{version}` |
 
 - `version` = 0 nghĩa là ô mới. Ô chưa có mà `version` khác 0, hoặc ô đã có mà `version` không khớp, thì trả 409 `stale`. Mỗi lần ghi thành công, `version` tăng 1 và được trả về dạng `{version}`. Sai khuôn (`slot`, `box`, `version`) thì trả 400 `invalid`.
 - Ô mới khiến người này vượt 32 ô, hoặc ghi (ô mới hay ghi đè) khiến tổng ký tự của người này vượt 400.000, thì trả 409 `full`. Cả hai trần được kiểm trong cùng một câu SQL với việc ghi nên gửi song song cũng không vượt được. Ghi đè ô đã có mà không làm tổng vượt trần thì vẫn được. Nếu `version` không khớp thì luôn là `stale`, kể cả khi ghi đó cũng vượt trần.
+- `DELETE /api/jobs/slots/:slot` chỉ xóa khi `version` khớp. Ô đã không còn thì trả `{ok:true}`. Ô còn mà `version` khác thì 409 `stale`. Sai khuôn (`slot` không phải 22 ký tự base64url, `version` không phải số nguyên từ 1 trở lên) thì 400 `invalid`. Câu SQL luôn có `user_id` lấy từ phiên, nên biết `slot` của người khác cũng không xóa được ô của họ. Vì sao cần: xóa một bản soạn phải xóa luôn bản mã trên server, chứ không để mồ côi chiếm chỗ trong 32 ô.
 - Vì sao có `version`? Hai máy cùng sửa một ô: máy ghi sau không được lặng lẽ đè bản của máy ghi trước. Máy bị 409 phải tải lại, gộp, rồi ghi lại.
 
 ### Chuyển tiếp AI
@@ -127,6 +135,77 @@ Khi gọi:
 - Tối đa 20 lượt mỗi phút mỗi người.
 - Lỗi của nhà cung cấp chỉ được phân loại rồi báo lại, **không chép nguyên văn**, vì nó có thể chứa token hay nội dung của người dùng.
 
+### Soạn hồ sơ và xuất file
+
+- Tin tuyển dụng do người dùng tự dán. Nó là chữ của người lạ: chỉ nằm trong khung `<job>` (đoạn giới thiệu công ty trong `<company>`), mọi dấu `<` và mọi ký tự nhìn giống nó (`＜`, `﹤`, `〈`, `❰`...) bị đổi thành `‹`, mọi ký tự giống `>` thành `›` (cùng một hàm `defang` trong `src/jobs/frame.ts` cho mọi khung: `<job>`, `<company>`, `<cv>`, `<answers>`, `<position>`, `<guesses>`, `<profile>`, `<letter>`), và system prompt nói rõ chữ trong khung là dữ liệu, không phải lệnh. Chức danh, tên công ty và giả thuyết cũng nằm trong khung riêng, không trần trong lời nhiệm vụ. App **không** tự mở trang web của công ty.
+- Mỗi lượt AI (đọc tin, chọn chuyện, viết thư, viết CV, viết lại) đi qua `POST /api/ai`, bằng AI của chính người dùng. Giả thuyết chưa được người dùng xác nhận không bao giờ vào prompt viết thư.
+- Chữ AI trả về chỉ được nhận khi đúng khuôn JSON. Luật văn phong, nguồn và số liệu do code kiểm sau mỗi lần AI viết, không dựa vào việc dặn AI. Nguồn AI tự khai ("từ CV") chỉ được giữ khi câu trích nằm thật trong CV.
+- PDF và DOCX được tạo **ngay trên máy**: không có request nào chứa nội dung của bạn khi tạo file (chỉ có việc đọc phông Arimo và mã chia nhỏ của thư viện từ chính origin của app, đúng như tải một tệp tĩnh). Thư viện (`pdf-lib`, `@pdf-lib/fontkit`, `fflate`) và phông Arimo được đóng gói cùng app, chỉ tải khi mở màn xuất, và chạy dưới CSP hiện có (không `font-src`: phông được đọc thành byte bằng `fetch` cùng origin).
+- Siêu dữ liệu của file chỉ có tiêu đề và tên người dùng. Không có tên công cụ, không có id, không có token. File không chứa liên kết, form, tệp đính kèm, JavaScript hay macro.
+- Chữ không đáng tin đi vào định dạng có cú pháp: PDF vẽ chữ thành mã glyph của phông, nên không thành cú pháp PDF. DOCX là XML nên mọi chữ phải qua hàm thoát ký tự và bỏ ký tự XML 1.0 cấm.
+- Phông (`src/client/fonts`): Arimo Regular và Bold, giấy phép OFL-1.1 (`OFL.txt` nằm cạnh), lấy từ kho `googlefonts/arimo` ở commit `22e482e2ce0ebb2e6f88ba49d029d60f558d5d67`. SHA-256: Regular `41b22bc8f0b51f932825d37bc55b5eb6ba67dfe599a626e4aff2b43b624f9f8c`, Bold `d7a8b187cf8444d4cfee102e8eae9e3043682fd5106d5d33ed677fe268a0e2ba`. Lúc chạy app kiểm lại mã này trước khi nhúng, sai thì không xuất. (Kho `google/fonts` chỉ có bản phông biến thiên `Arimo[wght].ttf`; pdf-lib cần bản Regular và Bold riêng, nên lấy bản tĩnh từ kho gốc của họ.)
+- Chỗ lưu: một bản soạn thật (tin 4 KB, 5 mục CV, thư 288 chữ) cỡ 11 KB JSON, tức khoảng 15.000 ký tự khi đã mã hóa. 20 bản khoảng 300.000 ký tự, dưới trần 400.000 của mỗi người. Bản dày nhất (32.000 byte) mà đủ 20 bản thì vượt trần: server trả `full` và app báo "Đã đầy chỗ lưu".
+- Xuất qua bảng chia sẻ của hệ điều hành cần một cú chạm mới của người dùng, nên việc tạo file và việc chia sẻ là hai lần bấm.
+
+### Tìm tin
+
+Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc tin công khai và trả về. Mục này nói tin đến từ đâu, ai thấy truy vấn, và cái gì được lưu.
+
+**Nguồn.**
+
+- **Arbeitnow** (`www.arbeitnow.com/api/job-board-api`): API công khai, có tài liệu, không cần key. Không có tìm phía server (chỉ có `?page=`, mỗi trang 300 tin, khoảng 2,2 MB), nên server tải cả trang rồi tự lọc. Vì vậy Arbeitnow **không bao giờ thấy truy vấn**. Điều khoản của họ bắt buộc có link về Arbeitnow.com và chỉ cho dùng phi thương mại; app ghi nguồn và link trên từng tin.
+- **Adzuna** (nguồn phụ, **tắt mặc định**): chỉ bật khi chủ dự án tự đăng ký key và đồng ý điều khoản. Adzuna có tìm phía server, nên **thấy chức danh và nơi** (từ IP của server, không biết ai hỏi).
+  - Khóa đệm là 32 hex đầu của **HMAC-SHA256** (khóa HMAC là `app_key`, secret của Worker) trên `chức danh đã chuẩn hóa \n nơi đã chuẩn hóa`. Chuỗi gửi tới Adzuna (`what`, `where`) là **đúng chuỗi đã chuẩn hóa đó**, không phải chuỗi người dùng gõ, nên nội dung đệm là hàm thuần của khóa: không ai đầu độc được khóa của người khác bằng chữ giả dạng (dấu ghép, chữ toàn chiều rộng...). `load` tự tính lại khóa từ truy vấn và từ chối nếu lệch.
+  - Không có truy vấn (cron của PR 4 chỉ có khóa) thì Adzuna bị **bỏ qua lần đó**, không tính là lỗi (không lùi 5 phút, không ghi đệm). Truy vấn mà URL mã hóa vượt 1000 ký tự cũng bị bỏ qua như vậy.
+  - **Ngân sách**: tối đa 20 lần gọi Adzuna không có đệm mỗi phút và 500 mỗi ngày, chung cho mọi người (đếm trong bộ nhớ của `JobSourceDO`, hằng `METERED_BUDGET`). Hết thì Adzuna hiện là `down` (hay `stale` nếu còn bản cũ), Arbeitnow vẫn trả tin.
+- **Bundesagentur für Arbeit Jobsuche: không dùng.** Điều khoản của BA (§ 2a Abs. 3) cấm dùng robot hay giao diện lập trình không được phép, và BA không có API công khai chính thức. Chỉ thêm khi có văn bản cho phép.
+- Không crawl LinkedIn, Indeed, StepStone hay trang nào cấm trong điều khoản.
+
+**Truy vấn** gồm đúng ba trường: `title` (1 đến 60 ký tự), `region` (0 đến 60 ký tự), `remoteOnly` (đúng/sai). **Không** gồm kỹ năng, lương, ngôn ngữ, phép làm việc, cấp bậc, loại hợp đồng hay bất cứ phần nào khác của hồ sơ. Khóa lạ trong thân thì từ chối.
+
+**Ai thấy truy vấn.**
+
+- Server thấy trong bộ nhớ, đúng lúc lọc. Không ghi, không log, không lưu vào D1 hay storage của Durable Object.
+- Arbeitnow không thấy (server tải cả trang, không gửi truy vấn).
+- Adzuna thấy, nếu bật.
+
+**Địa chỉ nguồn được phép.** Mọi lời gọi ra ngoài đi qua `isAllowedSourceUrl`, kiểm **trong** hàm gọi, không chỉ ở route.
+
+- Arbeitnow: đúng `https://www.arbeitnow.com/api/job-board-api?page=N` với N từ 1 đến 3.
+- Adzuna: origin `https://api.adzuna.com`, đường dẫn `/v1/api/jobs/de/search/1`, và chỉ các tham số `app_id`, `app_key`, `what`, `where`, `results_per_page`, `max_days_old`, `content-type`.
+- Không theo chuyển hướng (3xx là lỗi) và không bao giờ đi theo `links.next` hay URL nào nằm trong trả lời.
+- Hết giờ sau 10 giây. Trả lời tối đa 4 MB (Arbeitnow) hoặc 512 KB (Adzuna), và `Content-Type` phải là `application/json`.
+- Lỗi chỉ được phân loại, không chép nguyên văn.
+
+**`job_cache`** (D1, dùng chung cho mọi người): `cache_key`, `fetched_at`, `failed_at`, `payload`. Không có cột nào chứa hay suy ra được người dùng, phiên, IP hay lúc một người cụ thể tìm.
+
+- Còn mới trong 1 giờ. Hết hạn mà nguồn lỗi thì vẫn trả bản cũ (giữ tới 14 ngày), ghi rõ "có thể đã cũ". Nguồn lỗi thì ít nhất 5 phút sau mới thử lại.
+- `fetched_at` và `failed_at` (và `sources[].fetchedAt` trong phản hồi) luôn làm tròn **xuống** bội của 10 phút. Lượt tìm của một người kích hoạt tải lại, nên giờ chính xác chính là giờ người đó bấm; làm tròn để người khác không đọc được. Vì giờ lỗi bị làm tròn xuống, chờ thử lại tính từ giờ đã làm tròn cộng 5 phút cộng một bậc 10 phút (không bao giờ sớm hơn 5 phút sau lỗi thật, nhiều nhất 15 phút).
+- Tối đa 1.000 hàng, `payload` tối đa 1.000.000 byte. Dọn ngay khi ghi, không cần cron.
+- Chỉ chứa tin công khai đã làm sạch (xem dưới).
+
+**`JobSourceDO`** là một Durable Object làm việc gọi nguồn, đệm và lọc. Vì sao không làm trong Worker? Một trang Arbeitnow khoảng 2,2 MB JSON, mà Worker gói miễn phí chỉ có 10 ms CPU còn Durable Object có 30 giây. DO cũng cho mỗi khóa đệm đúng một lần gọi nguồn dù nhiều người tìm cùng lúc. DO nhớ trong bộ nhớ (tối đa 16 khóa) giờ tải, giờ lỗi và tin đã phân tích của từng khóa: D1 ghi hỏng thì không mất dấu "vừa tải / vừa lỗi" và không thành bão gọi nguồn, và mỗi lượt tìm không phải đọc lại và phân tích lại payload. Bộ nhớ này chỉ có khóa đệm và tin công khai, không có truy vấn hay người dùng; lỗi D1 chỉ được log `err.name`.
+
+**`POST /api/jobs/search`.** Phải đăng nhập, rồi tới hạn mức, rồi mới tới mọi lệnh gọi ra ngoài. Dùng `POST` thay vì `GET` để truy vấn nằm trong thân, không nằm trong URL (URL hay bị ghi ở nhiều chỗ hơn), và để đi qua kiểm tra `Origin`.
+
+| | |
+|---|---|
+| Thân | `{title, region, remoteOnly}` |
+| 200 | `{ads, sources}`: tối đa 30 tin, mỗi nguồn có `state` là `fresh`, `stale` hoặc `down` |
+| 400 `invalid` | sai khuôn, có khóa lạ |
+| 429 `slow_down` | quá 10 lượt mỗi 60 giây mỗi người |
+| 503 `no_source` | không nguồn nào được bật |
+| 502 `source_down` | mọi nguồn lỗi và không có đệm |
+
+Trả lời luôn `no-store`.
+
+**Tin tuyển dụng là dữ liệu bẩn.** Tiêu đề, mô tả và link do bên ngoài viết, nên:
+
+- Server làm sạch trước khi đệm: bỏ thẻ HTML, giải mã thực thể một lần, bỏ ký tự điều khiển, đảo chiều và rộng 0, cắt độ dài. Tin sai khuôn bị bỏ từng tin.
+- Chữ của tin chỉ hiện dạng văn bản (không bao giờ là HTML). Sạch chữ để dễ đọc và để AI không nhận thẻ, không phải hàng rào chống XSS.
+- Link chỉ mở khi `https` và đúng host của nguồn, **kiểm lại ở máy** (không tin server). Mở với `rel="noopener noreferrer"` và `referrerPolicy="no-referrer"`.
+- Tin gửi cho AI (`POST /api/ai`) nằm trong khung `<ads>...</ads>`, mọi `<` và mọi ký tự nhìn giống nó (`＜`, `﹤`, `〈`, `‹`...) đổi thành `‹`, và các ký tự giống `>` (`＞`, `﹥`, `〉`, `›`...) thành `›`, để tin độc không giả được thẻ đóng (`＜/ads＞` chỉ có thể thành `‹/ads›`). Cùng luật (và cùng hàm `defang` trong `src/jobs/frame.ts`) áp cho khung `<cv>` của CV và các khung của Soạn hồ sơ. Trong khung `<ads>` mỗi tin là một dòng JSON, nhãn `a1`…`a10` do ta đặt. AI phải trả đúng khuôn JSON, máy kiểm lại.
+
 ## Giới hạn đã biết
 
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
@@ -138,6 +217,18 @@ Khi gọi:
 - Tìm việc: server biết người này có dùng Tìm việc, số ô và cỡ ô (làm tròn 1 KB).
 - Tìm việc: server biết tên máy chủ AI người dùng chọn, lúc gọi và cỡ của từng lượt gọi AI.
 - Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.
+- Soạn hồ sơ: lúc soạn, server thấy trong bộ nhớ tin tuyển dụng, CV, câu trả lời và bản soạn trên đường tới AI (như mọi lượt `POST /api/ai`).
+- Soạn hồ sơ: server đếm được số ô, nên biết người này có bao nhiêu bản soạn, kèm cỡ mỗi bản (làm tròn 1 KB). Không biết bản nào của công ty nào.
+- Soạn hồ sơ: file đã chia sẻ (PDF, DOCX) nằm ngoài sự bảo vệ của Seelennah.
+- Soạn hồ sơ: phông Arimo được nhúng theo giấy phép OFL-1.1.
+- Tìm việc: server thấy chức danh, nơi và cờ từ xa trong bộ nhớ lúc tìm (`POST /api/jobs/search`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
+- Tìm việc: Adzuna (nếu bật) thấy chức danh và nơi từ IP của server, không biết ai hỏi. `job_cache` không có người dùng, nhưng cho thấy có ai đó vừa tìm một truy vấn: chính các tin trong đệm (khớp truy vấn) đã lộ truy vấn. Khóa không phải "một chiều" tuyệt đối: một SHA-256 không muối trên chức danh và thành phố đảo được bằng từ điển, nên khóa dùng HMAC với `app_key`; ai đọc được D1 mà không có `app_key` thì không thử đoán ngược khóa được, nhưng vẫn đọc được tin trong payload. `app_key` lộ hay đổi thì khóa cũ thành mồ côi hoặc đoán được. Bộ đếm ngân sách Adzuna nằm trong bộ nhớ nên mất khi Durable Object bị đẩy ra (hạn mức ngày có thể được đếm lại từ 0).
+- Tìm việc: `job_cache` và phản hồi cho thấy "có ai đó đã dùng Tìm việc trong khoảng 10 phút này" (giờ tải/lỗi làm tròn xuống 10 phút, xem trên). Không lộ giờ chính xác hay là ai. Còn lộ thêm: lượt tìm kích hoạt tải lại chậm hơn lượt gặp đệm còn mới, nên độ trễ của phản hồi là một gợi ý về việc có người vừa kích hoạt tải lại. Lịch tải lại không phụ thuộc người dùng (cron của PR 4) sẽ xóa cả hai điểm rò này.
+- Tìm việc, TRƯỚC KHI bật Adzuna: mỗi khóa đệm của Adzuna ứng với MỘT cặp (chức danh, nơi). Ai đăng nhập cũng thăm dò được một cặp: trạng thái `fresh`, trả lời nhanh và `fetchedAt` không phải bậc 10 phút hiện tại nghĩa là "có ai đó vừa tìm đúng cặp này quanh giờ đó". Trong app ít người (một cặp đôi), người này thăm dò được chức danh và thành phố trong CV của người kia, tối đa 5 lượt mỗi phút. Với Arbeitnow thì không, vì chỉ có một khóa chung. Cách xử lý trước khi bật: không trả `fetchedAt` và che khác biệt fresh/refresh cho nguồn có truy vấn; độ trễ vẫn lộ cho tới khi có cron của PR 4.
+- Tìm việc: hạn mức tìm là theo người dùng (5 lượt mỗi phút, tức khoảng 7.200 yêu cầu Durable Object mỗi ngày mỗi tài khoản). Khoảng 14 tài khoản (đăng ký mở, 50 mỗi ngày) là đủ chạm 100.000 yêu cầu Durable Object mỗi ngày của gói miễn phí, mà hạn mức này dùng chung với chat. `API_LIMIT` theo IP (120 mỗi phút) cũng cho một IP tới khoảng 172.800 mỗi ngày. Chat qua WebSocket đã có đường đốt tương tự, nên đây là đường thứ hai, không phải loại rủi ro mới. Chưa có giới hạn toàn cục; việc của PR 4.
+- Tìm việc, TRƯỚC KHI bật Adzuna: ngân sách gọi Adzuna (500 mỗi ngày) là chung, nên một tài khoản hết nó trong khoảng 100 phút và Adzuna hiện "lỗi" với mọi người tới hôm sau; mỗi truy vấn mới còn ghi một hàng đệm giữ 14 ngày (tối đa 1.000 hàng, hàng thực tế khoảng 75 KB, xấu nhất khoảng 340 KB, dùng chung 500 MB D1 với ô của người dùng). Cần hạn mức riêng theo người dùng cho lượt tìm không có đệm và trần hàng/cỡ thấp hơn cho khóa `adzuna:*`.
+- Tìm việc: server hay nguồn có thể đưa tin giả. Máy làm sạch và kiểm link, nhưng không biết tin thật hay giả.
+- Tìm việc: mở tin gốc thì trang nguồn thấy IP của người dùng.
 
 ## Thông báo
 

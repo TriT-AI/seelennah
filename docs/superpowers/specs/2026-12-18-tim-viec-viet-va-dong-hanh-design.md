@@ -89,7 +89,7 @@ Tùy chọn hoàn toàn, chỉ có khi người dùng đã ghép cặp. Mọi th
 | PR | Thay đổi so với thiết kế gốc |
 |---|---|
 | 1 Hồ sơ | Bổ sung chủ đề hỏi: chuyện tự hào, động lực, điều không nhượng bộ, mẫu giọng viết (đã làm ở Task 3). Không đổi gì khác. |
-| 2 Soạn hồ sơ | Thay bằng mục 4 và 5 của bản này. Bổ sung ô `voice` nếu mẫu giọng viết cần tách khỏi `answers` (tên ô mới chỉ cần thêm vào `docs/protocol.md`). |
+| 2 Soạn hồ sơ | Thay bằng mục 4 và 5 của bản này. Không tách ô `voice`: mẫu giọng viết vẫn nằm trong `answers`, prompt dặn AI nhận ra nó [Đề xuất]. Thêm ô `contact`, `drafts` và `draft:<id>`. |
 | 3, 4 | Không đổi. |
 | 5 Người ấy đồng hành | Mới, mục 6. Làm sau cùng. |
 

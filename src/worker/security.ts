@@ -42,3 +42,13 @@ export const aiLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!success) return c.json({ error: "slow_down" }, 429);
   await next();
 };
+
+/**
+ * Hạn mức tìm tin theo NGƯỜI DÙNG, cùng khuôn `aiLimit`. Đặt sau `requireUser`, trước mọi lệnh gọi ra ngoài. Khóa là
+ * `userId` (không phải truy vấn, không phải IP): bộ đếm không bao giờ nhìn thấy người đó tìm gì.
+ */
+export const searchLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.SEARCH_LIMIT.limit({ key: c.get("userId") });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};

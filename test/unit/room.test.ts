@@ -315,3 +315,21 @@ test("người mới ghép không thấy mình đã học từ trước khi quen
   expect(await sentRuns(ws)).toMatchObject([{ from: D(8), to: D(11) }]);
   expect(room.getSnapshot().myRun).toEqual({ from: D(8), to: D(11) });
 });
+
+// Kiểm tra sâu 2026-W51: mạng chập chờn, hồi âm mất nhiều lần liền.
+test("mạng chập chờn: nối lại nhiều lần thì tin đang gửi vẫn giữ đúng một id, server không tạo tin đôi", async () => {
+  const { room, ws } = open();
+  ws.reply(page("latest", []));
+  await settle();
+  await room.sendText("đến chưa?");
+  await settle();
+  const ids = new Set(ws.sent.filter((m) => m.t === "msg").map((m) => m.id));
+  for (let i = 0; i < 3; i++) {
+    const next = await reconnect();
+    next.reply(page("after", []));
+    await settle();
+    for (const m of next.sent.filter((m) => m.t === "msg")) ids.add(m.id);
+  }
+  expect(ids.size).toBe(1);
+  expect(room.getSnapshot().messages.map((m) => m.text)).toEqual(["đến chưa?"]);
+});

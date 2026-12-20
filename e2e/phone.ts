@@ -51,3 +51,29 @@ export async function keepCode(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Để sau" }).click();
   return groups.join("-");
 }
+
+/**
+ * Đưa một tài khoản mới tới màn tổng quan Tìm việc với hồ sơ sẵn: nối AI, dán CV, lưu hồ sơ, trả lời các câu hỏi thêm.
+ * Chỉ lái giao diện; AI giả là việc của spec gọi (nó phải trả lời "short summary" và "interviewing" như jobs.spec.ts).
+ * Dùng cho các spec cần một người đã có hồ sơ mà không muốn lặp lại cả hành trình của jobs.spec.ts.
+ */
+export async function readyProfile(page: Page, o: { aiUrl: string; token: string; model: string; cv: string; answers: string[] }) {
+  await openApp(page, "Tìm việc");
+  await page.getByLabel("Địa chỉ AI").fill(o.aiUrl);
+  await page.getByLabel("Token").fill(o.token);
+  await page.getByLabel("Tên model").fill(o.model);
+  await page.getByRole("button", { name: "Thử kết nối" }).click();
+  await expect(page.getByRole("heading", { name: "CV của bạn" })).toBeVisible();
+  await page.getByLabel("Nội dung CV").fill(o.cv);
+  await page.getByRole("button", { name: "Lưu CV" }).click();
+  await expect(page.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
+  await page.getByRole("button", { name: "Lưu và tiếp tục" }).click();
+  for (let i = 0; i < o.answers.length; i++) {
+    await expect(page.getByRole("heading", { name: new RegExp(`^Câu hỏi thứ ${i + 1}`) })).toBeVisible();
+    await page.getByLabel("Câu trả lời của bạn").fill(o.answers[i]!);
+    await page.getByRole("button", { name: "Trả lời" }).click();
+  }
+  await expect(page.getByRole("heading", { name: new RegExp(`^Câu hỏi thứ ${o.answers.length + 1}`) })).toBeVisible();
+  await page.getByRole("button", { name: "Đủ rồi" }).click();
+  await expect(page.getByText(`Đã trả lời ${o.answers.length}/8 câu hỏi thêm.`)).toBeVisible();
+}

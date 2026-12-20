@@ -24,6 +24,7 @@ test("ô ổn định theo khóa và tên, khác nhau theo tên và khóa, đún
   const a = await jobSlot(key, "cv");
   expect(await jobSlot(key, "cv")).toBe(a);
   expect(await jobSlot(key, "answers")).not.toBe(a);
+  expect(await jobSlot(key, "tracker")).not.toBe(a);
   expect(await jobSlot(newJobKey(), "cv")).not.toBe(a);
   expect(a).toMatch(/^[\w-]{22}$/);
 });
@@ -80,4 +81,44 @@ test.each([
 ])("không khóa giá trị không thành JSON được: %s", async (_name, value) => {
   const slot = await jobSlot(key, "cv");
   await expect(sealJobSlot(key, userId, slot, value)).rejects.toThrow("no_value");
+});
+
+// ---------- Ô bản soạn: tên có phần động (draft:<id>) ----------
+
+const ID1 = "AAAAAAAAAAAAAAAAAAAAAA", ID2 = "BBBBBBBBBBBBBBBBBBBBBB";
+
+test("jobSlot của draft:<id>: 22 ký tự, khác nhau theo id, khác ô drafts và các ô cố định", async () => {
+  const key = newJobKey();
+  const a = await jobSlot(key, `draft:${ID1}`), b = await jobSlot(key, `draft:${ID2}`);
+  expect(a).toMatch(/^[\w-]{22}$/);
+  expect(a).not.toBe(b);
+  expect(a).not.toBe(await jobSlot(key, "drafts"));
+  expect(await jobSlot(key, `draft:${ID1}`)).toBe(a);
+  expect(await jobSlot(key, "contact")).not.toBe(await jobSlot(key, "drafts"));
+});
+
+test.each([["draft:bad"], [`draft:${ID1}:x`], [`draft:${ID1.slice(1)}`], ["draft:"], [`draft:${ID1}/`], ["draft:../etc/passwd/xxxxxxx"]])(
+  "jobSlot từ chối tên ô sai: %s",
+  async (name) => {
+    await expect(jobSlot(newJobKey(), name as never)).rejects.toThrow("bad_slot_name");
+  },
+);
+
+test("AAD gắn với slot: bản mã của bản soạn A không mở được ở ô của bản soạn B", async () => {
+  const key = newJobKey();
+  const a = await jobSlot(key, `draft:${ID1}`), b = await jobSlot(key, `draft:${ID2}`);
+  const box = await sealJobSlot(key, "u1", a, { x: 1 });
+  expect(await openJobSlot(key, "u1", a, box)).toEqual({ x: 1 });
+  await expect(openJobSlot(key, "u1", b, box)).rejects.toThrow();
+});
+
+test("ô tracker: mọi ô khác nhau, và 6 ô đều ở trần byte vẫn dưới trần 400.000 ký tự mỗi người của server", async () => {
+  const names = ["ai", "cv", "answers", "profile", "settings", "tracker"] as const;
+  const slots = await Promise.all(names.map((n) => jobSlot(key, n)));
+  expect(new Set(slots).size).toBe(names.length);
+  // Tracker tối đa 30.000 byte JSON (src/jobs/tracker.ts); ô nào cũng tối đa 32.000 byte.
+  const tracker = await sealJobSlot(key, userId, slots[5]!, { t: "a".repeat(30_000 - '{"t":""}'.length) });
+  const worst = await sealJobSlot(key, userId, slots[1]!, { t: "a".repeat(32_000 - '{"t":""}'.length) });
+  expect(tracker.length).toBeLessThan(45_000);
+  expect(tracker.length + 5 * worst.length).toBeLessThan(400_000); // MAX_USER_CHARS ở src/worker/jobs.ts
 });

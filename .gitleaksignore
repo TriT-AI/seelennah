@@ -1,2 +1,5 @@
 # Token giả trong test SSRF/lộ token (sk-proj-BiMat...); không phải khóa thật.
 de229046230851776789a6cc4a6e3088fa5c8cf5:test/worker/ai.test.ts:generic-api-key:10
+# Khóa giả của test Adzuna (adz-secret-...): dùng để chứng minh key không rò; không phải khóa thật.
+bd3cd10294aafbc0673b2a9ca9f8a2062eb15780:test/worker/adzuna.test.ts:generic-api-key:18
+b150832b395cacc5bd87edc4e2aa34a3ab1ec2aa:docs/superpowers/plans/2026-12-18-tim-viec-pr3-tim-viec.md:generic-api-key:368

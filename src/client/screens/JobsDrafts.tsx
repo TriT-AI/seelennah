@@ -1,0 +1,143 @@
+import { useState } from "react";
+import { MAX_DRAFTS } from "../../jobs/draft";
+import type { Analysis } from "../../jobs/prompts";
+import { type Ask, AskScreen } from "../Ask";
+import { draftStep } from "../draftFlow";
+import type { AiConfig, JobStore } from "../jobs";
+import type { Jobs } from "../useJobs";
+import { JobsAd } from "./JobsAd";
+import { JobsContact } from "./JobsContact";
+import { JobsExport } from "./JobsExport";
+import { JobsGuess } from "./JobsGuess";
+import { JobsProblem } from "./JobsProblem";
+import { JobsReview } from "./JobsReview";
+import { JobsStory } from "./JobsStory";
+import { JobsUnreadable } from "./JobsUnreadable";
+import { JobsWrite } from "./JobsWrite";
+import { Header } from "./Welcome";
+
+type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "edit"; id: string; review?: true };
+type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void };
+
+const dateOf = (ms: number) => new Date(ms).toLocaleDateString("vi-VN");
+
+/** Soạn hồ sơ: danh sách bản soạn và các bước của một bản (đọc tin, giả thuyết, chuyện, viết, xem lại, xuất). */
+export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
+  const [view, setView] = useState<View>({ k: "list" });
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const qa = store.data.answers?.qa ?? [];
+  const items = store.data.drafts?.items ?? [];
+  const list = () => setView({ k: "list" });
+  const indexBad = store.unreadable.includes("drafts");
+  const contactBad = store.unreadable.includes("contact");
+  // Ô hỏng: lối ra là xóa đúng ô đó (sau khi hỏi), không ghi đè. Xem discardUnreadable.
+  const discard = (name: "contact" | "drafts") => setAsk({
+    title: name === "drafts" ? "Xóa danh sách bản soạn?" : "Xóa thông tin liên hệ cũ?",
+    text: name === "drafts"
+      ? "Danh sách bản soạn trên server bị xóa, các bản soạn cũ không còn mở được. Muốn dọn hẳn chỗ chúng chiếm, dùng “Xóa dữ liệu Tìm việc”. Không khôi phục được."
+      : "Thông tin liên hệ cũ bị xóa khỏi server, bạn nhập lại sau. Không khôi phục được.",
+    action: name === "drafts" ? "Xóa danh sách" : "Xóa thông tin liên hệ",
+    run: async () => { await jobs.discard(name); setAsk(null); },
+  });
+
+  if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
+
+  if (view.k === "contact" && contactBad) return <JobsUnreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
+  if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
+  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} count={items.length} onBack={list} onCreated={(id) => setView({ k: "edit", id })} />;
+
+  if (view.k === "edit") {
+    const draft = store.drafts[view.id];
+    if (!draft) return <Missing onBack={list} />; // đã xóa, hoặc đọc không được
+    const step = draftStep(draft, qa, view.review === true);
+    const back = list;
+    const key = `${draft.id}:${jobs.revision}`;
+    if (step === "ad" || step === "guess") return <JobsGuess key={key} jobs={jobs} draft={draft} onBack={back} />;
+    if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} draft={draft} qa={qa} onBack={back} />;
+    if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
+    if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;
+    return (
+      <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile}
+        onBack={back} onContact={() => setView({ k: "contact" })} onReview={() => setView({ k: "edit", id: draft.id, review: true })} />
+    );
+  }
+
+  const discardDraft = (id: string, label: string) => setAsk({
+    title: "Xóa bản không đọc được?", text: `Bản “${label}” bị xóa khỏi server và khỏi danh sách. Không khôi phục được.`, action: "Xóa bản soạn",
+    run: async () => { await jobs.discard(`draft:${id}`); setAsk(null); },
+  });
+
+  const sweep = () => setAsk({
+    title: `Dọn ${store.orphans} ô không còn dùng?`,
+    text: "Đây là các bản soạn dở (lưu được nhưng chưa vào danh sách) hay bản của danh sách đã xóa. Chúng không mở lại được và đang chiếm chỗ lưu. Nếu máy khác của bạn đang lưu dở một bản đúng lúc này, bản đó có thể mất. Không khôi phục được.",
+    action: "Dọn", run: async () => { await jobs.sweep(); setAsk(null); },
+  });
+
+  const remove = (id: string, label: string) => setAsk({
+    title: "Xóa bản soạn?", text: `Bản soạn “${label}” bị xóa khỏi server và máy này. Không khôi phục được.`, action: "Xóa bản soạn",
+    run: async () => { await jobs.deleteDraft(id); setAsk(null); },
+  });
+
+  return (
+    <main className="page jobs">
+      <Header title="Soạn hồ sơ" onBack={onBack} />
+      <div className="stack">
+        {indexBad && (
+          <>
+            <p className="warning" role="alert">Máy này không đọc được danh sách bản soạn. Dữ liệu trên server vẫn nguyên, và CV với hồ sơ của bạn không bị ảnh hưởng.</p>
+            <p className="hint">Nếu máy khác còn mở được, dùng máy đó. Không còn máy nào thì xóa danh sách để soạn lại từ đầu.</p>
+            <button type="button" className="danger" onClick={() => discard("drafts")}>Xóa danh sách bản soạn</button>
+          </>
+        )}
+        {store.orphans > 0 && (
+          <>
+            <p className="warning" role="status">Có {store.orphans} ô dữ liệu cũ không còn dùng, đang chiếm chỗ lưu.</p>
+            <button type="button" className="secondary" disabled={jobs.busy} onClick={sweep}>Dọn {store.orphans} ô không còn dùng</button>
+          </>
+        )}
+        {contactBad && <p className="warning" role="alert">Máy này không đọc được thông tin liên hệ đã lưu. Mở “Thông tin liên hệ” để xóa và nhập lại.</p>}
+        {!store.data.contact && !contactBad && <p className="warning" role="status">Chưa có thông tin liên hệ. Điền trước khi xuất file.</p>}
+        <div className="actions">
+          <button type="button" disabled={indexBad || items.length >= MAX_DRAFTS} onClick={() => setView({ k: "ad" })}>Soạn cho một tin mới</button>
+          <button type="button" className="secondary" onClick={() => setView({ k: "contact" })}>Thông tin liên hệ</button>
+        </div>
+        {items.length >= MAX_DRAFTS && <p className="hint">Đã có {MAX_DRAFTS} bản soạn. Xóa bớt bản cũ để soạn thêm.</p>}
+        {items.length === 0 && <p className="hint">Dán một tin tuyển dụng, AI của bạn giúp viết thư và CV khớp với tin đó. File PDF và Word được tạo ngay trên máy bạn.</p>}
+        <JobsProblem jobs={jobs} />
+        <ul className="jobs__list">
+          {items.map((item) => {
+            const label = item.role || "Chưa rõ vị trí";
+            const broken = store.unreadableDrafts.includes(item.id);
+            const missing = store.missingDrafts.includes(item.id);
+            return (
+              <li key={item.id} className="card">
+                <p className="jobs__text"><strong>{label}</strong></p>
+                <p className="jobs__text">{item.company} · {dateOf(item.updatedAt)}</p>
+                {broken && <p className="warning" role="status">Máy này không đọc được bản này. Dữ liệu trên server vẫn nguyên. Nếu máy khác còn mở được, dùng máy đó.</p>}
+                {missing && <p className="warning" role="status">Bản này không còn trên server.</p>}
+                <div className="actions">
+                  {!broken && !missing && <button type="button" onClick={() => setView({ k: "edit", id: item.id })}>Mở</button>}
+                  {broken && <button type="button" className="danger" disabled={jobs.busy} onClick={() => discardDraft(item.id, label)}>Xóa bản không đọc được</button>}
+                  {missing && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void jobs.run(() => jobs.forgetDraft(item.id))}>Bỏ khỏi danh sách</button>}
+                  {!broken && !missing && <button type="button" className="danger" onClick={() => remove(item.id, label)}>Xóa</button>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </main>
+  );
+}
+
+function Missing({ onBack }: { onBack: () => void }) {
+  return (
+    <main className="page jobs">
+      <Header title="Bản soạn" onBack={onBack} />
+      <div className="stack">
+        <p>Không mở được bản soạn này.</p>
+        <button type="button" className="secondary" onClick={onBack}>Quay lại danh sách</button>
+      </div>
+    </main>
+  );
+}

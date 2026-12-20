@@ -108,7 +108,7 @@ Chưa có AI        Có AI            Có hồ sơ          Hằng ngày
 - `jobKey` = 32 byte ngẫu nhiên, tạo ở lần mở phần Việc đầu tiên, cất trong vault và bản sao khóa, giống `studyKey` của phần Học. Khôi phục bằng mã khôi phục như tiến độ học. Server đã có `jobKey` trong bản sao thì máy dùng lại khóa đó.
 - Cặp khóa `jobBox` (khóa công khai, khóa bí mật) sinh trên máy. Khóa bí mật cất cùng `jobKey`. Khóa công khai gửi lên server để niêm phong kết quả.
 - Bảng D1 `jobs_slot (user_id, slot, box, version)`, cùng khuôn với `study`. `slot` = 16 byte HKDF-SHA256(`jobKey`, info `seelennah/jobs-slot/v1:<tên ô>`). Bản mã: XChaCha20-Poly1305 bằng `jobKey`, AAD `["seelennah/jobs/v1", userId, slot]`, đệm 1 KB.
-- Các ô: `cv` (chữ CV), `answers`, `profile` (tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa; [Đề xuất] thêm khi lập kế hoạch PR 1), `ai` (URL, token, model), `drafts` (bản soạn), `tracker`, `settings`. Mỗi ô tối đa 32.000 byte (JSON, trước khi mã hóa), mỗi người tối đa 200 ô. [Đề xuất]
+- Các ô: `cv` (chữ CV), `answers`, `profile` (tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa; [Đề xuất] thêm khi lập kế hoạch PR 1), `ai` (URL, token, model), `contact` (họ tên, địa chỉ, email, điện thoại để in đầu thư; [Đề xuất] thêm khi lập kế hoạch PR 2), `drafts` (mục lục bản soạn) cùng `draft:<id>` (mỗi bản một ô; [Đề xuất] thêm khi lập kế hoạch PR 2), `tracker`, `settings`. Mỗi ô tối đa 32.000 byte (JSON, trước khi mã hóa). Trần mỗi người sau PR 1 là 32 ô và 400.000 ký tự, nên bản soạn tối đa 20. [Đề xuất]
 - Xóa tài khoản thì xóa theo (`ON DELETE CASCADE`).
 
 | API, đều cần đăng nhập | Việc |
@@ -116,6 +116,7 @@ Chưa có AI        Có AI            Có hồ sơ          Hằng ngày
 | `GET /api/jobs/slots` | Lấy mọi ô của mình |
 | `PUT /api/jobs/slots/:slot` | Ghi một ô; `version` cũ thì 409 |
 | `DELETE /api/jobs/slots` | Xóa mọi ô của mình |
+| `DELETE /api/jobs/slots/:slot` | Xóa một ô của mình, đúng `version` (PR 2) |
 
 ### Kho tự động
 
@@ -128,7 +129,7 @@ Chưa có AI        Có AI            Có hồ sơ          Hằng ngày
 | API, đều cần đăng nhập và đúng chủ | Việc |
 |---|---|
 | `POST /api/ai` | Chuyển tiếp một lượt gọi AI của người dùng (PR 1). Không lưu, không log. |
-| `GET /api/jobs/search` | Tìm tay theo truy vấn, qua `job_cache` (PR 3) |
+| `POST /api/jobs/search` | Tìm tay theo truy vấn `{title, region, remoteOnly}` (trong thân, không trong URL), qua `job_cache` (PR 3). [Đề xuất] khi lập kế hoạch PR 3 |
 | `PUT /api/jobs/auto` | Bật hoặc đổi tự động: nhận token, URL, model, hồ sơ gọn, khóa công khai `jobBox`, trần job. Server kiểm khuôn hồ sơ gọn, niêm phong, đặt báo thức. (PR 4) |
 | `GET /api/jobs/auto` | Chỉ trả trạng thái (bật hay tắt, lần chạy cuối, lỗi), **không bao giờ** trả lại token hay hồ sơ |
 | `DELETE /api/jobs/auto` | Tắt: xóa dòng, xóa Durable Object và báo thức |
@@ -150,7 +151,7 @@ Báo thức của DO người dùng, khoảng 03:00–06:00 giờ Berlin (+ ng�
   6. Đặt báo thức hôm sau. Lỗi 401 hay 3 lần lỗi liền: tạm dừng, hiện báo ở app.
 ```
 
-- `job_cache (query_hash, fetched_at, payload)` chỉ chứa tin công khai, giữ 14 ngày. Một cron mỗi tuần dọn bảng này và dựng lại báo thức bị mất; cron này **không đụng** dữ liệu bí mật. [Đề xuất]
+- `job_cache (cache_key, fetched_at, failed_at, payload)` chỉ chứa tin công khai, không có cột nào chỉ tới người dùng, giữ 14 ngày. [Đề xuất] khi lập kế hoạch PR 3. Một cron mỗi tuần dọn bảng này và dựng lại báo thức bị mất; cron này **không đụng** dữ liệu bí mật. [Đề xuất]
 - `jobs_inbox (user_id, id, sealed, created_at)`: kết quả niêm phong, giữ 30 ngày. Máy mở app thì tải về, mở bằng khóa bí mật `jobBox`, và gộp vào bảng theo dõi.
 - Mỗi lần chạy giữ dưới 50 lần gọi mạng ngoài: ≤ 10 truy vấn nguồn + ≤ 5 lượt AI. [Đề xuất]
 
@@ -164,8 +165,9 @@ Báo thức của DO người dùng, khoảng 03:00–06:00 giờ Berlin (+ ng�
 ### Nguồn tin
 
 - Mỗi nguồn là một adapter nhỏ, gỡ đi không ảnh hưởng nguồn khác. [Đề xuất]
-- **Arbeitnow:** API công khai, có tài liệu, không cần key. Chưa rõ giới hạn tần suất, phải thử.
-- **Bundesagentur Jobsuche:** nhiều dự án dùng, nhưng chưa có API chính thức và không có điều khoản sử dụng đã tìm thấy; có thể đổi hoặc bị chặn. Chỉ dùng nếu thử thấy ổn, đặt sau cờ bật tắt. [Đề xuất]
+- **Arbeitnow:** API công khai, có tài liệu, không cần key, không tìm phía server (server tải trang rồi tự lọc, nên Arbeitnow không thấy truy vấn). Điều khoản bắt buộc có link về Arbeitnow.com và chỉ cho dùng phi thương mại. [Đề xuất] khi lập kế hoạch PR 3
+- **Adzuna:** nguồn phụ, adapter có nhưng **tắt mặc định**; chỉ bật khi chủ dự án tự đăng ký key và đồng ý điều khoản (cần giấy phép sau 14 ngày thử, phải gắn "Adzuna" trên từng tin). Adzuna thấy chức danh và nơi. [Đề xuất] khi lập kế hoạch PR 3
+- **Bundesagentur Jobsuche: không dùng.** Kết quả khi lập kế hoạch PR 3: điều khoản BA § 2a Abs. 3 cấm dùng robot và giao diện lập trình không được phép, và BA không có API công khai chính thức. Chỉ thêm nếu có văn bản cho phép.
 - **Không crawl** LinkedIn, Indeed hay trang cấm trong điều khoản. [Đề xuất]
 - Kiểm lại điều khoản và giới hạn của từng nguồn ngay trước khi dùng.
 

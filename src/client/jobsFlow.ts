@@ -16,6 +16,17 @@ export function stepOf(data: JobData): Step {
   return "done";
 }
 
+/**
+ * Ô không đọc được nào thì khóa cả màn Tìm việc. `contact`, `drafts` (mục lục) và `tracker` thì không: chúng chỉ phục vụ Soạn hồ sơ
+ * hay Đang theo dõi, có lối ra riêng ở đó (discardUnreadable), nên CV, hồ sơ và AI vẫn dùng được.
+ */
+export const lockedBy = (unreadable: readonly string[]): boolean => unreadable.some((name) => name !== "contact" && name !== "drafts" && name !== "tracker");
+
+/** Câu hỏi lại trước khi xóa hết: phải liệt kê đủ, vì xóa là mất luôn. */
+export const WIPE_TEXT = "AI, token, CV, hồ sơ, các câu trả lời, bảng theo dõi, mọi bản soạn và thông tin liên hệ bị xóa khỏi server và khỏi máy này. Không khôi phục được.";
+// Máy không đọc được dữ liệu: người dùng xóa mà không xem lại được. Nói thẳng, vì xóa là mất luôn bản trên máy cũ.
+export const WIPE_BLIND = "Máy này không đọc được dữ liệu Tìm việc nên không cho bạn xem lại trước khi xóa. AI, token, CV, hồ sơ, các câu trả lời, bảng theo dõi, mọi bản soạn và thông tin liên hệ bị xóa khỏi server, kể cả bản mà máy cũ còn đọc được. Không khôi phục được.";
+
 // ---------- File CV ----------
 
 export const MAX_FILE = 200 * 1024;
@@ -68,8 +79,7 @@ export function cvState(text: string) {
 
 /** Ô trả lời giới hạn chừng này; dài hơn thì bị cắt (khớp với giới hạn trong lời nhắn gửi AI). */
 export const MAX_ANSWER_UI = 2000;
-/** "Bỏ qua" vẫn ghi một lượt (có chữ, không rỗng) để AI biết đã hỏi và lượt hỏi không bị lặp. */
-export const SKIPPED = "(bỏ qua)";
+export { SKIPPED } from "../jobs/prompts";
 
 /** Câu trả lời đã gọn, hoặc null nếu rỗng (không bao giờ lưu câu trả lời rỗng). */
 export function cleanAnswer(text: string): string | null {

@@ -6,7 +6,16 @@ const BLOCK = 1024;
 export const MAX_JSON_BYTES = 32_000;
 
 /** Tên ô chỉ nằm trong máy: server chỉ thấy `slot` (đã băm), không thấy tên. */
-export type JobSlotName = "ai" | "cv" | "answers" | "profile" | "settings";
+export type FixedSlotName = "ai" | "cv" | "answers" | "profile" | "settings" | "contact" | "drafts" | "tracker";
+/** Mỗi bản soạn một ô `draft:<id>`; `id` là 16 byte ngẫu nhiên, 22 ký tự base64url. */
+export type JobSlotName = FixedSlotName | `draft:${string}`;
+
+/**
+ * Phần sau `draft:` phải đúng 22 ký tự base64url. Định nghĩa ngay đây (src/crypto không import gì từ src/jobs).
+ * Không kiểm thì tên như `draft:../x` hay `draft:<id>:x` vẫn băm được thành một slot hợp lệ, và hai chỗ trong code
+ * có thể vô tình dùng chung một slot.
+ */
+const DRAFT_NAME = /^draft:[\w-]{22}$/;
 
 const aad = (userId: string, slot: string) => JSON.stringify(["seelennah/jobs/v1", userId, slot]);
 
@@ -15,6 +24,7 @@ export const newJobKey = (): Bytes => randomBytes(32);
 
 /** Định danh ô gửi lên server: 16 byte HKDF, 22 ký tự base64url. */
 export async function jobSlot(jobKey: Bytes, name: JobSlotName): Promise<string> {
+  if (name.startsWith("draft:") && !DRAFT_NAME.test(name)) throw new Error("bad_slot_name");
   return toBase64Url(await hkdf(jobKey, `seelennah/jobs-slot/v1:${name}`, 16));
 }
 
