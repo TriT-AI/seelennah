@@ -6,7 +6,7 @@ import { parseLeanProfile } from "../jobs/profile";
 import { isAllowedAiUrl } from "./ai";
 import { dayOf } from "./autoSchedule";
 import { matches, PATTERN, readBody } from "./input";
-import { autoLimit } from "./security";
+import { autoLimit, inboxLimit } from "./security";
 import { requireUser } from "./session";
 import type { AppEnv, Bindings } from "./types";
 
@@ -102,8 +102,8 @@ const tooLarge = bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: 
 
 export const jobsAuto = new Hono<AppEnv>()
   .use("/jobs/auto", requireUser, autoLimit, tooLarge)
-  .use("/jobs/inbox", requireUser, autoLimit, tooLarge)
-  .use("/jobs/inbox/delete", requireUser, autoLimit, tooLarge)
+  .use("/jobs/inbox", requireUser, inboxLimit, tooLarge)
+  .use("/jobs/inbox/delete", requireUser, inboxLimit, tooLarge)
 
   /**
    * Không bao giờ trả token, URL, model hay hồ sơ: chỉ trạng thái. `last_error` do server đặt, luôn là mã cố định.

@@ -133,6 +133,16 @@
 				"limit": 10,
 				"period": 60
 			}
+		},
+		// Hộp "Việc mới" theo người dùng: chỉ đọc và xóa hàng D1 (không chạm Durable Object), nên rộng hơn AUTO_LIMIT:
+		// bấm "Quan tâm" hay "Bỏ qua" liên tiếp trên nhiều tin không được bị 429.
+		{
+			"name": "INBOX_LIMIT",
+			"namespace_id": "1007",
+			"simple": {
+				"limit": 60,
+				"period": 60
+			}
 		}
 	]
 }

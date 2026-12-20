@@ -64,6 +64,13 @@ export const autoLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+/** Hạn mức hộp "Việc mới" theo NGƯỜI DÙNG, cùng khuôn `autoLimit` nhưng rộng hơn: chỉ đọc và xóa hàng D1, không chạm Durable Object. */
+export const inboxLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.INBOX_LIMIT.limit({ key: c.get("userId") });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};
+
 /**
  * Hạn mức tìm tin TOÀN CỤC (mọi người cộng lại), chạy SAU `searchLimit` và trước Durable Object. Hạn mức theo người chặn một tài khoản,
  * nhưng nhiều tài khoản cộng lại vẫn dồn vào một `JobSourceDO` mà hạn mức 100.000 request/ngày dùng chung với chat. Khóa là hằng số

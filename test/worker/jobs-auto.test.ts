@@ -83,7 +83,7 @@ afterEach(() => vi.restoreAllMocks());
 
 test("chưa đăng nhập: cả năm API đều 401, không chạm hạn mức", async () => {
   const limit = vi.fn(async () => ({ success: true }));
-  const e = { AUTO_LIMIT: { limit } };
+  const e = { AUTO_LIMIT: { limit }, INBOX_LIMIT: { limit } };
   expect((await get(undefined, e)).status).toBe(401);
   expect((await put(undefined, good(), e)).status).toBe(401);
   expect((await call("DELETE", "/api/jobs/auto", { env: e })).status).toBe(401);
@@ -107,10 +107,21 @@ test("sai Origin khi PUT, DELETE, POST: 403, không ghi và không xóa gì", as
   expect(await boxCount(user.id)).toBe(1);
 });
 
+test("hộp Việc mới có hạn mức RIÊNG, rộng hơn: AUTO_LIMIT hết thì đọc và xóa hộp vẫn được", async () => {
+  const user = await newUser();
+  const e = { AUTO_LIMIT: { limit: async () => ({ success: false }) } };
+  expect((await call("GET", "/api/jobs/inbox", { user, env: e })).status).toBe(200);
+  expect((await call("POST", "/api/jobs/inbox/delete", { user, body: { ids: [boxId()] }, env: e })).status).toBe(200);
+  // Ngược lại INBOX_LIMIT hết thì hộp 429 nhưng bật/tắt (tốn Durable Object) không bị ảnh hưởng.
+  const f = { INBOX_LIMIT: { limit: async () => ({ success: false }) } };
+  expect((await call("GET", "/api/jobs/inbox", { user, env: f })).status).toBe(429);
+  expect((await get(user, f)).status).toBe(200);
+});
+
 test("hạn mức theo người dùng: hết thì 429 slow_down cho cả năm API, và khóa là userId", async () => {
   const user = await newUser();
   const limit = vi.fn(async () => ({ success: false }));
-  const e = { AUTO_LIMIT: { limit } };
+  const e = { AUTO_LIMIT: { limit }, INBOX_LIMIT: { limit } };
   for (const res of [
     await get(user, e), await put(user, good(), e), await call("DELETE", "/api/jobs/auto", { user, env: e }),
     await call("GET", "/api/jobs/inbox", { user, env: e }),

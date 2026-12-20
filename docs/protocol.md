@@ -253,6 +253,8 @@ Người dùng bật "Tự động" thì mỗi ngày server tự tìm tin mới,
 
 **API** (đều đăng nhập, có hạn mức theo người dùng, thân tối đa 4 KB):
 
+Hạn mức theo người dùng: `/api/jobs/auto` 10 lượt mỗi 60 giây (`AUTO_LIMIT`, vì bật và tắt đánh thức Durable Object); hộp `/api/jobs/inbox` và `/api/jobs/inbox/delete` 60 lượt mỗi 60 giây (`INBOX_LIMIT`, chỉ đọc và xóa hàng D1, để bấm "Quan tâm" hay "Bỏ qua" liên tiếp không bị 429).
+
 | API | Việc |
 |---|---|
 | `GET /api/jobs/auto` | `{available:false, enabled}` khi tính năng tắt (`enabled` = người này còn hàng trên server hay không; xem dưới); không thì trạng thái. **Không bao giờ** trả token, URL, hồ sơ |
