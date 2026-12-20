@@ -64,7 +64,7 @@ describe("parseDraft từ chối", () => {
   });
 
   test("đối tượng JSON có khóa __proto__ thật (JSON.parse tạo khóa riêng)", () => {
-    const raw = JSON.stringify(sampleDraft()).replace("{", '{"__proto__":{"x":1},');
+    const raw = '{"__proto__":{"x":1},' + JSON.stringify(sampleDraft()).slice(1);
     expect(parseDraft(JSON.parse(raw))).toBeNull();
   });
 });

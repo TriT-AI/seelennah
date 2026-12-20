@@ -49,7 +49,7 @@ describe.each([
   test("đúng các phần, không macro", () => {
     const p = parts(make());
     expect(Object.keys(p).sort()).toEqual(EXPECTED);
-    expect(Object.keys(p).some((n) => /vba|\.bin$/i.test(n))).toBe(false);
+    expect(Object.keys(p).some((n) => /vba/i.test(n) || /\.bin$/i.test(n))).toBe(false);
     expect(p["[Content_Types].xml"]).not.toContain("macroEnabled");
   });
 
