@@ -64,7 +64,7 @@ vi.mock("../../src/client/api", () => {
 
 /** Các trường bản soạn khi không có bản nào (thêm ở PR 2). */
 // Phần của JobStore ngoài `data` và `unreadable` khi chưa có gì: không bản soạn, không mục tracker bị bỏ.
-const NO_DRAFTS = { dropped: {}, drafts: {}, unreadableDrafts: [], missingDrafts: [] };
+const NO_DRAFTS = { dropped: {}, orphans: 0, drafts: {}, unreadableDrafts: [], missingDrafts: [] };
 const puts = () => fake.calls.filter((c) => c.startsWith("PUT"));
 const rowOf = (slot: string, userId = "u1") => fake.rows.get(userId)!.find((r) => r.slot === slot)!;
 const PROFILE = {
@@ -134,7 +134,8 @@ test("ô lạ (tên không biết) bị bỏ qua, không thành unreadable", asy
   const { loadJobs, saveJob } = await openApp();
   await saveJob("u1", "cv", "CV");
   fake.rows.get("u1")!.push({ slot: "lalalalalalalalalalalaa", box: "x".repeat(60), version: 3 });
-  expect(await loadJobs("u1")).toEqual({ data: { cv: "CV" }, unreadable: [], ...NO_DRAFTS });
+  // Không thành unreadable và không bị mở. Nhưng nó là hàng của người này không thuộc ô nào ta biết: đếm là ô mồ côi (I-A).
+  expect(await loadJobs("u1")).toEqual({ data: { cv: "CV" }, unreadable: [], ...NO_DRAFTS, orphans: 1 });
 });
 
 // ---------- Review Focus 4: ô server trả về là dữ liệu không đáng tin ----------
@@ -391,7 +392,7 @@ test("sau 409 stale, ô vừa bị máy kia làm hỏng được ghi nhận là 
 test("saveJob gặp 409 full: lời tiếng Việt", async () => {
   const { saveJob } = await openApp();
   fake.rows.set("u1", Array.from({ length: 200 }, (_, i) => ({ slot: `s${i}`, box: "x".repeat(60), version: 1 })));
-  await expect(saveJob("u1", "cv", "x")).rejects.toThrow("Đã đầy chỗ lưu cho Tìm việc.");
+  await expect(saveJob("u1", "cv", "x")).rejects.toThrow(/Đã đầy chỗ lưu cho Tìm việc/);
 });
 
 test("giá trị > 32.000 byte: 'Ô này quá lớn', không gọi PUT", async () => {

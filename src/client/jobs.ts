@@ -24,25 +24,27 @@ export type JobData = {
  * nhưng không mở được (không được ghi hay xóa). `missingDrafts`: id có trong mục lục nhưng server không còn ô.
  * `dropped`: số mục đọc được nhưng bị bỏ vì không còn hợp lệ (nay chỉ ô tracker). Chúng mất thật khi ghi ô lần sau, nên
  * giao diện phải báo trước. Rỗng nếu không bỏ gì.
+ * `orphans`: số ô `draft:<id>` còn trên server mà mục lục không biết tới (xem `sweepOrphans`); 0 khi chưa biết (mục lục không đọc được).
  */
 export type JobStore = {
   data: JobData;
   unreadable: FixedSlotName[];
   dropped: Partial<Record<JobSlotName, number>>;
+  orphans: number;
   drafts: Record<string, Draft>;
   unreadableDrafts: string[];
   missingDrafts: string[];
 };
 
 const NAMES: FixedSlotName[] = ["ai", "cv", "answers", "profile", "settings", "contact", "drafts", "tracker"];
-const emptyStore = (): JobStore => ({ data: {}, unreadable: [], dropped: {}, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
+const emptyStore = (): JobStore => ({ data: {}, unreadable: [], dropped: {}, orphans: 0, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
 const draftName = (id: string): JobSlotName => `draft:${id}`;
 
 /**
  * Trạng thái lần tải gần nhất: version từng ô, các ô không được ghi đè, và bản dữ liệu đã tải.
  * `highest` là version cao nhất từng thấy trong phiên trang này (kể cả lần ghi của chính mình).
  */
-type Known = { versions: Record<string, number>; highest: Record<string, number>; unreadable: string[]; store: JobStore; outdated?: true };
+type Known = { versions: Record<string, number>; highest: Record<string, number>; unreadable: string[]; store: JobStore; strays: { slot: string; version: number }[]; outdated?: true };
 // Theo từng tài khoản: hai tài khoản đăng nhập lần lượt trên cùng máy không được dùng nhầm version của nhau.
 const known = new Map<string, Known>();
 // Ô vừa bị 409 `stale` và người gọi CHƯA tải lại: ghi tiếp sẽ đè dữ liệu của máy kia bằng giá trị cũ, nên bị chặn
@@ -129,7 +131,7 @@ async function fetchStore(userId: string, key: Key, probe: string[] = []): Promi
   const before = known.get(userId);
   const byId = new Map(slots.map((s) => [s.slot, s]));
   const store = emptyStore();
-  const state: Known = { versions: {}, highest: { ...before?.highest }, unreadable: [], store };
+  const state: Known = { versions: {}, highest: { ...before?.highest }, unreadable: [], store, strays: [] };
 
   /** Mở một ô. "missing": server không có ô. "bad": có nhưng không đọc được (khóa sai, sai khuôn, hay bản lùi). */
   const open = async <T>(name: JobSlotName, shape: (value: unknown) => T | undefined): Promise<{ value: T } | "missing" | "bad"> => {
@@ -184,6 +186,16 @@ async function fetchStore(userId: string, key: Key, probe: string[] = []): Promi
     if (!row) continue;
     state.versions[name] = row.version;
     state.highest[name] = Math.max(state.highest[name] ?? 0, row.version);
+  }
+
+  // Hàng nào của người này mà không phải ô cố định và không có trong mục lục là ô mồ côi (server chỉ trả hàng của người gọi).
+  // Mục lục không đọc được thì chưa biết bản nào có trong đó: không đoán, không dọn.
+  if (!state.unreadable.includes("drafts")) {
+    const mine = new Set<string>();
+    for (const name of NAMES) mine.add(await jobSlot(key, name));
+    for (const name of listed) mine.add(await jobSlot(key, name as JobSlotName));
+    state.strays = slots.filter((row) => !mine.has(row.slot)).map(({ slot, version }) => ({ slot, version }));
+    store.orphans = state.strays.length;
   }
 
   store.unreadable = state.unreadable.filter((n): n is FixedSlotName => !n.startsWith("draft:"));
@@ -250,7 +262,7 @@ async function writeSlot(userId: string, key: Key, name: JobSlotName, value: unk
     state.highest[name] = version;
   } catch (error) {
     if (error instanceof ApiError && error.code === "stale") throw await staleError(userId, key, state, name);
-    if (error instanceof ApiError && error.code === "full") throw userError("Đã đầy chỗ lưu cho Tìm việc.");
+    if (error instanceof ApiError && error.code === "full") throw userError("Đã đầy chỗ lưu cho Tìm việc. Xóa bớt bản soạn cũ (hoặc dọn ô không dùng) trong Soạn hồ sơ.");
     throw failed(error, "Không lưu được. Kiểm tra mạng rồi thử lại.");
   }
 }
@@ -316,12 +328,30 @@ export async function discardUnreadable(userId: string, name: "contact" | "draft
       throw failed(error, "Không xóa được. Kiểm tra mạng rồi thử lại.");
     }
   }
-  delete state.versions[name];
-  delete state.highest[name];
-  state.unreadable = state.unreadable.filter((n) => n !== name);
-  state.store.unreadable = state.store.unreadable.filter((n) => n !== name);
-  delete state.store.data[name];
-  return copy(state.store);
+  delete state.highest[name]; // ô đã xóa: lần ghi sau bắt đầu lại từ version 0, nên version thấp hơn không phải bản lùi
+  // Tải lại: các ô `draft:<id>` mà mục lục vừa bị xóa kéo theo thành ô mồ côi, và số đó phải đúng ngay.
+  return fetchStore(userId, key);
+}
+
+/**
+ * Dọn ô mồ côi: xóa từng hàng bằng DELETE theo đúng version vừa tải. Hàng đã đổi (máy khác ghi lại, hay đã mất) thì bỏ qua,
+ * không phải lỗi: lần dọn sau sẽ lấy version mới. Mục lục không đọc được thì không có gì để dọn (xem fetchStore).
+ * Đua giữa hai máy: máy kia đang ở giữa "ghi ô bản soạn" và "ghi mục lục" có thể bị dọn mất ô; hậu quả xấu nhất là bản đó hiện
+ * "không còn trên server" và người dùng bỏ nó khỏi danh sách. Chấp nhận, và ghi trong bài học.
+ */
+export async function sweepOrphans(userId: string): Promise<JobStore> {
+  const key = await getKey();
+  const state = await stateOf(userId, key);
+  if (state.strays.length === 0) return copy(state.store);
+  for (const { slot, version } of state.strays) {
+    try {
+      await api("DELETE", `/jobs/slots/${slot}`, { version });
+    } catch (error) {
+      if (error instanceof ApiError && (error.code === "stale" || error.code === "not_found")) continue;
+      throw failed(error, "Không dọn được. Kiểm tra mạng rồi thử lại.");
+    }
+  }
+  return fetchStore(userId, key);
 }
 
 /** Chỉ bỏ mục khỏi mục lục (cho bản mà server không còn ô). Không đụng ô bản soạn. */

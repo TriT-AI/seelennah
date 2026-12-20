@@ -61,6 +61,12 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
     );
   }
 
+  const sweep = () => setAsk({
+    title: `Dọn ${store.orphans} ô không còn dùng?`,
+    text: "Đây là các bản soạn dở (lưu được nhưng chưa vào danh sách) hay bản của danh sách đã xóa. Chúng không mở lại được và đang chiếm chỗ lưu. Nếu máy khác của bạn đang lưu dở một bản đúng lúc này, bản đó có thể mất. Không khôi phục được.",
+    action: "Dọn", run: async () => { await jobs.sweep(); setAsk(null); },
+  });
+
   const remove = (id: string, label: string) => setAsk({
     title: "Xóa bản soạn?", text: `Bản soạn “${label}” bị xóa khỏi server và máy này. Không khôi phục được.`, action: "Xóa bản soạn",
     run: async () => { await jobs.deleteDraft(id); setAsk(null); },
@@ -75,6 +81,12 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
             <p className="warning" role="alert">Máy này không đọc được danh sách bản soạn. Dữ liệu trên server vẫn nguyên, và CV với hồ sơ của bạn không bị ảnh hưởng.</p>
             <p className="hint">Nếu máy khác còn mở được, dùng máy đó. Không còn máy nào thì xóa danh sách để soạn lại từ đầu.</p>
             <button type="button" className="danger" onClick={() => discard("drafts")}>Xóa danh sách bản soạn</button>
+          </>
+        )}
+        {store.orphans > 0 && (
+          <>
+            <p className="warning" role="status">Có {store.orphans} ô dữ liệu cũ không còn dùng, đang chiếm chỗ lưu.</p>
+            <button type="button" className="secondary" disabled={jobs.busy} onClick={sweep}>Dọn {store.orphans} ô không còn dùng</button>
           </>
         )}
         {contactBad && <p className="warning" role="alert">Máy này không đọc được thông tin liên hệ đã lưu. Mở “Thông tin liên hệ” để xóa và nhập lại.</p>}

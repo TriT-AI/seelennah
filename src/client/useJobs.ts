@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Draft } from "../jobs/draft";
-import { deleteDraft, discardUnreadable, forgetDraft, type JobData, type JobStore, loadJobs, saveDraft, saveJob, wipeJobs } from "./jobs";
+import { deleteDraft, discardUnreadable, forgetDraft, type JobData, type JobStore, loadJobs, saveDraft, saveJob, sweepOrphans, wipeJobs } from "./jobs";
 import { STALE_NOTE } from "./jobsFlow";
 import { freshAfterStale } from "./jobsStale";
 import { errorText } from "./errors";
@@ -26,6 +26,8 @@ export type Jobs = {
   forgetDraft: (id: string) => Promise<void>;
   /** Xóa ô `contact` hay mục lục đang không đọc được (đã được người dùng xác nhận). */
   discard: (name: "contact" | "drafts") => Promise<void>;
+  /** Dọn các ô bản soạn mà mục lục không biết tới (đã được người dùng xác nhận). */
+  sweep: () => Promise<void>;
   wipe: () => Promise<void>;
   reload: () => void;
 };
@@ -108,11 +110,13 @@ export function useJobs(userId: string): Jobs {
 
   const discard = useCallback((name: "contact" | "drafts") => mutate(() => discardUnreadable(userId, name)), [userId, mutate]);
 
+  const sweep = useCallback(() => mutate(() => sweepOrphans(userId)), [userId, mutate]);
+
   const wipe = useCallback(async () => {
     await wipeJobs();
     setLoadError(null); // xóa được gọi cả từ màn lỗi "khóa ở máy khác": không còn ô nào thì lần sau tạo khóa mới là đúng
-    setStore({ data: {}, unreadable: [], dropped: {}, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
+    setStore({ data: {}, unreadable: [], dropped: {}, orphans: 0, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
   }, []);
 
-  return { store, loadError, busy: action.busy, error: action.cause !== null && action.cause === staleError.current ? null : action.error, notice: stale ? STALE_NOTE : null, revision, run, save, saveDraft: saveDraftBound, deleteDraft: deleteDraftBound, forgetDraft: forgetDraftBound, discard, wipe, reload };
+  return { store, loadError, busy: action.busy, error: action.cause !== null && action.cause === staleError.current ? null : action.error, notice: stale ? STALE_NOTE : null, revision, run, save, saveDraft: saveDraftBound, deleteDraft: deleteDraftBound, forgetDraft: forgetDraftBound, discard, sweep, wipe, reload };
 }

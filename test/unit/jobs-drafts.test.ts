@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ApiError } from "../../src/client/errors";
 import { type Bytes, randomBytes } from "../../src/crypto/encoding";
 import { jobSlot, openJobSlot, sealJobSlot } from "../../src/crypto/jobs";
@@ -228,7 +228,7 @@ test("wipeJobs xóa cả bản soạn; contact lưu rồi đọc lại được;
   const store = await a.loadJobs("u1");
   expect(store.data.contact).toEqual(sampleContact());
   await a.wipeJobs();
-  expect(await a.loadJobs("u1")).toEqual({ data: {}, unreadable: [], dropped: {}, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
+  expect(await a.loadJobs("u1")).toEqual({ data: {}, unreadable: [], dropped: {}, orphans: 0, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
 
   const slot = await slotOf("contact");
   fake.rows.set("u1", [{ slot, box: await sealJobSlot(fake.jobKey!, "u1", slot, { name: 5 }), version: 1 }]);
@@ -340,4 +340,85 @@ test("M13: ngân sách ô: 8 ô cố định (kể cả tracker) cộng 20 bản
   expect(store.unreadable).toEqual([]);
   expect(fake.rows.get("u1")!.length).toBe(MAX_DRAFTS + 8); // 20 bản soạn + 8 ô cố định (mục lục là một trong 8)
   expect(fake.rows.get("u1")!.length).toBeLessThanOrEqual(32);
+});
+
+// I-A: ô `draft:<id>` mà mục lục không biết tới là "ô mồ côi": không màn nào liệt kê, vẫn chiếm 1 trong 32 ô và dung lượng.
+// Hai đường tới đó: (1) ghi ô bản soạn xong, ghi mục lục hỏng, rồi thoát/đóng app (id nằm trong bộ nhớ nên mất);
+// (2) xóa mục lục hỏng khi còn bản soạn. Server chỉ thấy các hàng của người này, nên hàng không phải ô cố định và không có
+// trong mục lục chắc chắn là của người này và là mồ côi. "Dọn" xóa chúng bằng DELETE theo đúng version của từng hàng.
+describe("I-A: ô mồ côi", () => {
+  test("ghi ô bản soạn xong mà mục lục hỏng, rồi mở lại app (bộ nhớ mới): đếm được 1 ô mồ côi, dọn được, ô khác không đụng", async () => {
+    const a = await openApp();
+    await a.saveJob("u1", "cv", "CV");
+    await a.saveDraft("u1", draft(ID_A)); // bản có trong mục lục: không bao giờ bị dọn
+    fake.failPut = await slotOf("drafts");
+    await expect(a.saveDraft("u1", draft(ID_B))).rejects.toBeTruthy();
+    fake.failPut = null;
+    const b = await openApp(); // iOS đóng PWA: mất `known` và id đang chờ
+    const store = await b.loadJobs("u1");
+    expect(store.orphans).toBe(1);
+    expect(Object.keys(store.drafts)).toEqual([ID_A]);
+    fake.writes.length = 0;
+    const after = await b.sweepOrphans("u1");
+    expect(fake.writes).toEqual([{ method: "DELETE", slot: await slotOf(`draft:${ID_B}`), version: 1 }]);
+    expect(after.orphans).toBe(0);
+    expect(rowOf(await slotOf(`draft:${ID_A}`))).toBeDefined();
+    expect(rowOf(await slotOf("cv"))).toBeDefined();
+    expect((await b.loadJobs("u1")).orphans).toBe(0);
+  });
+
+  test("xóa mục lục hỏng khi còn 2 bản soạn: 2 ô mồ côi, dọn xong trả lại chỗ", async () => {
+    const a = await openApp();
+    await a.saveDraft("u1", draft(ID_A));
+    await a.saveDraft("u1", draft(ID_B));
+    const slot = await slotOf("drafts");
+    rowOf(slot).box = await sealJobSlot(fake.jobKey!, "u1", slot, { v: 1, items: [{ id: "bad" }] });
+    const bad = await a.loadJobs("u1");
+    expect(bad.orphans).toBe(0); // mục lục không đọc được thì chưa biết ô nào là mồ côi: không đoán
+    await expect(a.sweepOrphans("u1")).resolves.toMatchObject({ orphans: 0 });
+    const after = await a.discardUnreadable("u1", "drafts");
+    expect(after.orphans).toBe(2);
+    expect(fake.rows.get("u1")!.length).toBe(2);
+    const swept = await a.sweepOrphans("u1");
+    expect(swept.orphans).toBe(0);
+    expect(fake.rows.get("u1")!.length).toBe(0);
+  });
+
+  test("ô cố định và bản soạn trong mục lục (kể cả bản không đọc được) không bao giờ bị coi là mồ côi hay dọn", async () => {
+    const a = await openApp();
+    await a.saveJob("u1", "cv", "CV");
+    await a.saveJob("u1", "contact", sampleContact());
+    await a.saveJob("u1", "tracker", { items: [] });
+    await a.saveDraft("u1", draft(ID_A));
+    await a.saveDraft("u1", draft(ID_B));
+    const bslot = await slotOf(`draft:${ID_B}`);
+    rowOf(bslot).box = await sealJobSlot(fake.jobKey!, "u1", bslot, { rác: 1 }); // có trong mục lục nhưng không đọc được
+    const store = await a.loadJobs("u1");
+    expect(store.unreadableDrafts).toEqual([ID_B]);
+    expect(store.orphans).toBe(0);
+    fake.writes.length = 0;
+    await a.sweepOrphans("u1");
+    expect(fake.writes).toEqual([]);
+    expect(fake.rows.get("u1")!.length).toBe(6);
+  });
+
+  test("máy khác đã ghi lại ô mồ côi (version đổi) giữa lúc tải và dọn: ô đó không bị xóa, không báo lỗi", async () => {
+    const a = await openApp();
+    fake.failPut = await slotOf("drafts");
+    await expect(a.saveDraft("u1", draft(ID_A))).rejects.toBeTruthy();
+    fake.failPut = null;
+    const store = await a.loadJobs("u1");
+    expect(store.orphans).toBe(1);
+    rowOf(await slotOf(`draft:${ID_A}`)).version = 5; // máy khác vừa ghi
+    const after = await a.sweepOrphans("u1");
+    expect(rowOf(await slotOf(`draft:${ID_A}`))).toBeDefined();
+    expect(after.orphans).toBe(1); // vẫn mồ côi (chưa vào mục lục), lần dọn sau với version mới
+  });
+
+  test("thông báo đầy chỗ chỉ đường dọn", async () => {
+    const a = await openApp();
+    await a.loadJobs("u1");
+    for (let i = 0; i < 32; i++) fake.rows.get("u1")!.push({ slot: `zzzzzzzzzzzzzzzzzzzz${String(i).padStart(2, "0")}`, box: "x", version: 1 });
+    await expect(a.saveJob("u1", "cv", "x")).rejects.toThrow(/dọn ô không dùng/);
+  });
 });
