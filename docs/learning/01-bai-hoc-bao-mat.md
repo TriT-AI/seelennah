@@ -198,6 +198,14 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Manh mối:** một dòng lỗi vô hại trong log CI, "send() after close()". Vá bằng `try/catch` thì hết lỗi nhưng lỗ hổng còn nguyên. Lỗi lạ là để hỏi vì sao, không phải để giấu.
 - **Thử phá:** trong `webSocketMessage` (`src/worker/RoomDO.ts`), bỏ dòng kiểm tra `readyState`. Test nào đỏ?
 
+## 27. Bộ nhớ của phòng có thể bị xóa bất cứ lúc nào
+
+- **Chuyện gì:** Cloudflare cho Durable Object "ngủ" khi rảnh, và có thể khởi động lại nó. Biến trong bộ nhớ (`Map`, thuộc tính của class) mất hết, chỉ SQLite còn lại.
+- **Chặn ai:** mạng chập chờn. Máy gửi mất hồi âm, gửi lại cùng tin, đúng lúc phòng vừa thức dậy. Nếu việc chống lặp nằm trong bộ nhớ, tin sẽ hiện hai lần.
+- **Thế nào:** chống lặp dựa vào `UNIQUE (sender, id)` trong SQLite, nên sống sót qua giấc ngủ. Còn bộ đếm gửi nhanh (`recent`) thì cố ý để trong bộ nhớ: phòng chỉ ngủ khi đã im khoảng 10 giây, tức cửa sổ đếm đã trôi qua, và ghi bộ đếm xuống SQLite sẽ tốn thêm dòng ghi cho mọi lệnh.
+- **Câu hỏi nên tự hỏi:** "nếu dòng này mất giữa chừng thì sao?" Thứ gì sai đi khi mất (tin đôi, tin mất) phải nằm trong storage. Thứ gì chỉ hơi phiền (một thông báo thừa) thì để bộ nhớ cũng được.
+- **Thử phá:** trong `receive` (`src/worker/RoomDO.ts`), thay câu `SELECT seq, at FROM messages WHERE sender = ? AND id = ?` bằng một `Map` id → seq trong bộ nhớ. Test "gửi lại cùng id không tạo tin đôi" vẫn xanh, chỉ test "phòng ngủ dậy giữa chừng" đỏ. Vì sao test cũ không bắt được?
+
 ---
 
 ## Vibe coding cho chuẩn
