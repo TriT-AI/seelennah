@@ -2,7 +2,7 @@
 // Không import React hay gọi mạng, để test chạy được trong Node. Mọi hàm sửa trả BẢN MỚI (không đổi bản cũ),
 // đặt `updatedAt` mới và `reviewedAt: null`: sửa bất cứ gì thì phải xem lại trước khi xuất.
 import {
-  type AdReading, type CvEntry, type Draft, type Hypothesis, MAX_AD_BYTES, MAX_EDUCATION, MAX_EXPERIENCE, MAX_ITEMS, parseDraft, MAX_HYPOTHESES, MAX_HYPOTHESES_BYTES, MAX_HYPOTHESIS, newDraftId, textBytes, tidy,
+  type AdReading, type CvEntry, type Draft, type Hypothesis, MAX_AD_BYTES, MAX_CV_BYTES, MAX_EDUCATION, MAX_EXPERIENCE, MAX_ITEMS, parseDraft, MAX_HYPOTHESES, MAX_HYPOTHESES_BYTES, MAX_HYPOTHESIS, newDraftId, textBytes, tidy,
 } from "../jobs/draft";
 import { clip, jsonBytes } from "../jobs/frame";
 import { userError } from "./errors";
@@ -217,9 +217,21 @@ type Section = "experience" | "education";
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const LIMIT: Record<Section, number> = { experience: MAX_EXPERIENCE, education: MAX_EDUCATION };
 
-/** Bản có qua được parseDraft (khuôn khi lưu) không. Màn xem lại chỉ cho lưu khi có: chức danh rỗng hay ngày sai thì không lưu được. */
-export const saveable = (d: Draft): boolean =>
-  parseDraft(JSON.parse(JSON.stringify(d))) !== null && ![...(d.cv?.experience ?? []), ...(d.cv?.education ?? [])].some((e) => e.title.trim() === "");
+/** Cỡ JSON của CV (byte), để hiện bộ đếm so với MAX_CV_BYTES. */
+export const cvBytes = (d: Draft): number => (d.cv ? jsonBytes(d.cv) : 0);
+
+/**
+ * Vì sao bản này chưa lưu được (null: lưu được). `title`: có mục chưa có chức danh. `size`: CV quá trần byte (mười mục, mỗi mục
+ * bốn ý 240 chữ là đã quá). `invalid`: chỗ khác sai khuôn. Màn xem lại dùng nó để nói đúng nguyên nhân thay vì đoán.
+ */
+export function saveReason(d: Draft): "title" | "size" | "invalid" | null {
+  if ([...(d.cv?.experience ?? []), ...(d.cv?.education ?? [])].some((e) => e.title.trim() === "")) return "title";
+  if (parseDraft(JSON.parse(JSON.stringify(d))) !== null) return null;
+  return cvBytes(d) > MAX_CV_BYTES ? "size" : "invalid";
+}
+
+/** Bản có qua được parseDraft (khuôn khi lưu) không. Màn xem lại chỉ cho lưu khi có. */
+export const saveable = (d: Draft): boolean => saveReason(d) === null;
 
 const mapEntry = (d: Draft, section: Section, i: number, change: (e: CvEntry) => CvEntry | null, now: number): Draft => {
   const entry = d.cv?.[section][i];

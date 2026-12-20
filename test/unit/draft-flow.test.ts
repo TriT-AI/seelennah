@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
-  adState, addCvEntry, addCvItem, addHypothesis, clearWriting, createFromAd, draftStep, removeCvEntry, removeCvItem, saveable, setCvDate, LANG_LABEL, newDraft, setHypothesis, setLang, setStory, withReading,
+  adState, addCvEntry, addCvItem, addHypothesis, clearWriting, createFromAd, draftStep, removeCvEntry, removeCvItem, saveable, saveReason, cvBytes, setCvDate, LANG_LABEL, newDraft, setHypothesis, setLang, setStory, withReading,
 } from "../../src/client/draftFlow";
-import { MAX_EXPERIENCE, MAX_HYPOTHESES, MAX_ITEMS, parseDraft, type Draft } from "../../src/jobs/draft";
+import { MAX_CV_BYTES, MAX_EXPERIENCE, MAX_HYPOTHESES, MAX_ITEMS, parseDraft, type Draft } from "../../src/jobs/draft";
+import { jsonBytes } from "../../src/jobs/frame";
 import { SKIPPED } from "../../src/jobs/prompts";
 import { type Lang, WRITING } from "../../src/jobs/writing";
 import { sampleCv, sampleDraft, sampleLetter } from "./jobs/sample";
@@ -331,4 +332,25 @@ test("M10: draftStep(…, review=true) mở lại màn Xem lại từ bước xu
   expect(draftStep(full({ letter: null }), QA, true)).toBe("write"); // thiếu thư thì vẫn phải viết trước
   expect(draftStep(full({ reviewedAt: null }), QA, true)).toBe("review");
   expect(draftStep(full({ story: null }), QA, true)).toBe("story");
+});
+
+describe("saveReason (Minor 6): nói đúng vì sao chưa lưu được", () => {
+  const withEntries = (n: number, items: number, text: string) => {
+    const d = full({ cv: sampleCv(), reviewedAt: 5 });
+    const entry = d.cv!.experience[0]!;
+    d.cv!.experience = Array.from({ length: n }, () => ({ ...entry, items: Array.from({ length: items }, () => ({ text, source: { from: "user" as const } })) }));
+    return d;
+  };
+  test("lưu được thì null; chức danh trống thì title; CV quá trần byte thì size (không phải title)", () => {
+    expect(saveReason(full({ cv: sampleCv() }))).toBeNull();
+    expect(saveReason(editCvField(full({ cv: sampleCv() }), "experience.0.title", "  "))).toBe("title");
+    const big = withEntries(10, 4, "ä".repeat(240)); // 10 mục x 4 ý x 240 chữ: hơn 9.000 byte
+    expect(jsonBytes(big.cv)).toBeGreaterThan(MAX_CV_BYTES);
+    expect(saveReason(big)).toBe("size");
+    expect(saveable(big)).toBe(false);
+  });
+  test("cvBytes đếm đúng cỡ JSON của CV (0 khi chưa có CV)", () => {
+    expect(cvBytes(full({ cv: null }))).toBe(0);
+    expect(cvBytes(full({ cv: sampleCv() }))).toBe(jsonBytes(sampleCv()));
+  });
 });

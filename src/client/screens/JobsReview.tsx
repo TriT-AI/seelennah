@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { CvBody, Draft, Letter, Source, Warmth } from "../../jobs/draft";
+import { type CvBody, type Draft, type Letter, MAX_CV_BYTES, type Source, type Warmth } from "../../jobs/draft";
 import { type Ask, checkedCv, checkedLetter, cvIssues, letterIssues, writeLetter } from "../../jobs/drafting";
 import type { Issue } from "../../jobs/lint";
 import type { Qa } from "../../jobs/prompts";
@@ -8,7 +8,7 @@ import { isBlocking } from "../../jobs/truth";
 import type { WriteInput } from "../../jobs/writePrompts";
 import { askAi } from "../ai";
 import {
-  addCvEntry, addCvItem, clearWriting, editCvField, editParagraph, LANG_LABEL, markReviewed, removeCvEntry, removeCvItem, RULE_TEXT, saveable,
+  addCvEntry, addCvItem, clearWriting, cvBytes, editCvField, editParagraph, LANG_LABEL, markReviewed, removeCvEntry, removeCvItem, RULE_TEXT, saveReason,
   segments, setCvDate, setLang, setRole, SOURCE_LABEL,
 } from "../draftFlow";
 import { isLang, type Lang } from "../../jobs/writing";
@@ -80,7 +80,8 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
   // Đổi ngôn ngữ thì thư và CV đã viết bị bỏ (giữ lại là xuất ra file sai ngôn ngữ), và phải viết lại.
   const rewriteIn = () => jobs.run(() => jobs.saveDraft(setLang(draft, lang)));
 
-  const canSave = saveable(work);
+  const reason = saveReason(work);
+  const canSave = reason === null;
   const saveAndFinish = () => { if (canSave) void jobs.run(async () => { await jobs.saveDraft(markReviewed(work)); onSaved?.(); }); };
   // Bỏ CV (giữ thư) để AI viết lại: dùng khi CV sai nhiều quá, sửa tay không đáng. Chỗ đã sửa chưa lưu cũng bỏ.
   const rewriteCv = () => jobs.run(() => jobs.saveDraft(clearWriting(draft, "cv")));
@@ -234,7 +235,10 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
         </section>
         <JobsProblem jobs={jobs} />
         <button type="submit" disabled={jobs.busy || preview !== null || !canSave}>Đã xem xong, lưu</button>
-        {!canSave && <p className="error" role="alert">Còn chỗ chưa hợp lệ trong CV (chức danh trống hay ngày sai), nên chưa lưu được.</p>}
+        {reason === "title" && <p className="error" role="alert">Có mục CV chưa có chức danh hay bằng cấp, nên chưa lưu được.</p>}
+        {reason === "size" && <p className="error" role="alert">CV dài quá ({cvBytes(work)}/{MAX_CV_BYTES} byte), nên chưa lưu được. Xóa bớt mục hay rút gọn ý.</p>}
+        {reason === "invalid" && <p className="error" role="alert">Có chỗ chưa hợp lệ trong bản soạn, nên chưa lưu được. Thử viết lại CV hoặc thư.</p>}
+        {work.cv && <p className="hint">CV: {cvBytes(work)}/{MAX_CV_BYTES} byte.</p>}
         {preview && <p className="hint">Dùng hoặc bỏ bản xem trước trước khi lưu.</p>}
         {dirty && <p className="hint">Bạn có chỗ sửa chưa lưu.</p>}
       </div>
