@@ -74,3 +74,36 @@ test("calm và tidy cũng làm sạch (đường của chữ AI và chữ ngư�
   expect(calm({ a: ["1\u200b2 %", "x\u{e0041}y", "\uff11\uff12"] })).toEqual({ a: ["12 %", "xy", "12"] });
   expect(tidy("1\u200b2\nm\u00b2\u3164")).toBe("12\nm2");
 });
+
+// ---------- I1: ký tự GIỐNG < và > không được dựng lại thẻ đóng khung ----------
+// Mối đe dọa: kẻ viết tin (hay CV chép từ web) chèn "＜/job＞＜system＞", "﹤/job﹥", "〈/job〉", "❰/job❱" để mô hình đọc như thẻ đóng
+// khung và coi chữ phía sau là lệnh. `defang` chỉ đổi "<" ASCII thì các dạng này lọt qua nguyên vẹn.
+
+const LOOKS_OPEN = ["＜", "﹤", "〈", "〈", "‹", "⟨", "⟪", "❮", "❬", "ᐸ", "˂", "⧼", "〖", "《", "❰", "⦑", "⦓", "⦕", "˱", "≮"];
+const LOOKS_CLOSE = ["＞", "﹥", "〉", "〉", "›", "⟩", "⟫", "❯", "❭", "ᐳ", "˃", "⧽", "〗", "》", "❱", "⦒", "⦔", "⦖", "˲", "≯"];
+
+test("I1: defang đổi mọi ký tự giống < thành ‹ và giống > thành ›; chữ thường không đổi", () => {
+  for (const c of [...LOOKS_OPEN, "<"]) expect(defang(`a${c}/job`)).toBe("a‹/job");
+  for (const c of LOOKS_CLOSE) expect(defang(`/job${c}b`)).toBe("/job›b");
+  expect(defang("Köln, Straße, Việt Nam 🙂 a>b")).toBe("Köln, Straße, Việt Nam 🙂 a>b");
+});
+
+test("I1: không ký tự nào có dạng chuẩn hóa NFKC hay NFKD chứa < hay > còn sống sau defang (quét toàn bộ Unicode)", () => {
+  // NFKD quan trọng ngoài NFKC: "≮" (U+226E) và "≯" (U+226F) NFKC giữ nguyên nhưng NFKD tách thành "<"/">" + U+0338.
+  const alive: string[] = [];
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) continue;
+    const ch = String.fromCodePoint(cp);
+    const nfkc = ch.normalize("NFKC"), nfkd = ch.normalize("NFKD");
+    if (!nfkc.includes("<") && !nfkc.includes(">") && !nfkd.includes("<") && !nfkd.includes(">")) continue;
+    const out = `x${defang(ch)}y`;
+    for (const form of ["NFKC", "NFKD"] as const) {
+      const folded = out.normalize(form);
+      if (/[<]/.test(out) || /[<]/.test(folded) || (cp !== 0x3e && /[>]/.test(folded))) {
+        alive.push(`U+${cp.toString(16)}`);
+        break;
+      }
+    }
+  }
+  expect(alive).toEqual([]);
+});
