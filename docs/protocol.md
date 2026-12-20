@@ -58,6 +58,7 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
 - `loc`: `{t, lat, lon, acc}`; máy nhận bỏ qua bản có `t` cũ hơn bản đã thấy.
 - `profile`: `{name}`.
 - `streak`: `{t, from, to}`; ngày đầu và ngày cuối của chuỗi ngày học hiện tại, dạng `2026-12-31`, theo giờ máy người gửi.
+  - Một ngày học bắt đầu lúc 4 giờ sáng, không phải nửa đêm: học lúc 0:30 ngày 12 vẫn tính cho ngày 11.
   - Không gửi từng ngày hay từ nào đã học. `from` không sớm hơn ngày máy này có khóa phòng.
   - Máy nhận bỏ qua bản có `t` cũ hơn, sai dạng, `from` sau `to`, hoặc `to` quá ngày mai. Chuỗi chung là đoạn giao của hai chuỗi, nên người kia khai gian cũng không dài hơn chuỗi của mình.
   - Máy chỉ gửi **sau khi** nhận trang tin đầu tiên. Trang đó có bản mình từng gửi; máy nối nó với chuỗi trên máy, để máy mới không xóa chuỗi đang có.

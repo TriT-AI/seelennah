@@ -144,7 +144,7 @@ Chuỗi chỉ là lửa và con số, không ghi "ngày liền". Trình đọc m
 
 ## 6. Lửa chung
 
-- Streak là số ngày liền nhau **cả hai** cùng học, tới hôm nay hoặc hôm qua. Ngày tính theo giờ máy mỗi người.
+- Streak là số ngày liền nhau **cả hai** cùng học, tới hôm nay hoặc hôm qua. Ngày tính theo giờ máy mỗi người, đổi ngày lúc 4 giờ sáng (sửa 2026-12-20: trước đó là nửa đêm, làm người học khuya mất chuỗi).
 - Thêm loại `streak` vào dữ liệu phòng, mã hóa bằng khóa phòng như `profile`. Nội dung: `{t, from, to}`, là lúc cập nhật, ngày đầu và ngày cuối của chuỗi hiện tại.
 - Tính: ngày cuối chung là ngày sớm hơn trong hai `to`, ngày đầu chung là ngày muộn hơn trong hai `from`. Hai chuỗi đều liền mạch nên kết quả đúng mà không cần biết từng ngày.
 - `from` không sớm hơn ngày ghép cặp, để người mới không thấy chuyện trước đó.

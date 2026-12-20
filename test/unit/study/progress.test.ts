@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 import { DAY_GOAL, doneToday, emptyStudy, levelOf, recorded, usable, wordsLeft } from "../../../src/client/study";
+import { dayOf, lengthOf, runOf } from "../../../src/study/days";
 import { grade } from "../../../src/study/schedule";
 
 const now = new Date(2026, 11, 11, 23, 0);
-const tomorrow = new Date(2026, 11, 12, 0, 5);
+const tomorrow = new Date(2026, 11, 12, 4, 5);
+const pastMidnight = new Date(2026, 11, 12, 0, 5);
 type S = ReturnType<typeof emptyStudy>;
 const learn = (study: S, id: string, { at = now, finished = true, practice = false } = {}) =>
   recorded(study, { id, finished, ...(!practice && { state: grade(study.cards[id], 3, at), level: 1 as const }) }, at);
@@ -23,7 +25,24 @@ test("đủ 10 từ khác nhau mới tính một ngày, và chỉ tính một l�
 test("từ chưa xong thì chưa tính", () =>
   expect(wordsLeft(learn(emptyStudy("u"), "a", { finished: false }), now)).toBe(DAY_GOAL));
 
-test("qua nửa đêm thì đếm lại từ đầu, tính cho ngày mới", () => {
+test("đang học mà qua nửa đêm: các từ vẫn cộng vào một bài", () => {
+  const study = words(emptyStudy("u"), 4);
+  const done = ["x1", "x2", "x3", "x4", "x5", "x6"].reduce((s, id) => learn(s, id, { at: pastMidnight }), study);
+  expect(done.days).toEqual(["2026-12-11"]);
+});
+
+test("đêm nào cũng học, lúc trước lúc sau 12 giờ: chuỗi không đứt", () => {
+  // Giờ bắt đầu từng đêm. Mỗi từ một phút, nên đêm 2 và 4 vắt qua nửa đêm.
+  const nights = [[11, 22, 0], [12, 23, 55], [14, 0, 20], [14, 23, 52], [15, 21, 0]] as const;
+  let study = emptyStudy("u");
+  const seen = nights.map(([date, hour, minute]) => {
+    for (let i = 0; i < DAY_GOAL; i++) study = learn(study, `w${i}`, { at: new Date(2026, 11, date, hour, minute + i) });
+    return lengthOf(runOf(study.days, dayOf(new Date(2026, 11, date, hour, minute + DAY_GOAL))));
+  });
+  expect(seen).toEqual([1, 2, 3, 4, 5]);
+});
+
+test("sang ngày mới thì đếm lại từ đầu, tính cho ngày mới", () => {
   const study = words(emptyStudy("u"), 9);
   expect(wordsLeft(study, tomorrow)).toBe(DAY_GOAL);
   expect(learn(study, "x", { at: tomorrow }).today).toEqual({ day: "2026-12-12", words: ["x"] });

@@ -58,6 +58,8 @@ test("Bé Lửa theo tình huống", () => {
   expect(state(false, false)).toEqual({ mood: "sleep", action: "start" });
   expect(state(false, false, 5, 21)).toEqual({ mood: "scared", action: "rescue" });
   expect(state(false, true, 5, 21)).toEqual({ mood: "scared", action: "rescue" });
+  expect(state(false, false, 5, 1)).toEqual({ mood: "scared", action: "rescue" }); // 1 giờ sáng vẫn là tối hôm trước
+  expect(state(false, false, 5, 4)).toEqual({ mood: "sleep", action: "start" });
   expect(state(false, false, 0, 21)).toEqual({ mood: "sleep", action: "start" }); // không có gì để mất thì đừng dọa
   expect(state(false, true)).toEqual({ mood: "wait", action: "start" });
   expect(state(true, false, 5, 21)).toEqual({ mood: "wait", action: "more" });
