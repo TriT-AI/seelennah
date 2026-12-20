@@ -125,6 +125,20 @@ test("hết giờ thì ai_timeout", async () => {
   expect(await callAi(INPUT, "app.test", send as never)).toEqual({ error: "ai_timeout" });
 });
 
+test("thân trả lời treo mãi sau khi đã nhận header: ai_timeout, không treo (signal tới tận readCapped)", async () => {
+  // Tín hiệu điều khiển được thay cho hẹn giờ 60 giây: bắn "hết giờ" sau khi đã bắt đầu đọc thân.
+  const ctrl = new AbortController();
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(ctrl.signal);
+  setTimeout(() => ctrl.abort(new DOMException("timed out", "TimeoutError")), 30);
+  const stalled = () =>
+    new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"choices":[')); } }), { status: 200 });
+  const outcome = await Promise.race([
+    callAi(INPUT, "app.test", vi.fn(async () => stalled()) as never),
+    new Promise((resolve) => setTimeout(() => resolve("HUNG"), 2000)),
+  ]);
+  expect(outcome).toEqual({ error: "ai_timeout" });
+});
+
 // ---------- Review Focus 1: không lộ token, không lộ CV ----------
 
 const spyConsole = () => (["log", "error", "warn", "info", "debug"] as const).map((name) => vi.spyOn(console, name).mockImplementation(() => {}));

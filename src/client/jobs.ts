@@ -2,6 +2,7 @@ import { type FixedSlotName, jobSlot, type JobSlotName, openJobSlot, sealJobSlot
 import { type Contact, type Draft, type DraftIndex, MAX_DRAFTS, parseContact, parseDraft, parseDraftIndex } from "../jobs/draft";
 import type { Analysis, Qa } from "../jobs/prompts";
 import { parseLeanProfile } from "../jobs/profile";
+import { readTracker, type Tracker } from "../jobs/tracker";
 import { api } from "./api";
 import { ApiError, errorText, userError } from "./errors";
 import { ensureJobKey } from "./jobKey";
@@ -16,21 +17,25 @@ export type JobData = {
   contact?: Contact;
   /** Mục lục bản soạn. Từng bản nằm ở ô `draft:<id>` riêng, và ở `JobStore.drafts`. */
   drafts?: DraftIndex;
+  tracker?: Tracker;
 };
 /**
  * `unreadable`: ô cố định không mở được. `drafts`: các bản soạn đọc được (theo id). `unreadableDrafts`: id có trong mục lục
  * nhưng không mở được (không được ghi hay xóa). `missingDrafts`: id có trong mục lục nhưng server không còn ô.
+ * `dropped`: số mục đọc được nhưng bị bỏ vì không còn hợp lệ (nay chỉ ô tracker). Chúng mất thật khi ghi ô lần sau, nên
+ * giao diện phải báo trước. Rỗng nếu không bỏ gì.
  */
 export type JobStore = {
   data: JobData;
   unreadable: FixedSlotName[];
+  dropped: Partial<Record<JobSlotName, number>>;
   drafts: Record<string, Draft>;
   unreadableDrafts: string[];
   missingDrafts: string[];
 };
 
-const NAMES: FixedSlotName[] = ["ai", "cv", "answers", "profile", "settings", "contact", "drafts"];
-const emptyStore = (): JobStore => ({ data: {}, unreadable: [], drafts: {}, unreadableDrafts: [], missingDrafts: [] });
+const NAMES: FixedSlotName[] = ["ai", "cv", "answers", "profile", "settings", "contact", "drafts", "tracker"];
+const emptyStore = (): JobStore => ({ data: {}, unreadable: [], dropped: {}, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
 const draftName = (id: string): JobSlotName => `draft:${id}`;
 
 /**
@@ -94,6 +99,7 @@ const SHAPES: { [K in FixedSlotName]: (value: unknown) => JobData[K] | undefined
   settings: (v) => (isObject(v) ? {} : undefined),
   contact: (v) => parseContact(v) ?? undefined,
   drafts: (v) => parseDraftIndex(v) ?? undefined,
+  tracker: (v) => readTracker(v)?.tracker,
 };
 
 async function getKey() {
@@ -140,8 +146,13 @@ async function fetchStore(userId: string, key: Key, probe: string[] = []): Promi
     }
     state.highest[name] = row.version;
     try {
-      const value = shape(await openJobSlot(key, userId, row.slot, row.box));
+      const opened = await openJobSlot(key, userId, row.slot, row.box);
+      const value = shape(opened);
       if (value === undefined) throw new Error("shape");
+      if (name === "tracker") {
+        const lost = readTracker(opened)?.dropped ?? 0;
+        if (lost > 0) store.dropped.tracker = lost;
+      }
       return { value };
     } catch {
       state.unreadable.push(name);

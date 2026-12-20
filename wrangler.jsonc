@@ -17,7 +17,9 @@
 	// "true": ai cũng đăng ký được. Khác "true": khóa đăng ký, người cũ vẫn dùng bình thường.
 	"vars": {
 		"SIGNUP_OPEN": "true",
-		"DAILY_SIGNUPS": "50"
+		"DAILY_SIGNUPS": "50",
+		// Nguồn tin tìm việc đang bật (cách nhau bằng dấu phẩy). "none" tắt hết.
+		"JOBS_SOURCES": "arbeitnow"
 	},
 	"d1_databases": [
 		{
@@ -35,6 +37,11 @@
 			{
 				"name": "ROOMS",
 				"class_name": "RoomDO"
+			},
+			// Gọi nguồn tin tuyển dụng, đệm và lọc (một instance tên "v1"; PR 4 dùng lại).
+			{
+				"name": "JOB_SOURCES",
+				"class_name": "JobSourceDO"
 			}
 		]
 	},
@@ -44,6 +51,12 @@
 			"new_sqlite_classes": [
 				"InviteDO",
 				"RoomDO"
+			]
+		},
+		{
+			"tag": "v2",
+			"new_sqlite_classes": [
+				"JobSourceDO"
 			]
 		}
 	],
@@ -70,6 +83,16 @@
 			"namespace_id": "1003",
 			"simple": {
 				"limit": 20,
+				"period": 60
+			}
+		},
+		// Tìm tin theo người dùng: mỗi lượt có thể kéo một lần gọi nguồn ra ngoài (khi đệm hết hạn), và mỗi lượt là
+		// một request Durable Object, mà hạn mức 100.000 request/ngày dùng chung với chat (RoomDO, InviteDO).
+		{
+			"name": "SEARCH_LIMIT",
+			"namespace_id": "1004",
+			"simple": {
+				"limit": 5,
 				"period": 60
 			}
 		}

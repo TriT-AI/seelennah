@@ -28,7 +28,7 @@ export type Draft = {
 export type DraftIndex = { v: 1; items: { id: string; role: string; company: string; updatedAt: number }[] };
 export type Contact = { name: string; street: string; city: string; email: string; phone: string };
 
-// Server giữ nhiều nhất 32 ô mỗi người (7 ô cố định) và 400.000 ký tự: 20 bản soạn vừa chỗ (xem docs/protocol.md).
+// Server giữ nhiều nhất 32 ô mỗi người (8 ô cố định, kể cả tracker: 28 ô khi đủ 20 bản soạn) và 400.000 ký tự: 20 bản soạn vừa chỗ (xem docs/protocol.md).
 export const MAX_DRAFTS = 20;
 export const MAX_AD_BYTES = 9_000;
 export const MAX_EXTRA_BYTES = 2_000;

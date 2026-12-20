@@ -6,7 +6,7 @@ const BLOCK = 1024;
 export const MAX_JSON_BYTES = 32_000;
 
 /** Tên ô chỉ nằm trong máy: server chỉ thấy `slot` (đã băm), không thấy tên. */
-export type FixedSlotName = "ai" | "cv" | "answers" | "profile" | "settings" | "contact" | "drafts";
+export type FixedSlotName = "ai" | "cv" | "answers" | "profile" | "settings" | "contact" | "drafts" | "tracker";
 /** Mỗi bản soạn một ô `draft:<id>`; `id` là 16 byte ngẫu nhiên, 22 ký tự base64url. */
 export type JobSlotName = FixedSlotName | `draft:${string}`;
 

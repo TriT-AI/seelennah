@@ -63,7 +63,8 @@ vi.mock("../../src/client/api", () => {
 });
 
 /** Các trường bản soạn khi không có bản nào (thêm ở PR 2). */
-const NO_DRAFTS = { drafts: {}, unreadableDrafts: [], missingDrafts: [] };
+// Phần của JobStore ngoài `data` và `unreadable` khi chưa có gì: không bản soạn, không mục tracker bị bỏ.
+const NO_DRAFTS = { dropped: {}, drafts: {}, unreadableDrafts: [], missingDrafts: [] };
 const puts = () => fake.calls.filter((c) => c.startsWith("PUT"));
 const rowOf = (slot: string, userId = "u1") => fake.rows.get(userId)!.find((r) => r.slot === slot)!;
 const PROFILE = {
@@ -74,6 +75,9 @@ const PROFILE = {
   },
 };
 const AI = { url: "https://api.openai.com/v1", token: "sk-test-abc123", model: "gpt-x" };
+const TRACKER = {
+  items: [{ id: "arbeitnow:job-1", source: "arbeitnow", title: "Koch (m/w/d)", company: "Haus GmbH", location: "Berlin", url: "https://www.arbeitnow.com/jobs/x", status: "applied", at: "2025-01-02" }],
+};
 const ANSWERS = { qa: [{ q: "Bạn thích gì?", a: "Backend." }], done: false };
 
 /** Mở app: nạp lại module nghĩa là bộ nhớ (version, ô đọc không được) mất như vừa mở trang. */
@@ -101,9 +105,10 @@ test("lưu rồi tải lại được", async () => {
   await saveJob("u1", "answers", ANSWERS);
   await saveJob("u1", "profile", PROFILE as never);
   await saveJob("u1", "settings", {});
+  await saveJob("u1", "tracker", TRACKER as never);
   const store = await loadJobs("u1");
   expect(store.unreadable).toEqual([]);
-  expect(store.data).toEqual({ ai: AI, cv: "CV của tôi", answers: ANSWERS, profile: PROFILE, settings: {} });
+  expect(store.data).toEqual({ ai: AI, cv: "CV của tôi", answers: ANSWERS, profile: PROFILE, settings: {}, tracker: TRACKER });
 });
 
 test("đổi máy (module mới, cùng jobKey) vẫn đọc được", async () => {
@@ -195,12 +200,49 @@ test("ô mở được nhưng sai khuôn -> unreadable, không bị ghi đè", a
   await put("answers", { qa: [{ q: "a" }], done: true });
   await put("profile", { summary: "x", profile: { titles: "sai" } });
   await put("settings", "không phải đối tượng");
+  await put("tracker", { items: "không phải mảng" }); // mã hóa đúng, nhưng cấu trúc sai (mục sai riêng lẻ thì chỉ bị bỏ)
   const store = await loadJobs("u1");
-  expect([...store.unreadable].sort()).toEqual(["ai", "answers", "cv", "profile", "settings"]);
+  expect([...store.unreadable].sort()).toEqual(["ai", "answers", "cv", "profile", "settings", "tracker"]);
   expect(store.data).toEqual({});
   fake.calls.length = 0;
   await expect(saveJob("u1", "cv", "đè")).rejects.toMatchObject({ name: "UserError" });
   expect(puts()).toEqual([]);
+  await expect(saveJob("u1", "tracker", TRACKER as never)).rejects.toMatchObject({ name: "UserError" });
+  expect(puts()).toEqual([]); // ô tracker sai khuôn không bị ghi đè
+});
+
+// Mối đe dọa (tự gây hại): chủ dự án đổi danh sách host được phép (AD_HOSTS), hay một bản app cũ ghi một mục xấu. Nếu MỘT
+// mục sai làm cả ô `tracker` thành "không đọc được" thì ô bị khóa vĩnh viễn (không ghi đè được), lối ra duy nhất là xóa hết.
+test("tracker: một mục có host không còn được phép bị bỏ, các mục khác vẫn đọc được, đếm số mục bỏ, và vẫn ghi được ô", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  const key = fake.jobKey!;
+  const good = TRACKER.items[0]!;
+  const old = { ...good, id: "arbeitnow:job-2", url: "https://www.host-cu-khong-con-duoc-phep.example/jobs/2" };
+  const slot = await jobSlot(key, "tracker");
+  fake.rows.set("u1", [{ slot, box: await sealJobSlot(key, "u1", slot, { items: [good, old] }), version: 1 }]);
+  const store = await loadJobs("u1");
+  expect(store.unreadable).toEqual([]);
+  expect(store.data.tracker).toEqual({ items: [good] });
+  expect(store.dropped).toEqual({ tracker: 1 });
+  // Ghi được (không còn bị khóa), và lần đọc sau không còn mục bỏ.
+  await saveJob("u1", "tracker", store.data.tracker!);
+  const again = await loadJobs("u1");
+  expect(again.data.tracker).toEqual({ items: [good] });
+  expect(again.dropped).toEqual({});
+});
+
+test("tracker: cấu trúc sai (không phải mảng, khóa lạ, id trùng, quá 60 mục) vẫn là không đọc được, không ghi đè", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  const key = fake.jobKey!;
+  const good = TRACKER.items[0]!;
+  const slot = await jobSlot(key, "tracker");
+  for (const bad of [{ items: "x" }, { items: [good], extra: 1 }, { items: [good, good] }, { items: Array.from({ length: 61 }, (_, i) => ({ ...good, id: `arbeitnow:j-${i}` })) }]) {
+    fake.rows.set("u1", [{ slot, box: await sealJobSlot(key, "u1", slot, bad), version: 1 }]);
+    const store = await loadJobs("u1");
+    expect(store.unreadable).toEqual(["tracker"]);
+    expect(store.dropped).toEqual({});
+    await expect(saveJob("u1", "tracker", TRACKER as never)).rejects.toMatchObject({ name: "UserError" });
+  }
 });
 
 test("ô profile thiếu summary, hoặc answers thiếu done -> unreadable", async () => {

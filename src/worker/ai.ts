@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { AI_MAX_CONTENT, AI_MAX_MESSAGES, AI_MAX_TOTAL } from "../jobs/limits";
 import type { Message } from "../jobs/prompts";
+import { readCapped } from "./capped";
 import { isObject, matches, readBody } from "./input";
 import { aiLimit } from "./security";
 import { requireUser } from "./session";
@@ -74,7 +75,7 @@ export async function callAi(
       if (res.status === 429) return { error: "ai_busy" };
       return { error: "ai_failed" };
     }
-    const raw = await readCapped(res.body, MAX_REPLY);
+    const raw = await readCapped(res.body, MAX_REPLY, signal);
     if (raw === "too_big") return { error: "ai_too_big" };
     const content: unknown = (JSON.parse(raw) as { choices?: { message?: { content?: unknown } }[] })?.choices?.[0]?.message?.content;
     return typeof content === "string" ? { text: content } : { error: "ai_failed" };
@@ -83,27 +84,6 @@ export async function callAi(
     if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) return { error: "ai_timeout" };
     return { error: "ai_failed" };
   }
-}
-
-/** Đọc từng mẩu và dừng ngay khi vượt trần, để nhà cung cấp không thể bắt Worker giữ một thân trả lời khổng lồ. */
-async function readCapped(body: ReadableStream<Uint8Array> | null, max: number): Promise<string | "too_big"> {
-  if (!body) throw new Error("empty");
-  const reader = body.getReader(), chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel();
-      return "too_big";
-    }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) { all.set(chunk, at); at += chunk.byteLength; }
-  return new TextDecoder().decode(all);
 }
 
 const ROLES = new Set(["system", "user", "assistant"]);

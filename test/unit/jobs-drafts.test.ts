@@ -228,7 +228,7 @@ test("wipeJobs xóa cả bản soạn; contact lưu rồi đọc lại được;
   const store = await a.loadJobs("u1");
   expect(store.data.contact).toEqual(sampleContact());
   await a.wipeJobs();
-  expect(await a.loadJobs("u1")).toEqual({ data: {}, unreadable: [], drafts: {}, unreadableDrafts: [], missingDrafts: [] });
+  expect(await a.loadJobs("u1")).toEqual({ data: {}, unreadable: [], dropped: {}, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
 
   const slot = await slotOf("contact");
   fake.rows.set("u1", [{ slot, box: await sealJobSlot(fake.jobKey!, "u1", slot, { name: 5 }), version: 1 }]);
@@ -323,4 +323,21 @@ test("I2: máy khác đã đổi ô hỏng (stale khi xóa): StaleJobsError, ô 
   const err = await a.discardUnreadable("u1", "contact").catch((e) => e);
   expect(a.isStale(err)).toBe(true);
   expect(rowOf(slot)).toBeDefined();
+});
+
+test("M13: ngân sách ô: 8 ô cố định (kể cả tracker) cộng 20 bản soạn là 28 trong 32 ô, mọi lần ghi đều được", async () => {
+  const a = await openApp();
+  const ids = Array.from({ length: MAX_DRAFTS }, (_, i) => `${String(i).padStart(2, "A")}${"A".repeat(20)}`);
+  for (const id of ids) await a.saveDraft("u1", draft(id));
+  await a.saveJob("u1", "ai", { url: "https://x.example/v1", token: "t", model: "m" });
+  await a.saveJob("u1", "cv", "CV");
+  await a.saveJob("u1", "answers", { qa: [], done: false });
+  await a.saveJob("u1", "profile", { summary: "s", profile: { titles: ["x"], skills: [], regions: [], languages: {}, seniority: "mid", contract: [], remote: "no", workAuth: "unknown" } });
+  await a.saveJob("u1", "settings", {});
+  await a.saveJob("u1", "contact", sampleContact());
+  await a.saveJob("u1", "tracker", { items: [] });
+  const store = await a.loadJobs("u1");
+  expect(store.unreadable).toEqual([]);
+  expect(fake.rows.get("u1")!.length).toBe(MAX_DRAFTS + 8); // 20 bản soạn + 8 ô cố định (mục lục là một trong 8)
+  expect(fake.rows.get("u1")!.length).toBeLessThanOrEqual(32);
 });

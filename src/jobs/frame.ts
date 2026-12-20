@@ -4,8 +4,20 @@
 
 // MỌI dấu "<" trong chữ không đáng tin bị đổi thành "‹" (U+2039). Không cố nhận diện "thẻ cv" bằng regex:
 // biến thể có ký tự rộng 0, "<\/cv>", chữ hoa, khoảng trắng... đều thành vô hại vì không còn "<" nào để tạo thẻ.
-// Chỉ khung do chính ta dựng (<cv>, <profile>, <job>) mới có "<" thật.
-export const defang = (text: string) => text.replaceAll("<", "‹");
+// Chỉ khung do chính ta dựng (<cv>, <profile>, <ads>, <job>, <company>, <answers>, <position>, <guesses>, <letter>) mới có "<" thật.
+//
+// Cả các ký tự NHÌN GIỐNG "<" và ">" cũng bị đổi ("＜/job＞", "﹤/job﹥", "〈/job〉", "‹/job›"): mô hình đọc chúng như thẻ
+// đóng nếu để nguyên. Hai tập ký tự:
+//  - dạng NFKC của chúng là "<" hay ">" (U+FF1C, U+FE64, U+FF1E, U+FE65; test quét toàn Unicode để chắc không sót);
+//  - dạng NFKD của chúng chứa "<" hay ">": "≮" (U+226E) và "≯" (U+226F) NFKC giữ nguyên nhưng NFKD tách thành "<" + U+0338;
+//  - dạng nhìn giống dù NFK* không gộp (〈 〉, 〈 〉, ‹ ›, ⟨ ⟩, ❮ ❯, ❰ ❱, ᐸ ᐳ, ˱ ˲, ⦑ ⦒, ⦓ ⦔, ⦕ ⦖...).
+// Không chuẩn hóa NFKC cả chuỗi: NFKC làm chữ dài ra (một ký tự thành tới 18) nên phá trần độ dài, và sửa chữ của người dùng
+// (ﬁ thành fi, ™ thành TM). Đổi riêng từng ký tự thì không đổi độ dài và không đụng chữ khác.
+// Kết quả luôn là "‹" và "›" (không bao giờ "<" hay ">"), nên "</job>" giả chỉ có thể thành "‹/job›".
+// MỘT hàm này cho mọi khung (tìm tin, đọc tin, viết thư, viết CV, chấm điểm): đừng viết bản thứ hai.
+const LOOKS_LIKE_OPEN = /[<\uff1c\ufe64\u3008\u2329\u2039\u27e8\u27ea\u276e\u276c\u1438\u02c2\u29fc\u3016\u300a\u3010\u3014\u2985\u27e6\u2770\u2991\u2993\u2995\u02f1\u226e]/gu;
+const LOOKS_LIKE_CLOSE = /[\uff1e\ufe65\u3009\u232a\u203a\u27e9\u27eb\u276f\u276d\u1433\u02c3\u29fd\u3017\u300b\u3011\u3015\u2986\u27e7\u2771\u2992\u2994\u2996\u02f2\u226f]/gu;
+export const defang = (text: string) => text.replace(LOOKS_LIKE_OPEN, "\u2039").replace(LOOKS_LIKE_CLOSE, "\u203a");
 
 // ---------- Làm sạch chữ trước khi kiểm và trước khi in ----------
 //

@@ -1,0 +1,2 @@
+# Token giả trong test SSRF/lộ token (sk-proj-BiMat...); không phải khóa thật.
+de229046230851776789a6cc4a6e3088fa5c8cf5:test/worker/ai.test.ts:generic-api-key:10

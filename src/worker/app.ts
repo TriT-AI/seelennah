@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { ai } from "./ai";
 import { auth } from "./auth";
+import { jobSearch } from "./jobSearch";
 import { jobs } from "./jobs";
 import { pairs } from "./pairs";
 import { push } from "./push";
@@ -17,6 +18,7 @@ app.use("/api/*", rateLimit, bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.j
 app.route("/api", ai);
 app.route("/api", auth);
 app.route("/api", push);
+app.route("/api", jobSearch); // trước `jobs`: đường /jobs/search có hạn mức riêng và trần thân riêng
 app.route("/api", jobs);
 app.route("/api", pairs);
 

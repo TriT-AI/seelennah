@@ -11,9 +11,11 @@ import { JobsCv } from "./JobsCv";
 import { JobsDrafts } from "./JobsDrafts";
 import { JobsProfile } from "./JobsProfile";
 import { JobsProblem } from "./JobsProblem";
+import { JobsSearch } from "./JobsSearch";
+import { JobsTracker } from "./JobsTracker";
 import { Header } from "./Welcome";
 
-type Mode = "ai" | "cv" | "analyze" | "profile" | "ask" | "drafts";
+type Mode = "ai" | "cv" | "analyze" | "profile" | "ask" | "drafts" | "search" | "tracker";
 type Props = { userId: string; onBack: () => void };
 
 /** Tìm việc: nối AI, dán CV, hồ sơ, hỏi thêm. Bước kế tiếp suy ra từ dữ liệu đang có (stepOf). */
@@ -81,8 +83,10 @@ export function JobsScreen({ userId, onBack }: Props) {
   if (view === "profile") return <JobsProfile jobs={jobs} ai={data.ai} cv={data.cv} existing={data.profile} onBack={back} onDone={done} />;
   if (view === "ask") return <JobsAsk jobs={jobs} ai={data.ai} cv={data.cv} profile={data.profile} answers={data.answers} onBack={back} onDone={done} onChangeAi={changeAi} />;
   if (view === "drafts") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={back} />;
+  if (view === "search") return <JobsSearch jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} onBack={back} onChangeAi={changeAi} />;
+  if (view === "tracker") return <JobsTracker jobs={jobs} tracker={data.tracker} dropped={store.dropped.tracker} onBack={back} />;
   return (
-    <Overview jobs={jobs} info={info} profile={data.profile} count={data.answers?.qa.length ?? 0} onBack={onBack} onMode={setMode}
+    <Overview jobs={jobs} info={info} profile={data.profile} count={data.answers?.qa.length ?? 0} tracked={data.tracker?.items.length ?? 0} onBack={onBack} onMode={setMode}
       onWipe={() => askWipe(WIPE_TEXT)} />
   );
 }
@@ -97,7 +101,7 @@ function WipeExit({ onWipe }: { onWipe: () => void }) {
   );
 }
 
-function Overview({ jobs, info, profile, count, onBack, onMode, onWipe }: { jobs: Jobs; info: string | null; profile: Analysis; count: number; onBack: () => void; onMode: (mode: Mode) => void; onWipe: () => void }) {
+function Overview({ jobs, info, profile, count, tracked, onBack, onMode, onWipe }: { jobs: Jobs; info: string | null; profile: Analysis; count: number; tracked: number; onBack: () => void; onMode: (mode: Mode) => void; onWipe: () => void }) {
   return (
     <main className="page jobs">
       <Header title="Tìm việc" onBack={onBack} />
@@ -121,7 +125,9 @@ function Overview({ jobs, info, profile, count, onBack, onMode, onWipe }: { jobs
         {info && <p className="note" role="status">{info}</p>}
         <JobsProblem jobs={jobs} />
         <div className="actions">
+          <button type="button" onClick={() => onMode("search")}>Tìm việc hợp</button>
           <button type="button" onClick={() => onMode("drafts")}>Soạn hồ sơ ứng tuyển</button>
+          <button type="button" className="secondary" onClick={() => onMode("tracker")}>Đang theo dõi ({tracked})</button>
           <button type="button" className="secondary" onClick={() => onMode("profile")}>Sửa hồ sơ</button>
           <button type="button" className="secondary" onClick={() => onMode("cv")}>Sửa CV</button>
           {count < MAX_QUESTIONS && <button type="button" className="secondary" onClick={() => onMode("ask")}>Hỏi thêm</button>}
