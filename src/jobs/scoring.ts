@@ -21,7 +21,7 @@ export const MAX_SCORED = 10;
 export type Score = { score: number; reasons: string[] };
 
 const MAX_ENTRIES = 2 * MAX_SCORED;
-const MAX_REASONS = 3;
+export const MAX_REASONS = 3;
 const MAX_REASON = 80;
 
 // ---------- Dựng lời nhắn ----------
@@ -108,7 +108,7 @@ const LABEL = /^a([1-9]\d?)$/;
 // rộng 0, Hangul filler U+3164, bộ chọn biến thể... (`HIDDEN`) và chữ Zalgo (`MARKS_ONE`) chỉ có thể là thủ đoạn lừa mắt.
 // Khác tin: chữ không phải NFC (tiếng Việt tổ hợp) thì được chuẩn hóa về NFC chứ không bị từ chối, vì AI hay trả dạng đó
 // và từ chối sẽ làm mất cả điểm hợp lệ.
-const reasonOf = (value: unknown): string | null => {
+export const reasonOf = (value: unknown): string | null => {
   if (typeof value !== "string") return null;
   const text = value.normalize("NFC");
   if (HIDDEN_ONE.test(text) || MARKS_ONE.test(text)) return null;
