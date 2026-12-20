@@ -52,6 +52,10 @@ export const cleanChars = (text: string): string =>
     .normalize("NFC")
     .replace(ODD_SPACE, " ")
     .replace(HIDDEN, (ch) => (ch === "\n" ? "\n" : ""))
+    // Dấu kết hợp (gạch dưới, khung, dấu Hebrew...) ngay sau chữ số: "1<gạch dưới>2" in ra như 12 nhưng bộ kiểm thấy "1" rồi "2".
+    .replace(/(\p{Nd})\p{M}+/gu, "$1")
+    // Số khoanh tròn, phân số, chỉ số (nhóm No): ⑫ in ra như 12 mà không có chữ số nào để bộ kiểm thấy. NFKC từng ký tự gập chúng về dạng thường.
+    .replace(/\p{No}/gu, (ch) => ch.normalize("NFKC"))
     .replace(ODD_DIGIT, digitOf);
 
 // Cắt theo đơn vị UTF-16 nhưng không để lại nửa ký tự (cặp thay thế bị cắt đôi).

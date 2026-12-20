@@ -107,3 +107,14 @@ test("I1: không ký tự nào có dạng chuẩn hóa NFKC hay NFKD chứa < ha
   }
   expect(alive).toEqual([]);
 });
+
+// Minor 1 (review): dấu kết hợp sau chữ số và số khoanh tròn cũng làm bộ kiểm số thấy khác chữ được in.
+test("cleanChars: dấu kết hợp ngay sau chữ số bị bỏ; số khoanh tròn và dạng No khác đổi về chữ số thường", () => {
+  expect(cleanChars("1\u03322 %")).toBe("12 %"); // gạch dưới kết hợp
+  expect(cleanChars("1\u20e32 %")).toBe("12 %"); // khung kết hợp (keycap)
+  expect(cleanChars("1\u05912 %")).toBe("12 %"); // dấu Hebrew
+  expect(cleanChars("1\ufe0f\u20e32")).toBe("12");
+  expect(cleanChars("\u246b %")).toBe("12 %"); // ⑫
+  expect(cleanChars("\u2467 Jahre")).toBe("8 Jahre"); // ⑧
+  expect(cleanChars("Café, Việt Nam, Zürich")).toBe("Café, Việt Nam, Zürich"); // dấu sau CHỮ không đổi
+});

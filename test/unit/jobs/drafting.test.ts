@@ -204,6 +204,13 @@ describe("exportBlockers", () => {
     f.cv!.headline = { text: "", source: { from: "user" } };
     expect(exportBlockers(f, sampleContact(), input(), "cv").some((b) => b.includes("CV còn trống"))).toBe(true);
   });
+  test("Minor 1: số giấu bằng dấu kết hợp hay khoanh tròn vẫn bị bắt (chữ được in là 12)", () => {
+    for (const hidden of ["1\u03322", "1\u20e32", "\u246b"]) {
+      const e = reviewed();
+      e.cv!.experience[0]!.items[0] = { text: `Umsatz um ${hidden} % gesteigert.`, source: { from: "ai" } };
+      expect(exportBlockers(e, sampleContact(), input(), "cv").some((b) => b.includes("12")), hidden).toBe(true);
+    }
+  });
   test("M10: thiếu tên vị trí: nói đúng nơi điền (màn Xem lại, không phải màn đọc tin)", () => {
     const out = exportBlockers({ ...reviewed(), role: "" }, sampleContact(), input(), "letter");
     expect(out.some((b) => b.includes("Xem lại") && b.includes("tên vị trí"))).toBe(true);
