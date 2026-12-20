@@ -210,7 +210,7 @@ Trả lời luôn `no-store`.
 
 Người dùng bật "Tự động" thì mỗi ngày server tự tìm tin mới, nhờ AI **của người đó** chấm điểm, rồi niêm phong kết quả bằng khóa công khai của người đó vào hộp "Việc mới". Tắt là xóa hết. Đây là chỗ **duy nhất** server giữ bí mật của người dùng (token AI, hồ sơ gọn) lâu hơn một yêu cầu, nên mọi lựa chọn dưới đây nhằm: server dùng được bí mật lúc báo thức chạy, nhưng D1 không có gì đọc được nếu thiếu Worker secret, và kết quả chấm thì server **ghi được mà không đọc lại được**.
 
-**Vì sao không libsodium trên server.** Trong workerd (Workers) `libsodium-wrappers` lỗi `WebAssembly.instantiate(): Wasm code generation disallowed by embedder`. Nên phía server (`src/crypto/autoBox.ts`) chỉ dùng `crypto.subtle` (HKDF, AES-GCM, X25519), và **không import libsodium**. Máy người dùng mở bằng libsodium (`crypto_scalarmult`) cộng HKDF và AES-GCM của WebCrypto. Cả hai là nguyên thủy chuẩn ghép đúng khuôn ECIES/HPKE; không có thuật toán tự chế.
+**Vì sao không libsodium trên server.** Trong workerd (Workers) `libsodium-wrappers` lỗi `WebAssembly.instantiate(): Wasm code generation disallowed by embedder`. Nên phía server (`src/crypto/autoBox.ts`) chỉ dùng `crypto.subtle` (HKDF, AES-GCM, X25519), và **không import libsodium**. Máy người dùng mở bằng libsodium (`crypto_scalarmult`) cộng HKDF và AES-GCM của WebCrypto. Cả hai là nguyên thủy chuẩn ghép theo tinh thần ECIES (cùng ý tưởng với HPKE, RFC 9180, nhưng **không** phải HPKE: không có `LabeledExtract`, không có `suite_id`, nên đừng giả định tương thích với thư viện HPKE); không có thuật toán tự chế.
 
 **Bảng D1.**
 
@@ -218,12 +218,12 @@ Người dùng bật "Tự động" thì mỗi ngày server tự tìm tin mới,
 |---|---|---|
 | `jobs_auto` | `user_id` (khóa chính) | một hàng mỗi người; xóa theo người dùng |
 | | `sealed` | bí mật đã mã hóa (xem dưới), base64url |
-| | `kek_version` | phiên bản `JOBS_KEK` đã dùng để niêm phong `sealed` |
-| | `box_public_key` | khóa công khai X25519 của hộp "Việc mới" (32 byte base64url); không phải bí mật |
-| | `own_host` | host của app lúc bật, để từ chối URL AI trỏ vào chính app (chống SSRF) |
-| | `daily_cap` | số tin chấm tối đa mỗi ngày, 1 đến 30 |
+| | `kek_version` | phiên bản `JOBS_KEK` đã dùng để niêm phong `sealed` (số nguyên JSON, không phải chuỗi) |
+| | `box_public_key` | khóa công khai X25519 của hộp "Việc mới" (32 byte base64url); không phải bí mật. **Chỉ là bản sao dạng rõ**: giá trị thật nằm trong `sealed` (xem dưới) |
+| | `own_host` | host của app lúc bật, để từ chối URL AI trỏ vào chính app (chống SSRF). Bản sao dạng rõ, giá trị thật nằm trong `sealed` |
+| | `daily_cap` | số tin chấm tối đa mỗi ngày, 1 đến 30. Bản sao dạng rõ (để hiện cho người dùng), giá trị thật nằm trong `sealed` |
 | | `status` | `on` hay `paused` |
-| | `last_run_day`, `last_run_at`, `last_error`, `last_count`, `fail_count` | trạng thái lần chạy gần nhất; `last_error` là mã cố định (`ai_auth`, `kek`, `source_down`...), không bao giờ là chữ do AI hay nguồn trả về |
+| | `last_run_day`, `last_run_at`, `last_error`, `last_count`, `fail_count` | trạng thái lần chạy gần nhất; `last_error` là mã cố định (`ai_auth`, `kek`, `tampered`, `source_down`...), không bao giờ là chữ do AI hay nguồn trả về |
 | | `next_run_at`, `created_at` | giờ báo thức kế và giờ bật |
 | `jobs_inbox` | `user_id`, `id` (khóa chính) | `id` là 16 byte ngẫu nhiên, 22 ký tự base64url |
 | | `sealed` | hộp ECIES (xem dưới) |
@@ -231,19 +231,23 @@ Người dùng bật "Tự động" thì mỗi ngày server tự tìm tin mới,
 
 **`sealed`** (bí mật của người bật):
 
-- Nội dung là JSON `{aiUrl, aiToken, model, profile}`; `profile` là hồ sơ gọn (xem `parseLeanProfile`).
+- Nội dung là JSON `{aiUrl, aiToken, model, profile, boxPublicKey, ownHost, dailyCap}`; `profile` là hồ sơ gọn (xem `parseLeanProfile`).
+- **Vì sao `boxPublicKey`, `ownHost`, `dailyCap` nằm TRONG `sealed`.** Ba cột cùng tên ở D1 là dạng rõ, không xác thực. Kẻ chỉ có quyền GHI D1 (token API có `D1:Edit`, một lỗ SQL ở chỗ khác; không cần Worker secret) sẽ đổi `box_public_key` thành khóa của mình: báo thức vẫn mở `sealed` bình thường, chấm điểm, rồi niêm phong kết quả cho **kẻ đó** đọc (tin nào khớp, điểm, lý do AI viết dựa trên hồ sơ gọn). Đổi `daily_cap` thì đốt tiền AI của người dùng; đổi `own_host` thì gỡ chốt chống SSRF. Đưa ba giá trị vào nội dung đã mã hóa thì AES-GCM xác thực chúng cùng token. Chọn cách này thay vì đưa vào AAD vì: (1) cần cả giá trị lúc mở, và so khớp cho ra mã lỗi riêng `tampered` thay vì chỉ một lỗi giải mã mơ hồ; (2) AAD phải biết trước lúc mở nên giá trị cột sai chỉ cho lỗi `kek` khó phân biệt với đổi khóa.
+- **Lúc chạy** chỉ dùng giá trị trong `sealed`. Mở được `sealed` rồi mà một trong ba cột lệch với giá trị đã niêm phong thì coi là bị sửa: tạm dừng ngay (`last_error='tampered'`), **không gọi AI, không niêm phong hộp nào, không niêm phong lại `sealed`**. Chỉ `PUT` (có đủ token mới) mới sửa được hàng.
 - Mã hóa AES-256-GCM. Khóa = HKDF-SHA256(ikm = `JOBS_KEK`, salt rỗng, info `seelennah/jobs-auto/v1:<userId>:<kek_version>`, 32 byte). Khóa khác nhau theo người **và** theo phiên bản KEK, nên một khóa lộ không mở được hàng của người khác.
 - Nonce 12 byte ngẫu nhiên mỗi lần. Định dạng `nonce(12) || bản mã`, base64url.
-- AAD là JSON `["seelennah/jobs-auto/v1", userId, kek_version]`. Tráo `sealed` sang người khác, hay sửa `kek_version` trong hàng, đều không mở được.
+- AAD là JSON `["seelennah/jobs-auto/v1", userId, kek_version]` (`kek_version` là số). Tráo `sealed` sang người khác, hay sửa `kek_version` trong hàng, đều không mở được.
+- `bản mã` đã gồm thẻ xác thực GCM 16 byte ở cuối.
 - `JOBS_KEK` là Worker secret: đúng 32 byte, base64url. Sai độ dài thì coi như không có (Tự động tắt).
 
 **Hộp "Việc mới"** (kết quả chấm, một hộp mỗi tin): ECIES.
 
 - Mỗi lần niêm phong sinh một cặp X25519 **tạm** mới. `shared` = ECDH(khóa bí mật tạm, khóa công khai người nhận). `shared` toàn 0 (điểm bậc thấp) thì từ chối.
 - Khóa = HKDF-SHA256(ikm = `shared`, salt = `ephPub || recipientPub`, info `seelennah/jobs-inbox/v1`, 32 byte). Đưa hai khóa công khai vào salt gắn khóa với đúng cặp này.
-- AES-256-GCM, nonce 12 byte ngẫu nhiên. `box` = `ephPub(32) || nonce(12) || bản mã`, base64url, tối đa 3.000 ký tự.
+- AES-256-GCM, nonce 12 byte ngẫu nhiên. `box` = `ephPub(32) || nonce(12) || bản mã`, base64url. `bản mã` đã gồm thẻ GCM 16 byte.
+- **Đệm cố định.** Nội dung được đệm tới đúng **2.048 byte** trước khi mã hóa, theo ISO/IEC 7816-4: nội dung, rồi một byte `0x80`, rồi các byte `0x00` cho đủ. Nội dung dài tối đa 2.047 byte; dài hơn thì `sealInbox` từ chối (không cắt) và lượt chạy bỏ tin đó. Mở xong phải kiểm đúng 2.048 byte, bỏ các `0x00` ở cuối, byte cuối còn lại phải là `0x80`, không thì từ chối. Vì sao: không đệm thì độ dài hộp tiết lộ độ dài `score` và `reasons`; kẻ chỉ ĐỌC D1 có sẵn `job_cache` (các tin công khai), nên thu hẹp được tin nào đã khớp với người này, gộp qua nhiều ngày thì suy ra chức danh và vùng họ tìm. Đệm khiến mọi hộp dài đúng 2.108 byte (32 + 12 + 2.048 + 16), tức 2.811 ký tự base64url, dưới trần 3.000. (Đệm không phải thuật toán mã hóa: chỉ là cách định khuôn dữ liệu trước khi mã hóa, cùng lý do với đệm 256 byte của tin nhắn và 1 KB của ô.)
 - AAD là JSON `["seelennah/jobs-inbox/v1", userId, id]`: tráo hộp sang người khác hay sang `id` khác đều không mở được.
-- Nội dung (JSON tối đa khoảng 2 KB): `{v:1, id, source, title, company, location, url, posted, score, reasons}`. Máy người dùng phải kiểm lại bằng `parseJobAd` và luật điểm/lý do **trước khi hiện** (server và nguồn không đáng tin; link chỉ `https` và đúng host nguồn).
+- Nội dung (JSON; tin hợp lệ thường dưới 1,5 KB, nhưng chữ nhiều byte như emoji có thể vượt 2.047 byte và bị bỏ): `{v:1, id, source, title, company, location, url, posted, score, reasons}`. Máy người dùng phải kiểm lại bằng `parseJobAd` và luật điểm/lý do **trước khi hiện** (server và nguồn không đáng tin; link chỉ `https` và đúng host nguồn).
 - **Khóa hộp sinh từ `jobKey`**, không cất khóa bí mật riêng: `secret` = HKDF-SHA256(`jobKey`, info `seelennah/jobs-box/v1`, 32 byte), `public` = `crypto_scalarmult_base(secret)`. Khôi phục `jobKey` (xem "Bản sao khóa") là có lại hộp; không thêm ô nào. Server chỉ giữ `public`.
 - Vì sao server ghi được mà không đọc lại: chỉ cần khóa **công khai** để niêm phong, và khóa bí mật tạm bị bỏ ngay sau khi tính `shared`. Muốn mở phải có `secret` nằm trên máy người dùng.
 
@@ -252,7 +256,7 @@ Người dùng bật "Tự động" thì mỗi ngày server tự tìm tin mới,
 | API | Việc |
 |---|---|
 | `GET /api/jobs/auto` | `{available:false}` khi tính năng tắt (xem dưới); không thì trạng thái. **Không bao giờ** trả token, URL, hồ sơ |
-| `PUT /api/jobs/auto` | bật hay sửa: `{aiUrl, aiToken, model, profile, boxPublicKey, dailyCap}`; kiểm khuôn nghiêm (URL qua `isAllowedAiUrl`, hồ sơ qua `parseLeanProfile`, khóa công khai đúng 32 byte và qua thử ECDH). 503 `auto_off` khi tắt, 409 `full` khi hết chỗ |
+| `PUT /api/jobs/auto` | bật hay **thay toàn bộ** (không có sửa từng phần: luôn đòi đủ cả sáu trường, token mới, ghi đè cả hàng; không bao giờ giữ lại token cũ): `{aiUrl, aiToken, model, profile, boxPublicKey, dailyCap}`; kiểm khuôn nghiêm (URL qua `isAllowedAiUrl`, hồ sơ qua `parseLeanProfile`, khóa công khai đúng 32 byte và qua thử ECDH). 503 `auto_off` khi tắt, 409 `full` khi hết chỗ. Vì sao luôn đòi token mới: nếu cho đổi `aiUrl` mà giữ token cũ trong `sealed`, ai có một phiên cũ (PUT không đòi đăng nhập lại gần đây) trỏ `aiUrl` về máy của mình sẽ nhận token của nạn nhân trong header `Authorization` |
 | `DELETE /api/jobs/auto` | xóa hàng `jobs_auto`, mọi `jobs_inbox` của mình, và báo thức; gọi khi chưa bật vẫn 200 |
 | `GET /api/jobs/inbox` | tối đa 200 hộp của mình, mới trước |
 | `POST /api/jobs/inbox/delete` | `{ids}` (tối đa 50), chỉ xóa hộp của mình |
@@ -263,9 +267,9 @@ Tính năng **tắt mặc định** (`JOBS_AUTO_MAX = "0"`): chủ dự án đo 
 
 1. Đọc hàng; không có hay `status != 'on'` thì thôi.
 2. **Nhận phần ngày** bằng một câu `UPDATE ... WHERE last_run_day IS NULL OR last_run_day < hôm nay` **trước khi** gọi AI; không đổi được hàng nào thì dừng. Vì sao: báo thức của Durable Object tự thử lại khi `alarm()` ném lỗi (hay DO bị đẩy ra giữa chừng), mà mỗi lượt AI tốn tiền người dùng. Nên mỗi ngày tối đa một lần chạy, và `alarm()` không bao giờ ném.
-3. Mở `sealed` (KEK hiện hành hay `JOBS_KEK_OLD` theo `kek_version`). Không mở được thì tạm dừng (`last_error='kek'`).
+3. Mở `sealed` (KEK hiện hành hay `JOBS_KEK_OLD` theo `kek_version`). Không mở được thì tạm dừng (`last_error='kek'`). Mở được thì so `boxPublicKey`, `ownHost`, `dailyCap` trong đó với ba cột; lệch thì tạm dừng (`last_error='tampered'`) trước mọi bước sau; các bước sau chỉ dùng giá trị trong `sealed`.
 4. Lấy tin qua `JobSourceDO.adsFor` (đệm dùng chung, **không có truy vấn**, nên chỉ Arbeitnow; Adzuna cần truy vấn nên bị bỏ qua). Lọc phía server theo hồ sơ gọn (tối đa 10 cặp chức danh và nơi). Mọi nguồn lỗi thì ghi `source_down` và không tính vào số lần lỗi.
-5. Bỏ tin đã thấy (bảng `seen` nằm trong storage của DO: khóa là `HMAC-SHA256` rút gọn 8 byte của `adId`, khóa HMAC dẫn xuất từ `JOBS_KEK`; giữ 30 ngày, tối đa 3.000), lấy tối đa `daily_cap` tin.
+5. Bỏ tin đã thấy (bảng `seen` nằm trong storage của DO: khóa là `HMAC-SHA256` rút gọn 8 byte của `adId`, khóa HMAC = HKDF-SHA256(ikm = `JOBS_KEK` hiện hành, salt rỗng, info `seelennah/jobs-seen/v1:<userId>`, 32 byte); giữ 30 ngày, tối đa 3.000), lấy tối đa `daily_cap` tin.
 6. Cứ 10 tin một lượt gọi AI **của người dùng** (qua `callAi`, đã chặn SSRF), prompt chỉ có hồ sơ gọn và tin. Câu trả lời phải đúng khuôn (`parseScores`). `ai_auth` thì tạm dừng ngay; lỗi khác hay sai khuôn thì tăng `fail_count`, đủ 3 thì tạm dừng.
 7. Mỗi tin có điểm được niêm phong thành một hộp rồi ghi một lượt, kèm dọn hộp quá 30 ngày và giữ tối đa 200 hộp mới nhất mỗi người.
 8. Cập nhật trạng thái, đặt báo thức ngày kế.
@@ -273,7 +277,7 @@ Tính năng **tắt mặc định** (`JOBS_AUTO_MAX = "0"`): chủ dự án đo 
 Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/JobAutoDO.ts`):
 
 - **Công tắc tắt.** `JOBS_AUTO_MAX = 0` hay thiếu `JOBS_KEK` giữa chừng: lượt chạy dừng ngay (chưa nhận phần ngày, chưa đụng hàng), nên bật lại thì chạy tiếp. Không tạm dừng hàng loạt người dùng vì một cấu hình sai của chủ dự án.
-- **Mã `last_error`** (luôn là một trong các mã này, không bao giờ là chữ từ AI hay nguồn): `kek` (không mở được `sealed`), `bad_secret` (mở được nhưng hồ sơ, token hay model không qua kiểm lại), `ai_auth`, `invalid_url` (URL AI trỏ vào host của app hay bị chặn), `ai_busy`, `ai_failed`, `ai_timeout`, `ai_too_big`, `ai_bad_reply` (sai khuôn), `source_down`, `internal` (lỗi bất ngờ). `ai_auth`, `invalid_url`, `kek`, `bad_secret` tạm dừng ngay; các lỗi AI còn lại và `internal` tạm dừng sau 3 ngày liên tiếp; `source_down` không tính.
+- **Mã `last_error`** (luôn là một trong các mã này, không bao giờ là chữ từ AI hay nguồn): `kek` (không mở được `sealed`), `tampered` (mở được nhưng `box_public_key`, `own_host` hay `daily_cap` trong hàng lệch với giá trị đã niêm phong: hàng bị sửa ngoài `PUT`), `bad_secret` (mở được nhưng hồ sơ, token, model hay khóa công khai không qua kiểm lại), `ai_auth`, `invalid_url` (URL AI trỏ vào host của app hay bị chặn), `ai_busy`, `ai_failed`, `ai_timeout`, `ai_too_big`, `ai_bad_reply` (sai khuôn), `source_down`, `internal` (lỗi bất ngờ). `ai_auth`, `invalid_url`, `kek`, `tampered`, `bad_secret` tạm dừng ngay; các lỗi AI còn lại và `internal` tạm dừng sau 3 ngày liên tiếp; `source_down` không tính.
 - **Trả lời AI sai khuôn** gồm cả lý do có dấu `<` hay `>` (HTML hay giả thẻ): cả lượt bị bỏ, không hộp nào được ghi, tính một lần lỗi.
 - **Lượt AI thứ hai lỗi** thì hộp của lượt đầu vẫn được ghi (đã trả tiền) và tính đúng một lần lỗi.
 - **`seen`** đánh dấu cả lượt tin đã chấm xong (kể cả tin AI bỏ sót, để một tin độc khiến AI bỏ sót không chiếm chỗ và đốt tiền mỗi ngày), và chỉ ghi SAU khi hộp đã ghi; khóa HMAC dẫn xuất từ KEK hiện hành.
@@ -282,9 +286,9 @@ Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/Job
 
 **Các trần.** Tối đa 30 tin chấm mỗi ngày mỗi người (`daily_cap`), nên tối đa 3 lượt AI (mỗi lượt 10 tin); tối đa 10 cặp truy vấn; hộp "Việc mới" tối đa 200 hàng mỗi người, giữ 30 ngày, mỗi hộp tối đa 3.000 ký tự; chạy chung một gói miễn phí nên tối đa 50 lần gọi mạng mỗi lần chạy. Cron tuần (`0 4 * * 1`) dọn hộp quá 30 ngày và dựng lại báo thức cho người bật mà báo thức đã mất, **không đọc `sealed`**.
 
-**Xoay khóa.** `JOBS_KEK_VERSION` là phiên bản hiện hành (mặc định `1`); `JOBS_KEK_OLD` là KEK của phiên bản ngay trước. Đổi KEK thì tăng `JOBS_KEK_VERSION`, đặt KEK cũ vào `JOBS_KEK_OLD`. Mỗi hàng được mở bằng khóa theo `kek_version` của nó và, ngay lần chạy kế, ghi lại bằng phiên bản hiện hành. Hàng cũ hơn một đời thì không mở được nữa: người dùng bật lại.
+**Xoay khóa.** `JOBS_KEK_VERSION` là phiên bản hiện hành (mặc định `1`); `JOBS_KEK_OLD` là KEK của phiên bản ngay trước. Đổi KEK thì tăng `JOBS_KEK_VERSION`, đặt KEK cũ vào `JOBS_KEK_OLD`. Mỗi hàng được mở bằng khóa theo `kek_version` của nó và, ngay lần chạy kế, ghi lại bằng phiên bản hiện hành (kèm đủ ba giá trị đã niêm phong; hàng bị sửa thì không ghi lại). Hàng cũ hơn một đời thì không mở được nữa: người dùng bật lại. Khóa HMAC của `seen` dẫn xuất từ KEK hiện hành nên đổi KEK làm băm cũ hết khớp: lần chạy kế chấm lại một lần các tin còn khớp bộ lọc, tối đa `daily_cap` tin (tối đa 3 lượt AI), rồi `seen` đầy lại bằng băm mới; băm cũ tự hết hạn sau 30 ngày. Chấp nhận được, vì đúng một lần và có trần.
 
-**Server biết gì, không giấu được.** Người này có bật Tự động; giờ chạy; hồ sơ gọn (dạng đọc được lúc báo thức chạy, trong bộ nhớ); tên máy chủ AI, và vì chính server gọi AI nên cả token lúc chạy; số tin chấm mỗi ngày và `last_count`. Server **không** biết nội dung từng hộp (chỉ biết độ dài) và không đọc lại được hộp đã niêm phong.
+**Server biết gì, không giấu được.** Người này có bật Tự động; giờ chạy; hồ sơ gọn (dạng đọc được lúc báo thức chạy, trong bộ nhớ); tên máy chủ AI, và vì chính server gọi AI nên cả token lúc chạy; số tin chấm mỗi ngày và `last_count`. Server **không** biết nội dung từng hộp (mọi hộp dài bằng nhau nhờ đệm, nên độ dài không tiết lộ gì) và không đọc lại được hộp đã niêm phong. Số hộp và giờ ghi thì biết.
 
 ## Giới hạn đã biết
 
@@ -310,7 +314,8 @@ Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/Job
 - Tìm việc: server hay nguồn có thể đưa tin giả. Máy làm sạch và kiểm link, nhưng không biết tin thật hay giả.
 - Tìm việc: mở tin gốc thì trang nguồn thấy IP của người dùng.
 - Tự động: kẻ có cả D1 lẫn Worker secret `JOBS_KEK` đọc được token AI và hồ sơ gọn của mọi người đang bật. Chỉ có D1 thì không đọc được. Người deploy phát tán code đã sửa cũng lấy được chúng lúc báo thức chạy.
-- Tự động: server tự ghi được hộp "Việc mới" (chỉ cần khóa công khai), nên kẻ kiểm soát server có thể **đưa tin giả** vào hộp, dù không đọc lại được. Máy kiểm khuôn và link, nhưng không biết tin thật hay giả; chỉ AAD ngăn tráo hộp giữa người này và người kia, không ngăn chính server tạo hộp mới.
+- Tự động: server tự ghi được hộp "Việc mới" (chỉ cần khóa công khai), nên kẻ kiểm soát server có thể **đưa tin giả** vào hộp, dù không đọc lại được. Máy kiểm khuôn và link, nhưng không biết tin thật hay giả; khóa người nhận đã ngăn tráo hộp giữa hai người, còn AAD chủ yếu ngăn tráo giữa các `id` của cùng một người; không gì ngăn chính server (hay kẻ chỉ có quyền ghi D1, vì khóa công khai nằm ngay trong D1) tạo hộp mới hay phát lại hộp cũ đã xóa.
+- Tự động: một khóa `jobKey` vừa làm khóa XChaCha20 của ô, vừa làm đầu vào HKDF (dẫn xuất khóa hộp và khóa HMAC của ô). Chưa biết cách tấn công nào (hai nguyên thủy không liên quan), nhưng thông lệ là dẫn xuất riêng cho từng việc; có từ trước PR này.
 - Tự động: bảng `seen` chỉ lưu băm rút gọn của mã tin, nên không đọc ngược được tin đã chấm; nhưng nó vẫn cho biết người này đã thấy bao nhiêu tin.
 - Tự động: hạn mức Durable Object (100.000 yêu cầu mỗi ngày của gói miễn phí) dùng chung với chat. Mỗi người bật tốn khoảng một báo thức mỗi ngày, nhưng `JOBS_AUTO_MAX` mới là trần số người, và `/api/jobs/auto` có hạn mức theo người dùng.
 - Tự động: nhà cung cấp AI của người dùng thấy hồ sơ gọn và tin mỗi ngày kèm giờ chạy cố định, nên suy ra được người này đang tìm việc.
