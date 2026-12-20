@@ -18,6 +18,7 @@ import { ensureJobKey } from "./jobKey";
  */
 
 export type AutoStatus = {
+  /** false: công tắc server đang tắt. Khi đó `enabled` vẫn cho biết người này còn dữ liệu trên server hay không (giao diện phải cho tắt/xóa). */
   available: boolean;
   enabled: boolean;
   status?: "on" | "paused";
@@ -89,7 +90,12 @@ export async function getAutoStatus(): Promise<AutoStatus> {
     throw fail(error);
   }
   if (!isObject(reply) || typeof reply.available !== "boolean") throw userError(BAD_REPLY);
-  if (!reply.available) return { available: false, enabled: false };
+  // Công tắc server tắt: `enabled` cho biết người này còn dữ liệu trên server không, để giao diện vẫn hiện "Tắt Tự động" (DELETE chạy được cả
+  // khi tắt). Không có trường (server cũ) thì coi như không có hàng; sai kiểu thì báo lỗi chứ không đoán, và không bao giờ nhận thêm trạng thái.
+  if (!reply.available) {
+    if (reply.enabled !== undefined && typeof reply.enabled !== "boolean") throw userError(BAD_REPLY);
+    return { available: false, enabled: reply.enabled === true };
+  }
   if (reply.enabled !== true) return { available: true, enabled: false };
 
   const { status, dailyCap, lastRunAt, lastCount, lastError } = reply;

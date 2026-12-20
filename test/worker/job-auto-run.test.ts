@@ -149,16 +149,46 @@ test("ngày kế thì chạy lại được", async () => {
   expect(callAi).toHaveBeenCalledTimes(2);
 });
 
+/** `PUT`/`DELETE` dùng `Date.now()` của máy, nên test đặt đồng hồ giả để điều khiển "hôm nay". */
+const clockAt = (at: number) => vi.useFakeTimers({ toFake: ["Date"], now: at });
+afterEach(() => vi.useRealTimers());
+const putBody = async () => ({ aiUrl: AI_URL, aiToken: TOKEN, model: MODEL, profile: PROFILE, boxPublicKey: toBase64Url((await boxKeysFromJobKey(randomBytes(32))).publicKey), dailyCap: 10 });
+
 test("PUT lần hai trong ngày (sửa cấu hình) không mở thêm lượt AI", async () => {
   const user = await newUser();
-  const keys = await boxKeysFromJobKey(randomBytes(32));
-  const body = { aiUrl: AI_URL, aiToken: TOKEN, model: MODEL, profile: PROFILE, boxPublicKey: toBase64Url(keys.publicKey), dailyCap: 10 };
+  const body = await putBody();
   const callAi = aiOk();
+  clockAt(NOW - DAY);
   expect((await request("PUT", "/api/jobs/auto", { user, body, env: ON })).status).toBe(200);
-  expect(await run(user.id, { callAi })).toBe("done");
+  expect(await run(user.id, { callAi })).toBe("done"); // ngày hôm sau (NOW): chạy được
+  clockAt(NOW + HOUR);
   expect((await request("PUT", "/api/jobs/auto", { user, body: { ...body, dailyCap: 20 }, env: ON })).status).toBe(200);
   expect(await run(user.id, { callAi, now: NOW + HOUR })).toBe("skipped");
   expect(callAi).toHaveBeenCalledTimes(1);
+});
+
+// Mối đe dọa (M1): `DELETE` xóa hàng nên mất luôn `last_run_day`; `PUT` tạo hàng MỚI với `last_run_day` rỗng. Bật, tắt, bật liên tục trong ngày
+// sẽ mở mỗi lần một lượt AI (tốn tiền người dùng) nếu có đường nào gọi runAuto sớm hơn giờ báo thức. Nay hàng mới ghi sẵn `last_run_day` = hôm nay.
+test("DELETE rồi PUT trong ngày: hàng mới nhận sẵn ngày hôm nay, nên runAuto cùng ngày là skipped và không gọi AI thêm", async () => {
+  const user = await newUser();
+  const body = await putBody();
+  const callAi = aiOk();
+  clockAt(NOW - DAY);
+  expect((await request("PUT", "/api/jobs/auto", { user, body, env: ON })).status).toBe(200);
+  expect((await rowOf(user.id)).last_run_day).toBe(dayOf(NOW - DAY));
+  expect(await run(user.id, { callAi })).toBe("done");
+  expect(callAi).toHaveBeenCalledTimes(1);
+
+  clockAt(NOW + HOUR);
+  expect((await request("DELETE", "/api/jobs/auto", { user })).status).toBe(200);
+  expect(await rowOf(user.id)).toBeNull();
+  expect((await request("PUT", "/api/jobs/auto", { user, body, env: ON })).status).toBe(200);
+  expect((await rowOf(user.id)).last_run_day).toBe(dayOf(NOW));
+  expect(await run(user.id, { callAi, now: NOW + 2 * HOUR, adsFor: adsFake(ads(3, 70)) })).toBe("skipped");
+  expect(callAi).toHaveBeenCalledTimes(1);
+  // Ngày hôm sau thì chạy bình thường (không bị chặn vĩnh viễn).
+  expect(await run(user.id, { callAi, now: NOW + DAY, adsFor: adsFake(ads(3, 70)) })).toBe("done");
+  expect(callAi).toHaveBeenCalledTimes(2);
 });
 
 test("alarm() chạy hai lần: callAi chỉ một lần, và callAi ném lỗi giả thì alarm() không ném ra ngoài", async () => {
@@ -777,7 +807,65 @@ test("người dùng tắt GIỮA lúc đang chạy: không hộp nào được 
   expect(await rowOf(user.id)).toBeNull();
 });
 
+// Mối đe dọa (M3): người dùng sửa cấu hình (PUT đặt lại `sealed`, có thể cả khóa hộp) HOẶC tắt rồi bật lại, trong lúc báo thức đang chờ AI trả lời.
+// Kết quả cũ không được ghi lên hàng mới: hộp niêm phong bằng khóa công khai CŨ sẽ nằm trong hộp của hàng mới, máy không mở được; và số lần lỗi
+// tính từ hàng cũ có thể làm hàng mới (vừa đặt lại) bị tạm dừng. Mọi lần ghi sau lúc gọi AI đều ràng vào đúng bản `sealed` đã đọc.
+const swapRow = async (userId: string, over: { fail_count?: number } = {}) => {
+  const other = await boxKeysFromJobKey(randomBytes(32));
+  await env.DB.prepare("UPDATE jobs_auto SET sealed = ?2, box_public_key = ?3, fail_count = ?4, status = 'on', last_error = NULL WHERE user_id = ?1")
+    .bind(userId, `sealed-moi-${b64(12)}`, toBase64Url(other.publicKey), over.fail_count ?? 0).run();
+};
+
+test("PUT (đổi sealed và khóa hộp) GIỮA lúc đang chạy: không hộp cũ nào được ghi lên hàng mới, hàng mới không bị đụng, không đánh dấu đã thấy", async () => {
+  const { user } = await enable();
+  const callAi = vi.fn(async (input: AiInput) => { await swapRow(user.id); return { text: replyFor(input.messages) }; });
+  expect(await run(user.id, { callAi })).toBe("skipped");
+  expect(await boxesOf(user.id)).toHaveLength(0);
+  const row = await rowOf(user.id);
+  expect([row.fail_count, row.last_error, row.status, row.last_count, row.last_run_at]).toEqual([0, null, "on", 0, null]);
+  expect(row.sealed).toMatch(/^sealed-moi-/);
+  expect(await seenOf(user.id)).toHaveLength(0); // kết quả bị bỏ nên mai chấm lại cho cấu hình mới
+});
+
+test("PUT giữa lúc đang chạy rồi lượt hỏng: số lần lỗi của hàng cũ không làm hàng mới bị tạm dừng", async () => {
+  const { user } = await enable({ row: { fail_count: 2 } });
+  const callAi = vi.fn(async (_input: AiInput) => { await swapRow(user.id, { fail_count: 0 }); return { error: "ai_failed" as const }; });
+  await run(user.id, { callAi });
+  const row = await rowOf(user.id);
+  expect([row.status, row.fail_count, row.last_error]).toEqual(["on", 0, null]);
+});
+
+test("tắt rồi bật lại (hàng mới, sealed mới) giữa lúc đang chạy: lượt cũ không ghi gì và không tính lỗi lên hàng mới", async () => {
+  const { user } = await enable();
+  const callAi = vi.fn(async (input: AiInput) => {
+    await env.DB.batch([env.DB.prepare("DELETE FROM jobs_inbox WHERE user_id = ?").bind(user.id), env.DB.prepare("DELETE FROM jobs_auto WHERE user_id = ?").bind(user.id)]);
+    await env.DB.prepare("INSERT INTO jobs_auto (user_id, sealed, kek_version, box_public_key, own_host, daily_cap, status, last_run_day, next_run_at, created_at) VALUES (?,?,?,?,?,?,?,?,0,1)")
+      .bind(user.id, `sealed-bat-lai-${b64(12)}`, 1, b64(32), "app.test", 10, "on", dayOf(NOW)).run();
+    return { text: replyFor(input.messages) };
+  });
+  await run(user.id, { callAi });
+  expect(await boxesOf(user.id)).toHaveLength(0);
+  const row = await rowOf(user.id);
+  expect([row.status, row.fail_count, row.last_error, row.last_count]).toEqual(["on", 0, null, 0]);
+  // DO của người này đã bị tắt (storage xóa) ở lúc đó: ghi `seen` sau không được làm lượt chạy ném lỗi hay tính lỗi `internal` lên hàng mới.
+});
+
 // ---------- Báo thức ----------
+
+// M4: gỡ báo thức hỏng (route nuốt lỗi) thì báo thức còn sót; khi nó nổ, hàng đã mất, `arm()` phải dọn nốt storage (bảng seen), không chỉ gỡ báo thức.
+test("arm() thấy hàng đã mất: gỡ báo thức VÀ xóa sạch storage (bảng seen không mồ côi)", async () => {
+  const { user } = await enable();
+  await run(user.id, { callAi: aiOk() }); // tạo bảng seen
+  expect((await seenOf(user.id)).length).toBeGreaterThan(0);
+  await env.DB.batch([env.DB.prepare("DELETE FROM jobs_inbox WHERE user_id = ?").bind(user.id), env.DB.prepare("DELETE FROM jobs_auto WHERE user_id = ?").bind(user.id)]);
+  const left = await inDO(user.id, async (inst, state) => {
+    await state.storage.setAlarm(Date.now() + DAY); // báo thức sót
+    inst.env = { ...inst.env, ...ON };
+    await inst.arm();
+    return { alarm: await state.storage.getAlarm(), tables: [...state.storage.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'sqlite_%'")] };
+  });
+  expect(left).toEqual({ alarm: null, tables: [] });
+});
 
 test("arm(): đặt báo thức đúng giờ nextRunAt và ghi next_run_at thật vào D1", async () => {
   const { user } = await enable();
@@ -799,7 +887,7 @@ test("PUT thật đặt báo thức, DELETE gỡ báo thức và xóa sạch sto
   const armed = await runInDurableObject(stub(user.id), (_i, state) => state.storage.getAlarm());
   expect(armed).toBeGreaterThan(Date.now());
   expect((await rowOf(user.id)).next_run_at).toBe(armed);
-  await run(user.id, { callAi: aiOk() }); // tạo bảng seen trong DO
+  await run(user.id, { callAi: aiOk(), now: Date.now() + DAY }); // ngày mai (hàng mới đã nhận sẵn hôm nay); tạo bảng seen trong DO
   expect((await seenOf(user.id)).length).toBeGreaterThan(0);
   expect((await request("DELETE", "/api/jobs/auto", { user })).status).toBe(200);
   const gone = await runInDurableObject(stub(user.id), async (_i, state) => ({

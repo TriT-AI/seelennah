@@ -33,7 +33,13 @@ export class JobAutoDO extends DurableObject<Bindings> {
       // D1 hỏng thì vẫn đặt báo thức (không biết hàng còn hay không): runAuto kiểm lại hàng, nên báo thức thừa chỉ là một lần không làm gì.
       warn("auto_arm_read", err);
     }
-    if (row === null || (row && row.status !== "on")) {
+    if (row === null) {
+      // Hàng đã mất (tắt mà `disarm` hỏng lúc đó, route nuốt lỗi): dọn nốt cả storage chứ không chỉ gỡ báo thức, kẻo bảng `seen` mồ côi mãi.
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+      return;
+    }
+    if (row && row.status !== "on") {
       await this.ctx.storage.deleteAlarm();
       return;
     }

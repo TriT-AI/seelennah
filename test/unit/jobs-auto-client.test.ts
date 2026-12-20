@@ -194,7 +194,9 @@ test("disableAuto gọi DELETE /jobs/auto, không thân", async () => {
 });
 
 test("getAutoStatus: tắt tính năng, chưa bật, đang bật, tạm dừng", async () => {
-  fake.handler = () => ({ available: false });
+  fake.handler = () => ({ available: false, enabled: false });
+  expect(await getAutoStatus()).toEqual({ available: false, enabled: false });
+  fake.handler = () => ({ available: false }); // server cũ chưa có trường `enabled`: coi như không có hàng
   expect(await getAutoStatus()).toEqual({ available: false, enabled: false });
   fake.handler = () => ({ available: true, enabled: false });
   expect(await getAutoStatus()).toEqual({ available: true, enabled: false });
@@ -204,6 +206,21 @@ test("getAutoStatus: tắt tính năng, chưa bật, đang bật, tạm dừng",
   fake.handler = () => ({ ...on, status: "paused", lastError: "ai_auth", lastRunAt: null });
   expect(await getAutoStatus()).toMatchObject({ status: "paused", lastError: "ai_auth", lastRunAt: null });
 });
+
+// Giao diện dựa vào đây để hiện mục "Tắt Tự động" khi `enabled` dù `available` là false: công tắc server tắt thì người dùng vẫn rút được token.
+test("getAutoStatus: tính năng tắt mà người này còn hàng thì enabled:true (để giao diện vẫn cho tắt/xóa), không kèm trạng thái", async () => {
+  fake.handler = () => ({ available: false, enabled: true, status: "paused", dailyCap: 10, lastError: "ai_auth", aiToken: TOKEN });
+  const status = await getAutoStatus();
+  expect(status).toEqual({ available: false, enabled: true });
+  expect(JSON.stringify(status)).not.toContain(TOKEN);
+});
+
+test.each([[{ available: false, enabled: "yes" }], [{ available: false, enabled: 1 }], [{ available: false, enabled: null }]])(
+  "getAutoStatus: enabled sai kiểu khi tính năng tắt (%j) thì báo lỗi, không đoán", async (reply) => {
+    fake.handler = () => reply;
+    await expect(getAutoStatus()).rejects.toMatchObject({ name: "UserError", message: "Server trả lời không đúng khuôn. Thử lại sau." });
+  },
+);
 
 test("getAutoStatus không chuyển tiếp trường lạ (kể cả token nếu server lỡ trả)", async () => {
   fake.handler = () => ({ available: true, enabled: true, status: "on", dailyCap: 10, lastRunAt: null, lastCount: 0, lastError: null, aiToken: TOKEN, profile: LEAN });

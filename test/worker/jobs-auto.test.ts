@@ -133,7 +133,7 @@ test("JOBS_AUTO_MAX = 0, thiếu hay hỏng, hoặc JOBS_KEK thiếu hay sai đ�
     { JOBS_KEK: 12345 }, { JOBS_KEK_VERSION: "0" }, { JOBS_KEK_VERSION: "abc" },
   ];
   for (const e of bad) {
-    expect((await get(user, e)).json(), JSON.stringify(e)).toEqual({ available: false });
+    expect((await get(user, e)).json(), JSON.stringify(e)).toEqual({ available: false, enabled: false });
     const res = await put(user, good(), e);
     expect([res.status, res.json()], JSON.stringify(e)).toEqual([503, { error: "auto_off" }]);
   }
@@ -143,8 +143,35 @@ test("JOBS_AUTO_MAX = 0, thiếu hay hỏng, hoặc JOBS_KEK thiếu hay sai đ�
 test("mặc định (cấu hình thật, không đặt gì): tắt", async () => {
   const user = await newUser();
   const res = await request("GET", "/api/jobs/auto", { user });
-  expect(await res.json()).toEqual({ available: false });
+  expect(await res.json()).toEqual({ available: false, enabled: false });
   expect((await request("PUT", "/api/jobs/auto", { user, body: good() })).status).toBe(503);
+});
+
+// Mối đe dọa: có sự cố (nghi KEK lộ, AI bị gọi quá nhiều), chủ dự án đặt JOBS_AUTO_MAX=0. Đây đúng là lúc người dùng muốn rút token về, nhưng
+// nếu GET chỉ nói "không có" thì giao diện ẩn mục Tự động và token cùng hồ sơ gọn nằm lại trên server vô thời hạn, trái với "tắt là xóa hết".
+const OFF = [{ JOBS_AUTO_MAX: "0" }, { JOBS_KEK: undefined }, { JOBS_KEK_VERSION: "0" }, { JOBS_AUTO_MAX: "abc", JOBS_KEK: "" }];
+test("công tắc tắt mà người này CÒN hàng: GET {available:false, enabled:true}, không lộ thêm gì; người khác enabled:false", async () => {
+  const [user, other] = [await newUser(), await newUser()];
+  await put(user);
+  await env.DB.prepare("UPDATE jobs_auto SET status='paused', last_error='ai_auth', last_count=4 WHERE user_id=?").bind(user.id).run();
+  for (const e of OFF) {
+    const res = await get(user, e);
+    expect([res.status, res.json()], JSON.stringify(e)).toEqual([200, { available: false, enabled: true }]);
+    expect(res.text).not.toMatch(/ai_auth|paused|dailyCap|lastError|status/); // không phơi trạng thái khi tính năng đã tắt
+    expect((await get(other, e)).json(), JSON.stringify(e)).toEqual({ available: false, enabled: false });
+  }
+  expect((await get(undefined, OFF[0])).status).toBe(401);
+});
+
+test("công tắc tắt: người dùng vẫn rút được dữ liệu: DELETE xóa hàng và hộp, rồi GET enabled:false", async () => {
+  const user = await newUser();
+  await put(user);
+  await addBoxes(user.id, [boxId()]);
+  expect((await get(user, OFF[0])).json()).toEqual({ available: false, enabled: true });
+  expect((await call("DELETE", "/api/jobs/auto", { user, env: OFF[0] })).status).toBe(200);
+  expect(await autoRow(user.id)).toBeNull();
+  expect(await boxCount(user.id)).toBe(0);
+  expect((await get(user, OFF[0])).json()).toEqual({ available: false, enabled: false });
 });
 
 // ---------- Kiểm khuôn thân PUT ----------
@@ -260,7 +287,9 @@ test("PUT hợp lệ: ghi bản mã mở được bằng KEK, đúng người v�
   expect([res.status, res.json()]).toEqual([200, { ok: true }]);
 
   const row = await autoRow(user.id);
-  expect(row).toMatchObject({ user_id: user.id, kek_version: 1, box_public_key: BOX_KEY, own_host: "app.test", daily_cap: 10, status: "on", fail_count: 0, last_count: 0, last_error: null, last_run_day: null });
+  expect(row).toMatchObject({ user_id: user.id, kek_version: 1, box_public_key: BOX_KEY, own_host: "app.test", daily_cap: 10, status: "on", fail_count: 0, last_count: 0, last_error: null });
+  // Hàng mới nhận sẵn ngày hôm nay: xóa rồi bật lại trong ngày không mở thêm lượt AI (xem job-auto-run.test.ts).
+  expect(row.last_run_day).toBe(new Date(row.created_at).toISOString().slice(0, 10));
   expect(row.created_at).toBeGreaterThanOrEqual(before);
   expect(row.next_run_at).toBeGreaterThan(0);
 
@@ -485,6 +514,24 @@ test("DELETE /api/jobs/auto vẫn chạy khi tính năng đã tắt (để ngư�
   expect(res.status).toBe(200);
   expect(await autoRow(user.id)).toBeNull();
   expect(await boxCount(user.id)).toBe(0);
+});
+
+// M5: `DELETE /api/jobs/slots` chỉ có hạn mức theo IP; nếu mỗi lần gọi đều tốn một request Durable Object
+// (gói miễn phí 100.000 mỗi ngày, dùng chung với chat) thì một tài khoản chưa từng bật Tự động cũng đốt được hạn mức chung. Chỉ gọi DO khi có hàng để tắt.
+test("tắt khi chưa từng bật (DELETE auto hay DELETE slots) KHÔNG gọi Durable Object; có hàng thì gọi đúng một lần", async () => {
+  const [off, on] = [await newUser(), await newUser()];
+  await put(on);
+  const disarm = vi.fn(async () => {});
+  const getByName = vi.fn((_name: string) => ({ disarm, arm: async () => {} }));
+  const e = { JOB_AUTO: { getByName } };
+  expect((await call("DELETE", "/api/jobs/auto", { user: off, env: e })).status).toBe(200);
+  expect((await call("DELETE", "/api/jobs/auto", { user: off, env: e })).status).toBe(200);
+  expect((await request("DELETE", "/api/jobs/slots", { user: off, env: { ...ON, ...e } })).status).toBe(200);
+  expect(getByName).not.toHaveBeenCalled();
+  expect((await call("DELETE", "/api/jobs/auto", { user: on, env: e })).status).toBe(200);
+  expect(getByName.mock.calls).toEqual([[on.id]]);
+  expect(disarm).toHaveBeenCalledTimes(1);
+  expect(await autoRow(on.id)).toBeNull();
 });
 
 test("DELETE /api/jobs/slots (xóa hết ô) cũng tắt Tự động và xóa hộp, chỉ của mình", async () => {

@@ -58,6 +58,14 @@ type Row = { sealed: string; kek_version: number; box_public_key: string; own_ho
  */
 type Failure = { code: string; pause: boolean; count: boolean };
 
+/**
+ * `sealed`: bản mã của hàng ĐÃ ĐỌC lúc bắt đầu (đổi theo khi niêm phong lại). Mọi lần ghi sau lúc gọi AI đều ràng vào nó (`AND sealed = ?`).
+ * Vì sao: lượt chạy có thể kéo dài (tới 3 lượt AI, mỗi lượt tới 60 giây); trong lúc đó người dùng sửa cấu hình hay tắt rồi bật lại. `PUT` luôn
+ * sinh `sealed` mới (nonce ngẫu nhiên), nên `sealed` khác nghĩa là hàng đã sang đời khác: kết quả của lượt cũ (hộp niêm phong bằng khóa công
+ * khai cũ, số lần lỗi tính từ hàng cũ) không được đụng vào hàng mới.
+ */
+type RunState = { claimed: boolean; sealed: string };
+
 /** Chỉ tên lỗi. Không bao giờ `err.message`, `String(err)` hay chính `err`. */
 const warn = (tag: string, err: unknown) => console.warn(tag, err instanceof Error ? err.name : "Error");
 
@@ -65,7 +73,7 @@ const warn = (tag: string, err: unknown) => console.warn(tag, err instanceof Err
 const reasonsClean = (scores: Map<number, Score>) => [...scores.values()].every((s) => s.reasons.every((r) => !/[<>]/.test(r)));
 
 export async function runAuto(userId: string, deps: RunDeps): Promise<RunOutcome> {
-  const state = { claimed: false };
+  const state: RunState = { claimed: false, sealed: "" };
   try {
     return await run(userId, deps, state);
   } catch (err) {
@@ -75,8 +83,8 @@ export async function runAuto(userId: string, deps: RunDeps): Promise<RunOutcome
     try {
       await deps.env.DB.prepare(
         `UPDATE jobs_auto SET fail_count = fail_count + 1, last_error = 'internal', last_run_at = ?2,
-           status = CASE WHEN fail_count + 1 >= ?3 THEN 'paused' ELSE status END WHERE user_id = ?1`,
-      ).bind(userId, deps.now, PAUSE_AFTER).run();
+           status = CASE WHEN fail_count + 1 >= ?3 THEN 'paused' ELSE status END WHERE user_id = ?1 AND sealed = ?4`,
+      ).bind(userId, deps.now, PAUSE_AFTER, state.sealed).run();
     } catch (inner) {
       warn("auto_run_mark", inner);
     }
@@ -84,7 +92,7 @@ export async function runAuto(userId: string, deps: RunDeps): Promise<RunOutcome
   }
 }
 
-async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): Promise<RunOutcome> {
+async function run(userId: string, deps: RunDeps, state: RunState): Promise<RunOutcome> {
   const { env, now, sql } = deps;
   const db = env.DB;
   // Công tắc tắt (JOBS_AUTO_MAX = 0, thiếu KEK): dừng NGAY, chưa nhận phần ngày, chưa đụng hàng. Bật lại thì chạy tiếp được.
@@ -104,12 +112,13 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
   ).bind(userId, today).run();
   if (claim.meta.changes === 0) return "skipped";
   state.claimed = true;
+  state.sealed = row.sealed;
   const next = nextRunAt(userId, now);
 
   /** Tạm dừng ngay (không tăng fail_count): lỗi này không tự hết, thử lại mỗi ngày chỉ tốn thêm. */
   const pause = async (code: string): Promise<RunOutcome> => {
-    await db.prepare("UPDATE jobs_auto SET status = 'paused', last_error = ?2, last_run_at = ?3, last_count = 0, next_run_at = ?4 WHERE user_id = ?1")
-      .bind(userId, code, now, next).run();
+    await db.prepare("UPDATE jobs_auto SET status = 'paused', last_error = ?2, last_run_at = ?3, last_count = 0, next_run_at = ?4 WHERE user_id = ?1 AND sealed = ?5")
+      .bind(userId, code, now, next, state.sealed).run();
     return "paused";
   };
 
@@ -142,8 +151,10 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
   // Cũ một đời thì niêm phong lại bằng khóa hiện hành. So sánh-và-đổi theo `kek_version`: không đè lên một lần PUT vừa ghi bản mới.
   if (row.kek_version !== cfg.version) {
     const sealed = await sealAuto(cfg.kek, userId, cfg.version, { ...secret, profile, boxPublicKey: secrets.boxPublicKey, ownHost, dailyCap });
-    await db.prepare("UPDATE jobs_auto SET sealed = ?3, kek_version = ?4 WHERE user_id = ?1 AND kek_version = ?2")
-      .bind(userId, row.kek_version, sealed, cfg.version).run();
+    const swapped = await db.prepare("UPDATE jobs_auto SET sealed = ?3, kek_version = ?4 WHERE user_id = ?1 AND kek_version = ?2 AND sealed = ?5")
+      .bind(userId, row.kek_version, sealed, cfg.version, state.sealed).run();
+    if (swapped.meta.changes === 0) return "skipped"; // hàng đã sang đời khác (PUT trong lúc này): không chạy tiếp bằng bí mật cũ
+    state.sealed = sealed;
   }
 
   // (4) Tin: khóa đệm của nguồn không tìm phía server. Lọc ở đây, không gửi truy vấn đi đâu.
@@ -156,8 +167,8 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
     for (const key of keys) loaded.push(await adsFor("arbeitnow", key, AD_MAX_AGE));
     if (loaded.length === 0 || loaded.every((part) => part.status.state === "down")) {
       // Nguồn sập là lỗi của nguồn, không phải của người dùng: không tăng fail_count.
-      await db.prepare("UPDATE jobs_auto SET last_error = 'source_down', last_run_at = ?2, last_count = 0, next_run_at = ?3 WHERE user_id = ?1")
-        .bind(userId, now, next).run();
+      await db.prepare("UPDATE jobs_auto SET last_error = 'source_down', last_run_at = ?2, last_count = 0, next_run_at = ?3 WHERE user_id = ?1 AND sealed = ?4")
+        .bind(userId, now, next, state.sealed).run();
       return "failed";
     }
     candidates = filterAds(loaded.flatMap((part) => part.ads), queries);
@@ -227,16 +238,21 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
   const paused = failure !== null && (failure.pause || (failure.count && failCount >= PAUSE_AFTER));
   const statements = [
     ...boxes.map((box) =>
-      db.prepare("INSERT INTO jobs_inbox (user_id, id, sealed, created_at) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM jobs_auto WHERE user_id = ?1)")
-        .bind(userId, box.id, box.sealed, now)),
+      db.prepare("INSERT INTO jobs_inbox (user_id, id, sealed, created_at) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM jobs_auto WHERE user_id = ?1 AND sealed = ?5)")
+        .bind(userId, box.id, box.sealed, now, state.sealed)),
     db.prepare("DELETE FROM jobs_inbox WHERE user_id = ?1 AND created_at < ?2").bind(userId, now - INBOX_KEEP),
     db.prepare("DELETE FROM jobs_inbox WHERE user_id = ?1 AND id NOT IN (SELECT id FROM jobs_inbox WHERE user_id = ?1 ORDER BY created_at DESC, id LIMIT ?2)").bind(userId, MAX_INBOX),
-    db.prepare("UPDATE jobs_auto SET last_run_at = ?2, last_count = ?3, fail_count = ?4, last_error = ?5, status = ?6, next_run_at = ?7 WHERE user_id = ?1")
-      .bind(userId, now, boxes.length, failCount, failure?.code ?? null, paused ? "paused" : "on", next),
+    db.prepare("UPDATE jobs_auto SET last_run_at = ?2, last_count = ?3, fail_count = ?4, last_error = ?5, status = ?6, next_run_at = ?7 WHERE user_id = ?1 AND sealed = ?8")
+      .bind(userId, now, boxes.length, failCount, failure?.code ?? null, paused ? "paused" : "on", next, state.sealed),
   ];
-  await db.batch(statements);
+  const written = await db.batch(statements);
+  // Hàng đã sang đời khác (hay đã tắt) trong lúc chạy: không hộp nào được ghi (cùng giao dịch), trạng thái không đụng. Không đánh dấu đã thấy:
+  // kết quả bị bỏ, nên cấu hình mới chấm lại các tin này.
+  if (written[written.length - 1]!.meta.changes === 0) return "skipped";
 
   // Đánh dấu đã thấy SAU khi hộp đã ghi: ghi hộp hỏng thì mai chấm lại (tốn một lượt), còn hơn mất tin vĩnh viễn.
+  // Tạo bảng lại: trong lúc chờ AI, Durable Object có thể đã bị tắt (`disarm` xóa sạch storage), không được để chuyện đó thành lỗi `internal`.
+  sql.exec("CREATE TABLE IF NOT EXISTS seen (h TEXT PRIMARY KEY, at INTEGER NOT NULL)");
   for (const h of checked) sql.exec("INSERT OR REPLACE INTO seen (h, at) VALUES (?, ?)", h, now);
   sql.exec("DELETE FROM seen WHERE h IN (SELECT h FROM seen ORDER BY at DESC, h LIMIT -1 OFFSET ?)", MAX_SEEN);
 

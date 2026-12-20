@@ -4,6 +4,7 @@ import { parseKek, sealAuto, sealInbox } from "../crypto/autoBox";
 import { type Bytes, fromBase64Url, toBase64Url, utf8 } from "../crypto/encoding";
 import { parseLeanProfile } from "../jobs/profile";
 import { isAllowedAiUrl } from "./ai";
+import { dayOf } from "./autoSchedule";
 import { matches, PATTERN, readBody } from "./input";
 import { autoLimit } from "./security";
 import { requireUser } from "./session";
@@ -46,12 +47,15 @@ export function autoConfig(env: Bindings): { max: number; kek: Bytes; version: n
  * - Hàng ra rồi mà trùng `user_id` thì rơi vào DO UPDATE: đặt lại bí mật, khóa, trần ngày, trạng thái `on`, xóa lỗi và số lần lỗi.
  *   KHÔNG đụng `last_run_day`, `last_run_at`, `last_count`, `created_at`: bật/sửa lại trong ngày không được mở thêm một lượt gọi AI
  *   (mỗi lượt tốn tiền người dùng; mỗi ngày tối đa một lần chạy, xem protocol.md).
+ * - Hàng MỚI nhận sẵn `last_run_day` = hôm nay (UTC, `?9`): xóa rồi bật lại trong ngày làm mất hàng cũ và `last_run_day` của nó, nên nếu hàng mới
+ *   để rỗng thì mỗi lần bật/tắt/bật mở thêm một lượt AI (tiền của người dùng) bất cứ khi nào có đường gọi `runAuto` sớm hơn giờ báo thức.
+ *   Hệ quả: lượt chạy đầu tiên luôn là ngày mai (người bật lúc 01:00 UTC không nhận lượt 03:00 hôm nay); chấp nhận, đổi lấy một luật đơn giản.
  * - `next_run_at` ở đây chỉ là giờ ghi tạm; `JobAutoDO.arm()` (Task 4) đặt giờ báo thức thật rồi cập nhật lại.
  * - `user_id` là `?1` lấy từ phiên.
  */
 const WRITE = `
-INSERT INTO jobs_auto (user_id, sealed, kek_version, box_public_key, own_host, daily_cap, status, next_run_at, created_at)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6, 'on', ?7, ?7
+INSERT INTO jobs_auto (user_id, sealed, kek_version, box_public_key, own_host, daily_cap, status, next_run_at, created_at, last_run_day)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, 'on', ?7, ?7, ?9
 WHERE EXISTS (SELECT 1 FROM jobs_auto WHERE user_id = ?1)
    OR (SELECT COUNT(*) FROM jobs_auto) < ?8
 ON CONFLICT (user_id) DO UPDATE SET
@@ -75,13 +79,18 @@ export async function validBoxKey(value: unknown, userId: string): Promise<Bytes
 /**
  * Tắt Tự động của MỘT người: xóa hàng và mọi hộp, rồi gỡ báo thức. Dùng chung cho `DELETE /jobs/auto`, `DELETE /jobs/slots` (xóa hết
  * ô thì không còn hồ sơ để chạy) và `DELETE /account`. Xóa D1 trước, gỡ báo thức sau: nếu bước sau hỏng, báo thức còn sót chỉ
- * thấy không còn hàng và bỏ qua, nên không gọi AI. Chỉ log `err.name`.
+ * thấy không còn hàng và bỏ qua (`arm()` dọn nốt storage), nên không gọi AI. Chỉ log `err.name`.
+ *
+ * Chỉ gọi Durable Object khi THẬT SỰ có hàng để tắt. Mỗi lần gọi là một request DO (gói miễn phí: 100.000 mỗi ngày, dùng chung với chat),
+ * mà `DELETE /jobs/slots` chỉ có hạn mức theo IP: nếu mọi lần gọi đều đánh thức một DO thì một tài khoản chưa từng bật Tự động cũng đốt được
+ * hạn mức chung. Người chưa bật thì không có báo thức hay `seen` nào để dọn.
  */
 export async function disableAuto(env: Bindings, userId: string): Promise<void> {
-  await env.DB.batch([
+  const [, removed] = await env.DB.batch([
     env.DB.prepare("DELETE FROM jobs_inbox WHERE user_id = ?").bind(userId),
     env.DB.prepare("DELETE FROM jobs_auto WHERE user_id = ?").bind(userId),
   ]);
+  if (removed!.meta.changes === 0) return;
   try {
     await env.JOB_AUTO.getByName(userId).disarm();
   } catch (err) {
@@ -96,9 +105,17 @@ export const jobsAuto = new Hono<AppEnv>()
   .use("/jobs/inbox", requireUser, autoLimit, tooLarge)
   .use("/jobs/inbox/delete", requireUser, autoLimit, tooLarge)
 
-  /** Không bao giờ trả token, URL, model hay hồ sơ: chỉ trạng thái. `last_error` do server đặt, luôn là mã cố định. */
+  /**
+   * Không bao giờ trả token, URL, model hay hồ sơ: chỉ trạng thái. `last_error` do server đặt, luôn là mã cố định.
+   * Công tắc tắt thì chỉ nói `{available:false, enabled:<người này còn hàng không>}`, không phơi trạng thái. Vì sao vẫn phải nói `enabled`:
+   * lúc chủ dự án tắt vì sự cố là lúc người dùng muốn rút token về; nếu GET chỉ trả "không có" thì giao diện ẩn hẳn mục Tự động và không ai
+   * bấm được "Tắt" (DELETE vẫn chạy khi tắt, nhưng không còn nút để gọi). Chỉ biết "có hàng hay không" của CHÍNH mình, nên không rò gì.
+   */
   .get("/jobs/auto", async (c) => {
-    if (!autoConfig(c.env)) return c.json({ available: false });
+    if (!autoConfig(c.env)) {
+      const has = await c.env.DB.prepare("SELECT 1 AS one FROM jobs_auto WHERE user_id = ?").bind(c.get("userId")).first();
+      return c.json({ available: false, enabled: has !== null });
+    }
     const row = await c.env.DB.prepare("SELECT status, daily_cap, last_run_at, last_count, last_error FROM jobs_auto WHERE user_id = ?")
       .bind(c.get("userId")).first<{ status: "on" | "paused"; daily_cap: number; last_run_at: number | null; last_count: number; last_error: string | null }>();
     if (!row) return c.json({ available: true, enabled: false });
@@ -131,8 +148,9 @@ export const jobsAuto = new Hono<AppEnv>()
     const sealed = await sealAuto(cfg.kek, userId, cfg.version, {
       aiUrl, aiToken, model, profile, boxPublicKey: body.boxPublicKey as string, ownHost, dailyCap,
     });
+    const now = Date.now();
     const { meta } = await c.env.DB.prepare(WRITE)
-      .bind(userId, sealed, cfg.version, body.boxPublicKey, ownHost, dailyCap, Date.now(), cfg.max).run();
+      .bind(userId, sealed, cfg.version, body.boxPublicKey, ownHost, dailyCap, now, cfg.max, dayOf(now)).run();
     if (meta.changes === 0) return c.json({ error: "full" }, 409);
 
     // Hàng đã ghi. Đặt báo thức hỏng thì vẫn coi là bật: cron tuần (`scheduled.ts`) dựng lại báo thức bị mất. Chỉ log `err.name`.
