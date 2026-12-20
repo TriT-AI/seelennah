@@ -20,11 +20,24 @@ export class JobAutoDO extends DurableObject<Bindings> {
   private overrides: Pick<RunDeps, "callAi" | "adsFor"> = {};
 
   /**
+   * Tên người dùng của instance này. Bình thường là `ctx.id.name` (tên = `userId`). Nhưng chưa ai xác nhận trên Cloudflare thật rằng `name` còn đó khi một
+   * BÁO THỨC đánh thức DO (không có request nào mang tên); nếu nó là `undefined` thì `alarm()` không làm gì và tính năng chết lặng lẽ. Nên `arm()` cất
+   * `userId` vào storage lúc còn biết tên, và đây là chỗ đọc lại. Tên đọc từ storage phải khớp với CHÍNH instance này (`idFromName(tên).equals(id)`): một
+   * giá trị bị ghi nhầm chỗ không khiến instance này chạy thay người khác (hàng D1 và hộp luôn theo `userId` này).
+   */
+  private async userId(): Promise<string | null> {
+    if (this.ctx.id.name) return this.ctx.id.name;
+    const stored = await this.ctx.storage.get<unknown>("userId");
+    if (typeof stored !== "string" || stored === "") return null;
+    return this.env.JOB_AUTO.idFromName(stored).equals(this.ctx.id) ? stored : null;
+  }
+
+  /**
    * Đặt báo thức theo `nextRunAt` và ghi giờ thật vào `jobs_auto.next_run_at` (route PUT chỉ ghi giờ tạm). Gọi khi bật hay sửa, và sau mỗi lượt chạy.
    * Không có hàng hay hàng đã tạm dừng thì gỡ báo thức thay vì đặt: tắt giữa chừng không để lại báo thức mồ côi.
    */
   async arm(): Promise<void> {
-    const userId = this.ctx.id.name;
+    const userId = await this.userId();
     if (!userId) return;
     let row: { status: string } | null | undefined;
     try {
@@ -44,6 +57,7 @@ export class JobAutoDO extends DurableObject<Bindings> {
       return;
     }
     const at = nextRunAt(userId, Date.now());
+    await this.ctx.storage.put("userId", userId); // xem `userId()`: để `alarm()` không phải trông vào `ctx.id.name`
     await this.ctx.storage.setAlarm(at);
     try {
       await this.env.DB.prepare("UPDATE jobs_auto SET next_run_at = ? WHERE user_id = ?").bind(at, userId).run();
@@ -60,7 +74,7 @@ export class JobAutoDO extends DurableObject<Bindings> {
 
   async alarm(): Promise<void> {
     try {
-      const userId = this.ctx.id.name;
+      const userId = await this.userId();
       if (userId) {
         await this.runner(userId, { env: this.env, now: Date.now(), sql: this.ctx.storage.sql, ...this.overrides });
       }

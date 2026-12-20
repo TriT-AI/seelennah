@@ -64,7 +64,10 @@ export const autoLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-/** Hạn mức hộp "Việc mới" theo NGƯỜI DÙNG, cùng khuôn `autoLimit` nhưng rộng hơn: chỉ đọc và xóa hàng D1, không chạm Durable Object. */
+/**
+ * Hạn mức XÓA hộp "Việc mới" theo NGƯỜI DÙNG, cùng khuôn `autoLimit` nhưng rộng hơn: một câu DELETE theo id, không chạm Durable Object, và
+ * bấm "Quan tâm" hay "Bỏ qua" liên tiếp là chuyện thường. ĐỌC hộp thì KHÔNG dùng hạn mức này: mỗi lần đọc tới 200 hàng D1, nên dùng `autoLimit`.
+ */
 export const inboxLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   const { success } = await c.env.INBOX_LIMIT.limit({ key: c.get("userId") });
   if (!success) return c.json({ error: "slow_down" }, 429);

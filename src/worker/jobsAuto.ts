@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { parseKek, sealAuto, sealInbox } from "../crypto/autoBox";
 import { type Bytes, fromBase64Url, toBase64Url, utf8 } from "../crypto/encoding";
 import { parseLeanProfile } from "../jobs/profile";
+import { queryPairs } from "../jobs/search";
 import { isAllowedAiUrl } from "./ai";
 import { dayOf } from "./autoSchedule";
 import { matches, PATTERN, readBody } from "./input";
@@ -50,7 +51,8 @@ export function autoConfig(env: Bindings): { max: number; kek: Bytes; version: n
  * - Hàng MỚI nhận sẵn `last_run_day` = hôm nay (UTC, `?9`): xóa rồi bật lại trong ngày làm mất hàng cũ và `last_run_day` của nó, nên nếu hàng mới
  *   để rỗng thì mỗi lần bật/tắt/bật mở thêm một lượt AI (tiền của người dùng) bất cứ khi nào có đường gọi `runAuto` sớm hơn giờ báo thức.
  *   Hệ quả: lượt chạy đầu tiên luôn là ngày mai (người bật lúc 01:00 UTC không nhận lượt 03:00 hôm nay); chấp nhận, đổi lấy một luật đơn giản.
- * - `next_run_at` ở đây chỉ là giờ ghi tạm; `JobAutoDO.arm()` (Task 4) đặt giờ báo thức thật rồi cập nhật lại.
+ * - `next_run_at`: hàng MỚI nhận giờ ghi tạm (`?7`), rồi `JobAutoDO.arm()` đặt giờ báo thức thật và cập nhật lại. Hàng đã có thì GIỮ nguyên giờ của nó:
+ *   route chỉ `arm()` khi hàng mới hay vừa từ `paused` sang `on` (xem dưới), nên nếu DO UPDATE ghi đè bằng giờ tạm thì giờ thật mất mà không ai đặt lại.
  * - `user_id` là `?1` lấy từ phiên.
  */
 const WRITE = `
@@ -60,8 +62,7 @@ WHERE EXISTS (SELECT 1 FROM jobs_auto WHERE user_id = ?1)
    OR (SELECT COUNT(*) FROM jobs_auto) < ?8
 ON CONFLICT (user_id) DO UPDATE SET
   sealed = excluded.sealed, kek_version = excluded.kek_version, box_public_key = excluded.box_public_key,
-  own_host = excluded.own_host, daily_cap = excluded.daily_cap, status = 'on', last_error = NULL, fail_count = 0,
-  next_run_at = excluded.next_run_at`;
+  own_host = excluded.own_host, daily_cap = excluded.daily_cap, status = 'on', last_error = NULL, fail_count = 0`;
 
 /** Khóa công khai đúng 32 byte, đúng cách viết duy nhất, và niêm phong thử được (từ chối điểm bậc thấp, nơi mọi người đoán được khóa hộp). */
 export async function validBoxKey(value: unknown, userId: string): Promise<Bytes | null> {
@@ -102,7 +103,9 @@ const tooLarge = bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: 
 
 export const jobsAuto = new Hono<AppEnv>()
   .use("/jobs/auto", requireUser, autoLimit, tooLarge)
-  .use("/jobs/inbox", requireUser, inboxLimit, tooLarge)
+  // ĐỌC hộp (tới 200 hàng D1 mỗi lần) dùng hạn mức hẹp `autoLimit`; chỉ XÓA hộp (một câu DELETE theo id) dùng hạn mức rộng `inboxLimit`.
+  // Số liệu ở docs/protocol.md, "Giới hạn đã biết": 200 hàng x 60 lần/phút x 1440 phút = 17,3 triệu hàng đọc mỗi ngày, gấp ba lần gói miễn phí.
+  .use("/jobs/inbox", requireUser, autoLimit, tooLarge)
   .use("/jobs/inbox/delete", requireUser, inboxLimit, tooLarge)
 
   /**
@@ -138,6 +141,9 @@ export const jobsAuto = new Hono<AppEnv>()
       Object.keys(body).some((key) => !KEYS.includes(key))
       || typeof aiUrl !== "string" || !isAllowedAiUrl(aiUrl, ownHost)
       || !matches(aiToken, TOKEN) || !matches(model, MODEL) || !profile
+      // Hồ sơ không ra cặp truy vấn nào (không chức danh) thì không bao giờ có gì để chạy, không bao giờ lỗi, nên không bao giờ bị cron xóa:
+      // một hàng `on` như vậy giữ chỗ JOBS_AUTO_MAX vĩnh viễn với giá 0. Từ chối ngay ở cổng vào.
+      || queryPairs(profile).length === 0
       || typeof dailyCap !== "number" || !Number.isInteger(dailyCap) || dailyCap < 1 || dailyCap > MAX_CAP
     ) return c.json({ error: "invalid" }, 400);
     if (!(await validBoxKey(body.boxPublicKey, userId))) return c.json({ error: "invalid" }, 400);
@@ -149,15 +155,20 @@ export const jobsAuto = new Hono<AppEnv>()
       aiUrl, aiToken, model, profile, boxPublicKey: body.boxPublicKey as string, ownHost, dailyCap,
     });
     const now = Date.now();
+    // Đọc trạng thái CŨ trước khi ghi: chỉ hàng mới hay hàng vừa `paused` -> `on` cần đặt báo thức. Hàng `on` đã có báo thức (giờ cố định theo userId),
+    // sửa cấu hình không đổi giờ; nếu mọi PUT đều `arm()` thì mỗi lần là một request Durable Object (kèm 2 lần ghi D1) mà `AUTO_LIMIT` cho 10 lần mỗi phút.
+    const before = await c.env.DB.prepare("SELECT status FROM jobs_auto WHERE user_id = ?").bind(userId).first<{ status: string }>();
     const { meta } = await c.env.DB.prepare(WRITE)
       .bind(userId, sealed, cfg.version, body.boxPublicKey, ownHost, dailyCap, now, cfg.max, dayOf(now)).run();
     if (meta.changes === 0) return c.json({ error: "full" }, 409);
 
     // Hàng đã ghi. Đặt báo thức hỏng thì vẫn coi là bật: cron tuần (`scheduled.ts`) dựng lại báo thức bị mất. Chỉ log `err.name`.
-    try {
-      await c.env.JOB_AUTO.getByName(userId).arm();
-    } catch (err) {
-      console.error(err instanceof Error ? err.name : "arm_failed");
+    if (before?.status !== "on") {
+      try {
+        await c.env.JOB_AUTO.getByName(userId).arm();
+      } catch (err) {
+        console.error(err instanceof Error ? err.name : "arm_failed");
+      }
     }
     return c.json({ ok: true });
   })

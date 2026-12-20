@@ -107,15 +107,19 @@ test("sai Origin khi PUT, DELETE, POST: 403, không ghi và không xóa gì", as
   expect(await boxCount(user.id)).toBe(1);
 });
 
-test("hộp Việc mới có hạn mức RIÊNG, rộng hơn: AUTO_LIMIT hết thì đọc và xóa hộp vẫn được", async () => {
+// Mối đe dọa (review cuối, I2): `GET /jobs/inbox` đọc tới 200 hàng D1 mỗi lần. Hạn mức rộng (60/phút) cho một người giữ chỗ với hộp đầy
+// 200 × 60 × 1440 = 17,3 triệu hàng đọc mỗi ngày, gấp ba lần 5 triệu của gói miễn phí. Nên ĐỌC hộp dùng hạn mức hẹp (AUTO_LIMIT, 10/phút);
+// chỉ XÓA (một câu DELETE theo id, rẻ và bấm liên tiếp là chuyện thường) dùng hạn mức rộng INBOX_LIMIT.
+test("GET hộp dùng hạn mức HẸP (AUTO_LIMIT): hết thì 429 dù INBOX_LIMIT còn; xóa hộp dùng INBOX_LIMIT rộng, không phụ thuộc AUTO_LIMIT", async () => {
   const user = await newUser();
-  const e = { AUTO_LIMIT: { limit: async () => ({ success: false }) } };
-  expect((await call("GET", "/api/jobs/inbox", { user, env: e })).status).toBe(200);
-  expect((await call("POST", "/api/jobs/inbox/delete", { user, body: { ids: [boxId()] }, env: e })).status).toBe(200);
-  // Ngược lại INBOX_LIMIT hết thì hộp 429 nhưng bật/tắt (tốn Durable Object) không bị ảnh hưởng.
-  const f = { INBOX_LIMIT: { limit: async () => ({ success: false }) } };
-  expect((await call("GET", "/api/jobs/inbox", { user, env: f })).status).toBe(429);
-  expect((await get(user, f)).status).toBe(200);
+  const noAuto = { AUTO_LIMIT: { limit: async () => ({ success: false }) } };
+  expect((await call("GET", "/api/jobs/inbox", { user, env: noAuto })).status).toBe(429);
+  expect((await call("POST", "/api/jobs/inbox/delete", { user, body: { ids: [boxId()] }, env: noAuto })).status).toBe(200);
+  // Ngược lại INBOX_LIMIT hết thì xóa hộp 429 nhưng đọc hộp (và bật/tắt) không bị ảnh hưởng.
+  const noInbox = { INBOX_LIMIT: { limit: async () => ({ success: false }) } };
+  expect((await call("POST", "/api/jobs/inbox/delete", { user, body: { ids: [boxId()] }, env: noInbox })).status).toBe(429);
+  expect((await call("GET", "/api/jobs/inbox", { user, env: noInbox })).status).toBe(200);
+  expect((await get(user, noInbox)).status).toBe(200);
 });
 
 test("hạn mức theo người dùng: hết thì 429 slow_down cho cả năm API, và khóa là userId", async () => {
@@ -497,6 +501,71 @@ test("POST inbox/delete đúng 50 id: được", async () => {
   await addBoxes(user.id, ids);
   expect((await inboxDelete(user, { ids })).status).toBe(200);
   expect(await boxCount(user.id)).toBe(0);
+});
+
+// ---------- Hàng giữ chỗ và đốt hạn mức (review cuối, I1 và I2) ----------
+
+// Mối đe dọa (I1): JOBS_AUTO_MAX đếm mọi hàng. Hồ sơ không có chức danh thì không ra cặp truy vấn nào, nên hàng `on` chạy "thành công" mãi với giá 0,
+// không bao giờ lỗi, không bao giờ `paused`, cron không bao giờ xóa: một tài khoản giữ một chỗ vĩnh viễn.
+test("PUT hồ sơ không có chức danh nào (không ra cặp truy vấn): 400 invalid, không ghi hàng, không gọi Durable Object", async () => {
+  const user = await newUser();
+  const getByName = vi.fn((_name: string) => ({ arm: async () => {}, disarm: async () => {} }));
+  const res = await put(user, good({ profile: { ...PROFILE, titles: [] } }), { JOB_AUTO: { getByName } });
+  expect([res.status, res.json()]).toEqual([400, { error: "invalid" }]);
+  expect(await autoRow(user.id)).toBeNull();
+  expect(getByName).not.toHaveBeenCalled();
+  // Có chức danh thì vẫn bật được (không từ chối nhầm hồ sơ thật, kể cả không có nơi).
+  expect((await put(user, good({ profile: { ...PROFILE, regions: [] } }))).status).toBe(200);
+});
+
+// Mối đe dọa (I2): mỗi `arm()` là một request Durable Object (gói miễn phí 100.000 mỗi ngày, dùng chung với chat). Nếu mọi PUT thành công đều `arm()`,
+// một người giữ chỗ gọi PUT 10 lần mỗi phút (AUTO_LIMIT) tốn 14.400 request DO mỗi ngày; bảy người đủ cạn hạn mức của cả app. Hàng `on` đã có báo thức
+// (giờ cố định theo userId) thì sửa không cần đặt lại.
+test("PUT chỉ arm() khi hàng MỚI hay vừa chuyển paused -> on; sửa hàng đang bật thì KHÔNG đánh thức Durable Object và giữ next_run_at", async () => {
+  const user = await newUser();
+  const arm = vi.fn(async () => {});
+  const e = { JOB_AUTO: { getByName: vi.fn((_name: string) => ({ arm, disarm: async () => {} })) } };
+  expect((await put(user, good(), e)).status).toBe(200); // hàng mới
+  expect(arm).toHaveBeenCalledTimes(1);
+
+  // Giả lập báo thức đã đặt xong: `arm()` thật ghi next_run_at.
+  const alarmAt = Date.now() + 5 * 3_600_000;
+  await env.DB.prepare("UPDATE jobs_auto SET next_run_at = ? WHERE user_id = ?").bind(alarmAt, user.id).run();
+  for (let i = 0; i < 3; i++) expect((await put(user, good({ dailyCap: 11 + i }), e)).status).toBe(200); // sửa hàng đang bật
+  expect(arm).toHaveBeenCalledTimes(1);
+  expect((await autoRow(user.id)).daily_cap).toBe(13); // vẫn ghi cấu hình mới
+  expect((await autoRow(user.id)).next_run_at).toBe(alarmAt); // báo thức thật không bị ghi đè bằng giờ tạm
+
+  await env.DB.prepare("UPDATE jobs_auto SET status = 'paused', last_error = 'ai_auth' WHERE user_id = ?").bind(user.id).run();
+  expect((await put(user, good(), e)).status).toBe(200); // bật lại sau tạm dừng: báo thức đã bị gỡ, phải đặt lại
+  expect(arm).toHaveBeenCalledTimes(2);
+  expect((await autoRow(user.id)).status).toBe("on");
+
+  expect((await call("DELETE", "/api/jobs/auto", { user, env: e })).status).toBe(200);
+  expect((await put(user, good(), e)).status).toBe(200); // xóa rồi bật lại là hàng mới
+  expect(arm).toHaveBeenCalledTimes(3);
+});
+
+test("PUT bị 409 full thì không arm() (không ghi gì thì không đánh thức gì)", async () => {
+  const [a, b] = [await newUser(), await newUser()];
+  const arm = vi.fn(async () => {});
+  const e = { JOBS_AUTO_MAX: "1", JOB_AUTO: { getByName: vi.fn((_name: string) => ({ arm, disarm: async () => {} })) } };
+  expect((await put(a, good(), e)).status).toBe(200);
+  expect((await put(b, good(), e)).status).toBe(409);
+  expect(arm).toHaveBeenCalledTimes(1);
+});
+
+// M8 (review cuối): cron có thể đã xóa hàng `paused` mà hộp còn (hộp có hạn 30 ngày riêng). `disableAuto` không được thoát sớm khi không còn hàng.
+test("DELETE khi không còn hàng (cron đã xóa) vẫn xóa hộp mồ côi của mình, không đụng người khác, và không gọi Durable Object", async () => {
+  const [a, b] = [await newUser(), await newUser()];
+  await put(b);
+  await addBoxes(a.id, [boxId(), boxId()]);
+  await addBoxes(b.id, [boxId()]);
+  const getByName = vi.fn((_name: string) => ({ disarm: async () => {}, arm: async () => {} }));
+  expect((await call("DELETE", "/api/jobs/auto", { user: a, env: { JOB_AUTO: { getByName } } })).status).toBe(200);
+  expect(await boxCount(a.id)).toBe(0);
+  expect(await boxCount(b.id)).toBe(1);
+  expect(getByName).not.toHaveBeenCalled();
 });
 
 // ---------- Tắt phải xóa sạch ----------

@@ -125,7 +125,7 @@
 				"period": 60
 			}
 		},
-		// Tự động theo người dùng: bật, tắt, đọc trạng thái, hộp "Việc mới". Bật/tắt liên tục sẽ tốn request Durable Object.
+		// Tự động theo người dùng: bật, tắt, đọc trạng thái, ĐỌC hộp "Việc mới". Bật/tắt tốn request Durable Object; đọc hộp tốn tới 200 hàng D1 mỗi lần.
 		{
 			"name": "AUTO_LIMIT",
 			"namespace_id": "1005",
@@ -134,8 +134,8 @@
 				"period": 60
 			}
 		},
-		// Hộp "Việc mới" theo người dùng: chỉ đọc và xóa hàng D1 (không chạm Durable Object), nên rộng hơn AUTO_LIMIT:
-		// bấm "Quan tâm" hay "Bỏ qua" liên tiếp trên nhiều tin không được bị 429.
+		// XÓA hộp "Việc mới" theo người dùng: một câu DELETE theo id, không chạm Durable Object, nên rộng hơn AUTO_LIMIT:
+		// bấm "Quan tâm" hay "Bỏ qua" liên tiếp trên nhiều tin không được bị 429. ĐỌC hộp (tới 200 hàng D1) dùng AUTO_LIMIT.
 		{
 			"name": "INBOX_LIMIT",
 			"namespace_id": "1007",
