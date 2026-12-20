@@ -1,5 +1,6 @@
 import { type Context, Hono } from "hono";
 import { PATTERN, matches, readBody } from "./input";
+import { disableAuto } from "./jobsAuto";
 import { clearSessionCookie, requireRecent, requireUser } from "./session";
 import type { AppEnv } from "./types";
 
@@ -171,6 +172,8 @@ export const pairs = new Hono<AppEnv>()
   .delete("/account", requireRecent, async (c) => {
     const rooms = (await memberships(c)).map((r) => r.room_id);
     for (const room of rooms) await c.env.ROOMS.getByName(room).destroy();
+    // Tắt Tự động trước: xóa hàng và hộp, gỡ báo thức (và bộ nhớ của Durable Object). Không để báo thức mồ côi.
+    await disableAuto(c.env, c.get("userId"));
     await c.env.DB.batch([
       ...rooms.map((room) => c.env.DB.prepare("DELETE FROM pairs WHERE room_id = ?").bind(room)),
       c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(c.get("userId")),

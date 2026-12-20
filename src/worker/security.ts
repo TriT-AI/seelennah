@@ -52,3 +52,14 @@ export const searchLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!success) return c.json({ error: "slow_down" }, 429);
   await next();
 };
+
+/**
+ * Hạn mức Tự động theo NGƯỜI DÙNG (bật, tắt, đọc trạng thái, hộp "Việc mới"), cùng khuôn `searchLimit`. Mỗi lần bật hay tắt là một
+ * request Durable Object (`arm`/`disarm`) và một lần mã hóa, mà hạn mức DO 100.000 request/ngày dùng chung với chat. Đặt sau
+ * `requireUser`: khóa là `userId`, không phải IP.
+ */
+export const autoLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.AUTO_LIMIT.limit({ key: c.get("userId") });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};
