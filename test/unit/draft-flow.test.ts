@@ -317,3 +317,18 @@ describe("sửa mục CV (I4)", () => {
     expect(draftStep(d, QA)).toBe("write");
   });
 });
+
+test("M7: setHypothesis dọn chữ như addHypothesis: một dòng, không ký tự điều khiển hay ẩn (giả thuyết đi vào lời nhắn cho AI)", () => {
+  const d = { ...sampleDraft(), hypotheses: [{ text: "x", status: "open" as const, byUser: false }] };
+  const e = setHypothesis(d, 0, { text: "  Erste\n\nZeile\u200b  mit\ttab\u0000 " });
+  expect(e.hypotheses[0]!.text).toBe("Erste Zeile mit tab");
+  expect(setHypothesis(d, 0, { text: "\n\u200b\t" })).toBe(d);
+});
+
+test("M10: draftStep(…, review=true) mở lại màn Xem lại từ bước xuất, không cần ghi gì lên server; các bước khác không đổi", () => {
+  expect(draftStep(full(), QA, true)).toBe("review");
+  expect(draftStep(full(), QA, false)).toBe("export");
+  expect(draftStep(full({ letter: null }), QA, true)).toBe("write"); // thiếu thư thì vẫn phải viết trước
+  expect(draftStep(full({ reviewedAt: null }), QA, true)).toBe("review");
+  expect(draftStep(full({ story: null }), QA, true)).toBe("story");
+});

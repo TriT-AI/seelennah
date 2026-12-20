@@ -19,12 +19,13 @@ export const LANG_LABEL: Record<Lang, string> = { de: "Tiếng Đức", en: "Ti�
 /** `story` phải trỏ vào một câu trả lời có thật và không phải "(bỏ qua)": CV hay câu trả lời có thể đã đổi sau khi chọn. */
 export const storyValid = (d: Draft, qa: Qa[]): boolean => d.story !== null && Number.isInteger(d.story) && d.story >= 0 && d.story < qa.length && qa[d.story]!.a !== SKIPPED;
 
-export function draftStep(d: Draft, qa: Qa[]): DraftStep {
+/** `review`: người dùng bấm "Xem lại bản soạn" ở bước xuất. Mở lại màn xem lại mà chưa ghi gì (ghi xảy ra khi họ lưu ở đó). */
+export function draftStep(d: Draft, qa: Qa[], review = false): DraftStep {
   if (!d.reading) return "ad";
   if (!d.hypotheses.some((h) => h.status === "confirmed")) return "guess";
   if (!storyValid(d, qa)) return "story";
   if (!d.letter || !d.cv) return "write";
-  if (d.reviewedAt === null) return "review";
+  if (d.reviewedAt === null || review) return "review";
   return "export";
 }
 
@@ -81,7 +82,8 @@ export function setHypothesis(d: Draft, i: number, patch: Partial<Hypothesis>, n
   const current = d.hypotheses[i];
   if (!current) return d;
   const next = { ...current, ...patch };
-  if (typeof next.text === "string") next.text = clip(next.text.trim(), MAX_HYPOTHESIS);
+  // Như addHypothesis: một dòng, sạch ký tự điều khiển và ký tự ẩn. Giả thuyết đã xác nhận đi vào lời nhắn cho AI.
+  if (typeof next.text === "string") next.text = clip(tidy(next.text).replace(/\s+/g, " ").trim(), MAX_HYPOTHESIS);
   if (next.text === "") return d; // parseDraft đòi mỗi giả thuyết có chữ: không để bản lưu thành "không đọc được"
   const hypotheses = d.hypotheses.map((h, k) => (k === i ? next : h));
   return fits(hypotheses) ? edited(d, { hypotheses }, now) : d;

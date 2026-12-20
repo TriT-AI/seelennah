@@ -15,7 +15,7 @@ import { JobsStory } from "./JobsStory";
 import { JobsWrite } from "./JobsWrite";
 import { Header } from "./Welcome";
 
-type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "edit"; id: string };
+type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "edit"; id: string; review?: true };
 type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void };
 
 const dateOf = (ms: number) => new Date(ms).toLocaleDateString("vi-VN");
@@ -48,16 +48,16 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
   if (view.k === "edit") {
     const draft = store.drafts[view.id];
     if (!draft) return <Missing onBack={list} />; // đã xóa, hoặc đọc không được
-    const step = draftStep(draft, qa);
+    const step = draftStep(draft, qa, view.review === true);
     const back = list;
     const key = `${draft.id}:${jobs.revision}`;
     if (step === "ad" || step === "guess") return <JobsGuess key={key} jobs={jobs} draft={draft} onBack={back} />;
     if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} draft={draft} qa={qa} onBack={back} />;
     if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
-    if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
+    if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;
     return (
       <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile}
-        onBack={back} onContact={() => setView({ k: "contact" })} onReview={() => void jobs.run(() => jobs.saveDraft({ ...draft, reviewedAt: null, updatedAt: Date.now() }))} />
+        onBack={back} onContact={() => setView({ k: "contact" })} onReview={() => setView({ k: "edit", id: draft.id, review: true })} />
     );
   }
 

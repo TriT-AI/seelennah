@@ -89,10 +89,15 @@ const nameTokens = (name: string) => normalize(name).split(/[\s,]+/).filter((t) 
 const hasWord = (haystack: string, word: string) => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(haystack);
 
 const LEGAL = /\s+(gmbh|mbh|ag|se|kg|ug|ohg|ltd\.?|inc\.?|llc|e\.\s?v\.|& co\.?(?: kg)?|co\.? kg|gmbh & co\.? kg)$/;
+/**
+ * Tên nơi làm phải là một TỪ (cụm từ) nguyên vẹn trong CV, kể cả khi viết đủ hậu tố. `includes` cũ cho "Nord" khớp "Nordpay"
+ * và "AG" khớp "Kleinwerk AG": AI đặt tên lạ mà vẫn qua mặt phép kiểm. Tên chỉ gồm hậu tố pháp lý ("AG") thì không khớp gì.
+ */
 const orgKnown = (org: string, haystack: string) => {
   const name = normalize(org);
-  const bare = name.replace(LEGAL, "").trim();
-  return haystack.includes(name) || (bare.length >= 2 && hasWord(haystack, bare));
+  const bare = ` ${name}`.replace(LEGAL, "").trim();
+  if (name === "" || bare === "") return false;
+  return hasWord(haystack, name) || (bare.length >= 2 && hasWord(haystack, bare));
 };
 
 // ---------- Kiểm thư và CV ----------

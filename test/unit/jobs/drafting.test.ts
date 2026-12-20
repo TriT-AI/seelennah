@@ -204,6 +204,11 @@ describe("exportBlockers", () => {
     f.cv!.headline = { text: "", source: { from: "user" } };
     expect(exportBlockers(f, sampleContact(), input(), "cv").some((b) => b.includes("CV còn trống"))).toBe(true);
   });
+  test("M10: thiếu tên vị trí: nói đúng nơi điền (màn Xem lại, không phải màn đọc tin)", () => {
+    const out = exportBlockers({ ...reviewed(), role: "" }, sampleContact(), input(), "letter");
+    expect(out.some((b) => b.includes("Xem lại") && b.includes("tên vị trí"))).toBe(true);
+    expect(out.join(" ")).not.toContain("màn đọc tin");
+  });
   test("thiếu họ tên hoặc chưa có liên hệ: chặn", () => {
     expect(exportBlockers(reviewed(), { ...sampleContact(), name: "  " }, input(), "letter").length).toBeGreaterThan(0);
     expect(exportBlockers(reviewed(), undefined, input(), "cv").length).toBeGreaterThan(0);

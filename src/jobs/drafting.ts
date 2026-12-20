@@ -163,7 +163,7 @@ export function exportBlockers(draft: Draft, contact: Contact | undefined, input
   const out: string[] = [];
   if (draft.reviewedAt === null) out.push("Hãy xem lại và lưu bản soạn trước khi xuất.");
   if (!contact || contact.name.trim() === "") out.push("Hãy điền họ tên ở phần Thông tin liên hệ.");
-  if (draft.role.trim() === "") out.push("Hãy điền tên vị trí ở màn đọc tin.");
+  if (draft.role.trim() === "") out.push("Hãy điền tên vị trí: bấm Xem lại bản soạn, rồi điền ở ô Tên vị trí ứng tuyển.");
   const live = { ...input, draft };
   if (kind === "letter") {
     if (!draft.letter) {

@@ -81,6 +81,13 @@ describe("shareOrDownload", () => {
     expect(anchor.click).toHaveBeenCalledTimes(1);
   });
 
+  test("M8: InvalidStateError (bảng chia sẻ đang mở, bấm đúp): không làm gì, KHÔNG tải thêm một bản về máy", async () => {
+    vi.stubGlobal("navigator", { canShare: () => true, share: vi.fn().mockRejectedValue(domError("InvalidStateError")) });
+    expect(await shareOrDownload(file())).toBe("cancelled");
+    expect(anchor.click).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
   test("lỗi share khác (không phải chạm hết hạn hay đóng bảng): tải về", async () => {
     vi.stubGlobal("navigator", { canShare: () => true, share: vi.fn().mockRejectedValue(domError("DataError")) });
     expect(await shareOrDownload(file())).toBe("downloaded");

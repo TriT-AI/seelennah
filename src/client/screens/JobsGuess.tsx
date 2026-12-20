@@ -16,7 +16,18 @@ export function JobsGuess({ jobs, draft, onBack }: Props) {
   const [mine, setMine] = useState<string | null>(null);
   const reading = work.reading;
   const confirmed = work.hypotheses.some((h) => h.status === "confirmed");
-  if (!reading) return null;
+  if (!reading) {
+    // Bản chưa có kết quả đọc tin (không xảy ra khi tạo bình thường): đừng để màn trắng không có lối ra.
+    return (
+      <main className="page jobs">
+        <Header title="Họ cần gì?" onBack={onBack} />
+        <div className="stack">
+          <p>Bản soạn này chưa đọc tin. Quay lại danh sách rồi soạn lại từ tin tuyển dụng nhé.</p>
+          <button type="button" className="secondary" onClick={onBack}>Quay lại danh sách</button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void jobs.run(() => jobs.saveDraft(work)); }}>

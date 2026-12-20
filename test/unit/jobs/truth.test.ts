@@ -102,6 +102,17 @@ describe("checkCvTruth", () => {
     const issues = checkCvTruth(cv, corpus());
     expect(issues.filter((i) => i.rule === "unknown_org").map((i) => [i.field, i.text])).toEqual([["experience.0.org", "Siemens"]]);
   });
+  test("M2: tên nơi chỉ trùng MỘT ĐOẠN của từ trong CV (Nord, pay, AG, Dresd) là unknown_org; tên đủ và tên bỏ hậu tố thì khớp", () => {
+    const orgs = (names: string[]) => {
+      const cv = sampleCv();
+      names.forEach((name, i) => { cv.experience[i]!.org = name; });
+      return checkCvTruth(cv, corpus()).filter((i) => i.rule === "unknown_org").map((i) => i.text);
+    };
+    expect(orgs(["Nord", "Kleinwerk AG"])).toEqual(["Nord"]);
+    expect(orgs(["Nordpay GmbH", "Kleinwerk"])).toEqual([]);
+    expect(orgs(["pay GmbH", "AG"])).toEqual(["pay GmbH", "AG"]);
+    expect(orgs(["TU Dresd", "x"])).toEqual(["TU Dresd", "x"]);
+  });
   test("năm của from không có trong CV là unknown_year; tháng thì không kiểm", () => {
     const cv = sampleCv();
     cv.experience[1]!.from = "2018-05"; // tháng khác CV: không sao

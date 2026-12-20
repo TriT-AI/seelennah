@@ -22,6 +22,11 @@ export function stepOf(data: JobData): Step {
  */
 export const lockedBy = (unreadable: readonly string[]): boolean => unreadable.some((name) => name !== "contact" && name !== "drafts");
 
+/** Câu hỏi lại trước khi xóa hết: phải liệt kê đủ, vì xóa là mất luôn. */
+export const WIPE_TEXT = "AI, token, CV, hồ sơ, các câu trả lời, mọi bản soạn và thông tin liên hệ bị xóa khỏi server và khỏi máy này. Không khôi phục được.";
+// Máy không đọc được dữ liệu: người dùng xóa mà không xem lại được. Nói thẳng, vì xóa là mất luôn bản trên máy cũ.
+export const WIPE_BLIND = "Máy này không đọc được dữ liệu Tìm việc nên không cho bạn xem lại trước khi xóa. AI, token, CV, hồ sơ, các câu trả lời, mọi bản soạn và thông tin liên hệ bị xóa khỏi server, kể cả bản mà máy cũ còn đọc được. Không khôi phục được.";
+
 // ---------- File CV ----------
 
 export const MAX_FILE = 200 * 1024;

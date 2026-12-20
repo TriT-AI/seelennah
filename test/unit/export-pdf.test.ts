@@ -145,3 +145,32 @@ describe("kiểm chứng bộ kiểm tra", () => {
     expect(await checkFont(FONTS.bold, FONT_SHA256.regular)).toBe(false);
   });
 });
+
+// M1: dòng người gửi (x 125), dòng cửa sổ (x 20), dòng gửi trả và dòng liên hệ của CV từng được vẽ KHÔNG ngắt dòng: địa chỉ
+// 80 ký tự hay email 120 ký tự chạy ra ngoài mép giấy, bị cắt khi in mà không ai báo. Mỗi dòng phải nằm trong lề của nó.
+describe("M1: không dòng nào chạy ra ngoài lề", () => {
+  const MM = 72 / 25.4;
+  const LONG = { name: "Nguyễn Thị Hồng Ánh Dương Quỳnh Trang", street: "Musterstraße Musterstraße Musterstraße 12", city: "10115 Berlin-Charlottenburg", email: `${"lange.adresse".repeat(4)}@beispiel.de`, phone: "" };
+  const overflows = (spy: { mock: { calls: unknown[][] } }, rightMm: (xMm: number) => number) =>
+    spy.mock.calls.flatMap(([text, options]: unknown[]) => {
+      const o = options as { x: number; size: number; font: { widthOfTextAtSize: (s: string, n: number) => number } };
+      const x = o.x / MM;
+      return x + o.font.widthOfTextAtSize(text as string, o.size) / MM > rightMm(x) + 0.01 ? [`${x.toFixed(0)}: ${text}`] : [];
+    });
+  test("thư: người gửi ngắt dòng trong 65 mm bên phải; cửa sổ và dòng gửi trả không tràn quá 105 mm", async () => {
+    const spy = vi.spyOn(PDFPage.prototype, "drawText");
+    const doc = letterDoc({ ...sampleDraft(), company: "Beispiel Software und Beratung Gesellschaft mit beschränkter Haftung", letter: sampleLetter() }, LONG, today);
+    await letterPdf(doc, FONTS);
+    expect(overflows(spy, (x) => (Math.abs(x - 20) < 0.5 ? 105 : 190))).toEqual([]); // x 20 là cửa sổ và dòng gửi trả; còn lại tới lề phải 190
+  });
+  test("thư: người gửi dài tới mức không còn chỗ (quá 7 dòng sau khi ngắt): line_too_long, không in đè lên ngày", async () => {
+    const doc = letter();
+    doc.sender = Array.from({ length: 6 }, () => "Sehr lange Zeile ".repeat(8).trim());
+    await expect(letterPdf(doc, FONTS)).rejects.toThrow("line_too_long");
+  });
+  test("CV: tên và dòng liên hệ ngắt dòng, không tràn quá 190 mm", async () => {
+    const spy = vi.spyOn(PDFPage.prototype, "drawText");
+    await cvPdf(cvDoc({ ...sampleDraft(), cv: sampleCv() }, LONG), FONTS);
+    expect(overflows(spy, () => 190)).toEqual([]);
+  });
+});

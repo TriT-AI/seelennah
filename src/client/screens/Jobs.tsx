@@ -2,7 +2,7 @@ import { useState } from "react";
 import { type Analysis, MAX_QUESTIONS } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
 import { KEY_ELSEWHERE } from "../jobKey";
-import { lockedBy, stepOf } from "../jobsFlow";
+import { lockedBy, stepOf, WIPE_BLIND, WIPE_TEXT } from "../jobsFlow";
 import { profileLines } from "../profileForm";
 import { type Jobs, useJobs } from "../useJobs";
 import { JobsAi } from "./JobsAi";
@@ -15,10 +15,6 @@ import { Header } from "./Welcome";
 
 type Mode = "ai" | "cv" | "analyze" | "profile" | "ask" | "drafts";
 type Props = { userId: string; onBack: () => void };
-
-const WIPE_TEXT = "AI, token, CV, hồ sơ và các câu trả lời bị xóa khỏi server và khỏi máy này. Không khôi phục được.";
-// Máy không đọc được dữ liệu: người dùng xóa mà không xem lại được. Nói thẳng, vì xóa là mất luôn bản trên máy cũ.
-const WIPE_BLIND = "Máy này không đọc được dữ liệu Tìm việc nên không cho bạn xem lại trước khi xóa. AI, token, CV, hồ sơ và các câu trả lời bị xóa khỏi server, kể cả bản mà máy cũ còn đọc được. Không khôi phục được.";
 
 /** Tìm việc: nối AI, dán CV, hồ sơ, hỏi thêm. Bước kế tiếp suy ra từ dữ liệu đang có (stepOf). */
 export function JobsScreen({ userId, onBack }: Props) {

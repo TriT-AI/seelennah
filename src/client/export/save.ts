@@ -28,6 +28,7 @@ export async function shareOrDownload(file: File): Promise<SaveResult> {
     } catch (e) {
       const name = (e as { name?: string } | null)?.name;
       if (name === "AbortError") return "cancelled";
+      if (name === "InvalidStateError") return "cancelled"; // bảng chia sẻ đang mở (bấm đúp): không làm gì, không tải thêm bản thứ hai
       if (name === "NotAllowedError") return "retry"; // cú chạm đã hết hạn: KHÔNG tự tải về
       // lỗi khác (máy không nhận loại file này...): tải về là lối ra hợp lý
     }

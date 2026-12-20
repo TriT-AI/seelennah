@@ -18,7 +18,7 @@ import type { Jobs } from "../useJobs";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; cv: string; qa: Qa[]; profile: LeanProfile; draft: Draft; onBack: () => void };
+type Props = { jobs: Jobs; ai: AiConfig; cv: string; qa: Qa[]; profile: LeanProfile; draft: Draft; onBack: () => void; onSaved?: () => void };
 
 const WARMTH: [Warmth, string][] = [["neutral", "Trang trọng"], ["warm", "Ấm áp"], ["personal", "Gần gũi"]];
 const PARAGRAPH: Record<string, string> = { problem: "Mở đầu", evidence: "Chuyện của bạn", person: "Vì sao họ", close: "Kết" };
@@ -53,7 +53,7 @@ function Problems({ issues, source }: { issues: Issue[]; source: (field: string)
  * Xem lại và sửa tay. Mọi chỗ AI viết hiện nguồn của nó; sửa tay thì chỗ đó thành "Bạn viết".
  * Lỗi văn phong và số liệu được tính lại (bằng CODE, không hỏi AI) sau mỗi lần sửa. Chưa bấm "Đã xem xong" thì chưa xuất được.
  */
-export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
+export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }: Props) {
   const [work, setWork] = useState(draft); // bản đang sửa; chỉ lưu khi bấm nút lưu
   const [preview, setPreview] = useState<{ warmth: Warmth; letter: Letter } | null>(null);
   const [lang, setLangChoice] = useState<Lang>(draft.lang);
@@ -81,7 +81,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
   const rewriteIn = () => jobs.run(() => jobs.saveDraft(setLang(draft, lang)));
 
   const canSave = saveable(work);
-  const saveAndFinish = () => { if (canSave) void jobs.run(() => jobs.saveDraft(markReviewed(work))); };
+  const saveAndFinish = () => { if (canSave) void jobs.run(async () => { await jobs.saveDraft(markReviewed(work)); onSaved?.(); }); };
   // Bỏ CV (giữ thư) để AI viết lại: dùng khi CV sai nhiều quá, sửa tay không đáng. Chỗ đã sửa chưa lưu cũng bỏ.
   const rewriteCv = () => jobs.run(() => jobs.saveDraft(clearWriting(draft, "cv")));
 

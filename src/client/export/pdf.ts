@@ -60,6 +60,12 @@ const pen = (page: PDFPage, fonts: Fonts) => ({
 const measure = (font: PDFFont, size: number) => (s: string) => font.widthOfTextAtSize(s, size);
 const lines = (text: string, font: PDFFont, size: number, widthMm: number) => wrapText(text, mm(widthMm), measure(font, size));
 
+/** Cỡ chữ lớn nhất (từ `size` xuống `min`, bước 0,5) mà `text` vừa `widthMm`; không cỡ nào vừa thì null. */
+function fitSize(text: string, font: PDFFont, size: number, min: number, widthMm: number): number | null {
+  for (let s = size; s >= min; s -= 0.5) if (font.widthOfTextAtSize(text, s) <= mm(widthMm)) return s;
+  return null;
+}
+
 /**
  * Thư theo DIN 5008 Form B (lề trái 25 mm, phải 20 mm). Người gửi ở khối bên phải (y 20), cửa sổ địa chỉ ở x 20, y 45,
  * ngày ở x 125, y 50, tiêu đề đậm ở y 100. Chữ 11 pt, dòng cao 1,25 lần. Không in dấu gấp giấy.
@@ -71,10 +77,19 @@ export async function letterPdf(doc: LetterDoc, bytes: FontBytes): Promise<Uint8
   const SIZE = 11, STEP = (SIZE * 1.25) / MM; // bước dòng, mm
   const LEFT = 25, WIDTH = 165, BOTTOM = 297 - 20;
 
-  doc.sender.slice(0, 6).forEach((line, i) => draw.text(line, 125, 22 + i * 4.6, 10, i === 0));
-  draw.text(doc.returnLine, 20, 49, 8);
-  doc.recipient.slice(0, 5).forEach((line, i) => draw.text(line, 20, 66 + i * STEP, SIZE));
-  draw.text(doc.placeDate, 125, 54, SIZE);
+  // Mọi dòng phải nằm trong lề của nó: khối người gửi rộng 65 mm (x 125 tới 190), cửa sổ địa chỉ rộng 85 mm. Dòng dài thì ngắt
+  // dòng; hết chỗ thì báo `line_too_long` chứ không in tràn ra ngoài mép giấy (bị cắt khi in mà không ai thấy) hay đè lên ngày.
+  const sender = doc.sender.slice(0, 6).flatMap((line, i) => lines(line, i === 0 ? fonts.bold : fonts.regular, 10, 65).map((text) => ({ text, bold: i === 0 })));
+  if (sender.length > 7) throw new Error("line_too_long");
+  sender.forEach(({ text, bold }, i) => draw.text(text, 125, 22 + i * 4.6, 10, bold));
+  const returnSize = fitSize(doc.returnLine, fonts.regular, 8, 6, 85);
+  if (returnSize !== null) draw.text(doc.returnLine, 20, 49, returnSize); // dòng gửi trả chỉ là tiện: không vừa thì bỏ, địa chỉ đã có ở khối người gửi
+  const recipient = doc.recipient.slice(0, 5).flatMap((line) => lines(line, fonts.regular, SIZE, 85));
+  if (recipient.length > 6) throw new Error("line_too_long");
+  recipient.forEach((line, i) => draw.text(line, 20, 66 + i * STEP, SIZE));
+  const dateSize = fitSize(doc.placeDate, fonts.regular, SIZE, 8, 65);
+  if (dateSize === null) throw new Error("line_too_long");
+  draw.text(doc.placeDate, 125, 54, dateSize);
 
   let y = 104;
   for (const line of lines(doc.subject, fonts.bold, SIZE, WIDTH)) { draw.text(line, LEFT, y, SIZE, true); y += STEP; }
@@ -113,9 +128,11 @@ export async function cvPdf(doc: CvDoc, bytes: FontBytes): Promise<Uint8Array> {
   newPage();
   const room = (height: number) => { if (y + height > BOTTOM) newPage(); };
 
-  draw!.text(doc.name, DATE_X, y + 5, 16, true);
-  y += 12;
-  for (const line of doc.contact) { draw!.text(line, DATE_X, y, 10); y += 4.6; }
+  // Tên và dòng liên hệ cũng ngắt dòng trong lề (165 mm): email 120 ký tự không được chạy ra ngoài mép giấy.
+  const nameLines = lines(doc.name, fonts.bold, 16, 165);
+  nameLines.forEach((line, i) => draw!.text(line, DATE_X, y + 5 + i * 7, 16, true));
+  y += 12 + (nameLines.length - 1) * 7;
+  for (const line of doc.contact.flatMap((item) => lines(item, fonts.regular, 10, 165))) { room(4.6); draw!.text(line, DATE_X, y, 10); y += 4.6; }
   y += 3;
   if (doc.headline) {
     for (const line of lines(doc.headline, fonts.regular, SIZE, 165)) { room(STEP); draw!.text(line, DATE_X, y, SIZE); y += STEP; }

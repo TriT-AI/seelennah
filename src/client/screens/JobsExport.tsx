@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Contact, Draft } from "../../jobs/draft";
 import { cvDoc, fileName, letterDoc } from "../../jobs/document";
 import { exportBlockers } from "../../jobs/drafting";
@@ -52,17 +52,25 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
       if (code === "too_long") throw userError(kind === "letter" ? "Thư dài hơn một trang A4. Rút gọn rồi thử lại." : "CV dài hơn hai trang A4. Rút gọn rồi thử lại.");
       if (code === "missing_chars") {
         const chars = (await lib.unprintable(doc)).join(" ");
-        throw userError(`Phông không có các chữ: ${chars}. Hãy sửa hoặc xóa chúng ở bước xem lại, hoặc xuất bản Word.`);
+        throw userError(`Phông không có các chữ: ${chars}. Bấm “Xem lại bản soạn” ở cuối trang để sửa hoặc xóa chúng, hoặc xuất bản Word.`);
       }
+      if (code === "line_too_long") throw userError("Địa chỉ hay tên công ty dài quá, không vừa khung đầu thư. Rút gọn ở Thông tin liên hệ rồi thử lại, hoặc xuất bản Word.");
       if (code === "font_failed") throw userError("Không tải được phông chữ. Kiểm tra mạng rồi thử lại.");
       throw userError("Không tạo được file. Thử lại nhé.");
     }
   });
 
   // Gọi share NGAY trong cú chạm này: không `await` gì trước nó (kể cả jobs.run).
+  const sharing = useRef(false); // chặn bấm đúp: bảng chia sẻ thứ hai sẽ bị từ chối, hay tải thêm một bản về máy
   const share = async () => {
-    if (!made) return;
-    const result = await shareOrDownload(made.file);
+    if (!made || sharing.current) return;
+    sharing.current = true;
+    let result;
+    try {
+      result = await shareOrDownload(made.file);
+    } finally {
+      sharing.current = false;
+    }
     setNote(result === "retry" ? "Bấm Chia sẻ lần nữa nhé." : result === "cancelled" ? null : RESULT[result]);
   };
 
