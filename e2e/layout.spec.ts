@@ -86,3 +86,20 @@ test("CSS của màn thiết lập không lan sang .chip và .link dùng chung",
   expect(seen.linkColor).toBe(seen.bodyColor);
   expect(seen.linkWeight).not.toBe("500");
 });
+
+// Bảng trượt mở theo đường cong của iOS (--ease-ios); tắt hẳn khi người dùng giảm chuyển động.
+for (const motion of ["no-preference", "reduce"] as const) {
+  test(`bảng trượt: đường cong iOS, chuyển động ${motion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Tôi đã có tài khoản" }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    const style = await sheet.evaluate((el) => {
+      const { animationName, animationTimingFunction, animationDuration } = getComputedStyle(el);
+      return { animationName, animationTimingFunction, animationDuration };
+    });
+    if (motion === "reduce") expect(style.animationName).toBe("none");
+    else expect(style).toEqual({ animationName: "rise", animationTimingFunction: "cubic-bezier(0.32, 0.72, 0, 1)", animationDuration: "0.4s" });
+  });
+}
