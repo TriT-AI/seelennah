@@ -1,0 +1,74 @@
+import { useEffect, useRef, useState } from "react";
+import type { Draft } from "../../jobs/draft";
+import { parseStoryPick, storyMessages } from "../../jobs/adPrompts";
+import { type Qa, SKIPPED } from "../../jobs/prompts";
+import { askAi } from "../ai";
+import { setStory, storyValid } from "../draftFlow";
+import { userError } from "../errors";
+import type { AiConfig } from "../jobs";
+import type { Jobs } from "../useJobs";
+import { JobsProblem } from "./JobsProblem";
+import { Header } from "./Welcome";
+
+type Props = { jobs: Jobs; ai: AiConfig; draft: Draft; qa: Qa[]; onBack: () => void };
+
+/** Chọn MỘT chuyện thật làm bằng chứng. AI đề xuất, bạn đổi được. */
+export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
+  const usable = qa.map((item, i) => ({ item, i })).filter(({ item }) => item.a !== SKIPPED);
+  const [pick, setPick] = useState<number | null>(storyValid(draft, qa) ? draft.story : null);
+  const [reason, setReason] = useState<string | null>(null);
+  const asked = useRef(false);
+
+  const suggest = () => jobs.run(async () => {
+    const confirmed = draft.hypotheses.filter((h) => h.status === "confirmed").map((h) => h.text);
+    if (!draft.reading || usable.length === 0) return;
+    const answer = parseStoryPick(await askAi(ai, storyMessages(draft.reading, confirmed, qa)), qa);
+    if (!answer) throw userError("AI chưa chọn được chuyện nào. Bạn chọn tay ở dưới nhé.");
+    setPick(answer.answer);
+    setReason(answer.reason);
+  });
+
+  useEffect(() => {
+    if (asked.current || pick !== null) return; // StrictMode chạy hiệu ứng hai lần: chỉ hỏi AI một lần
+    asked.current = true;
+    void suggest();
+  }, []);
+
+  if (usable.length === 0) {
+    return (
+      <main className="page jobs">
+        <Header title="Chọn chuyện" onBack={onBack} />
+        <div className="stack">
+          <p>Bạn chưa trả lời câu hỏi nào có chuyện thật để làm bằng chứng. Vào “Hỏi thêm” ở màn Tìm việc trước nhé.</p>
+          <button type="button" className="secondary" onClick={onBack}>Quay lại</button>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <form className="page jobs" onSubmit={(e) => { e.preventDefault(); if (pick !== null) void jobs.run(() => jobs.saveDraft(setStory(draft, pick))); }}>
+      <Header title="Chọn chuyện" onBack={onBack} />
+      <div className="stack">
+        <p>Chuyện nào của bạn chứng minh được bạn giải được việc họ cần?</p>
+        {jobs.busy && pick === null && <p role="status">AI đang chọn chuyện…</p>}
+        {reason && <p className="note" role="status">AI đề xuất vì: {reason}</p>}
+        <fieldset className="stack">
+          <legend className="visually-hidden">Các câu trả lời của bạn</legend>
+          {usable.map(({ item, i }) => (
+            <label key={i} className="card jobs__pick">
+              <input type="radio" name="story" checked={pick === i} onChange={() => { setPick(i); setReason(null); }} />
+              <span className="jobs__pickText">
+                <span className="hint">{item.q}</span>
+                <span className="jobs__text">{item.a}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <JobsProblem jobs={jobs} />
+        <button type="submit" disabled={jobs.busy || pick === null}>Dùng chuyện này</button>
+        {pick === null && !jobs.busy && <button type="button" className="secondary" onClick={() => void suggest()}>Nhờ AI chọn lại</button>}
+      </div>
+    </form>
+  );
+}

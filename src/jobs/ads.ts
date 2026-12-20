@@ -5,6 +5,8 @@
 // (React đã là hàng rào đó). Làm sạch là để (1) chữ đọc được, (2) AI không nhận thẻ HTML hay chỉ dẫn giấu trong thẻ,
 // (3) người đọc không bị lừa mắt bởi ký tự đảo chiều hay ký tự rộng 0.
 
+import { HIDDEN } from "./frame";
+
 export type SourceName = "arbeitnow" | "adzuna";
 
 export type JobAd = {
@@ -60,9 +62,9 @@ const decodeEntities = (text: string): string =>
 //  - Co vùng riêng (không ai đọc được);
 //  - Default_Ignorable_Code_Point: mọi ký tự mà bộ vẽ chữ được phép bỏ qua (bộ chọn biến thể, filler, U+034F...).
 // Không dùng \p{Cn} (chưa gán): ký tự mới của Unicode sẽ thành "cấm" và chữ thật sẽ bị mất.
-// Cùng MỘT biểu thức ở worker (làm sạch) và `parseJobAd` (kiểm lại ở máy).
 // Hệ quả đã chấp nhận: U+200D (nối emoji) là Cf nên chuỗi emoji ghép (gia đình, cờ) tách thành từng emoji.
-export const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+// Định nghĩa nằm ở frame.ts (một nơi, gồm cả U+2800); import ở đây để cùng một biểu thức dùng ở worker và `parseJobAd`.
+export { HIDDEN };
 
 // Hơn 3 dấu kết hợp liên tiếp (chữ "Zalgo") chỉ để phá bố cục: tiếng Việt cần tối đa 2.
 const MANY_MARKS = /(\p{M}{3})\p{M}+/gu;

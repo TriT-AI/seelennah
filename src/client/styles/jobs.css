@@ -24,6 +24,21 @@
 .jobs__lines dt { color: var(--muted); font-size: calc(var(--f) * 0.88); }
 .jobs__lines dd { margin: 0; overflow-wrap: anywhere; }
 
+/* Soạn hồ sơ (JobsDrafts, JobsAd, JobsGuess, JobsStory, JobsWrite, JobsReview). */
+.jobs__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.jobs__list > li { display: grid; gap: 8px; }
+.jobs__issues { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+/* Chữ app đánh dấu lỗi: nền vàng nhạt, chữ vẫn đọc rõ ở chế độ tối. */
+.jobs__mark { background: #ffe7a0; color: #3a2a00; border-radius: 4px; padding: 0 2px; }
+.jobs textarea { width: 100%; font-size: max(16px, var(--f)); }
+/* Thẻ đã trắng: ô nhập dùng màu nền để còn thấy khung. */
+.jobs .card textarea, .jobs .card input:not([type="radio"]) { background: var(--bg); }
+.jobs fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+/* Chọn chuyện: nút tròn bên trái, chữ bên phải; cả thẻ là vùng chạm. */
+.jobs__pick { display: flex; align-items: flex-start; gap: 14px; font-weight: 400; min-height: 44px; }
+.jobs__pick input { flex: none; width: 22px; min-height: 22px; height: 22px; padding: 0; margin-top: 2px; accent-color: var(--accent); }
+.jobs__pickText { display: grid; gap: 4px; min-width: 0; }
+
 /* Chip chứa chữ do người dùng hay hồ sơ đặt: bẻ chữ dài thay vì tràn ngang. */
 .jobs__chip { max-width: 100%; height: auto; padding-block: 8px; }
 .jobs__chip > span { min-width: 0; overflow-wrap: anywhere; }

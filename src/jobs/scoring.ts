@@ -14,7 +14,8 @@
 import type { JobAd } from "./ads";
 import { AD_LIMITS, HIDDEN, HIDDEN_ONE, MARKS_ONE } from "./ads";
 import type { LeanProfile } from "./profile";
-import { clip, defang, firstValid, type Message } from "./prompts";
+import { clip, defang, firstValid } from "./frame";
+import type { Message } from "./prompts";
 
 export const MAX_SCORED = 10;
 export type Score = { score: number; reasons: string[] };

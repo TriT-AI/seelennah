@@ -5,12 +5,15 @@
 //  2. Chữ AI trả về cũng KHÔNG đáng tin: chỉ nhận khi khớp đúng khuôn (trường lạ, quá dài là bỏ).
 // Không hàm nào nhận hay trả khóa AI: việc gọi mạng nằm ở nơi khác.
 // Thuần logic: không đụng DOM, mạng hay React (worker cũng import file này).
+import { boundedText, clip, defang, firstValid, isPlainObject } from "./frame";
 import { type LeanProfile, MAX_ITEM, MAX_REGIONS, MAX_SKILLS, MAX_TITLES, parseLeanProfile } from "./profile";
 
 export type Message = { role: "system" | "user" | "assistant"; content: string };
 export type Analysis = { summary: string; profile: LeanProfile };
 export type Turn = { question: string } | { done: true };
 export type Qa = { q: string; a: string };
+/** "Bỏ qua" vẫn ghi một lượt (có chữ, không rỗng) để AI biết đã hỏi và lượt hỏi không bị lặp. */
+export const SKIPPED = "(bỏ qua)";
 
 export const MAX_CV = 20_000;
 export const MAX_QUESTIONS = 8;
@@ -19,28 +22,6 @@ const MAX_QUESTION = 300;
 const MAX_ANSWER = 2000;
 
 // ---------- Dựng lời nhắn ----------
-
-// MỌI dấu "<" trong chữ không đáng tin bị đổi thành "‹" (U+2039). Không cố nhận diện "thẻ cv" bằng regex:
-// biến thể có ký tự rộng 0, "<\/cv>", chữ hoa, khoảng trắng... đều thành vô hại vì không còn "<" nào để tạo thẻ.
-// Chỉ khung do chính ta dựng (<cv>, <profile>, <ads>) mới có "<" thật.
-//
-// Cả các ký tự NHÌN GIỐNG "<" và ">" cũng bị đổi ("＜/ads＞", "﹤/ads﹥", "〈/ads〉", "‹/ads›"): mô hình đọc chúng như thẻ
-// đóng nếu để nguyên. Hai tập ký tự:
-//  - dạng NFKC của chúng là "<" hay ">" (U+FF1C, U+FE64, U+FF1E, U+FE65; test quét toàn Unicode để chắc không sót);
-//  - dạng NFKD của chúng chứa "<" hay ">": "≮" (U+226E) và "≯" (U+226F) NFKC giữ nguyên nhưng NFKD tách thành "<" + U+0338;
-//  - dạng nhìn giống dù NFK* không gộp (〈 〉, 〈 〉, ‹ ›, ⟨ ⟩, ❮ ❯, ❰ ❱, ᐸ ᐳ, ˱ ˲, ⦑ ⦒, ⦓ ⦔, ⦕ ⦖...).
-// Không chuẩn hóa NFKC cả chuỗi: NFKC làm chữ dài ra (một ký tự thành tới 18) nên phá trần độ dài, và sửa chữ của người dùng
-// (ﬁ thành fi, ™ thành TM). Đổi riêng từng ký tự thì không đổi độ dài và không đụng chữ khác.
-// Kết quả luôn là "‹" và "›" (không bao giờ "<" hay ">"), nên "</ads>" giả chỉ có thể thành "‹/ads›".
-const LOOKS_LIKE_OPEN = /[<\uff1c\ufe64\u3008\u2329\u2039\u27e8\u27ea\u276e\u276c\u1438\u02c2\u29fc\u3016\u300a\u3010\u3014\u2985\u27e6\u2770\u2991\u2993\u2995\u02f1\u226e]/gu;
-const LOOKS_LIKE_CLOSE = /[\uff1e\ufe65\u3009\u232a\u203a\u27e9\u27eb\u276f\u276d\u1433\u02c3\u29fd\u3017\u300b\u3011\u3015\u2986\u27e7\u2771\u2992\u2994\u2996\u02f2\u226f]/gu;
-export const defang = (text: string) => text.replace(LOOKS_LIKE_OPEN, "\u2039").replace(LOOKS_LIKE_CLOSE, "\u203a");
-
-// Cắt theo đơn vị UTF-16 nhưng không để lại nửa ký tự (cặp thay thế bị cắt đôi).
-export const clip = (text: string, max: number) => {
-  const cut = text.slice(0, max);
-  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
-};
 
 const clipCv = (cv: string) => clip(cv, MAX_CV);
 
@@ -142,66 +123,10 @@ export const questionMessages = (cv: string, profile: LeanProfile, qa: Qa[]): Me
 
 // ---------- Đọc câu trả lời ----------
 
-const MAX_REPLY = 100_000; // trả lời dài hơn thế chắc chắn không phải JSON ta cần
-const MAX_STARTS = 50; // chặn chuỗi toàn "{" bắt ta quét O(n²)
-
-// Trả vị trí dấu } đóng khối bắt đầu ở `start`, hoặc -1. Biết chuỗi "…" và dấu \ thoát, nên { } trong chuỗi không đếm.
-const closing = (text: string, start: number): number => {
-  let depth = 0;
-  let inString = false;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (inString) {
-      if (ch === "\\") i++;
-      else if (ch === '"') inString = false;
-    } else if (ch === '"') inString = true;
-    else if (ch === "{") depth++;
-    else if (ch === "}" && --depth === 0) return i;
-  }
-  return -1;
-};
-
-// Thử từng khối {…} cân đối ở cấp ngoài theo thứ tự, nhận khối đầu tiên qua được `check`.
-// Chịu được chữ dẫn, hàng rào ```json, và cả chữ có dấu { lẻ. Chỉ dùng JSON.parse, không eval.
-export const firstValid = <T>(text: string, check: (value: unknown) => T | null): T | null => {
-  if (text.length > MAX_REPLY) return null;
-  let from = 0;
-  for (let tried = 0; tried < MAX_STARTS; tried++) {
-    const start = text.indexOf("{", from);
-    if (start < 0) return null;
-    const end = closing(text, start);
-    if (end < 0) {
-      from = start + 1;
-      continue;
-    }
-    try {
-      const result = check(JSON.parse(text.slice(start, end + 1)));
-      if (result) return result;
-    } catch {
-      // không phải JSON hợp lệ: thử khối kế
-    }
-    from = end + 1;
-  }
-  return null;
-};
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-};
-
-const text = (value: unknown, max: number): string | null => {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  const size = Array.from(trimmed).length;
-  return size >= 1 && size <= max ? trimmed : null;
-};
-
 const checkAnalysis = (value: unknown): Analysis | null => {
   if (!isPlainObject(value)) return null;
   if (Object.keys(value).some((key) => key !== "summary" && key !== "profile")) return null;
-  const summary = text(value.summary, MAX_SUMMARY);
+  const summary = boundedText(value.summary, MAX_SUMMARY);
   const profile = parseLeanProfile(value.profile);
   return summary && profile ? { summary, profile } : null;
 };
@@ -212,7 +137,7 @@ const checkTurn = (value: unknown): Turn | null => {
   if (keys.length !== 1) return null;
   if (keys[0] === "done") return value.done === true ? { done: true } : null;
   if (keys[0] === "question") {
-    const question = text(value.question, MAX_QUESTION);
+    const question = boundedText(value.question, MAX_QUESTION);
     return question ? { question } : null;
   }
   return null;

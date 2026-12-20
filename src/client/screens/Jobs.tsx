@@ -2,24 +2,22 @@ import { useState } from "react";
 import { type Analysis, MAX_QUESTIONS } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
 import { KEY_ELSEWHERE } from "../jobKey";
-import { stepOf } from "../jobsFlow";
+import { lockedBy, stepOf, WIPE_BLIND, WIPE_TEXT } from "../jobsFlow";
 import { profileLines } from "../profileForm";
 import { type Jobs, useJobs } from "../useJobs";
 import { JobsAi } from "./JobsAi";
 import { JobsAsk } from "./JobsAsk";
 import { JobsCv } from "./JobsCv";
+import { JobsDrafts } from "./JobsDrafts";
 import { JobsProfile } from "./JobsProfile";
 import { JobsProblem } from "./JobsProblem";
 import { JobsSearch } from "./JobsSearch";
 import { JobsTracker } from "./JobsTracker";
+import { JobsUnreadable } from "./JobsUnreadable";
 import { Header } from "./Welcome";
 
-type Mode = "ai" | "cv" | "analyze" | "profile" | "ask" | "search" | "tracker";
+type Mode = "ai" | "cv" | "analyze" | "profile" | "ask" | "drafts" | "search" | "tracker";
 type Props = { userId: string; onBack: () => void };
-
-const WIPE_TEXT = "AI, token, CV, hồ sơ, các câu trả lời và bảng theo dõi bị xóa khỏi server và khỏi máy này. Không khôi phục được.";
-// Máy không đọc được dữ liệu: người dùng xóa mà không xem lại được. Nói thẳng, vì xóa là mất luôn bản trên máy cũ.
-const WIPE_BLIND = "Máy này không đọc được dữ liệu Tìm việc nên không cho bạn xem lại trước khi xóa. AI, token, CV, hồ sơ, các câu trả lời và bảng theo dõi bị xóa khỏi server, kể cả bản mà máy cũ còn đọc được. Không khôi phục được.";
 
 /** Tìm việc: nối AI, dán CV, hồ sơ, hỏi thêm. Bước kế tiếp suy ra từ dữ liệu đang có (stepOf). */
 export function JobsScreen({ userId, onBack }: Props) {
@@ -52,7 +50,8 @@ export function JobsScreen({ userId, onBack }: Props) {
   if (!store) return <main className="page jobs" aria-busy="true"><Header title="Tìm việc" onBack={onBack} /></main>;
   // Có ô máy này không đọc được thì chỉ cho xem thông báo: mọi nút ghi đều bị bỏ, để không đè lên dữ liệu thật trên server.
   // Lối ra duy nhất là xóa hẳn (xóa không phải ghi đè: không có gì giả làm dữ liệu cũ), sau khi đã hỏi lại.
-  if (store.unreadable.length > 0) {
+  // Riêng `contact` và `drafts` không khóa cả màn: chúng có lối ra riêng trong Soạn hồ sơ (xem lockedBy).
+  if (lockedBy(store.unreadable)) {
     return (
       <main className="page jobs">
         <Header title="Tìm việc" onBack={onBack} />
@@ -84,6 +83,14 @@ export function JobsScreen({ userId, onBack }: Props) {
   }
   if (view === "profile") return <JobsProfile jobs={jobs} ai={data.ai} cv={data.cv} existing={data.profile} onBack={back} onDone={done} />;
   if (view === "ask") return <JobsAsk jobs={jobs} ai={data.ai} cv={data.cv} profile={data.profile} answers={data.answers} onBack={back} onDone={done} onChangeAi={changeAi} />;
+  if (view === "drafts") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={back} />;
+  // Ô tracker không đọc được: tìm và theo dõi đều cần nó, nên hai màn này chỉ cho lối ra là xóa ô (đã hỏi lại). CV và hồ sơ vẫn dùng được.
+  if ((view === "search" || view === "tracker") && store.unreadable.includes("tracker")) {
+    return (
+      <JobsUnreadable what="bảng theo dõi" onBack={back}
+        onDiscard={() => setAsk({ title: "Xóa bảng theo dõi cũ?", text: "Bảng theo dõi trên server bị xóa, bạn bắt đầu lại. Không khôi phục được.", action: "Xóa bảng theo dõi", run: async () => { await jobs.discard("tracker"); setAsk(null); } })} />
+    );
+  }
   if (view === "search") return <JobsSearch jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} onBack={back} onChangeAi={changeAi} />;
   if (view === "tracker") return <JobsTracker jobs={jobs} tracker={data.tracker} dropped={store.dropped.tracker} onBack={back} />;
   return (
@@ -127,6 +134,7 @@ function Overview({ jobs, info, profile, count, tracked, onBack, onMode, onWipe 
         <JobsProblem jobs={jobs} />
         <div className="actions">
           <button type="button" onClick={() => onMode("search")}>Tìm việc hợp</button>
+          <button type="button" onClick={() => onMode("drafts")}>Soạn hồ sơ ứng tuyển</button>
           <button type="button" className="secondary" onClick={() => onMode("tracker")}>Đang theo dõi ({tracked})</button>
           <button type="button" className="secondary" onClick={() => onMode("profile")}>Sửa hồ sơ</button>
           <button type="button" className="secondary" onClick={() => onMode("cv")}>Sửa CV</button>
