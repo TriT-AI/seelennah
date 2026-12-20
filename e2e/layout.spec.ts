@@ -92,7 +92,9 @@ for (const motion of ["no-preference", "reduce"] as const) {
   test(`bảng trượt: đường cong iOS, chuyển động ${motion}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: motion });
     await page.goto("/");
-    await page.getByRole("button", { name: "Tôi đã có tài khoản" }).click();
+    const open = page.getByRole("button", { name: "Tôi đã có tài khoản" });
+    if (test.info().project.name === "webkit") await open.tap(); // iPhone giả lập chỉ nhận chạm
+    else await open.click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
     const style = await sheet.evaluate((el) => {
