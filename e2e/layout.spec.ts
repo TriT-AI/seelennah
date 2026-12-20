@@ -91,6 +91,7 @@ test("CSS của màn thiết lập không lan sang .chip và .link dùng chung",
 for (const motion of ["no-preference", "reduce"] as const) {
   test(`bảng trượt: đường cong iOS, chuyển động ${motion}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: motion });
+    await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true })); // không thì WebKit hiện màn hướng dẫn cài app
     await page.goto("/");
     const open = page.getByRole("button", { name: "Tôi đã có tài khoản" });
     if (test.info().project.name === "webkit") await open.tap(); // iPhone giả lập chỉ nhận chạm
