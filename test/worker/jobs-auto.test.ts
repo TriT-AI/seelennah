@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openAuto, parseKek } from "../../src/crypto/autoBox";
 import { randomBytes, toBase64Url } from "../../src/crypto/encoding";
+import { spyConsole } from "../support/console-spy";
 import { b64, newUser, request, type User } from "./helpers";
 
 // Mối đe dọa (API Tự động: server giữ token AI và hồ sơ gọn của người bật, chỉ dạng bản mã):
@@ -312,14 +313,14 @@ test("GET, PUT, DELETE, hộp: không phản hồi nào chứa token, URL, model
 });
 
 test("console không nhận token, URL hay hồ sơ ở đường thành công lẫn đường lỗi", async () => {
-  const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+  const spy = spyConsole();
   const user = await newUser();
   await put(user);
   await put(user, good({ aiUrl: "http://khung-llm-q7x.example.org/v1" }));
   await put(user, good({ boxPublicKey: toBase64Url(new Uint8Array(32)) }));
   await get(user);
   await del(user);
-  const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
+  const logged = spy.text();
   for (const text of FORBIDDEN()) expect(logged).not.toContain(text);
 });
 

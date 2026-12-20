@@ -74,6 +74,29 @@ test("ghép đúng địa chỉ, không theo chuyển hướng, chỉ gửi mode
   expect(init.signal).toBeInstanceOf(AbortSignal);
 });
 
+// Một tin độc dụ AI "lặp lại văn bản 500 lần" thì người dùng trả tiền cho cả câu trả lời dài. Đường Tự động (không có người xem) tự đặt trần.
+test("maxTokens (tùy chọn) đi thành max_tokens trong thân; không đặt thì thân vẫn chỉ có model và messages", async () => {
+  const send = vi.fn(async (_url: string, _init: RequestInit) => reply("x"));
+  await callAi({ ...INPUT, maxTokens: 1500 }, "app.test", send as never);
+  expect(JSON.parse(send.mock.calls[0]![1].body as string)).toEqual({ model: "gpt-4o-mini", messages: MESSAGES, max_tokens: 1500 });
+  await callAi(INPUT, "app.test", send as never);
+  expect(Object.keys(JSON.parse(send.mock.calls[1]![1].body as string)).sort()).toEqual(["messages", "model"]);
+});
+
+test.each([0, -1, 1.5, Number.NaN, Infinity, 100_000_000])("maxTokens bất thường (%s) không đi vào thân", async (value) => {
+  const send = vi.fn(async (_url: string, _init: RequestInit) => reply("x"));
+  await callAi({ ...INPUT, maxTokens: value }, "app.test", send as never);
+  expect(Object.keys(JSON.parse(send.mock.calls[0]![1].body as string)).sort()).toEqual(["messages", "model"]);
+});
+
+test("route /api/ai không bao giờ đặt max_tokens (hành vi cũ giữ nguyên, kể cả khi máy gửi thêm trường max_tokens)", async () => {
+  const user = await newUser();
+  const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply("ok"));
+  const res = await request("POST", "/api/ai", { user, body: { url: INPUT.url, token: TOKEN, model: INPUT.model, messages: MESSAGES, max_tokens: 5, maxTokens: 5 } });
+  expect(res.status).toBe(200);
+  expect(Object.keys(JSON.parse(String(send.mock.calls[0]![1]!.body))).sort()).toEqual(["messages", "model"]);
+});
+
 test("URL có / cuối không thành //", async () => {
   const send = vi.fn(async (_url: string, _init: RequestInit) => reply("x"));
   await callAi({ ...INPUT, url: "https://api.openai.com/v1/" }, "app.test", send as never);

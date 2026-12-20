@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import worker from "../../src/worker/index";
 import { runWeekly } from "../../src/worker/scheduled";
+import { spyConsole } from "../support/console-spy";
 import { b64, newUser, request } from "./helpers";
 
 // Mối đe dọa (cron tuần và hạn mức toàn cục):
@@ -166,14 +167,14 @@ test("một người arm() lỗi: những người khác vẫn được dựng l
   const now = Date.now();
   for (const [i, u] of [a, b, c].entries()) await seedAuto(u.id, { nextRunAt: now - (10 - i) * DAY });
   const secret = `token-${b64(12)}`;
-  const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+  const spy = spyConsole();
 
   const fake = fakeAuto(async (name) => { if (name === b.id) throw new TypeError(`hỏng ${secret} ${b.id}`); });
   const result = await runWeekly(fake.env, now);
 
   expect(fake.armed).toEqual([a.id, b.id, c.id]);
   expect(result).toMatchObject({ rearmed: 2, failed: 1 });
-  const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
+  const logged = spy.text();
   expect(logged).toContain("TypeError");
   expect(logged).not.toContain(secret);
   expect(logged).not.toContain(b.id);
@@ -182,12 +183,12 @@ test("một người arm() lỗi: những người khác vẫn được dựng l
 
 test("scheduled() không bao giờ ném, kể cả khi D1 hỏng; chỉ log err.name", async () => {
   const secret = `url-${b64(12)}`;
-  const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+  const spy = spyConsole();
   const broken = { ...env, DB: { prepare: () => { throw new RangeError(`D1 hỏng ${secret}`); }, batch: () => { throw new RangeError(secret); } } } as unknown as typeof env;
 
   await expect(worker.scheduled!({ scheduledTime: Date.now(), cron: "0 4 * * 1" } as ScheduledController, broken, { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext)).resolves.toBeUndefined();
 
-  const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
+  const logged = spy.text();
   expect(logged).toContain("RangeError");
   expect(logged).not.toContain(secret);
 });

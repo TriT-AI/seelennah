@@ -12,6 +12,7 @@ type AiError = "ai_auth" | "ai_busy" | "ai_failed" | "ai_timeout" | "ai_too_big"
 const MAX_URL = 500;
 const MAX_REPLY = 256 * 1024;
 const TIMEOUT_MS = 60_000;
+const MAX_TOKENS_LIMIT = 8_000;
 const BLOCKED_SUFFIXES = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
 
 /**
@@ -50,9 +51,14 @@ const normalise = (host: string) => host.toLowerCase().replace(/\.$/, "");
  *
  * `ownHost`: host của chính app (lấy từ request). Hàm tự kiểm URL bằng `isAllowedAiUrl` trước khi gọi ra ngoài,
  * để không nơi nào gọi được nó mà quên kiểm: hàm được export, và chỉ cần một route quên là SSRF quay lại.
+ *
+ * `maxTokens` (tùy chọn) chặn độ dài câu AI trả lời, và chỉ đường Tự động đặt nó. Vì sao: ở Tự động không có người nhìn câu trả lời, mà tin do
+ * người lạ viết. Một tin "lặp lại văn bản này 500 lần" khiến AI sinh câu trả lời dài tới 256 KB và người dùng trả tiền cho nó, mỗi ngày.
+ * `POST /api/ai` KHÔNG truyền nó (người dùng tự gọi, tự thấy, và không thể đoán trần hợp lý cho mọi việc): thân gửi đi giữ đúng như cũ.
+ * Giá trị không phải số nguyên 1 đến 8.000 thì bị bỏ, không gửi (một trần vô nghĩa còn tệ hơn không có).
  */
 export async function callAi(
-  input: { url: string; token: string; model: string; messages: Message[] },
+  input: { url: string; token: string; model: string; messages: Message[]; maxTokens?: number },
   ownHost: string,
   send: typeof fetch = fetch,
 ): Promise<{ text: string } | { error: AiError }> {
@@ -66,7 +72,11 @@ export async function callAi(
       redirect: "manual",
       signal,
       headers: { Authorization: `Bearer ${input.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: input.model, messages: input.messages }),
+      body: JSON.stringify({
+        model: input.model,
+        messages: input.messages,
+        ...(Number.isInteger(input.maxTokens) && input.maxTokens! >= 1 && input.maxTokens! <= MAX_TOKENS_LIMIT ? { max_tokens: input.maxTokens } : {}),
+      }),
     });
     if (!res.ok) {
       // Bỏ thân lỗi, không đọc. 3xx cũng rơi vào đây, vì `ok` chỉ đúng với 2xx.

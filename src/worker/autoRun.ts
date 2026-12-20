@@ -33,6 +33,9 @@ const MAX_SEEN = 3000;
 const INBOX_KEEP = 30 * DAY;
 const MAX_INBOX = 200;
 const PAUSE_AFTER = 3; // số ngày lỗi liên tiếp thì tạm dừng
+// Trần độ dài câu AI trả lời cho MỘT lượt 10 tin. Mỗi tin cần khoảng 50 token (nhãn, điểm, tối đa 3 lý do ngắn), tiếng Việt tốn token hơn tiếng Anh,
+// nên 2.000 là đủ rộng cho câu trả lời đúng khuôn mà vẫn chặn câu trả lời dài vô tận do tin độc dụ ra.
+const MAX_REPLY_TOKENS = 2000;
 const TOKEN = /^[\x21-\x7E]{8,512}$/; // cùng luật với POST /api/ai và PUT /api/jobs/auto
 const MODEL = /^[\w.:\/-]{1,100}$/;
 
@@ -48,7 +51,12 @@ export type RunDeps = {
 export type RunOutcome = "done" | "skipped" | "paused" | "failed";
 
 type Row = { sealed: string; kek_version: number; box_public_key: string; own_host: string; daily_cap: number; status: string; fail_count: number };
-type Failure = { code: string; pause: boolean };
+/**
+ * `pause`: tạm dừng ngay. `count`: có tính vào ba lần lỗi hay không. Lỗi mạng và lỗi nhà cung cấp AI thì tính (lỗi thật của người dùng hay
+ * nhà cung cấp, tốn tiền mỗi lần thử). Trả lời sai khuôn thì KHÔNG: nguyên nhân có thể là một tin độc do người lạ viết trên nguồn tin,
+ * mà kẻ đó đăng lại mỗi ngày được; tính vào thì ba ngày là tạm dừng Tự động của mọi người có bộ lọc khớp tin ấy.
+ */
+type Failure = { code: string; pause: boolean; count: boolean };
 
 /** Chỉ tên lỗi. Không bao giờ `err.message`, `String(err)` hay chính `err`. */
 const warn = (tag: string, err: unknown) => console.warn(tag, err instanceof Error ? err.name : "Error");
@@ -176,19 +184,23 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
     const batch = fresh.slice(i, i + MAX_SCORED);
     let reply: Awaited<ReturnType<typeof defaultCallAi>>;
     try {
-      reply = await send({ url: secret.aiUrl, token: secret.aiToken, model: secret.model, messages: scoreMessages(profile, batch.map((b) => b.ad)) }, ownHost);
+      reply = await send({ url: secret.aiUrl, token: secret.aiToken, model: secret.model, messages: scoreMessages(profile, batch.map((b) => b.ad)), maxTokens: MAX_REPLY_TOKENS }, ownHost);
     } catch (err) {
       warn("auto_ai", err);
-      failure = { code: "ai_failed", pause: false };
+      failure = { code: "ai_failed", pause: false, count: true };
       break;
     }
     if ("error" in reply) {
-      failure = { code: reply.error, pause: reply.error === "ai_auth" || reply.error === "invalid_url" };
+      failure = { code: reply.error, pause: reply.error === "ai_auth" || reply.error === "invalid_url", count: true };
       break;
     }
     const scores = parseScores(reply.text, batch.length);
     if (!scores || !reasonsClean(scores)) {
-      failure = { code: "ai_bad_reply", pause: false };
+      // Cả lượt bỏ, nhưng đánh dấu đã thấy MỌI tin của lượt: nếu không, tin độc (vẫn mới nhất, và kẻ đăng đăng lại mỗi ngày) lại nằm đầu lượt
+      // đầu và làm hỏng lượt ngày mai, ngày kia. Mất tối đa 10 tin còn hơn bị chấm lại và bị dừng mãi. Dừng ở đây, không gọi tiếp lượt sau:
+      // AI đã trả sai khuôn thì lượt sau cũng dễ sai, mỗi lượt là tiền của người dùng.
+      checked.push(...batch.map((b) => b.h));
+      failure = { code: "ai_bad_reply", pause: false, count: false };
       break;
     }
     batch.forEach((entry, index) => {
@@ -211,8 +223,8 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
 
   // (8) Ghi MỘT lượt: hộp mới (chỉ khi người dùng vẫn còn bật, kẻo tắt giữa chừng mà hộp vẫn được ghi), dọn hộp cũ, trạng thái.
   const failed = failure !== null;
-  const failCount = failure && !failure.pause ? row.fail_count + 1 : failure ? row.fail_count : 0;
-  const paused = failure !== null && (failure.pause || failCount >= PAUSE_AFTER);
+  const failCount = !failure ? 0 : failure.count && !failure.pause ? row.fail_count + 1 : row.fail_count;
+  const paused = failure !== null && (failure.pause || (failure.count && failCount >= PAUSE_AFTER));
   const statements = [
     ...boxes.map((box) =>
       db.prepare("INSERT INTO jobs_inbox (user_id, id, sealed, created_at) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM jobs_auto WHERE user_id = ?1)")
