@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { errorText } from "../../src/client/errors";
 import type { JobData } from "../../src/client/jobs";
 import {
-  MAX_ANSWER_UI, MAX_FILE, SKIPPED, cleanAnswer, clipToBudget, cvState, formatCount, hasRoom, isTooBig, maskToken, readCvFile, roomLeft, stepOf, withAnswer,
+  MAX_ANSWER_UI, MAX_FILE, SKIPPED, cleanAnswer, clipToBudget, cvState, formatCount, hasRoom, isTooBig, lockedBy, maskToken, readCvFile, roomLeft, stepOf, withAnswer,
 } from "../../src/client/jobsFlow";
 import { MAX_JSON_BYTES, jobSlot, sealJobSlot } from "../../src/crypto/jobs";
 import { MAX_CV, MAX_QUESTIONS } from "../../src/jobs/prompts";
@@ -232,4 +232,12 @@ test("isTooBig nhận câu báo quá lớn của lớp lưu", () => {
   expect(isTooBig("Ô này quá lớn. Rút gọn nội dung rồi thử lại.")).toBe(true);
   expect(isTooBig("Đã đầy chỗ lưu cho Tìm việc.")).toBe(false);
   expect(isTooBig(null)).toBe(false);
+});
+
+test("I2: chỉ ô lõi (ai, cv, answers, profile, settings) khóa cả Tìm việc; contact và drafts thì không", () => {
+  expect(lockedBy([])).toBe(false);
+  expect(lockedBy(["contact"])).toBe(false);
+  expect(lockedBy(["drafts"])).toBe(false);
+  expect(lockedBy(["contact", "drafts"])).toBe(false);
+  for (const name of ["ai", "cv", "answers", "profile", "settings"] as const) expect(lockedBy([name, "contact"])).toBe(true);
 });

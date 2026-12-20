@@ -269,3 +269,58 @@ test("I3: ghi mục lục hỏng, rồi lưu lại ĐÚNG bản đó: chỉ mộ
   expect(fake.rows.get("u1")!.length).toBe(2); // bản soạn + mục lục
   expect(store.data.drafts!.items.map((i) => i.id)).toEqual([ID_A]);
 });
+
+// I2: mục lục hay liên hệ hỏng không được khóa cả Tìm việc (CV, hồ sơ vẫn đọc được). Lối ra là XÓA có chủ ý đúng ô đó
+// (DELETE theo version đã biết, như deleteDraft), không phải ghi đè: không có gì giả làm dữ liệu cũ.
+test("I2: contact hỏng: xóa đúng ô contact theo version đã biết, rồi lưu lại được; ô khác không bị đụng", async () => {
+  const a = await openApp();
+  await a.saveJob("u1", "cv", "CV của tôi");
+  const slot = await slotOf("contact");
+  fake.rows.get("u1")!.push({ slot, box: await sealJobSlot(fake.jobKey!, "u1", slot, { name: 5 }), version: 3 });
+  const store = await a.loadJobs("u1");
+  expect(store.unreadable).toEqual(["contact"]);
+  expect(store.data.cv).toBe("CV của tôi");
+  fake.writes.length = 0;
+  const after = await a.discardUnreadable("u1", "contact");
+  expect(fake.writes).toEqual([{ method: "DELETE", slot, version: 3 }]);
+  expect(after.unreadable).toEqual([]);
+  expect(after.data.cv).toBe("CV của tôi");
+  await a.saveJob("u1", "contact", sampleContact());
+  expect((await a.loadJobs("u1")).data.contact).toEqual(sampleContact());
+});
+
+test("I2: mục lục hỏng: xóa ô mục lục, rồi lưu bản soạn mới được", async () => {
+  const a = await openApp();
+  await a.saveDraft("u1", draft(ID_A));
+  const slot = await slotOf("drafts");
+  rowOf(slot).box = await sealJobSlot(fake.jobKey!, "u1", slot, { v: 1, items: [{ id: "bad" }] });
+  await a.loadJobs("u1");
+  fake.writes.length = 0;
+  const after = await a.discardUnreadable("u1", "drafts");
+  expect(fake.writes).toEqual([{ method: "DELETE", slot, version: 1 }]);
+  expect(after.unreadable).toEqual([]);
+  await a.saveDraft("u1", draft(ID_B));
+  expect((await a.loadJobs("u1")).data.drafts!.items.map((i) => i.id)).toEqual([ID_B]);
+});
+
+test("I2: chỉ xóa được ô đang không đọc được và chỉ contact hay drafts: cv thì từ chối, không gọi mạng", async () => {
+  const a = await openApp();
+  await a.saveJob("u1", "cv", "CV");
+  await a.saveJob("u1", "contact", sampleContact());
+  await a.loadJobs("u1");
+  fake.calls.length = 0;
+  await expect(a.discardUnreadable("u1", "cv" as never)).rejects.toMatchObject({ name: "UserError" });
+  await expect(a.discardUnreadable("u1", "contact")).rejects.toMatchObject({ name: "UserError" }); // đọc được: không xóa
+  expect(fake.calls).toEqual([]);
+});
+
+test("I2: máy khác đã đổi ô hỏng (stale khi xóa): StaleJobsError, ô không bị xóa", async () => {
+  const a = await openApp();
+  const slot = await slotOf("contact");
+  fake.rows.set("u1", [{ slot, box: await sealJobSlot(fake.jobKey!, "u1", slot, { name: 5 }), version: 1 }]);
+  await a.loadJobs("u1");
+  rowOf(slot).version = 2; // máy khác vừa ghi
+  const err = await a.discardUnreadable("u1", "contact").catch((e) => e);
+  expect(a.isStale(err)).toBe(true);
+  expect(rowOf(slot)).toBeDefined();
+});

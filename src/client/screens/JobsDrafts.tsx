@@ -27,9 +27,21 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
   const qa = store.data.answers?.qa ?? [];
   const items = store.data.drafts?.items ?? [];
   const list = () => setView({ k: "list" });
+  const indexBad = store.unreadable.includes("drafts");
+  const contactBad = store.unreadable.includes("contact");
+  // Ô hỏng: lối ra là xóa đúng ô đó (sau khi hỏi), không ghi đè. Xem discardUnreadable.
+  const discard = (name: "contact" | "drafts") => setAsk({
+    title: name === "drafts" ? "Xóa danh sách bản soạn?" : "Xóa thông tin liên hệ cũ?",
+    text: name === "drafts"
+      ? "Danh sách bản soạn trên server bị xóa, các bản soạn cũ không còn mở được. Muốn dọn hẳn chỗ chúng chiếm, dùng “Xóa dữ liệu Tìm việc”. Không khôi phục được."
+      : "Thông tin liên hệ cũ bị xóa khỏi server, bạn nhập lại sau. Không khôi phục được.",
+    action: name === "drafts" ? "Xóa danh sách" : "Xóa thông tin liên hệ",
+    run: async () => { await jobs.discard(name); setAsk(null); },
+  });
 
   if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
 
+  if (view.k === "contact" && contactBad) return <Unreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
   if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
   if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} count={items.length} onBack={list} onCreated={(id) => setView({ k: "edit", id })} />;
 
@@ -58,9 +70,17 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
     <main className="page jobs">
       <Header title="Soạn hồ sơ" onBack={onBack} />
       <div className="stack">
-        {!store.data.contact && <p className="warning" role="status">Chưa có thông tin liên hệ. Điền trước khi xuất file.</p>}
+        {indexBad && (
+          <>
+            <p className="warning" role="alert">Máy này không đọc được danh sách bản soạn. Dữ liệu trên server vẫn nguyên, và CV với hồ sơ của bạn không bị ảnh hưởng.</p>
+            <p className="hint">Nếu máy khác còn mở được, dùng máy đó. Không còn máy nào thì xóa danh sách để soạn lại từ đầu.</p>
+            <button type="button" className="danger" onClick={() => discard("drafts")}>Xóa danh sách bản soạn</button>
+          </>
+        )}
+        {contactBad && <p className="warning" role="alert">Máy này không đọc được thông tin liên hệ đã lưu. Mở “Thông tin liên hệ” để xóa và nhập lại.</p>}
+        {!store.data.contact && !contactBad && <p className="warning" role="status">Chưa có thông tin liên hệ. Điền trước khi xuất file.</p>}
         <div className="actions">
-          <button type="button" disabled={items.length >= MAX_DRAFTS} onClick={() => setView({ k: "ad" })}>Soạn cho một tin mới</button>
+          <button type="button" disabled={indexBad || items.length >= MAX_DRAFTS} onClick={() => setView({ k: "ad" })}>Soạn cho một tin mới</button>
           <button type="button" className="secondary" onClick={() => setView({ k: "contact" })}>Thông tin liên hệ</button>
         </div>
         {items.length >= MAX_DRAFTS && <p className="hint">Đã có {MAX_DRAFTS} bản soạn. Xóa bớt bản cũ để soạn thêm.</p>}
@@ -86,6 +106,21 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
             );
           })}
         </ul>
+      </div>
+    </main>
+  );
+}
+
+/** Một ô máy này không đọc được: chỉ có lối ra là xóa ô đó (đã hỏi lại), không bao giờ ghi đè lên nó. */
+function Unreadable({ what, onDiscard, onBack }: { what: string; onDiscard: () => void; onBack: () => void }) {
+  return (
+    <main className="page jobs">
+      <Header title="Không đọc được" onBack={onBack} />
+      <div className="stack">
+        <p className="warning" role="alert">Máy này không đọc được {what} đã lưu. Dữ liệu trên server vẫn nguyên.</p>
+        <p className="hint">Nếu máy khác còn mở được, dùng máy đó. Hoặc xóa bản cũ rồi nhập lại.</p>
+        <button type="button" className="danger" onClick={onDiscard}>Xóa {what} cũ</button>
+        <button type="button" className="secondary" onClick={onBack}>Quay lại</button>
       </div>
     </main>
   );

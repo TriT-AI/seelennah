@@ -16,6 +16,12 @@ export function stepOf(data: JobData): Step {
   return "done";
 }
 
+/**
+ * Ô không đọc được nào thì khóa cả màn Tìm việc. `contact` và `drafts` (mục lục) thì không: chúng chỉ phục vụ Soạn hồ sơ,
+ * có lối ra riêng ở đó (discardUnreadable), nên CV, hồ sơ và AI vẫn dùng được.
+ */
+export const lockedBy = (unreadable: readonly string[]): boolean => unreadable.some((name) => name !== "contact" && name !== "drafts");
+
 // ---------- File CV ----------
 
 export const MAX_FILE = 200 * 1024;

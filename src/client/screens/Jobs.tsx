@@ -2,7 +2,7 @@ import { useState } from "react";
 import { type Analysis, MAX_QUESTIONS } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
 import { KEY_ELSEWHERE } from "../jobKey";
-import { stepOf } from "../jobsFlow";
+import { lockedBy, stepOf } from "../jobsFlow";
 import { profileLines } from "../profileForm";
 import { type Jobs, useJobs } from "../useJobs";
 import { JobsAi } from "./JobsAi";
@@ -51,7 +51,8 @@ export function JobsScreen({ userId, onBack }: Props) {
   if (!store) return <main className="page jobs" aria-busy="true"><Header title="Tìm việc" onBack={onBack} /></main>;
   // Có ô máy này không đọc được thì chỉ cho xem thông báo: mọi nút ghi đều bị bỏ, để không đè lên dữ liệu thật trên server.
   // Lối ra duy nhất là xóa hẳn (xóa không phải ghi đè: không có gì giả làm dữ liệu cũ), sau khi đã hỏi lại.
-  if (store.unreadable.length > 0) {
+  // Riêng `contact` và `drafts` không khóa cả màn: chúng có lối ra riêng trong Soạn hồ sơ (xem lockedBy).
+  if (lockedBy(store.unreadable)) {
     return (
       <main className="page jobs">
         <Header title="Tìm việc" onBack={onBack} />

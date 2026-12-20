@@ -285,6 +285,34 @@ export async function saveDraft(userId: string, draft: Draft): Promise<JobStore>
   return copy(state.store);
 }
 
+/**
+ * Lối ra khi ô `contact` hay `drafts` (mục lục) không đọc được: XÓA đúng ô đó, theo version đã biết, sau khi người dùng đã
+ * xác nhận. Không phải ghi đè: không có gì giả làm dữ liệu cũ, và máy khác đã ghi tiếp thì server từ chối (`stale`).
+ * Chỉ hai ô này, vì CV, hồ sơ, AI... có lối ra riêng (khóa cả màn, xóa hết). Xóa mục lục thì các ô `draft:<id>` cũ không còn
+ * cách với tới (id nằm trong mục lục); chúng vẫn chiếm chỗ cho tới khi "Xóa dữ liệu Tìm việc".
+ */
+export async function discardUnreadable(userId: string, name: "contact" | "drafts"): Promise<JobStore> {
+  const key = await getKey();
+  const state = await stateOf(userId, key);
+  if ((name !== "contact" && name !== "drafts") || !state.unreadable.includes(name)) throw userError("Chỉ xóa được ô đang không đọc được.");
+  if (needsReload.get(userId)?.has(name)) throw userError("Dữ liệu đã đổi ở máy khác. Hãy tải lại rồi thử lại nhé.");
+  const version = state.versions[name];
+  if (version !== undefined) {
+    try {
+      await api("DELETE", `/jobs/slots/${await jobSlot(key, name)}`, { version });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "stale") throw await staleError(userId, key, state, name);
+      throw failed(error, "Không xóa được. Kiểm tra mạng rồi thử lại.");
+    }
+  }
+  delete state.versions[name];
+  delete state.highest[name];
+  state.unreadable = state.unreadable.filter((n) => n !== name);
+  state.store.unreadable = state.store.unreadable.filter((n) => n !== name);
+  delete state.store.data[name];
+  return copy(state.store);
+}
+
 /** Chỉ bỏ mục khỏi mục lục (cho bản mà server không còn ô). Không đụng ô bản soạn. */
 export async function forgetDraft(userId: string, id: string): Promise<JobStore> {
   const key = await getKey();
