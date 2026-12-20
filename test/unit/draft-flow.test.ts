@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
-  adState, addHypothesis, createFromAd, draftStep, LANG_LABEL, newDraft, setHypothesis, setLang, setStory, withReading,
+  adState, addCvEntry, addCvItem, addHypothesis, clearWriting, createFromAd, draftStep, removeCvEntry, removeCvItem, saveable, setCvDate, LANG_LABEL, newDraft, setHypothesis, setLang, setStory, withReading,
 } from "../../src/client/draftFlow";
-import { MAX_HYPOTHESES, parseDraft, type Draft } from "../../src/jobs/draft";
+import { MAX_EXPERIENCE, MAX_HYPOTHESES, MAX_ITEMS, parseDraft, type Draft } from "../../src/jobs/draft";
 import { SKIPPED } from "../../src/jobs/prompts";
 import { type Lang, WRITING } from "../../src/jobs/writing";
 import { sampleCv, sampleDraft, sampleLetter } from "./jobs/sample";
@@ -254,5 +254,66 @@ describe("createFromAd (I3: không để bản mồ côi)", () => {
     const pending = { id: null as string | null };
     const save = async () => { throw new Error("không được gọi"); };
     await expect(createFromAd(pending, "tin", "", 1, async () => null, save)).rejects.toMatchObject({ message: "AI trả lời chưa đúng khuôn, bấm Thử lại." });
+  });
+});
+
+// I4: tiêu đề, nơi, ngày của một mục CV và thêm/xóa mục. Trước đây AI ghi sai chức danh hay ngày thì người dùng không sửa
+// được (chỉ còn bỏ cả bản), và CV tự viết không có cách thêm mục nào.
+describe("sửa mục CV (I4)", () => {
+  const withCv = () => full({ cv: sampleCv(), reviewedAt: 5 });
+  const ok = (d: Draft) => parseDraft(JSON.parse(JSON.stringify(d))) !== null;
+  test("setCvDate: tháng hợp lệ đổi được, nguồn thành user, phải xem lại; hỏng thì giữ nguyên", () => {
+    const d = withCv();
+    const e = setCvDate(d, "experience", 0, "from", "2019-04", 9);
+    expect(e.cv!.experience[0]).toMatchObject({ from: "2019-04", source: { from: "user" } });
+    expect(e.reviewedAt).toBeNull();
+    expect(ok(e)).toBe(true);
+    expect(setCvDate(d, "experience", 0, "to", "now").cv!.experience[0]!.to).toBe("now");
+    for (const bad of ["2019-13", "2019-4", "abc", "", "2019-04-01", "now"]) expect(setCvDate(d, "experience", 0, "from", bad)).toBe(d); // "now" chỉ cho `to`
+    expect(setCvDate(d, "experience", 0, "to", "1900-01")).toBe(d); // kết thúc trước lúc bắt đầu
+    expect(setCvDate(d, "experience", 9, "from", "2019-04")).toBe(d);
+  });
+  test("editCvField sửa được title, org, place của mục; đổi title thành rỗng thì bản không lưu được (saveable chặn)", () => {
+    let d = editCvField(withCv(), "experience.0.title", "Lead Developer");
+    d = editCvField(d, "experience.0.place", "Wien");
+    expect(d.cv!.experience[0]).toMatchObject({ title: "Lead Developer", place: "Wien", source: { from: "user" } });
+    const empty = editCvField(d, "experience.0.title", "  ");
+    expect(saveable(d)).toBe(true);
+    expect(saveable(empty)).toBe(false);
+  });
+  test("addCvEntry và removeCvEntry: thêm mục trống do bạn viết, tôn trọng trần, bản mới không lưu được tới khi điền chức danh", () => {
+    let d = full({ cv: blankCv(), reviewedAt: 5 });
+    d = addCvEntry(d, "experience", Date.UTC(2024, 4, 1));
+    expect(d.cv!.experience).toHaveLength(1);
+    expect(d.cv!.experience[0]).toMatchObject({ from: "2024-05", to: "now", title: "", source: { from: "user" } });
+    expect(d.reviewedAt).toBeNull();
+    expect(saveable(d)).toBe(false);
+    d = editCvField(d, "experience.0.title", "Entwickler");
+    expect(saveable(d)).toBe(true);
+    let full10 = d;
+    for (let i = 0; i < 20; i++) full10 = addCvEntry(full10, "experience");
+    expect(full10.cv!.experience).toHaveLength(MAX_EXPERIENCE);
+    const gone = removeCvEntry(d, "experience", 0);
+    expect(gone.cv!.experience).toEqual([]);
+    expect(removeCvEntry(d, "experience", 5)).toBe(d);
+    expect(addCvEntry(full({ cv: null }), "experience")).toBeTruthy(); // không có CV: không đổi gì
+  });
+  test("addCvItem và removeCvItem: tối đa MAX_ITEMS ý mỗi mục", () => {
+    let d = withCv();
+    const before = d.cv!.experience[0]!.items.length;
+    for (let i = 0; i < 10; i++) d = addCvItem(d, "experience", 0);
+    expect(d.cv!.experience[0]!.items).toHaveLength(MAX_ITEMS);
+    expect(d.cv!.experience[0]!.items.at(-1)).toEqual({ text: "", source: { from: "user" } });
+    expect(ok(d)).toBe(true);
+    const r = removeCvItem(d, "experience", 0, 0);
+    expect(r.cv!.experience[0]!.items).toHaveLength(MAX_ITEMS - 1);
+    expect(before).toBeLessThanOrEqual(MAX_ITEMS);
+    expect(removeCvItem(d, "experience", 0, 9)).toBe(d);
+  });
+  test("clearWriting(cv) bỏ CV mà giữ thư: nút Viết lại CV dựa vào đây", () => {
+    const d = clearWriting(full({ cv: sampleCv(), letter: sampleLetter() }), "cv", 3);
+    expect(d.cv).toBeNull();
+    expect(d.letter).not.toBeNull();
+    expect(draftStep(d, QA)).toBe("write");
   });
 });

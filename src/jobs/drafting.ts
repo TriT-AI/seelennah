@@ -180,6 +180,8 @@ export function exportBlockers(draft: Draft, contact: Contact | undefined, input
     out.push("Chưa có CV. Hãy viết CV trước.");
   } else {
     const shown = printedCv(draft.cv);
+    const texts = [shown.headline?.text, ...shown.skills.map((x) => x.text), ...[...shown.experience, ...shown.education].flatMap((e) => e.items.map((x) => x.text))];
+    if (texts.some((t) => t !== undefined && t.trim() === "")) out.push("Có chỗ trong CV còn trống. Hãy viết nốt hoặc xóa chỗ đó.");
     const cv = checkedCv(shown, live);
     for (const issue of cvIssues(shown, live)) {
       if (isBlocking(issue, sourceOf(issue.field, null, cv) ?? { from: "ai" })) out.push(blockMessage(issue, issue.field));

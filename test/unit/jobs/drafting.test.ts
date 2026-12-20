@@ -195,6 +195,15 @@ describe("exportBlockers", () => {
     expect(exportBlockers(e, sampleContact(), input(), "letter")).toEqual([]);
     expect(exportBlockers(e, sampleContact(), input(), "cv").some((b) => b.includes("40"))).toBe(true);
   });
+  test("I4: ý trong CV (hay dòng giới thiệu, kỹ năng) còn trống: chặn xuất CV, không chặn thư", () => {
+    const e = reviewed();
+    e.cv!.experience[0]!.items.push({ text: "  ", source: { from: "user" } });
+    expect(exportBlockers(e, sampleContact(), input(), "cv").some((b) => b.includes("CV còn trống"))).toBe(true);
+    expect(exportBlockers(e, sampleContact(), input(), "letter")).toEqual([]);
+    const f = reviewed();
+    f.cv!.headline = { text: "", source: { from: "user" } };
+    expect(exportBlockers(f, sampleContact(), input(), "cv").some((b) => b.includes("CV còn trống"))).toBe(true);
+  });
   test("thiếu họ tên hoặc chưa có liên hệ: chặn", () => {
     expect(exportBlockers(reviewed(), { ...sampleContact(), name: "  " }, input(), "letter").length).toBeGreaterThan(0);
     expect(exportBlockers(reviewed(), undefined, input(), "cv").length).toBeGreaterThan(0);

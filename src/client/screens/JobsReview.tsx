@@ -7,7 +7,10 @@ import type { LeanProfile } from "../../jobs/profile";
 import { isBlocking } from "../../jobs/truth";
 import type { WriteInput } from "../../jobs/writePrompts";
 import { askAi } from "../ai";
-import { editCvField, editParagraph, LANG_LABEL, markReviewed, RULE_TEXT, segments, setLang, setRole, SOURCE_LABEL } from "../draftFlow";
+import {
+  addCvEntry, addCvItem, clearWriting, editCvField, editParagraph, LANG_LABEL, markReviewed, removeCvEntry, removeCvItem, RULE_TEXT, saveable,
+  segments, setCvDate, setLang, setRole, SOURCE_LABEL,
+} from "../draftFlow";
 import { isLang, type Lang } from "../../jobs/writing";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
@@ -54,6 +57,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
   const [work, setWork] = useState(draft); // bản đang sửa; chỉ lưu khi bấm nút lưu
   const [preview, setPreview] = useState<{ warmth: Warmth; letter: Letter } | null>(null);
   const [lang, setLangChoice] = useState<Lang>(draft.lang);
+  const [redo, setRedo] = useState(false); // đang hỏi lại trước khi bỏ CV để viết lại
   const ask: Ask = (messages) => askAi(ai, messages);
   const input = (d: Draft): WriteInput => ({ cv, qa, profile, draft: d });
   const letter = work.letter && checkedLetter(work.letter, input(work));
@@ -76,7 +80,10 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
   // Đổi ngôn ngữ thì thư và CV đã viết bị bỏ (giữ lại là xuất ra file sai ngôn ngữ), và phải viết lại.
   const rewriteIn = () => jobs.run(() => jobs.saveDraft(setLang(draft, lang)));
 
-  const saveAndFinish = () => jobs.run(() => jobs.saveDraft(markReviewed(work)));
+  const canSave = saveable(work);
+  const saveAndFinish = () => { if (canSave) void jobs.run(() => jobs.saveDraft(markReviewed(work))); };
+  // Bỏ CV (giữ thư) để AI viết lại: dùng khi CV sai nhiều quá, sửa tay không đáng. Chỗ đã sửa chưa lưu cũng bỏ.
+  const rewriteCv = () => jobs.run(() => jobs.saveDraft(clearWriting(draft, "cv")));
 
   const cvText = (field: string, label: string, value: string, source: Source) => (
     <label key={field}>
@@ -88,7 +95,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
   const sourceOfCv = (field: string): Source | null => (body ? findCv(body, field) : null);
 
   return (
-    <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void saveAndFinish(); }}>
+    <form className="page jobs" onSubmit={(e) => { e.preventDefault(); saveAndFinish(); }}>
       <Header title="Xem lại" onBack={onBack} />
       <div className="stack">
         <p className="hint">Chữ được tô vàng bị app đánh dấu. Sửa tay thì chỗ đó thành chữ của bạn và bạn chịu trách nhiệm về nó.</p>
@@ -145,18 +152,69 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
             {work.cv.headline && cvText("headline", "Dòng giới thiệu", work.cv.headline.text, body.headline!.source)}
             {(["experience", "education"] as const).map((section) => (
               <div key={section} className="stack">
-                {work.cv![section].length > 0 && <h3>{section === "experience" ? "Kinh nghiệm" : "Học vấn"}</h3>}
-                {work.cv![section].map((entry, i) => (
-                  <div key={i} className="stack">
-                    <p className="jobs__text"><strong>{entry.title}</strong>{entry.org ? `, ${entry.org}` : ""} ({entry.from} đến {entry.to})</p>
-                    {entry.items.map((item, j) => cvText(`${section}.${i}.items.${j}`, `Ý ${j + 1}`, item.text, body[section][i]!.items[j]!.source))}
-                  </div>
-                ))}
+                <h3>{section === "experience" ? "Kinh nghiệm" : "Học vấn"}</h3>
+                {work.cv![section].map((entry, i) => {
+                  const at = `${section}.${i}`;
+                  const shown = body[section][i]!;
+                  return (
+                    <div key={i} className="card stack" aria-label={`${section === "experience" ? "Kinh nghiệm" : "Học vấn"} ${i + 1}`}>
+                      <label>
+                        Chức danh hoặc bằng cấp
+                        <input value={entry.title} maxLength={100} onChange={(e) => setWork(editCvField(work, `${at}.title`, e.target.value))} />
+                        {entry.title.trim() === "" && <span className="error" role="alert">Điền chức danh hoặc bằng cấp.</span>}
+                      </label>
+                      <label>
+                        Nơi làm hoặc trường
+                        <input value={entry.org} maxLength={100} onChange={(e) => setWork(editCvField(work, `${at}.org`, e.target.value))} />
+                      </label>
+                      <label>
+                        Thành phố
+                        <input value={entry.place} maxLength={60} onChange={(e) => setWork(editCvField(work, `${at}.place`, e.target.value))} />
+                      </label>
+                      <label>
+                        Từ tháng
+                        <input type="month" value={entry.from} onChange={(e) => setWork(setCvDate(work, section, i, "from", e.target.value))} />
+                      </label>
+                      <label>
+                        Đến tháng
+                        <input type="month" value={entry.to === "now" ? "" : entry.to} disabled={entry.to === "now"} onChange={(e) => setWork(setCvDate(work, section, i, "to", e.target.value))} />
+                      </label>
+                      <label className="jobs__chip">
+                        <input type="checkbox" checked={entry.to === "now"} onChange={(e) => setWork(setCvDate(work, section, i, "to", e.target.checked ? "now" : entry.from))} />
+                        Đến nay
+                      </label>
+                      <SourceNote source={shown.source} />
+                      {entry.items.map((item, j) => (
+                        <div key={j} className="stack">
+                          {cvText(`${at}.items.${j}`, `Ý ${j + 1}`, item.text, shown.items[j]!.source)}
+                          <button type="button" className="plain" onClick={() => setWork(removeCvItem(work, section, i, j))}>Xóa ý {j + 1}</button>
+                        </div>
+                      ))}
+                      <div className="actions">
+                        <button type="button" className="secondary" onClick={() => setWork(addCvItem(work, section, i))}>Thêm ý</button>
+                        <button type="button" className="plain" onClick={() => setWork(removeCvEntry(work, section, i))}>Xóa mục này</button>
+                      </div>
+                    </div>
+                  );
+                })}
+                <button type="button" className="secondary" onClick={() => setWork(addCvEntry(work, section))}>
+                  {section === "experience" ? "Thêm kinh nghiệm" : "Thêm học vấn"}
+                </button>
               </div>
             ))}
             {work.cv.skills.length > 0 && <h3>Kỹ năng</h3>}
             {work.cv.skills.map((s, i) => cvText(`skills.${i}.text`, s.label, s.text, body.skills[i]!.source))}
             <Problems issues={cIssues} source={sourceOfCv} />
+            {!redo && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => setRedo(true)}>Viết lại CV</button>}
+            {redo && (
+              <div className="card stack" role="group" aria-label="Xác nhận viết lại CV">
+                <p className="hint">CV hiện có bị bỏ (kể cả chỗ bạn đã sửa, đã lưu hay chưa). Thư giữ nguyên. AI viết lại CV từ CV gốc của bạn.</p>
+                <div className="actions">
+                  <button type="button" disabled={jobs.busy} onClick={() => void rewriteCv()}>Bỏ CV và viết lại</button>
+                  <button type="button" className="plain" onClick={() => setRedo(false)}>Không</button>
+                </div>
+              </div>
+            )}
           </section>
         )}
 
@@ -175,7 +233,8 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack }: Props) 
           )}
         </section>
         <JobsProblem jobs={jobs} />
-        <button type="submit" disabled={jobs.busy || preview !== null}>Đã xem xong, lưu</button>
+        <button type="submit" disabled={jobs.busy || preview !== null || !canSave}>Đã xem xong, lưu</button>
+        {!canSave && <p className="error" role="alert">Còn chỗ chưa hợp lệ trong CV (chức danh trống hay ngày sai), nên chưa lưu được.</p>}
         {preview && <p className="hint">Dùng hoặc bỏ bản xem trước trước khi lưu.</p>}
         {dirty && <p className="hint">Bạn có chỗ sửa chưa lưu.</p>}
       </div>
