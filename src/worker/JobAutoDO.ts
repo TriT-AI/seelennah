@@ -61,7 +61,7 @@ export class JobAutoDO extends DurableObject<Bindings> {
     } catch (err) {
       warn("auto_alarm", err);
     }
-    // Đặt lại cho ngày kế (arm tự bỏ qua khi đã tắt hay tạm dừng). Báo thức mất thì cron tuần (Task 5) dựng lại.
+    // Đặt lại cho ngày kế (arm tự bỏ qua khi đã tắt hay tạm dừng). Báo thức mất thì cron tuần (`scheduled.ts`) dựng lại.
     try {
       await this.arm();
     } catch (err) {

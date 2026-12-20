@@ -135,7 +135,7 @@ export const jobsAuto = new Hono<AppEnv>()
       .bind(userId, sealed, cfg.version, body.boxPublicKey, ownHost, dailyCap, Date.now(), cfg.max).run();
     if (meta.changes === 0) return c.json({ error: "full" }, 409);
 
-    // Hàng đã ghi. Đặt báo thức hỏng thì vẫn coi là bật: cron tuần dựng lại báo thức bị mất (Task 5). Chỉ log `err.name`.
+    // Hàng đã ghi. Đặt báo thức hỏng thì vẫn coi là bật: cron tuần (`scheduled.ts`) dựng lại báo thức bị mất. Chỉ log `err.name`.
     try {
       await c.env.JOB_AUTO.getByName(userId).arm();
     } catch (err) {

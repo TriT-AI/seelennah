@@ -26,7 +26,7 @@
 		// Phiên bản JOBS_KEK hiện hành. Đổi KEK thì tăng số này và đặt KEK cũ vào secret JOBS_KEK_OLD.
 		"JOBS_KEK_VERSION": "1"
 	},
-	// Cron tuần (thứ Hai 04:00 UTC): dọn hộp "Việc mới" quá hạn, dựng lại báo thức bị mất (Task 5).
+	// Cron tuần (thứ Hai 04:00 UTC): dọn hộp "Việc mới" quá hạn, dựng lại báo thức bị mất (`src/worker/scheduled.ts`).
 	"triggers": {
 		"crons": ["0 4 * * 1"]
 	},
@@ -113,6 +113,15 @@
 			"namespace_id": "1004",
 			"simple": {
 				"limit": 5,
+				"period": 60
+			}
+		},
+		// Tìm tin TOÀN CỤC (mọi người cộng lại, khóa hằng "all"): chặn nhiều tài khoản cùng dồn vào một JobSourceDO.
+		{
+			"name": "SEARCH_GLOBAL_LIMIT",
+			"namespace_id": "1006",
+			"simple": {
+				"limit": 120,
 				"period": 60
 			}
 		},

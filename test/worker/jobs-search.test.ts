@@ -143,7 +143,7 @@ async function app413(user: User, raw: string) {
     method: "POST",
     headers: { Origin: "https://app.test", "Content-Type": "application/json", Cookie: user.cookie },
     body: raw,
-  }, { ...env, AUTH_LIMIT: unlimited, API_LIMIT: unlimited, AI_LIMIT: unlimited, SEARCH_LIMIT: unlimited } as never, createExecutionContext());
+  }, { ...env, AUTH_LIMIT: unlimited, API_LIMIT: unlimited, AI_LIMIT: unlimited, SEARCH_LIMIT: unlimited, SEARCH_GLOBAL_LIMIT: unlimited } as never, createExecutionContext());
 }
 
 // ---------- Hạn mức ----------

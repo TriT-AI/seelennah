@@ -63,3 +63,16 @@ export const autoLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!success) return c.json({ error: "slow_down" }, 429);
   await next();
 };
+
+/**
+ * Hạn mức tìm tin TOÀN CỤC (mọi người cộng lại), chạy SAU `searchLimit` và trước Durable Object. Hạn mức theo người chặn một tài khoản,
+ * nhưng nhiều tài khoản cộng lại vẫn dồn vào một `JobSourceDO` mà hạn mức 100.000 request/ngày dùng chung với chat. Khóa là hằng số
+ * "all": bộ đếm không bao giờ thấy ai tìm hay tìm gì. Chạy sau `searchLimit` để người đã bị chặn riêng không tiêu phần của cả nhóm.
+ * Đánh đổi (chấp nhận): ai đó mở nhiều tài khoản có thể làm cạn phần chung và khiến mọi người bị 429 một lúc; lúc ấy chỉ Tìm việc
+ * chậm lại, chat không bị ảnh hưởng.
+ */
+export const searchGlobalLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.SEARCH_GLOBAL_LIMIT.limit({ key: "all" });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};

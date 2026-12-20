@@ -19,7 +19,7 @@ export function request(method: string, path: string, opts: { user?: User; body?
       ...opts.headers,
     },
     ...(opts.body !== undefined && { body: JSON.stringify(opts.body) }),
-  }, { ...env, AUTH_LIMIT: unlimited, API_LIMIT: unlimited, AI_LIMIT: unlimited, SEARCH_LIMIT: unlimited, AUTO_LIMIT: unlimited, ...opts.env } as never, createExecutionContext());
+  }, { ...env, AUTH_LIMIT: unlimited, API_LIMIT: unlimited, AI_LIMIT: unlimited, SEARCH_LIMIT: unlimited, SEARCH_GLOBAL_LIMIT: unlimited, AUTO_LIMIT: unlimited, ...opts.env } as never, createExecutionContext());
 }
 
 export const b64 = (length: number) =>
