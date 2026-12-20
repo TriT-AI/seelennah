@@ -28,7 +28,8 @@ export const defang = (text: string) => text.replace(LOOKS_LIKE_OPEN, "\u2039").
 // Danh sách ĐEN không đủ (luôn sót một ký tự), nên bỏ theo LOẠI: điều khiển, định dạng (rộng 0, đổi hướng chữ, ký tự thẻ
 // U+E0000...), nửa cặp thay thế lẻ, vùng riêng, dấu phân đoạn dòng/đoạn, và mọi ký tự "Default_Ignorable" (bộ chọn biến thể,
 // bộ đệm Hangul U+115F, U+1160, U+3164, U+FFA0). Cộng ô braille trống U+2800 (không thuộc nhóm nào trên nhưng vô hình).
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+// MỘT định nghĩa cho cả bản soạn lẫn tin tìm được (ads.ts, scoring.ts import từ đây): hai bản sao từng lệch nhau ở U+2800.
+export const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 const ODD_SPACE = /[\p{Zs}]/gu;
 // Chữ số không phải ASCII (toàn chiều rộng, Ả Rập, toán học...) và chỉ số trên/dưới: đổi sang 0-9 bằng NFKC từng ký tự.
 const ODD_DIGIT = /[\p{Nd}\u00b2\u00b3\u00b9\u2070\u2074-\u2079\u2080-\u2089]/gu;

@@ -294,6 +294,7 @@ describe("ký tự vô hình theo thuộc tính Unicode (không theo danh sách 
     ["Hangul filler U+3164", "\u3164"],
     ["Hangul filler U+115F", "\u115F"],
     ["Hangul filler U+FFA0", "\uFFA0"],
+    ["ô braille trống U+2800 (Minor 8: trước đây chỉ frame.ts bỏ nó)", "\u2800"],
     ["vùng riêng U+E000", "\uE000"],
     ["vùng riêng U+F0000", "\u{F0000}"],
   ];
