@@ -31,7 +31,7 @@ const BOX_ID = /^[\w-]{16,32}$/;
  * và phiên bản KEK là số nguyên >= 1. Thiếu hay hỏng bất kỳ thứ nào thì tắt, không đoán giá trị thay thế (KEK hỏng mà vẫn
  * mã hóa thì bí mật của người dùng nằm dưới một khóa yếu).
  */
-function config(env: Bindings): { max: number; kek: Bytes; version: number } | null {
+export function autoConfig(env: Bindings): { max: number; kek: Bytes; version: number } | null {
   const count = (v: unknown) => (typeof v === "string" && /^\d{1,6}$/.test(v) ? Number(v) : 0);
   const max = count(env.JOBS_AUTO_MAX), version = count(env.JOBS_KEK_VERSION), kek = parseKek(env.JOBS_KEK);
   return max >= 1 && version >= 1 && kek ? { max, kek, version } : null;
@@ -98,7 +98,7 @@ export const jobsAuto = new Hono<AppEnv>()
 
   /** Không bao giờ trả token, URL, model hay hồ sơ: chỉ trạng thái. `last_error` do server đặt, luôn là mã cố định. */
   .get("/jobs/auto", async (c) => {
-    if (!config(c.env)) return c.json({ available: false });
+    if (!autoConfig(c.env)) return c.json({ available: false });
     const row = await c.env.DB.prepare("SELECT status, daily_cap, last_run_at, last_count, last_error FROM jobs_auto WHERE user_id = ?")
       .bind(c.get("userId")).first<{ status: "on" | "paused"; daily_cap: number; last_run_at: number | null; last_count: number; last_error: string | null }>();
     if (!row) return c.json({ available: true, enabled: false });
@@ -109,7 +109,7 @@ export const jobsAuto = new Hono<AppEnv>()
   })
 
   .put("/jobs/auto", async (c) => {
-    const cfg = config(c.env);
+    const cfg = autoConfig(c.env);
     if (!cfg) return c.json({ error: "auto_off" }, 503);
 
     const body = await readBody(c), userId = c.get("userId");

@@ -1,0 +1,265 @@
+import { type AutoSecrets, openAuto, parseKek, sealAuto, sealInbox } from "../crypto/autoBox";
+import { type Bytes, fromBase64Url, hkdf, randomBytes, toBase64Url, utf8 } from "../crypto/encoding";
+import { type JobAd, parseJobAd, type SourceName } from "../jobs/ads";
+import { inboxPayload } from "../jobs/inbox";
+import { type LeanProfile, parseLeanProfile } from "../jobs/profile";
+import { MAX_SCORED, parseScores, type Score, scoreMessages } from "../jobs/scoring";
+import { matchAds, queryChoices, type SearchQuery, type SourceStatus } from "../jobs/search";
+import { callAi as defaultCallAi } from "./ai";
+import { dayOf, nextRunAt } from "./autoSchedule";
+import { matches } from "./input";
+import { autoConfig } from "./jobsAuto";
+import { arbeitnow } from "./sources/arbeitnow";
+import type { Bindings } from "./types";
+
+/**
+ * Một lượt chạy hằng ngày của Tự động cho MỘT người (docs/protocol.md, mục "Tự động", "Chạy hằng ngày").
+ *
+ * Đây là nơi duy nhất server dùng bí mật của người dùng (token AI) và là nơi mỗi lỗi tốn TIỀN của họ (mỗi lượt gọi AI tính vào
+ * tài khoản AI của họ). Nên ba luật xuyên suốt:
+ *  1. Không bao giờ ném. `runAuto` bọc mọi thứ trong một try/catch ngoài cùng. Báo thức Durable Object tự thử lại khi `alarm()` ném,
+ *     mà mỗi lần thử lại là một lượt AI nữa. Lỗi thì ghi vào hàng (`fail_count`), mỗi ngày tối đa một lượt, ba lỗi thì tạm dừng.
+ *  2. Nhận phần ngày (`last_run_day`) bằng MỘT câu UPDATE TRƯỚC khi gọi AI. Báo thức bị gọi lại, hay DO bị đẩy ra giữa chừng rồi
+ *     chạy lại, thì lượt sau thấy ngày đã nhận và dừng. (Chấp nhận mất một ngày khi lượt đầu chết giữa chừng; không chấp nhận trả tiền hai lần.)
+ *  3. Mọi `catch` chỉ ghi `err.name`. Thông báo lỗi có thể chứa URL, token hay một phần câu trả lời của AI.
+ */
+
+const DAY = 86_400_000;
+const AD_MAX_AGE = 20 * 3_600_000; // đệm Arbeitnow cập nhật hằng giờ; 20 giờ để lượt ngày kế luôn lấy bản mới của chính ngày đó
+const MAX_PAIRS = 10; // cặp (chức danh x nơi) tối đa mỗi lượt
+const MAX_KEYS = 3; // khóa đệm tối đa mỗi lượt (mỗi khóa là một lần gọi Durable Object, và có thể một lần gọi nguồn)
+const SEEN_KEEP = 30 * DAY;
+const MAX_SEEN = 3000;
+const INBOX_KEEP = 30 * DAY;
+const MAX_INBOX = 200;
+const MAX_BOX = 3000; // ký tự; `sealInbox` không tự giới hạn cỡ, nên ở đây
+const PAUSE_AFTER = 3; // số ngày lỗi liên tiếp thì tạm dừng
+const TOKEN = /^[\x21-\x7E]{8,512}$/; // cùng luật với POST /api/ai và PUT /api/jobs/auto
+const MODEL = /^[\w.:\/-]{1,100}$/;
+
+export type SourceAds = { ads: JobAd[]; status: SourceStatus };
+export type RunDeps = {
+  env: Bindings;
+  now: number;
+  /** `ctx.storage.sql` của Durable Object của người này: nơi duy nhất giữ bảng `seen`. */
+  sql: SqlStorage;
+  callAi?: typeof defaultCallAi;
+  adsFor?: (source: SourceName, key: string, maxAgeMs: number) => Promise<SourceAds>;
+};
+export type RunOutcome = "done" | "skipped" | "paused" | "failed";
+
+type Row = { sealed: string; kek_version: number; box_public_key: string; own_host: string; daily_cap: number; status: string; fail_count: number };
+type Failure = { code: string; pause: boolean };
+
+/** Chỉ tên lỗi. Không bao giờ `err.message`, `String(err)` hay chính `err`. */
+const warn = (tag: string, err: unknown) => console.warn(tag, err instanceof Error ? err.name : "Error");
+
+/** Lý do là chữ AI viết. `parseScores` đã loại ký tự ẩn; ở đây loại thêm mọi dấu ngoặc nhọn (HTML hay giả thẻ), và cả lượt bị coi là sai khuôn. */
+const reasonsClean = (scores: Map<number, Score>) => [...scores.values()].every((s) => s.reasons.every((r) => !/[<>]/.test(r)));
+
+export async function runAuto(userId: string, deps: RunDeps): Promise<RunOutcome> {
+  const state = { claimed: false };
+  try {
+    return await run(userId, deps, state);
+  } catch (err) {
+    warn("auto_run", err);
+    // Lỗi bất ngờ SAU khi nhận phần ngày (có thể đã trả tiền AI): tính một lần lỗi để lỗi lặp lại sẽ tạm dừng chứ không đốt tiền mãi.
+    if (!state.claimed) return "failed";
+    try {
+      await deps.env.DB.prepare(
+        `UPDATE jobs_auto SET fail_count = fail_count + 1, last_error = 'internal', last_run_at = ?2,
+           status = CASE WHEN fail_count + 1 >= ?3 THEN 'paused' ELSE status END WHERE user_id = ?1`,
+      ).bind(userId, deps.now, PAUSE_AFTER).run();
+    } catch (inner) {
+      warn("auto_run_mark", inner);
+    }
+    return "failed";
+  }
+}
+
+async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): Promise<RunOutcome> {
+  const { env, now, sql } = deps;
+  const db = env.DB;
+  // Công tắc tắt (JOBS_AUTO_MAX = 0, thiếu KEK): dừng NGAY, chưa nhận phần ngày, chưa đụng hàng. Bật lại thì chạy tiếp được.
+  const cfg = autoConfig(env);
+  if (!cfg) return "skipped";
+
+  // (1) Hàng của CHÍNH người này (userId từ tên DO, không từ nơi nào khác).
+  const row = await db.prepare(
+    "SELECT sealed, kek_version, box_public_key, own_host, daily_cap, status, fail_count FROM jobs_auto WHERE user_id = ?",
+  ).bind(userId).first<Row>();
+  if (!row || row.status !== "on") return "skipped";
+
+  // (2) Nhận phần ngày TRƯỚC khi gọi AI. 0 hàng đổi nghĩa là hôm nay đã chạy (hay đang chạy ở một lượt khác).
+  const today = dayOf(now);
+  const claim = await db.prepare(
+    "UPDATE jobs_auto SET last_run_day = ?2 WHERE user_id = ?1 AND status = 'on' AND (last_run_day IS NULL OR last_run_day < ?2)",
+  ).bind(userId, today).run();
+  if (claim.meta.changes === 0) return "skipped";
+  state.claimed = true;
+  const next = nextRunAt(userId, now);
+
+  /** Tạm dừng ngay (không tăng fail_count): lỗi này không tự hết, thử lại mỗi ngày chỉ tốn thêm. */
+  const pause = async (code: string): Promise<RunOutcome> => {
+    await db.prepare("UPDATE jobs_auto SET status = 'paused', last_error = ?2, last_run_at = ?3, last_count = 0, next_run_at = ?4 WHERE user_id = ?1")
+      .bind(userId, code, now, next).run();
+    return "paused";
+  };
+
+  // (3) Mở `sealed` bằng KEK đúng phiên bản của hàng. Hàng cũ một đời cần JOBS_KEK_OLD; cũ hơn thì không mở được nữa (người dùng bật lại).
+  const kek = row.kek_version === cfg.version ? cfg.kek : row.kek_version === cfg.version - 1 ? parseKek(env.JOBS_KEK_OLD) : null;
+  if (!kek) return pause("kek");
+  let secrets: AutoSecrets;
+  try {
+    secrets = await openAuto(kek, userId, row.kek_version, row.sealed);
+  } catch (err) {
+    warn("auto_open", err);
+    return pause("kek");
+  }
+  // openAuto chỉ kiểm hình dạng ngoài: hồ sơ phải qua parseLeanProfile LẠI (trường lạ thì bỏ cả hồ sơ), token và model qua cùng luật lúc bật.
+  const profile = parseLeanProfile(secrets.profile);
+  if (!profile || !matches(secrets.aiToken, TOKEN) || !matches(secrets.model, MODEL)) return pause("bad_secret");
+  const secret = { aiUrl: secrets.aiUrl, aiToken: secrets.aiToken, model: secrets.model };
+
+  // Cũ một đời thì niêm phong lại bằng khóa hiện hành. So sánh-và-đổi theo `kek_version`: không đè lên một lần PUT vừa ghi bản mới.
+  if (row.kek_version !== cfg.version) {
+    const sealed = await sealAuto(cfg.kek, userId, cfg.version, { ...secret, profile });
+    await db.prepare("UPDATE jobs_auto SET sealed = ?3, kek_version = ?4 WHERE user_id = ?1 AND kek_version = ?2")
+      .bind(userId, row.kek_version, sealed, cfg.version).run();
+  }
+
+  // (4) Tin: khóa đệm của nguồn không tìm phía server. Lọc ở đây, không gửi truy vấn đi đâu.
+  const queries = pairsOf(profile);
+  let candidates: JobAd[] = [];
+  if (queries.length > 0) {
+    const adsFor = deps.adsFor ?? ((source, key, maxAge) => env.JOB_SOURCES.getByName("v1").adsFor(source, key, maxAge) as Promise<SourceAds>);
+    const keys = (await arbeitnow.keys(queries[0]!)).slice(0, MAX_KEYS);
+    const loaded: SourceAds[] = [];
+    for (const key of keys) loaded.push(await adsFor("arbeitnow", key, AD_MAX_AGE));
+    if (loaded.length === 0 || loaded.every((part) => part.status.state === "down")) {
+      // Nguồn sập là lỗi của nguồn, không phải của người dùng: không tăng fail_count.
+      await db.prepare("UPDATE jobs_auto SET last_error = 'source_down', last_run_at = ?2, last_count = 0, next_run_at = ?3 WHERE user_id = ?1")
+        .bind(userId, now, next).run();
+      return "failed";
+    }
+    candidates = filterAds(loaded.flatMap((part) => part.ads), queries);
+  }
+
+  // (5) Bỏ tin đã thấy.
+  sql.exec("CREATE TABLE IF NOT EXISTS seen (h TEXT PRIMARY KEY, at INTEGER NOT NULL)");
+  sql.exec("DELETE FROM seen WHERE at < ?", now - SEEN_KEEP);
+  const seenKey = await hmacKey(cfg.kek, userId);
+  const known = new Set([...sql.exec("SELECT h FROM seen")].map((r) => r.h as string));
+  const fresh: { ad: JobAd; h: string }[] = [];
+  for (const ad of candidates) {
+    const h = await seenHash(seenKey, ad.id);
+    if (!known.has(h)) fresh.push({ ad, h });
+    if (fresh.length >= row.daily_cap) break;
+  }
+
+  // (6) Chấm, mỗi MAX_SCORED tin một lượt AI của người dùng. Lời nhắn chỉ có hồ sơ gọn và tin (scoreMessages), không gì khác.
+  const send = deps.callAi ?? defaultCallAi;
+  const scored: { ad: JobAd; result: Score }[] = [];
+  const checked: string[] = [];
+  let failure: Failure | null = null;
+  for (let i = 0; i < fresh.length && !failure; i += MAX_SCORED) {
+    const batch = fresh.slice(i, i + MAX_SCORED);
+    let reply: Awaited<ReturnType<typeof defaultCallAi>>;
+    try {
+      reply = await send({ url: secret.aiUrl, token: secret.aiToken, model: secret.model, messages: scoreMessages(profile, batch.map((b) => b.ad)) }, row.own_host);
+    } catch (err) {
+      warn("auto_ai", err);
+      failure = { code: "ai_failed", pause: false };
+      break;
+    }
+    if ("error" in reply) {
+      failure = { code: reply.error, pause: reply.error === "ai_auth" || reply.error === "invalid_url" };
+      break;
+    }
+    const scores = parseScores(reply.text, batch.length);
+    if (!scores || !reasonsClean(scores)) {
+      failure = { code: "ai_bad_reply", pause: false };
+      break;
+    }
+    batch.forEach((entry, index) => {
+      const result = scores.get(index);
+      if (result) scored.push({ ad: entry.ad, result });
+    });
+    // Cả lượt đã được chấm một lần (kể cả tin AI bỏ sót): đánh dấu đã thấy để tin bị bỏ sót không chiếm chỗ và đốt tiền mãi mỗi ngày.
+    checked.push(...batch.map((b) => b.h));
+  }
+
+  // (7) Niêm phong từng tin có điểm. Hộp quá MAX_BOX thì bỏ. Mỗi hộp một id ngẫu nhiên (AAD gắn hộp với người và id).
+  const recipient = fromBase64Url(row.box_public_key);
+  const boxes: { id: string; sealed: string }[] = [];
+  for (const { ad, result } of scored) {
+    const id = toBase64Url(randomBytes(16));
+    const sealed = await sealInbox(recipient, userId, id, utf8(JSON.stringify(inboxPayload(ad, result))));
+    if (sealed.length <= MAX_BOX) boxes.push({ id, sealed });
+  }
+
+  // (8) Ghi MỘT lượt: hộp mới (chỉ khi người dùng vẫn còn bật, kẻo tắt giữa chừng mà hộp vẫn được ghi), dọn hộp cũ, trạng thái.
+  const failed = failure !== null;
+  const failCount = failure && !failure.pause ? row.fail_count + 1 : failure ? row.fail_count : 0;
+  const paused = failure !== null && (failure.pause || failCount >= PAUSE_AFTER);
+  const statements = [
+    ...boxes.map((box) =>
+      db.prepare("INSERT INTO jobs_inbox (user_id, id, sealed, created_at) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM jobs_auto WHERE user_id = ?1)")
+        .bind(userId, box.id, box.sealed, now)),
+    db.prepare("DELETE FROM jobs_inbox WHERE user_id = ?1 AND created_at < ?2").bind(userId, now - INBOX_KEEP),
+    db.prepare("DELETE FROM jobs_inbox WHERE user_id = ?1 AND id NOT IN (SELECT id FROM jobs_inbox WHERE user_id = ?1 ORDER BY created_at DESC, id LIMIT ?2)").bind(userId, MAX_INBOX),
+    db.prepare("UPDATE jobs_auto SET last_run_at = ?2, last_count = ?3, fail_count = ?4, last_error = ?5, status = ?6, next_run_at = ?7 WHERE user_id = ?1")
+      .bind(userId, now, boxes.length, failCount, failure?.code ?? null, paused ? "paused" : "on", next),
+  ];
+  await db.batch(statements);
+
+  // Đánh dấu đã thấy SAU khi hộp đã ghi: ghi hộp hỏng thì mai chấm lại (tốn một lượt), còn hơn mất tin vĩnh viễn.
+  for (const h of checked) sql.exec("INSERT OR REPLACE INTO seen (h, at) VALUES (?, ?)", h, now);
+  sql.exec("DELETE FROM seen WHERE h IN (SELECT h FROM seen ORDER BY at DESC, h LIMIT -1 OFFSET ?)", MAX_SEEN);
+
+  return paused ? "paused" : failed ? "failed" : "done";
+}
+
+/** Tối đa MAX_PAIRS cặp (chức danh x nơi) từ hồ sơ gọn. Hồ sơ từ xa: nơi không dùng, nên mỗi chức danh một lần. */
+function pairsOf(profile: LeanProfile): SearchQuery[] {
+  const { titles, regions, remoteOnly } = queryChoices(profile);
+  const out: SearchQuery[] = [];
+  const places = remoteOnly || regions.length === 0 ? [""] : regions;
+  for (const title of titles) {
+    for (const region of places) {
+      if (out.length < MAX_PAIRS) out.push({ title, region, remoteOnly });
+    }
+  }
+  return out;
+}
+
+/**
+ * Kiểm lại từng tin (nguồn, đệm hay RPC đều không đáng tin: tin có link `javascript:` hay host lạ bị bỏ), lọc theo từng cặp,
+ * gộp bỏ trùng, tin mới trước (ổn định).
+ */
+function filterAds(raw: unknown[], queries: SearchQuery[]): JobAd[] {
+  const valid = new Map<string, JobAd>();
+  for (const item of raw) {
+    const ad = parseJobAd(item);
+    if (ad && !valid.has(ad.id)) valid.set(ad.id, ad);
+  }
+  const list = [...valid.values()];
+  const picked = new Map<string, JobAd>();
+  for (const query of queries) for (const ad of matchAds(list, query)) if (!picked.has(ad.id)) picked.set(ad.id, ad);
+  return [...picked.values()]
+    .map((ad, index) => ({ ad, index }))
+    .sort((a, b) => (a.ad.posted === b.ad.posted ? a.index - b.index : a.ad.posted === "" ? 1 : b.ad.posted === "" ? -1 : a.ad.posted < b.ad.posted ? 1 : -1))
+    .map((entry) => entry.ad);
+}
+
+// ---------- bảng `seen` ----------
+
+/** Khóa HMAC riêng cho từng người, dẫn xuất từ KEK hiện hành: người khác (hay kẻ chỉ có storage DO) không đoán được băm của ai. */
+async function hmacKey(kek: Bytes, userId: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", await hkdf(kek, `seelennah/jobs-seen/v1:${userId}`, 32), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+
+/** HMAC-SHA256 của mã tin, cắt 8 byte (11 ký tự). Cắt ngắn có chủ ý: không đọc ngược được, và va chạm chỉ làm lỡ một tin. */
+async function seenHash(key: CryptoKey, adId: string): Promise<string> {
+  return toBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, utf8(adId))).slice(0, 8));
+}

@@ -270,6 +270,16 @@ Tính năng **tắt mặc định** (`JOBS_AUTO_MAX = "0"`): chủ dự án đo 
 7. Mỗi tin có điểm được niêm phong thành một hộp rồi ghi một lượt, kèm dọn hộp quá 30 ngày và giữ tối đa 200 hộp mới nhất mỗi người.
 8. Cập nhật trạng thái, đặt báo thức ngày kế.
 
+Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/JobAutoDO.ts`):
+
+- **Công tắc tắt.** `JOBS_AUTO_MAX = 0` hay thiếu `JOBS_KEK` giữa chừng: lượt chạy dừng ngay (chưa nhận phần ngày, chưa đụng hàng), nên bật lại thì chạy tiếp. Không tạm dừng hàng loạt người dùng vì một cấu hình sai của chủ dự án.
+- **Mã `last_error`** (luôn là một trong các mã này, không bao giờ là chữ từ AI hay nguồn): `kek` (không mở được `sealed`), `bad_secret` (mở được nhưng hồ sơ, token hay model không qua kiểm lại), `ai_auth`, `invalid_url` (URL AI trỏ vào host của app hay bị chặn), `ai_busy`, `ai_failed`, `ai_timeout`, `ai_too_big`, `ai_bad_reply` (sai khuôn), `source_down`, `internal` (lỗi bất ngờ). `ai_auth`, `invalid_url`, `kek`, `bad_secret` tạm dừng ngay; các lỗi AI còn lại và `internal` tạm dừng sau 3 ngày liên tiếp; `source_down` không tính.
+- **Trả lời AI sai khuôn** gồm cả lý do có dấu `<` hay `>` (HTML hay giả thẻ): cả lượt bị bỏ, không hộp nào được ghi, tính một lần lỗi.
+- **Lượt AI thứ hai lỗi** thì hộp của lượt đầu vẫn được ghi (đã trả tiền) và tính đúng một lần lỗi.
+- **`seen`** đánh dấu cả lượt tin đã chấm xong (kể cả tin AI bỏ sót, để một tin độc khiến AI bỏ sót không chiếm chỗ và đốt tiền mỗi ngày), và chỉ ghi SAU khi hộp đã ghi; khóa HMAC dẫn xuất từ KEK hiện hành.
+- **Ghi hộp** chỉ khi người dùng vẫn còn bật (`INSERT ... WHERE EXISTS` hàng `jobs_auto`): tắt giữa lúc đang chạy thì không hộp nào mồ côi.
+- Tin do nguồn trả (kể cả qua RPC) được kiểm lại bằng `parseJobAd` trước khi chấm: link `javascript:` hay host lạ bị bỏ.
+
 **Các trần.** Tối đa 30 tin chấm mỗi ngày mỗi người (`daily_cap`), nên tối đa 3 lượt AI (mỗi lượt 10 tin); tối đa 10 cặp truy vấn; hộp "Việc mới" tối đa 200 hàng mỗi người, giữ 30 ngày, mỗi hộp tối đa 3.000 ký tự; chạy chung một gói miễn phí nên tối đa 50 lần gọi mạng mỗi lần chạy. Cron tuần (`0 4 * * 1`) dọn hộp quá 30 ngày và dựng lại báo thức cho người bật mà báo thức đã mất, **không đọc `sealed`**.
 
 **Xoay khóa.** `JOBS_KEK_VERSION` là phiên bản hiện hành (mặc định `1`); `JOBS_KEK_OLD` là KEK của phiên bản ngay trước. Đổi KEK thì tăng `JOBS_KEK_VERSION`, đặt KEK cũ vào `JOBS_KEK_OLD`. Mỗi hàng được mở bằng khóa theo `kek_version` của nó và, ngay lần chạy kế, ghi lại bằng phiên bản hiện hành. Hàng cũ hơn một đời thì không mở được nữa: người dùng bật lại.
