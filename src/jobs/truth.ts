@@ -144,10 +144,15 @@ export function checkCvTruth(cv: CvBody, corpus: Corpus): Issue[] {
         const year = entry[edge].slice(0, 4);
         if (YEAR.test(year) && !have.has(year)) issues.push({ rule: "unknown_year", field: `${section}.${i}.${edge}`, position: 0, text: year });
       }
+      // Chức danh và thành phố cũng được in: "Teamleitung (12 Personen)" không được lọt. Nguồn là của cả mục.
+      for (const part of ["title", "place"] as const) issues.push(...numberIssues(`${section}.${i}.${part}`, entry[part], have));
       entry.items.forEach((item, j) => text(`${section}.${i}.items.${j}`, item.text, item.source));
     });
   }
-  cv.skills.forEach((skill, i) => text(`skills.${i}.text`, skill.text, skill.source));
+  cv.skills.forEach((skill, i) => {
+    text(`skills.${i}.text`, skill.text, skill.source);
+    issues.push(...numberIssues(`skills.${i}.label`, skill.label, have)); // nhãn cũng được in
+  });
   return issues;
 }
 

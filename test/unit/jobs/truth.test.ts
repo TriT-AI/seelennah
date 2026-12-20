@@ -113,6 +113,14 @@ describe("checkCvTruth", () => {
     expect(orgs(["pay GmbH", "AG"])).toEqual(["pay GmbH", "AG"]);
     expect(orgs(["TU Dresd", "x"])).toEqual(["TU Dresd", "x"]);
   });
+  test("Minor 2: số lạ trong chức danh, thành phố và nhãn kỹ năng (cũng được in) bị bắt, đúng field", () => {
+    const cv = sampleCv();
+    cv.experience[0]!.title = "Teamleitung (12 Personen)";
+    cv.experience[0]!.place = "Berlin 77";
+    cv.skills[0]!.label = "Top 99 Sprachen";
+    const issues = checkCvTruth(cv, corpus()).filter((i) => i.rule === "unknown_number");
+    expect(issues.map((i) => [i.field, i.text])).toEqual(expect.arrayContaining([["experience.0.title", "12"], ["experience.0.place", "77"], ["skills.0.label", "99"]]));
+  });
   test("năm của from không có trong CV là unknown_year; tháng thì không kiểm", () => {
     const cv = sampleCv();
     cv.experience[1]!.from = "2018-05"; // tháng khác CV: không sao

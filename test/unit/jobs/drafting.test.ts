@@ -204,6 +204,14 @@ describe("exportBlockers", () => {
     f.cv!.headline = { text: "", source: { from: "user" } };
     expect(exportBlockers(f, sampleContact(), input(), "cv").some((b) => b.includes("CV còn trống"))).toBe(true);
   });
+  test("Minor 2: chức danh có số lạ chặn xuất CV khi nguồn là AI, không chặn khi bạn tự viết", () => {
+    const e = reviewed();
+    e.cv!.experience[0]!.title = "Teamleitung (12 Personen)";
+    e.cv!.experience[0]!.source = { from: "ai" };
+    expect(exportBlockers(e, sampleContact(), input(), "cv").some((b) => b.includes("12"))).toBe(true);
+    e.cv!.experience[0]!.source = { from: "user" };
+    expect(exportBlockers(e, sampleContact(), input(), "cv").some((b) => b.includes("12"))).toBe(false);
+  });
   test("Minor 1: số giấu bằng dấu kết hợp hay khoanh tròn vẫn bị bắt (chữ được in là 12)", () => {
     for (const hidden of ["1\u03322", "1\u20e32", "\u246b"]) {
       const e = reviewed();
