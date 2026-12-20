@@ -3,24 +3,59 @@
 // Quy tắc cứng: KHÔNG import libsodium. Trong workerd, libsodium lỗi
 //   "WebAssembly.instantiate(): Wasm code generation disallowed by embedder".
 // Nên chỉ dùng crypto.subtle (HKDF, AES-GCM, X25519), những nguyên thủy chuẩn đã có sẵn trong Worker.
-// Không có thuật toán tự chế: chỉ ghép các nguyên thủy đó đúng khuôn ECIES/HPKE.
+// Không có thuật toán tự chế: chỉ ghép các nguyên thủy đó theo tinh thần ECIES (giống HPKE ở ý tưởng, nhưng không phải HPKE RFC 9180).
 // (test/worker/auto-box.test.ts đọc file này và fail nếu thấy chữ "sodium" trong import.)
 import { type Bytes, concat, fromBase64Url, fromUtf8, hkdf, randomBytes, toBase64Url, utf8 } from "./encoding";
 // Chỉ lấy kiểu (bị xóa lúc biên dịch), không kéo code của src/jobs vào src/crypto.
 import type { LeanProfile } from "../jobs/profile";
 
-export type AutoSecrets = { aiUrl: string; aiToken: string; model: string; profile: LeanProfile };
+/**
+ * Bí mật VÀ cấu hình của người bật Tự động, tất cả nằm trong `sealed` (được AES-GCM xác thực).
+ * `boxPublicKey`, `ownHost`, `dailyCap` cũng có cột dạng rõ ở D1 để hiển thị, nhưng cột đó KHÔNG xác thực:
+ * kẻ chỉ có quyền ghi D1 đổi `box_public_key` thành khóa của mình thì kết quả chấm đi về khóa đó. Nên lúc chạy
+ * chỉ tin bản trong `sealed`, và cột lệch với nó là dấu hiệu hàng bị sửa (xem autoRun).
+ */
+export type AutoSecrets = {
+  aiUrl: string; aiToken: string; model: string; profile: LeanProfile;
+  boxPublicKey: string; ownHost: string; dailyCap: number;
+};
 
 const NONCE = 12;
 const KEY = 32;
 const TAG = 16;
 const AUTO_TAG = "seelennah/jobs-auto/v1";
 export const INBOX_TAG = "seelennah/jobs-inbox/v1";
+/**
+ * Nội dung hộp được đệm tới đúng cỡ này trước khi mã hóa. Không đệm thì độ dài hộp rò độ dài `score` và `reasons`,
+ * và ai chỉ ĐỌC D1 (có sẵn `job_cache` công khai) thu hẹp được tin nào đã khớp. Mọi hộp dài đúng 2.108 byte = 2.811 ký tự (< trần 3.000).
+ */
+export const INBOX_PLAIN = 2048;
 
 /** AAD của `sealed`: gắn bản mã với đúng người và đúng phiên bản KEK. */
 const autoAad = (userId: string, version: number) => JSON.stringify([AUTO_TAG, userId, version]);
 /** AAD của hộp: gắn bản mã với đúng người và đúng id hộp. */
 export const inboxAad = (userId: string, id: string) => JSON.stringify([INBOX_TAG, userId, id]);
+
+/**
+ * Đệm ISO/IEC 7816-4: nội dung, `0x80`, rồi `0x00` cho đủ `INBOX_PLAIN`. Đây chỉ là cách định khuôn dữ liệu, không phải thuật toán mã hóa.
+ * Cần ít nhất 1 byte cho `0x80`, nên nội dung tối đa `INBOX_PLAIN - 1`. Quá cỡ thì ném, không cắt (cắt là mất tin âm thầm).
+ */
+export function padInbox(plain: Uint8Array): Bytes {
+  if (plain.length > INBOX_PLAIN - 1) throw new Error("payload_too_big");
+  const out = new Uint8Array(INBOX_PLAIN);
+  out.set(plain);
+  out[plain.length] = 0x80;
+  return out;
+}
+
+/** Ngược của `padInbox`. Nghiêm ngặt: sai cỡ hay sai dấu `0x80` là hộp hỏng, không đoán. */
+export function unpadInbox(padded: Uint8Array): Bytes {
+  if (padded.length !== INBOX_PLAIN) throw new Error("bad_padding");
+  let end = padded.length;
+  while (end > 0 && padded[end - 1] === 0) end--;
+  if (end === 0 || padded[end - 1] !== 0x80) throw new Error("bad_padding");
+  return padded.slice(0, end - 1);
+}
 
 const aesKey = (raw: Bytes, usage: "encrypt" | "decrypt") =>
   crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, [usage]);
@@ -75,12 +110,19 @@ export async function openAuto(kek: Bytes, userId: string, version: number, seal
   checkKek(kek);
   checkVersion(version);
   const plain = await gcmOpen(await autoKey(kek, userId, version), fromBase64Url(sealed), autoAad(userId, version));
-  const value = JSON.parse(fromUtf8(plain)) as Record<string, unknown> | null;
-  // Chỉ kiểm hình dạng ngoài; hồ sơ gọn được kiểm kỹ bằng parseLeanProfile ở nơi dùng (autoRun).
+  let value: Record<string, unknown> | null;
+  try {
+    value = JSON.parse(fromUtf8(plain)) as Record<string, unknown> | null;
+  } catch {
+    // Thông báo của JSON.parse chép đầu chuỗi đã giải mã (có thể là token) vào lỗi; ném lỗi cố định thay vào.
+    throw new Error("bad_shape");
+  }
+  // Chỉ kiểm hình dạng ngoài; hồ sơ gọn và các giá trị cấu hình được kiểm kỹ ở nơi dùng (autoRun).
   if (
     typeof value !== "object" || value === null ||
     typeof value.aiUrl !== "string" || typeof value.aiToken !== "string" || typeof value.model !== "string" ||
-    typeof value.profile !== "object" || value.profile === null
+    typeof value.profile !== "object" || value.profile === null ||
+    typeof value.boxPublicKey !== "string" || typeof value.ownHost !== "string" || typeof value.dailyCap !== "number"
   ) throw new Error("bad_shape");
   return value as unknown as AutoSecrets;
 }
@@ -90,17 +132,21 @@ export async function openAuto(kek: Bytes, userId: string, version: number, seal
 /** Server chỉ cần khóa CÔNG KHAI để niêm phong, nên ghi được hộp mà không đọc lại được. */
 export async function sealInbox(recipientPublic: Bytes, userId: string, id: string, plain: Uint8Array): Promise<string> {
   if (recipientPublic.length !== KEY) throw new Error("bad_public_key");
+  const padded = padInbox(plain); // quá cỡ thì ném TRƯỚC khi tốn công ECDH
   const recipient = await crypto.subtle.importKey("raw", recipientPublic, { name: "X25519" }, false, []);
-  // Cặp khóa tạm mới cho mỗi hộp; khóa bí mật tạm bị bỏ ngay khi hàm xong (không xuất ra, không cất).
-  const eph = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
+  // Cặp khóa tạm mới cho mỗi hộp; khóa bí mật tạm bị bỏ ngay khi hàm xong. `extractable: false` để nó không xuất ra được
+  // (khóa CÔNG KHAI luôn xuất được bất kể cờ này, nên vẫn lấy `ephPub` ở dưới).
+  const eph = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
   const ephPub = new Uint8Array((await crypto.subtle.exportKey("raw", eph.publicKey)) as ArrayBuffer) as Bytes;
   // Tên trường ở runtime là `public`; kiểu của workers-types gọi nó `$public` (tránh từ khóa), nên ép kiểu để cả hai cấu hình tsc đều nhận.
   const params = { name: "X25519", public: recipient } as never;
   const shared = new Uint8Array(await crypto.subtle.deriveBits(params, eph.privateKey, KEY * 8)) as Bytes;
-  // Điểm bậc thấp (toàn 0, phần tử đơn vị...) cho bí mật chung toàn 0, nên ai cũng đoán được khóa. Từ chối.
+  // Điểm bậc thấp (u = 0 là điểm bậc 2, u = 1 bậc 4, hai điểm bậc 8, và các cách viết không chuẩn p-1, p, p+1) cho bí mật chung toàn 0,
+  // nên ai cũng đoán được khóa. Nền tảng (Node, workerd) thường tự ném ở `deriveBits` trước dòng này; giữ dòng này làm lớp phòng thủ thứ hai
+  // phòng nền tảng khác không ném. Từ chối.
   if (shared.every((b) => b === 0)) throw new Error("low_order_point");
   const key = await inboxKey(shared, ephPub, recipientPublic);
-  return toBase64Url(concat(ephPub, await gcmSeal(key, plain, inboxAad(userId, id))));
+  return toBase64Url(concat(ephPub, await gcmSeal(key, padded, inboxAad(userId, id))));
 }
 
 // --- KEK ---

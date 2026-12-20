@@ -1,7 +1,7 @@
 import sodium from "libsodium-wrappers";
 import { expect, test } from "vitest";
 import { type AutoSecrets, parseKek, sealAuto, sealInbox, openAuto } from "../../../src/crypto/autoBox";
-import { concat, randomBytes, toBase64Url, utf8 } from "../../../src/crypto/encoding";
+import { concat, fromBase64Url, randomBytes, toBase64Url, utf8 } from "../../../src/crypto/encoding";
 import { jobBoxKeys, openInbox } from "../../../src/crypto/jobsInbox";
 import { newJobKey } from "../../../src/crypto/jobs";
 
@@ -15,6 +15,7 @@ const secrets: AutoSecrets = {
     titles: ["Entwickler"], skills: ["TypeScript"], regions: ["Berlin"], languages: { de: "B2", en: "C1" },
     seniority: "mid", contract: ["vollzeit"], remote: "hybrid", workAuth: "yes",
   },
+  boxPublicKey: toBase64Url(randomBytes(32)), ownHost: "app.test", dailyCap: 10,
 };
 
 const flip = (box: string, at: number) => box.slice(0, at) + (box[at] === "A" ? "B" : "A") + box.slice(at + 1);
@@ -40,6 +41,47 @@ test("sai userId, sai version, sai KEK, sửa một byte: đều không mở đ�
   await expect(openAuto(kek, "an", 1, flip(box, 2))).rejects.toThrow(); // nonce
   await expect(openAuto(kek, "an", 1, box.slice(0, -4))).rejects.toThrow();
   await expect(openAuto(kek, "an", 1, "")).rejects.toThrow();
+});
+
+// Đáp án biết trước: dựng và mở `sealed` bằng WebCrypto thuần, chuỗi info và AAD viết thẳng trong test theo docs/protocol.md
+// (không gọi autoKey/autoAad của ta). Bỏ AAD hay đổi chuỗi info ở autoBox.ts thì hai test này hỏng; trước đây các test
+// "sai userId/version" vẫn xanh vì khóa HKDF đã gắn userId và version, che mất việc AAD biến mất.
+const handKey = async (userId: string, version: number, usage: "encrypt" | "decrypt") =>
+  crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: utf8(`seelennah/jobs-auto/v1:${userId}:${version}`) },
+    await crypto.subtle.importKey("raw", kek, "HKDF", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, [usage],
+  );
+const handAad = (userId: string, version: number) => utf8(JSON.stringify(["seelennah/jobs-auto/v1", userId, version]));
+
+test("sealAuto mở được bằng WebCrypto dựng tay đúng theo protocol.md (info, salt rỗng, AAD)", async () => {
+  const bytes = fromBase64Url(await sealAuto(kek, "an", 1, secrets));
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: handAad("an", 1) }, await handKey("an", 1, "decrypt"), bytes.slice(12),
+  );
+  expect(JSON.parse(new TextDecoder().decode(plain))).toEqual(secrets);
+  // Thiếu AAD thì không mở được: AAD thật sự có trong bản mã.
+  await expect(crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, await handKey("an", 1, "decrypt"), bytes.slice(12))).rejects.toThrow();
+});
+
+test("openAuto mở được sealed dựng tay theo protocol.md; lỗi nội dung không chép chữ đã giải mã (token) vào thông báo", async () => {
+  const handSeal = async (text: string) => {
+    const nonce = randomBytes(12);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: handAad("an", 1) }, await handKey("an", 1, "encrypt"), utf8(text)));
+    return toBase64Url(concat(nonce, ct));
+  };
+  expect(await openAuto(kek, "an", 1, await handSeal(JSON.stringify(secrets)))).toEqual(secrets);
+  // Bản mã hợp lệ nhưng nội dung không phải JSON, mà bắt đầu bằng token: JSON.parse của V8 sẽ chép đầu chuỗi vào thông báo lỗi.
+  const error = await openAuto(kek, "an", 1, await handSeal(`${secrets.aiToken} không phải JSON`)).catch((e: Error) => e);
+  expect((error as Error).message).toBe("bad_shape");
+  expect((error as Error).message).not.toContain(secrets.aiToken.slice(0, 8));
+});
+
+test("openAuto từ chối thiếu hay sai kiểu boxPublicKey, ownHost, dailyCap", async () => {
+  for (const key of ["boxPublicKey", "ownHost", "dailyCap"] as const) {
+    const { [key]: _gone, ...rest } = secrets;
+    await expect(openAuto(kek, "an", 1, await sealAuto(kek, "an", 1, rest as unknown as AutoSecrets))).rejects.toThrow("bad_shape");
+  }
+  await expect(openAuto(kek, "an", 1, await sealAuto(kek, "an", 1, { ...secrets, dailyCap: "10" } as unknown as AutoSecrets))).rejects.toThrow("bad_shape");
 });
 
 test("hai lần sealAuto cùng đầu vào cho hai bản mã khác nhau (nonce ngẫu nhiên)", async () => {
@@ -99,11 +141,12 @@ test("mỗi hộp dùng một khóa tạm mới: hai hộp cùng nội dung khá
   expect(a.slice(0, 40)).not.toBe(b.slice(0, 40));
 });
 
-test("hộp dài ephPub(32)+nonce(12)+bản mã+tag(16)", async () => {
+test("hộp dài ephPub(32)+nonce(12)+nội dung đệm 2.048+tag(16) = 2.108 byte = 2.811 ký tự", async () => {
   const { publicKey } = await jobBoxKeys(newJobKey());
   const box = await sealInbox(publicKey, "an", "id-hop-0123456789", message);
   // base64url không đệm: ceil(n * 4 / 3)
-  expect(box.length).toBe(Math.ceil(((32 + 12 + message.length + 16) * 4) / 3));
+  expect(box.length).toBe(Math.ceil(((32 + 12 + 2048 + 16) * 4) / 3));
+  expect(box.length).toBe(2811);
 });
 
 test("khuôn chung giữa WebCrypto và libsodium: hộp dựng tay bằng WebCrypto, mở bằng crypto_scalarmult", async () => {
@@ -121,9 +164,13 @@ test("khuôn chung giữa WebCrypto và libsodium: hộp dựng tay bằng WebCr
     hk, { name: "AES-GCM", length: 256 }, false, ["encrypt"],
   );
   const nonce = randomBytes(12);
+  // Đệm ISO/IEC 7816-4 viết tay (không dùng padInbox): nội dung, 0x80, rồi 0x00 cho đủ 2.048 byte.
+  const padded = new Uint8Array(2048);
+  padded.set(message);
+  padded[message.length] = 0x80;
   const ct = new Uint8Array(await crypto.subtle.encrypt(
     { name: "AES-GCM", iv: nonce, additionalData: utf8(JSON.stringify(["seelennah/jobs-inbox/v1", "an", "id-hop-0123456789"])) },
-    aes, message,
+    aes, padded,
   ));
   const box = toBase64Url(concat(ephPub, nonce, ct));
   expect(await openInbox(secret, recipient, "an", "id-hop-0123456789", box)).toEqual(message);
@@ -136,8 +183,23 @@ test("sealInbox từ chối khóa công khai không phải 32 byte và điểm b
   await expect(sealInbox(randomBytes(33), "an", "id-hop-0123456789", message)).rejects.toThrow();
   await expect(sealInbox(new Uint8Array(0) as never, "an", "id-hop-0123456789", message)).rejects.toThrow();
   await expect(sealInbox(new Uint8Array(32) as never, "an", "id-hop-0123456789", message)).rejects.toThrow(); // toàn 0
-  const one = new Uint8Array(32); one[0] = 1; // điểm bậc 1 (phần tử đơn vị): bí mật chung luôn toàn 0
+  const one = new Uint8Array(32); one[0] = 1; // u = 1: điểm bậc 4. (u = 0 là điểm bậc 2. "Phần tử đơn vị" là điểm vô cực, không có tọa độ u.)
   await expect(sealInbox(one as never, "an", "id-hop-0123456789", message)).rejects.toThrow();
+});
+
+// Mọi điểm bậc thấp của đường cong 25519 (u little-endian), kể cả cách viết không chuẩn u + p. Lưu ý: Node và workerd tự ném ở `deriveBits`
+// TRƯỚC khi tới dòng kiểm toàn 0 trong sealInbox, nên test này chứng minh nền tảng + code của ta chặn đủ, chứ không riêng dòng kiểm đó
+// (dòng đó là lớp phòng thủ thứ hai nếu nền tảng khác không ném).
+const P = 2n ** 255n - 19n;
+const le = (n: bigint) => Uint8Array.from({ length: 32 }, (_, i) => Number((n >> BigInt(8 * i)) & 0xffn));
+const ORDER_8 = [
+  325606250916557431795983626356110631294008115727848805560023387167927233504n,
+  39382357235489614581723060781553021112529911719440698176882885853963445705823n,
+];
+test("sealInbox từ chối mọi điểm bậc thấp: 0 (bậc 2), 1 (bậc 4), hai điểm bậc 8, p-1, p, p+1 (cách viết không chuẩn)", async () => {
+  for (const u of [0n, 1n, ...ORDER_8, P - 1n, P, P + 1n]) {
+    await expect(sealInbox(le(u) as never, "an", "id-hop-0123456789", message), `u = ${u}`).rejects.toThrow();
+  }
 });
 
 // --- KEK ---
@@ -152,4 +214,20 @@ test("parseKek nhận đúng 32 byte base64url, từ chối còn lại", () => {
   expect(parseKek(good + "=")).toBeNull(); // có đệm
   expect(parseKek(good.slice(0, 42) + "+")).toBeNull(); // không phải base64url
   expect(parseKek(" " + good)).toBeNull();
+});
+
+// --- Đệm hộp "Việc mới": mọi hộp dài bằng nhau (kẻ chỉ ĐỌC D1 không đoán được tin nào đã khớp từ độ dài) ---
+
+test("hai nội dung dài khác nhau cho hai hộp dài BẰNG NHAU", async () => {
+  const { publicKey } = await jobBoxKeys(newJobKey());
+  const short = await sealInbox(publicKey, "an", "id-hop-0123456789", utf8(JSON.stringify({ score: 7, reasons: ["a"] })));
+  const long = await sealInbox(publicKey, "an", "id-hop-0123456789", utf8(JSON.stringify({ score: 100, reasons: ["x".repeat(200), "y".repeat(300)] })));
+  expect(short.length).toBe(long.length);
+  expect(short.length).toBeLessThanOrEqual(3000);
+});
+
+test("nội dung quá cỡ đệm bị từ chối khi niêm phong (không âm thầm cắt, không cho hộp dài hơn)", async () => {
+  const { publicKey } = await jobBoxKeys(newJobKey());
+  await expect(sealInbox(publicKey, "an", "id-hop-0123456789", new Uint8Array(2048))).rejects.toThrow();
+  await expect(sealInbox(publicKey, "an", "id-hop-0123456789", new Uint8Array(2047))).resolves.toBeTypeOf("string");
 });

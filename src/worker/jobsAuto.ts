@@ -18,7 +18,7 @@ import type { AppEnv, Bindings } from "./types";
  * Thứ tự là luật: đăng nhập, rồi hạn mức theo người dùng, rồi trần thân, rồi mới kiểm khuôn và chạm D1.
  */
 const MAX_BODY = 4 * 1024;
-const MAX_CAP = 30;
+export const MAX_CAP = 30;
 const MAX_INBOX = 200;
 const MAX_DELETE = 50;
 const KEYS = ["aiUrl", "aiToken", "model", "profile", "boxPublicKey", "dailyCap"];
@@ -60,7 +60,7 @@ ON CONFLICT (user_id) DO UPDATE SET
   next_run_at = excluded.next_run_at`;
 
 /** Khóa công khai đúng 32 byte, đúng cách viết duy nhất, và niêm phong thử được (từ chối điểm bậc thấp, nơi mọi người đoán được khóa hộp). */
-async function validBoxKey(value: unknown, userId: string): Promise<Bytes | null> {
+export async function validBoxKey(value: unknown, userId: string): Promise<Bytes | null> {
   if (!matches(value, PATTERN.key)) return null;
   const bytes = fromBase64Url(value);
   if (bytes.length !== 32 || toBase64Url(bytes) !== value) return null;
@@ -126,7 +126,11 @@ export const jobsAuto = new Hono<AppEnv>()
     if (!(await validBoxKey(body.boxPublicKey, userId))) return c.json({ error: "invalid" }, 400);
 
     // Niêm phong hồ sơ ĐÃ CHUẨN HÓA (không phải bản thô của máy gửi). Từ đây token và URL chỉ còn trong `sealed`.
-    const sealed = await sealAuto(cfg.kek, userId, cfg.version, { aiUrl, aiToken, model, profile });
+    // `boxPublicKey`, `ownHost`, `dailyCap` cũng vào đó (AES-GCM xác thực): các cột cùng tên ở D1 chỉ là bản sao dạng rõ, ai chỉ có quyền
+    // ghi D1 sửa chúng thì autoRun thấy lệch và tạm dừng (docs/protocol.md, "Vì sao boxPublicKey, ownHost, dailyCap nằm TRONG sealed").
+    const sealed = await sealAuto(cfg.kek, userId, cfg.version, {
+      aiUrl, aiToken, model, profile, boxPublicKey: body.boxPublicKey as string, ownHost, dailyCap,
+    });
     const { meta } = await c.env.DB.prepare(WRITE)
       .bind(userId, sealed, cfg.version, body.boxPublicKey, ownHost, dailyCap, Date.now(), cfg.max).run();
     if (meta.changes === 0) return c.json({ error: "full" }, 409);

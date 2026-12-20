@@ -16,14 +16,19 @@ const secrets: AutoSecrets = {
     titles: ["Entwickler"], skills: ["TypeScript"], regions: ["Berlin"], languages: { de: "B2" },
     seniority: "mid", contract: ["vollzeit"], remote: "yes", workAuth: "yes",
   },
+  boxPublicKey: toBase64Url(randomBytes(32)), ownHost: "app.test", dailyCap: 10,
 };
 
 test("autoBox.ts và encoding.ts (thứ nó import) không import libsodium", () => {
   // Bỏ dòng chú thích: chú thích được phép nhắc tên libsodium để giải thích vì sao không dùng.
   const code = (source: string) => source.split("\n").filter((line) => !line.trimStart().startsWith("//")).join("\n");
-  const imports = [...code(autoBoxSource).matchAll(/^\s*import[^;]*?from\s+["']([^"']+)["']/gm)].map((m) => m[1]);
-  expect(imports).toEqual(expect.arrayContaining(["./encoding"]));
-  for (const from of imports) expect(from).not.toMatch(/sodium/i);
+  const importsOf = (source: string) => [...code(source).matchAll(/^\s*import(\s+type)?[^;]*?from\s+["']([^"']+)["']/gm)].map((m) => ({ type: !!m[1], from: m[2]! }));
+  const imports = importsOf(autoBoxSource);
+  // Chỉ một import GIÁ TRỊ (./encoding), và encoding không import gì: không còn đường import bắc cầu nào tới libsodium. Import kiểu (`import type`)
+  // bị xóa lúc biên dịch nên không kéo code. Thêm import giá trị mới vào autoBox thì test này hỏng và buộc người sửa soi lại.
+  expect(imports.filter((i) => !i.type).map((i) => i.from)).toEqual(["./encoding"]);
+  expect(importsOf(encodingSource)).toEqual([]);
+  for (const { from } of imports) expect(from).not.toMatch(/sodium/i);
   expect(code(autoBoxSource)).not.toMatch(/sodium/i);
   expect(code(encodingSource)).not.toMatch(/sodium/i);
 });
@@ -53,7 +58,11 @@ test("sealInbox chạy trong Worker; hộp mở được bằng WebCrypto thuầ
   );
   const aad = utf8(JSON.stringify(["seelennah/jobs-inbox/v1", "an", "id-hop-0123456789"]));
   const out = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, additionalData: aad }, aes, ct));
-  expect(out).toEqual(plain);
+  // Nội dung đã đệm ISO/IEC 7816-4 tới 2.048 byte: nội dung, 0x80, rồi toàn 0x00.
+  expect(out.length).toBe(2048);
+  expect(out.slice(0, plain.length)).toEqual(plain);
+  expect(out[plain.length]).toBe(0x80);
+  expect(out.slice(plain.length + 1).every((b) => b === 0)).toBe(true);
   // Sai id (AAD) thì không mở được.
   await expect(
     crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, additionalData: utf8(JSON.stringify(["seelennah/jobs-inbox/v1", "an", "id-khac"])) }, aes, ct),

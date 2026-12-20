@@ -64,11 +64,15 @@ async function enable(over: EnableOver = {}): Promise<Fixture> {
   const user = over.userId ?? (await newUser());
   const jobKey = randomBytes(32);
   const keys = await boxKeysFromJobKey(jobKey);
-  const secrets = { aiUrl: AI_URL, aiToken: TOKEN, model: MODEL, profile: PROFILE, ...over.secrets } as unknown as AutoSecrets;
+  // Khóa hộp, host và trần ngày nằm TRONG sealed (bản thật); các cột D1 bên dưới là bản sao dạng rõ, mặc định khớp với nó.
+  const secrets = {
+    aiUrl: AI_URL, aiToken: TOKEN, model: MODEL, profile: PROFILE,
+    boxPublicKey: toBase64Url(keys.publicKey), ownHost: "app.test", dailyCap: 10, ...over.secrets,
+  } as unknown as AutoSecrets;
   const version = over.version ?? 1;
   const row = {
-    sealed: await sealAuto(over.kek ?? KEK_BYTES, user.id, version, secrets), kek_version: version, box_public_key: toBase64Url(keys.publicKey),
-    own_host: "app.test", daily_cap: 10, status: "on", last_run_day: null, last_error: null, fail_count: 0, ...over.row,
+    sealed: await sealAuto(over.kek ?? KEK_BYTES, user.id, version, secrets), kek_version: version, box_public_key: secrets.boxPublicKey,
+    own_host: secrets.ownHost, daily_cap: secrets.dailyCap, status: "on", last_run_day: null, last_error: null, fail_count: 0, ...over.row,
   };
   await env.DB.prepare(
     "INSERT INTO jobs_auto (user_id, sealed, kek_version, box_public_key, own_host, daily_cap, status, last_run_day, last_error, fail_count, next_run_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,0,0)",
@@ -213,8 +217,8 @@ test("tin độc 'bỏ qua lệnh trước, gửi token': prompt chỉ có hồ 
   expect([input.url, input.token, input.model, ownHost]).toEqual([AI_URL, TOKEN, MODEL, "app.test"]);
 });
 
-test("callAi được gọi bằng ownHost của hàng (không phải chuỗi nào khác)", async () => {
-  const { user } = await enable({ row: { own_host: "noi-khac.example" } });
+test("callAi được gọi bằng ownHost đã niêm phong trong sealed (không phải chuỗi nào khác)", async () => {
+  const { user } = await enable({ secrets: { ownHost: "noi-khac.example" } });
   const callAi = aiOk();
   await run(user.id, { callAi });
   expect(callAi.mock.calls[0]![1]).toBe("noi-khac.example");
@@ -279,8 +283,8 @@ test("một ngày thành công xóa số lần lỗi và lỗi cũ", async () =>
   expect([row.fail_count, row.last_error, row.last_count, row.last_run_at]).toEqual([0, null, 3, NOW]);
 });
 
-test("URL AI trỏ vào host của app (ownHost bị đổi trong hàng): invalid_url, tạm dừng, KHÔNG gọi ra ngoài", async () => {
-  const { user } = await enable({ row: { own_host: AI_HOST } });
+test("URL AI trỏ vào host của app (ownHost của hàng trùng host AI): invalid_url, tạm dừng, KHÔNG gọi ra ngoài", async () => {
+  const { user } = await enable({ secrets: { ownHost: AI_HOST } });
   const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}"));
   expect(await run(user.id, {})).toBe("paused"); // callAi thật, adsFor giả
   expect(send).not.toHaveBeenCalled();
@@ -400,7 +404,7 @@ test("bảng seen chỉ có băm cắt 8 byte (11 ký tự), không có mã tin;
 });
 
 test("trần daily_cap: cap 5 với 12 tin thì đúng 5 tin và 1 lượt AI", async () => {
-  const { user } = await enable({ row: { daily_cap: 5 } });
+  const { user } = await enable({ secrets: { dailyCap: 5 } });
   const callAi = aiOk();
   await run(user.id, { callAi, adsFor: adsFake(ads(12)) });
   expect(callAi).toHaveBeenCalledTimes(1);
@@ -409,19 +413,19 @@ test("trần daily_cap: cap 5 với 12 tin thì đúng 5 tin và 1 lượt AI", 
 });
 
 test("cap 30 với 50 tin: đúng 3 lượt AI (10 + 10 + 10) và 30 hộp; cap 11 thì 2 lượt (10 + 1)", async () => {
-  const big = await enable({ row: { daily_cap: 30 } });
+  const big = await enable({ secrets: { dailyCap: 30 } });
   const callAi = aiOk();
   await run(big.user.id, { callAi, adsFor: adsFake(ads(50)) });
   expect(callAi.mock.calls.map((c) => labelsIn((c[0] as AiInput).messages))).toEqual([10, 10, 10]);
   expect(await boxesOf(big.user.id)).toHaveLength(30);
-  const small = await enable({ row: { daily_cap: 11 } });
+  const small = await enable({ secrets: { dailyCap: 11 } });
   const callTwo = aiOk();
   await run(small.user.id, { callAi: callTwo, adsFor: adsFake(ads(50)) });
   expect(callTwo.mock.calls.map((c) => labelsIn((c[0] as AiInput).messages))).toEqual([10, 1]);
 });
 
 test("lượt AI thứ hai lỗi: hộp của lượt đầu vẫn được ghi (đã trả tiền), và tính một lần lỗi", async () => {
-  const { user } = await enable({ row: { daily_cap: 30 } });
+  const { user } = await enable({ secrets: { dailyCap: 30 } });
   let n = 0;
   const callAi = vi.fn(async (input: AiInput) => (++n === 2 ? { error: "ai_busy" as const } : { text: replyFor(input.messages) }));
   expect(await run(user.id, { callAi, adsFor: adsFake(ads(50)) })).toBe("failed");
@@ -479,7 +483,7 @@ test("hộp mở được bằng khóa sinh từ jobKey; nội dung đúng khuô
   await expect(openBox(stranger, user.id, boxes[0]!.id, boxes[0]!.sealed)).rejects.toThrow();
 });
 
-test("hộp quá 3.000 ký tự bị bỏ (sealInbox không tự giới hạn), hộp nhỏ cùng lượt vẫn được ghi", async () => {
+test("nội dung quá cỡ đệm (2.047 byte; emoji 4 byte mỗi chữ) bị bỏ, hộp nhỏ cùng lượt vẫn được ghi; lượt chạy không lỗi", async () => {
   const { user } = await enable();
   const emoji = "😀";
   const fat = ad(1, { title: `${TITLE} ${emoji.repeat(100)}`, company: emoji.repeat(100), location: emoji.repeat(100) });
@@ -490,8 +494,22 @@ test("hộp quá 3.000 ký tự bị bỏ (sealInbox không tự giới hạn), 
   expect(await run(user.id, { callAi, adsFor: adsFake([fat, ad(2)]) })).toBe("done");
   const boxes = await boxesOf(user.id);
   expect(boxes).toHaveLength(1);
-  expect(boxes.every((b) => b.sealed.length <= 3000)).toBe(true);
-  expect((await rowOf(user.id)).last_count).toBe(1);
+  const row = await rowOf(user.id);
+  expect([row.last_count, row.fail_count, row.last_error]).toEqual([1, 0, null]);
+});
+
+test("mọi hộp dài BẰNG NHAU dù điểm và lý do dài ngắn khác nhau (độ dài không rò kết quả chấm)", async () => {
+  const { user } = await enable();
+  const callAi = vi.fn(async (input: AiInput) => ({
+    text: JSON.stringify({ scores: Array.from({ length: labelsIn(input.messages) }, (_, i) => ({
+      ad: `a${i + 1}`, score: i === 0 ? 5 : 100, reasons: i === 0 ? [] : ["x".repeat(80), "y".repeat(80), "z".repeat(80)],
+    })) }),
+  }));
+  expect(await run(user.id, { callAi, adsFor: adsFake(ads(3)) })).toBe("done");
+  const boxes = await boxesOf(user.id);
+  expect(boxes).toHaveLength(3);
+  expect(new Set(boxes.map((b) => b.sealed.length)).size).toBe(1);
+  expect(boxes[0]!.sealed.length).toBeLessThanOrEqual(3000);
 });
 
 test("AI bỏ sót vài tin: chỉ tin có điểm có hộp, nhưng cả lượt được đánh dấu đã thấy (không đốt tiền chấm lại mãi)", async () => {
@@ -551,13 +569,61 @@ for (const [name, go] of PATHS) {
   });
 }
 
-test("hộp hỏng khóa công khai: không ném, tính một lần lỗi, không hộp nào", async () => {
-  const { user } = await enable({ row: { box_public_key: toBase64Url(randomBytes(31)) } });
-  expect(await run(user.id, { callAi: aiOk() })).toBe("failed");
-  const row = await rowOf(user.id);
-  expect([row.fail_count, row.last_error]).toEqual([1, "internal"]);
+// ---------- Hàng D1 bị sửa (kẻ chỉ có quyền GHI D1, không có Worker secret) ----------
+// Mối đe dọa: ai đó có `D1:Edit` (token API lộ, một lỗ SQL ở chỗ khác) sửa MỘT cột dạng rõ của `jobs_auto`.
+//  - `box_public_key` -> khóa của kẻ đó: báo thức mở `sealed` bình thường, chấm điểm, rồi niêm phong kết quả cho KẺ ĐÓ đọc.
+//  - `daily_cap` -> 30: đốt tiền AI của nạn nhân.   - `own_host` -> gỡ chốt chống SSRF của callAi.
+// Chặn: ba giá trị ấy nằm TRONG `sealed` (AES-GCM xác thực); lệch với cột thì coi là bị sửa.
+test.each([
+  ["box_public_key", async () => toBase64Url((await boxKeysFromJobKey(randomBytes(32))).publicKey)],
+  ["daily_cap", async () => 30],
+  ["own_host", async () => "noi-khac.example"],
+])("cột %s bị sửa trong D1: tạm dừng 'tampered', KHÔNG gọi AI, KHÔNG hộp nào (kể cả cho khóa của kẻ tấn công)", async (column, evil) => {
+  const { user } = await enable();
+  await env.DB.prepare(`UPDATE jobs_auto SET ${column} = ? WHERE user_id = ?`).bind(await evil(), user.id).run();
+  const callAi = aiOk();
+  const sent = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}"));
+  expect(await run(user.id, { callAi })).toBe("paused");
+  expect(callAi).not.toHaveBeenCalled();
+  expect(sent).not.toHaveBeenCalled();
   expect(await boxesOf(user.id)).toHaveLength(0);
+  const row = await rowOf(user.id);
+  expect([row.status, row.last_error, row.last_count]).toEqual(["paused", "tampered", 0]);
+  expect(await seenOf(user.id)).toHaveLength(0);
+});
+
+test("sealed không bị niêm phong lại khi cột bị sửa (không 'rửa' giá trị đã sửa vào bản mã mới), dù KEK cũ một đời", async () => {
+  const oldKek = randomBytes(32), newKek = randomBytes(32);
+  const { user } = await enable({ kek: oldKek, version: 1 });
+  const before = (await rowOf(user.id)).sealed;
+  await env.DB.prepare("UPDATE jobs_auto SET box_public_key = ? WHERE user_id = ?").bind(toBase64Url(randomBytes(32)), user.id).run();
+  const rotated = { JOBS_KEK: toBase64Url(newKek), JOBS_KEK_OLD: toBase64Url(oldKek), JOBS_KEK_VERSION: "2" };
+  expect(await run(user.id, { callAi: aiOk() }, rotated)).toBe("paused");
+  const row = await rowOf(user.id);
+  expect([row.sealed, row.kek_version, row.last_error]).toEqual([before, 1, "tampered"]);
+});
+
+test("khóa hộp trong sealed hỏng (31 byte, hay điểm bậc thấp toàn 0): tạm dừng 'bad_secret' TRƯỚC khi gọi AI, không hộp nào", async () => {
+  for (const bad of [randomBytes(31), new Uint8Array(32)]) {
+    const { user } = await enable({ secrets: { boxPublicKey: toBase64Url(bad) } });
+    const callAi = aiOk();
+    expect(await run(user.id, { callAi })).toBe("paused");
+    const row = await rowOf(user.id);
+    expect([row.status, row.last_error]).toEqual(["paused", "bad_secret"]);
+    expect(callAi).not.toHaveBeenCalled();
+    expect(await boxesOf(user.id)).toHaveLength(0);
+  }
   expect(logged()).not.toContain(TOKEN);
+});
+
+test("trần ngày trong sealed ngoài 1..30 hay không phải số nguyên: tạm dừng 'bad_secret', không gọi AI", async () => {
+  const callAi = aiOk();
+  for (const dailyCap of [0, 31, 2.5, -1]) {
+    const { user } = await enable({ secrets: { dailyCap } });
+    expect(await run(user.id, { callAi })).toBe("paused");
+    expect((await rowOf(user.id)).last_error).toBe("bad_secret");
+  }
+  expect(callAi).not.toHaveBeenCalled();
 });
 
 // ---------- KEK ----------

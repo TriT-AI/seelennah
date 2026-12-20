@@ -1,7 +1,7 @@
 // Đóng vai MÁY NGƯỜI DÙNG khi test chạy trong workerd (nơi libsodium không chạy được): sinh khóa hộp từ `jobKey`
 // và mở hộp "Việc mới" chỉ bằng WebCrypto. Cùng khuôn với src/crypto/jobsInbox.ts (HKDF(jobKey, "seelennah/jobs-box/v1"),
 // rồi ECIES); test/unit/auto-run-payload.test.ts so hai bên với nhau bằng libsodium thật để chắc chúng khớp.
-import { gcmOpen, inboxAad, inboxKey } from "../../src/crypto/autoBox";
+import { gcmOpen, inboxAad, inboxKey, unpadInbox } from "../../src/crypto/autoBox";
 import { type Bytes, concat, fromBase64Url, fromUtf8, hkdf } from "../../src/crypto/encoding";
 
 // Tiền tố PKCS#8 của khóa riêng X25519 (RFC 8410): WebCrypto chỉ nhận khóa riêng X25519 ở dạng pkcs8/jwk, không nhận "raw".
@@ -22,5 +22,5 @@ export async function openBox(keys: BoxKeys, userId: string, id: string, box: st
   const ephPub = bytes.slice(0, 32);
   const peer = await crypto.subtle.importKey("raw", ephPub, { name: "X25519" }, false, []);
   const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: peer } as never, keys.privateKey, 256)) as Bytes;
-  return JSON.parse(fromUtf8(await gcmOpen(await inboxKey(shared, ephPub, keys.publicKey), bytes.subarray(32), inboxAad(userId, id))));
+  return JSON.parse(fromUtf8(unpadInbox(await gcmOpen(await inboxKey(shared, ephPub, keys.publicKey), bytes.subarray(32), inboxAad(userId, id)))));
 }

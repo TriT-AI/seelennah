@@ -264,13 +264,23 @@ test("PUT hợp lệ: ghi bản mã mở được bằng KEK, đúng người v�
   expect(row.next_run_at).toBeGreaterThan(0);
 
   const kek = parseKek(KEK)!;
-  expect(await openAuto(kek, user.id, 1, row.sealed)).toEqual({ aiUrl: AI_URL, aiToken: TOKEN, model: MODEL, profile: PROFILE });
+  expect(await openAuto(kek, user.id, 1, row.sealed)).toEqual({ aiUrl: AI_URL, aiToken: TOKEN, model: MODEL, profile: PROFILE, boxPublicKey: BOX_KEY, ownHost: "app.test", dailyCap: 10 });
   await expect(openAuto(kek, other.id, 1, row.sealed)).rejects.toThrow(); // tráo sang người khác
   await expect(openAuto(kek, user.id, 2, row.sealed)).rejects.toThrow(); // đổi kek_version
 
   const status = await get(user);
   expect(status.json()).toEqual({ available: true, enabled: true, status: "on", dailyCap: 10, lastRunAt: null, lastCount: 0, lastError: null });
   expect((await get(other)).json()).toEqual({ available: true, enabled: false });
+});
+
+test("PUT luôn thay TOÀN BỘ: thiếu token (hay trường nào) thì 400 và hàng cũ y nguyên, không bao giờ giữ token cũ cho URL mới", async () => {
+  const user = await newUser();
+  expect((await put(user)).status).toBe(200);
+  const before = await autoRow(user.id);
+  // Kẻ có phiên cũ muốn đổi aiUrl sang máy của mình mà vẫn hưởng token đã niêm phong của nạn nhân.
+  const { aiToken: _gone, ...noToken } = good({ aiUrl: "https://may-ke-tan-cong.example.org/v1" });
+  expect((await put(user, noToken)).status).toBe(400);
+  expect(await autoRow(user.id)).toEqual(before);
 });
 
 test("JOBS_KEK_VERSION hiện hành được ghi vào hàng và vào AAD", async () => {

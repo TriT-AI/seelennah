@@ -1,5 +1,5 @@
-import { type AutoSecrets, openAuto, parseKek, sealAuto, sealInbox } from "../crypto/autoBox";
-import { type Bytes, fromBase64Url, hkdf, randomBytes, toBase64Url, utf8 } from "../crypto/encoding";
+import { type AutoSecrets, INBOX_PLAIN, openAuto, parseKek, sealAuto, sealInbox } from "../crypto/autoBox";
+import { type Bytes, hkdf, randomBytes, toBase64Url, utf8 } from "../crypto/encoding";
 import { type JobAd, parseJobAd, type SourceName } from "../jobs/ads";
 import { inboxPayload } from "../jobs/inbox";
 import { type LeanProfile, parseLeanProfile } from "../jobs/profile";
@@ -8,7 +8,7 @@ import { matchAds, queryChoices, type SearchQuery, type SourceStatus } from "../
 import { callAi as defaultCallAi } from "./ai";
 import { dayOf, nextRunAt } from "./autoSchedule";
 import { matches } from "./input";
-import { autoConfig } from "./jobsAuto";
+import { autoConfig, MAX_CAP, validBoxKey } from "./jobsAuto";
 import { arbeitnow } from "./sources/arbeitnow";
 import type { Bindings } from "./types";
 
@@ -32,7 +32,6 @@ const SEEN_KEEP = 30 * DAY;
 const MAX_SEEN = 3000;
 const INBOX_KEEP = 30 * DAY;
 const MAX_INBOX = 200;
-const MAX_BOX = 3000; // ký tự; `sealInbox` không tự giới hạn cỡ, nên ở đây
 const PAUSE_AFTER = 3; // số ngày lỗi liên tiếp thì tạm dừng
 const TOKEN = /^[\x21-\x7E]{8,512}$/; // cùng luật với POST /api/ai và PUT /api/jobs/auto
 const MODEL = /^[\w.:\/-]{1,100}$/;
@@ -116,14 +115,25 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
     warn("auto_open", err);
     return pause("kek");
   }
-  // openAuto chỉ kiểm hình dạng ngoài: hồ sơ phải qua parseLeanProfile LẠI (trường lạ thì bỏ cả hồ sơ), token và model qua cùng luật lúc bật.
+  // Ba cột dạng rõ (khóa hộp, host của app, trần ngày) KHÔNG xác thực; giá trị thật nằm trong `sealed`. Lệch nhau nghĩa là có người sửa D1
+  // ngoài PUT (kẻ chỉ có quyền ghi D1 muốn kết quả chấm đi về khóa của mình, hay đốt tiền AI, hay gỡ chốt SSRF). Dừng TRƯỚC khi gọi AI,
+  // niêm phong hộp hay niêm phong lại `sealed` (không "rửa" giá trị đã sửa vào bản mã mới). Từ đây chỉ dùng giá trị trong `sealed`.
+  if (row.box_public_key !== secrets.boxPublicKey || row.own_host !== secrets.ownHost || row.daily_cap !== secrets.dailyCap) return pause("tampered");
+  // openAuto chỉ kiểm hình dạng ngoài: hồ sơ phải qua parseLeanProfile LẠI (trường lạ thì bỏ cả hồ sơ), token và model qua cùng luật lúc bật,
+  // trần ngày trong 1..MAX_CAP, khóa hộp qua cùng phép thử như lúc bật (khóa hỏng thì dừng NGAY, không tốn một lượt AI rồi mới thất bại).
   const profile = parseLeanProfile(secrets.profile);
-  if (!profile || !matches(secrets.aiToken, TOKEN) || !matches(secrets.model, MODEL)) return pause("bad_secret");
+  const recipient = await validBoxKey(secrets.boxPublicKey, userId);
+  const { dailyCap } = secrets;
+  if (
+    !profile || !recipient || !matches(secrets.aiToken, TOKEN) || !matches(secrets.model, MODEL)
+    || !Number.isInteger(dailyCap) || dailyCap < 1 || dailyCap > MAX_CAP
+  ) return pause("bad_secret");
   const secret = { aiUrl: secrets.aiUrl, aiToken: secrets.aiToken, model: secrets.model };
+  const ownHost = secrets.ownHost;
 
   // Cũ một đời thì niêm phong lại bằng khóa hiện hành. So sánh-và-đổi theo `kek_version`: không đè lên một lần PUT vừa ghi bản mới.
   if (row.kek_version !== cfg.version) {
-    const sealed = await sealAuto(cfg.kek, userId, cfg.version, { ...secret, profile });
+    const sealed = await sealAuto(cfg.kek, userId, cfg.version, { ...secret, profile, boxPublicKey: secrets.boxPublicKey, ownHost, dailyCap });
     await db.prepare("UPDATE jobs_auto SET sealed = ?3, kek_version = ?4 WHERE user_id = ?1 AND kek_version = ?2")
       .bind(userId, row.kek_version, sealed, cfg.version).run();
   }
@@ -154,7 +164,7 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
   for (const ad of candidates) {
     const h = await seenHash(seenKey, ad.id);
     if (!known.has(h)) fresh.push({ ad, h });
-    if (fresh.length >= row.daily_cap) break;
+    if (fresh.length >= dailyCap) break;
   }
 
   // (6) Chấm, mỗi MAX_SCORED tin một lượt AI của người dùng. Lời nhắn chỉ có hồ sơ gọn và tin (scoreMessages), không gì khác.
@@ -166,7 +176,7 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
     const batch = fresh.slice(i, i + MAX_SCORED);
     let reply: Awaited<ReturnType<typeof defaultCallAi>>;
     try {
-      reply = await send({ url: secret.aiUrl, token: secret.aiToken, model: secret.model, messages: scoreMessages(profile, batch.map((b) => b.ad)) }, row.own_host);
+      reply = await send({ url: secret.aiUrl, token: secret.aiToken, model: secret.model, messages: scoreMessages(profile, batch.map((b) => b.ad)) }, ownHost);
     } catch (err) {
       warn("auto_ai", err);
       failure = { code: "ai_failed", pause: false };
@@ -189,13 +199,14 @@ async function run(userId: string, deps: RunDeps, state: { claimed: boolean }): 
     checked.push(...batch.map((b) => b.h));
   }
 
-  // (7) Niêm phong từng tin có điểm. Hộp quá MAX_BOX thì bỏ. Mỗi hộp một id ngẫu nhiên (AAD gắn hộp với người và id).
-  const recipient = fromBase64Url(row.box_public_key);
+  // (7) Niêm phong từng tin có điểm, tới khóa đã xác thực trong `sealed`. Nội dung quá cỡ đệm (chữ nhiều byte như emoji) thì bỏ tin đó:
+  // `sealInbox` từ chối chứ không cắt, và mọi hộp dài bằng nhau nên không cần kiểm độ dài hộp. Mỗi hộp một id ngẫu nhiên (AAD gắn hộp với người và id).
   const boxes: { id: string; sealed: string }[] = [];
   for (const { ad, result } of scored) {
+    const body = utf8(JSON.stringify(inboxPayload(ad, result)));
+    if (body.length > INBOX_PLAIN - 1) continue;
     const id = toBase64Url(randomBytes(16));
-    const sealed = await sealInbox(recipient, userId, id, utf8(JSON.stringify(inboxPayload(ad, result))));
-    if (sealed.length <= MAX_BOX) boxes.push({ id, sealed });
+    boxes.push({ id, sealed: await sealInbox(recipient, userId, id, body) });
   }
 
   // (8) Ghi MỘT lượt: hộp mới (chỉ khi người dùng vẫn còn bật, kẻo tắt giữa chừng mà hộp vẫn được ghi), dọn hộp cũ, trạng thái.
