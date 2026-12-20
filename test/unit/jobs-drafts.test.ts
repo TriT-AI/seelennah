@@ -18,6 +18,7 @@ const fake = vi.hoisted(() => ({
   me: "u1",
   jobKey: null as Bytes | null,
   deleteStale: false,
+  failPut: null as string | null,
 }));
 
 vi.mock("../../src/client/jobKey", () => ({ ensureJobKey: async () => fake.jobKey! }));
@@ -33,6 +34,7 @@ vi.mock("../../src/client/api", () => {
       const slot = path.slice("/jobs/slots/".length);
       if (method === "PUT" && path.startsWith("/jobs/slots/")) {
         fake.writes.push({ method, slot, version: body!.version });
+        if (fake.failPut === slot) throw new Error("mạng");
         const row = rows.find((r) => r.slot === slot);
         if ((!row && body!.version !== 0) || (row && row.version !== body!.version)) throw new (await latest())(409, "stale");
         if (!row && rows.length >= 32) throw new (await latest())(409, "full");
@@ -74,6 +76,7 @@ beforeEach(() => {
   fake.writes.length = 0;
   fake.me = "u1";
   fake.deleteStale = false;
+  fake.failPut = null;
   fake.jobKey = randomBytes(32);
 });
 
@@ -252,4 +255,17 @@ test("bản soạn mà parseDraft sẽ từ chối (ví dụ đoạn thư quá 9
   fake.calls.length = 0;
   await expect(a.saveDraft("u1", bad)).rejects.toMatchObject({ name: "UserError" });
   expect(fake.calls).toEqual([]);
+});
+
+test("I3: ghi mục lục hỏng, rồi lưu lại ĐÚNG bản đó: chỉ một ô bản soạn trên server, không có ô mồ côi", async () => {
+  const a = await openApp();
+  await a.loadJobs("u1");
+  fake.failPut = await slotOf("drafts");
+  await expect(a.saveDraft("u1", draft(ID_A))).rejects.toBeTruthy();
+  expect(fake.rows.get("u1")!.length).toBe(1); // ô bản soạn đã lên, mục lục chưa
+  fake.failPut = null;
+  await a.saveDraft("u1", draft(ID_A));
+  const store = await a.loadJobs("u1");
+  expect(fake.rows.get("u1")!.length).toBe(2); // bản soạn + mục lục
+  expect(store.data.drafts!.items.map((i) => i.id)).toEqual([ID_A]);
 });

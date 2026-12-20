@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MAX_DRAFTS, MAX_EXTRA_BYTES, textBytes, tidy } from "../../jobs/draft";
 import { parseAdReading, readAdMessages } from "../../jobs/adPrompts";
 import { askAi } from "../ai";
-import { adState, newDraft, withReading } from "../draftFlow";
-import { userError } from "../errors";
+import { adState, createFromAd } from "../draftFlow";
 import type { AiConfig } from "../jobs";
 import { formatCount } from "../jobsFlow";
 import type { Jobs } from "../useJobs";
@@ -16,17 +15,17 @@ type Props = { jobs: Jobs; ai: AiConfig; count: number; onBack: () => void; onCr
 export function JobsAd({ jobs, ai, count, onBack, onCreated }: Props) {
   const [ad, setAd] = useState("");
   const [extra, setExtra] = useState("");
+  const pending = useRef<{ id: string | null }>({ id: null }); // id của bản đang tạo: giữ qua các lần bấm lại (xem createFromAd)
   const state = adState(ad);
   const extraBytes = textBytes(tidy(extra));
   const full = count >= MAX_DRAFTS;
 
   const read = () => jobs.run(async () => {
     if (!state.canRead || extraBytes > MAX_EXTRA_BYTES) return;
-    const draft = newDraft(ad, extra, Date.now());
-    const reading = parseAdReading(await askAi(ai, readAdMessages(draft.ad, draft.extra)));
-    if (!reading) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại.");
-    await jobs.saveDraft(withReading(draft, reading)); // chỉ ghi sau khi đọc được: đọc hỏng thì không để lại gì
-    onCreated(draft.id);
+    // Chỉ ghi sau khi đọc được: đọc hỏng thì không để lại gì.
+    const made = await createFromAd(pending.current, ad, extra, Date.now(),
+      async (draft) => parseAdReading(await askAi(ai, readAdMessages(draft.ad, draft.extra))), jobs.saveDraft);
+    onCreated(made.id);
   });
 
   return (

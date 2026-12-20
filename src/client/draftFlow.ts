@@ -5,6 +5,7 @@ import {
   type AdReading, type Draft, type Hypothesis, MAX_AD_BYTES, MAX_HYPOTHESES, MAX_HYPOTHESES_BYTES, MAX_HYPOTHESIS, newDraftId, textBytes, tidy,
 } from "../jobs/draft";
 import { clip, jsonBytes } from "../jobs/frame";
+import { userError } from "./errors";
 import type { CvBody, Letter, SourceKind, Warmth } from "../jobs/draft";
 import type { Issue, RuleId } from "../jobs/lint";
 import { type Qa, SKIPPED } from "../jobs/prompts";
@@ -32,12 +33,31 @@ const edited = (d: Draft, patch: Partial<Draft>, now: number): Draft => ({ ...d,
 /** Danh sách giả thuyết có vừa trần byte của bản soạn không (parseDraft từ chối bản vượt trần, nên không được lưu vượt). */
 const fits = (hypotheses: Hypothesis[]) => jsonBytes(hypotheses) <= MAX_HYPOTHESES_BYTES;
 
-export function newDraft(ad: string, extra: string, now: number): Draft {
+export function newDraft(ad: string, extra: string, now: number, id: string = newDraftId()): Draft {
   return {
-    v: 1, id: newDraftId(), market: "de", lang: "de", createdAt: now, updatedAt: now,
+    v: 1, id, market: "de", lang: "de", createdAt: now, updatedAt: now,
     ad: tidy(ad).trim(), extra: tidy(extra).trim(), role: "", company: "",
     reading: null, hypotheses: [], story: null, warmth: "warm", letter: null, cv: null, reviewedAt: null,
   };
+}
+
+/**
+ * Tạo bản soạn từ tin đã dán: AI đọc, rồi mới ghi. `pending.id` sống suốt màn dán tin: ghi hỏng giữa chừng (ô bản soạn đã lên
+ * server, mục lục chưa) rồi bấm lại thì VẪN là id đó, ghi đè đúng ô đó. Nếu mỗi lần bấm sinh id mới, ô lần trước nằm lại trên
+ * server không có trong mục lục, chiếm một trong 32 ô và không màn nào xóa được. Ghi xong thì quên id: lần sau là bản mới.
+ */
+export async function createFromAd(
+  pending: { id: string | null }, ad: string, extra: string, now: number,
+  read: (draft: Draft) => Promise<AdReading | null>, save: (draft: Draft) => Promise<void>,
+): Promise<Draft> {
+  const draft = newDraft(ad, extra, now, pending.id ?? undefined);
+  const reading = await read(draft);
+  if (!reading) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại.");
+  const made = withReading(draft, reading, now);
+  pending.id = made.id; // nhớ TRƯỚC khi ghi: ghi hỏng thì lần bấm sau dùng lại
+  await save(made);
+  pending.id = null;
+  return made;
 }
 
 export function withReading(d: Draft, r: AdReading, now = Date.now()): Draft {

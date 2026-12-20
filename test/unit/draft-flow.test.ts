@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  adState, addHypothesis, draftStep, LANG_LABEL, newDraft, setHypothesis, setLang, setStory, withReading,
+  adState, addHypothesis, createFromAd, draftStep, LANG_LABEL, newDraft, setHypothesis, setLang, setStory, withReading,
 } from "../../src/client/draftFlow";
 import { MAX_HYPOTHESES, parseDraft, type Draft } from "../../src/jobs/draft";
 import { SKIPPED } from "../../src/jobs/prompts";
@@ -221,5 +221,38 @@ describe("setRole", () => {
     expect(exportBlockers(draft, contact, input, "letter").some((b) => b.includes("tên vị trí"))).toBe(true);
     const filled = setRole(draft, "Entwickler");
     expect(exportBlockers({ ...filled, reviewedAt: 1 }, contact, { ...input, draft: filled }, "letter").some((b) => b.includes("tên vị trí"))).toBe(false);
+  });
+});
+
+describe("createFromAd (I3: không để bản mồ côi)", () => {
+  // Mối đe dọa là lỗi chứ không phải kẻ tấn công: ô bản soạn đã ghi, mục lục ghi hỏng (mất mạng). Nếu bấm lại mà tạo id MỚI
+  // thì ô cũ nằm lại trên server, không có trong mục lục, chiếm 1 trong 32 ô, và không màn nào xóa được.
+  test("ghi hỏng rồi bấm lại: cùng một id, kể cả khi người dùng sửa chữ trong lúc đó", async () => {
+    const pending = { id: null as string | null };
+    const saved: string[] = [];
+    const ask = async () => reading();
+    let down = true;
+    const save = async (d: Draft) => {
+      saved.push(d.id);
+      if (down) throw new Error("mạng");
+    };
+    await expect(createFromAd(pending, "tin một", "", 1, ask, save)).rejects.toThrow("mạng");
+    down = false;
+    const made = await createFromAd(pending, "tin một đã sửa", "", 2, ask, save);
+    expect(saved).toHaveLength(2);
+    expect(saved[1]).toBe(saved[0]);
+    expect(made.id).toBe(saved[0]);
+    expect(made.ad).toBe("tin một đã sửa");
+  });
+  test("thành công rồi thì lần sau là bản mới (id khác)", async () => {
+    const pending = { id: null as string | null };
+    const a = await createFromAd(pending, "tin", "", 1, async () => reading(), async () => {});
+    const b = await createFromAd(pending, "tin", "", 2, async () => reading(), async () => {});
+    expect(a.id).not.toBe(b.id);
+  });
+  test("AI đọc hỏng: không lưu gì", async () => {
+    const pending = { id: null as string | null };
+    const save = async () => { throw new Error("không được gọi"); };
+    await expect(createFromAd(pending, "tin", "", 1, async () => null, save)).rejects.toMatchObject({ message: "AI trả lời chưa đúng khuôn, bấm Thử lại." });
   });
 });
