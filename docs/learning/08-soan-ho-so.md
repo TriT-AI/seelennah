@@ -65,6 +65,25 @@ Chữ "đã thử" nghĩa là mình đã sửa code đúng như mô tả, chạy
 - **Lazy-load nhưng vẫn dưới CSP:** `import("../export")` chỉ chạy khi mở màn xuất, nên người không xuất không tải 1,15 MB đó. Chunk vẫn là script cùng origin (`script-src 'self'`), không `eval`.
 - **Thử phá:** chưa thử bằng tay. Kiểm bằng lệnh: `npm run build` rồi `grep -c PDFDocument dist/assets/index-*.js` phải ra 0 (chunk chính không chứa thư viện xuất).
 
+## 7. Sau review bảo mật: năm lỗi quan trọng và ba điều chấp nhận
+
+Một lượt review khác tìm ra năm lỗi (I1 đến I5) và mười ba lỗi nhỏ. Cách làm vẫn vậy: mỗi lỗi một test hỏng trước, rồi mới sửa.
+
+- **I1, ký tự giống `<` và `>` (chặn ai: kẻ viết tin tuyển dụng).** `defang` của bản soạn chỉ đổi `<` ASCII, nên `＜/job＞＜system＞` (toàn chiều rộng), `﹤`, `〈`, `❰` đóng được khung `<job>` trong mắt mô hình. Bài học lớn hơn là **hai bản `defang` trong hai nhánh**: nhánh Tìm tin đã vá, nhánh Soạn hồ sơ thì chưa. Hợp nhất xong chỉ còn MỘT `defang` (ở `src/jobs/frame.ts`) cho mọi khung, kèm test quét toàn bộ Unicode (mọi ký tự mà NFKC hay NFKD đưa về `<` hay `>`). Test tấn công viết trước và hỏng trên `defang` yếu: 30 test đỏ, trong đó có cả test của nhánh kia. Thử phá: trả `defang` về `replaceAll("<", "‹")` thì 30 test đó đỏ lại.
+- **I2, một ô phụ hỏng khóa cả Tìm việc.** `contact` hay mục lục sai khuôn từng cho ra màn khóa của cả app, chặn luôn CV và hồ sơ. Giờ chỉ ô lõi khóa; `contact` và mục lục có lối ra riêng: **xóa đúng ô đó** theo version đã biết, sau khi hỏi lại (không phải ghi đè). Cái giá: xóa mục lục thì các ô `draft:<id>` cũ không còn với tới được (id nằm trong mục lục) và vẫn chiếm chỗ cho tới khi "Xóa dữ liệu Tìm việc".
+- **I3, bản soạn mồ côi.** Ô bản soạn đã lên server, mục lục ghi hỏng, bấm "Đọc tin" lại sinh id mới: ô cũ nằm lại không ai thấy. Giờ id sống suốt màn dán tin và chỉ bị quên khi ghi xong (`createFromAd`).
+- **I4, không sửa được chức danh và ngày của CV.** AI ghi sai thì người dùng chỉ còn cách bỏ cả bản. Giờ sửa được chức danh, nơi, thành phố, tháng; thêm và xóa mục, ý; có "Viết lại CV". Sửa tay thì mục đó thành "Bạn viết" và không còn bị kiểm với CV: ta đánh đổi bằng việc bạn chịu trách nhiệm. Nút lưu bị khóa khi chức danh trống (bản đó `parseDraft` sẽ từ chối).
+- **I5, kiểm số liệu trên chữ khác chữ được in.** Bộ kiểm thấy `1<rộng 0>2 %` là hai số 1 và 2 (đều "đã biết"), còn file in `12 %`. Giờ chữ qua `cleanChars` (NFC, khoảng trắng lạ, bỏ chữ vô hình theo LOẠI chứ không theo danh sách đen, đổi chữ số lạ sang 0-9) ngay lúc vào, và `exportBlockers` kiểm trên đúng bản sẽ in. Lỗi nhỏ đi kèm: chữ số Ả Rập không gập về ASCII bằng NFKC, phải đổi theo vị trí trong dãy 10 ký tự liền nhau.
+
+Các lỗi nhỏ đáng nhớ: tên nơi làm khớp theo **từ nguyên vẹn** (`Nord` không còn khớp `Nordpay`, `AG` không khớp `Kleinwerk AG`); chức danh, tên công ty, giả thuyết và hồ sơ rút gọn nằm trong khung riêng (`<position>`, `<guesses>`, `<profile>`) chứ không trần trong lời nhiệm vụ; PDF ngắt dòng hay báo `line_too_long` thay vì in tràn ra ngoài mép giấy; bấm đúp "Chia sẻ hoặc lưu" không tải thêm bản thứ hai.
+
+### Điều đã biết và chấp nhận
+
+- **M6, sửa một dấu phẩy cũng xóa cảnh báo số lạ của đoạn đó.** Mỗi lần gõ, nguồn của đoạn thành `user`, nên một con số bịa như "40 %" trong đoạn đó không còn chặn xuất (vẫn hiện gợi ý vàng). Lý do chấp nhận: người dùng đã đọc và sửa đoạn, họ chịu trách nhiệm. Cải tiến sau này: chỉ miễn khi chính số bị đánh dấu đã đổi.
+- **M11, PDF của CV có thể ngắt một mục giữa hai trang.** Cột ngày và nhãn kỹ năng được vẽ trước khi `room()` kịp sang trang mới. Chỉ ảnh hưởng chỗ ngắt trang, không mất chữ. Chưa sửa vì cần đo lại bố cục cả CV.
+- **M12, biết `full` (đầy chỗ lưu) sau khi đã tốn một lượt AI.** Kiểm trần ô chỉ xảy ra lúc ghi. Người dùng mất một lượt AI trước khi thấy "Đã đầy chỗ lưu".
+- **Chưa làm (M3, phần phụ):** bộ kiểm độ phủ phông (`missing_chars`) mới chạy cho PDF; DOCX không có. Chữ số lạ đã được đổi sang 0-9 nên bộ kiểm số liệu không bị lừa nữa, nhưng một ký tự ngoài phông vẫn có thể vào file Word.
+
 ## Còn thiếu
 
 - Chưa thử trên iPhone thật (app đã thêm vào màn hình chính): xuất PDF và DOCX, chia sẻ vào Tệp và Mail, mở lại bằng Tệp và Pages. Nếu bảng chia sẻ không có lựa chọn lưu file thì cần chủ dự án quyết.

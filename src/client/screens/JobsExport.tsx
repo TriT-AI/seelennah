@@ -52,7 +52,7 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
       if (code === "too_long") throw userError(kind === "letter" ? "Thư dài hơn một trang A4. Rút gọn rồi thử lại." : "CV dài hơn hai trang A4. Rút gọn rồi thử lại.");
       if (code === "missing_chars") {
         const chars = (await lib.unprintable(doc)).join(" ");
-        throw userError(`Phông không có các chữ: ${chars}. Bấm “Xem lại bản soạn” ở cuối trang để sửa hoặc xóa chúng, hoặc xuất bản Word.`);
+        throw userError(`Phông không có các chữ: ${chars}. Chúng nằm trong thông tin liên hệ hoặc trong bản soạn: sửa ở “Sửa thông tin liên hệ” hay “Xem lại bản soạn” bên dưới, hoặc xuất bản Word.`);
       }
       if (code === "line_too_long") throw userError("Địa chỉ hay tên công ty dài quá, không vừa khung đầu thư. Rút gọn ở Thông tin liên hệ rồi thử lại, hoặc xuất bản Word.");
       if (code === "font_failed") throw userError("Không tải được phông chữ. Kiểm tra mạng rồi thử lại.");
@@ -86,7 +86,7 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
             {all.map((text) => <li key={text} className="error">{text}</li>)}
           </ul>
         )}
-        {!contact && <button type="button" className="secondary" onClick={onContact}>Điền thông tin liên hệ</button>}
+        <button type="button" className="secondary" onClick={onContact}>{contact ? "Sửa thông tin liên hệ" : "Điền thông tin liên hệ"}</button>
         <JobsProblem jobs={jobs} />
         <div className="actions">
           {BUTTONS.map(({ kind, format, label }) => (
