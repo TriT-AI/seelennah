@@ -206,6 +206,76 @@ Trả lời luôn `no-store`.
 - Link chỉ mở khi `https` và đúng host của nguồn, **kiểm lại ở máy** (không tin server). Mở với `rel="noopener noreferrer"` và `referrerPolicy="no-referrer"`.
 - Tin gửi cho AI (`POST /api/ai`) nằm trong khung `<ads>...</ads>`, mọi `<` và mọi ký tự nhìn giống nó (`＜`, `﹤`, `〈`, `‹`...) đổi thành `‹`, và các ký tự giống `>` (`＞`, `﹥`, `〉`, `›`...) thành `›`, để tin độc không giả được thẻ đóng (`＜/ads＞` chỉ có thể thành `‹/ads›`). Cùng luật (và cùng hàm `defang` trong `src/jobs/frame.ts`) áp cho khung `<cv>` của CV và các khung của Soạn hồ sơ. Trong khung `<ads>` mỗi tin là một dòng JSON, nhãn `a1`…`a10` do ta đặt. AI phải trả đúng khuôn JSON, máy kiểm lại.
 
+### Tự động
+
+Người dùng bật "Tự động" thì mỗi ngày server tự tìm tin mới, nhờ AI **của người đó** chấm điểm, rồi niêm phong kết quả bằng khóa công khai của người đó vào hộp "Việc mới". Tắt là xóa hết. Đây là chỗ **duy nhất** server giữ bí mật của người dùng (token AI, hồ sơ gọn) lâu hơn một yêu cầu, nên mọi lựa chọn dưới đây nhằm: server dùng được bí mật lúc báo thức chạy, nhưng D1 không có gì đọc được nếu thiếu Worker secret, và kết quả chấm thì server **ghi được mà không đọc lại được**.
+
+**Vì sao không libsodium trên server.** Trong workerd (Workers) `libsodium-wrappers` lỗi `WebAssembly.instantiate(): Wasm code generation disallowed by embedder`. Nên phía server (`src/crypto/autoBox.ts`) chỉ dùng `crypto.subtle` (HKDF, AES-GCM, X25519), và **không import libsodium**. Máy người dùng mở bằng libsodium (`crypto_scalarmult`) cộng HKDF và AES-GCM của WebCrypto. Cả hai là nguyên thủy chuẩn ghép đúng khuôn ECIES/HPKE; không có thuật toán tự chế.
+
+**Bảng D1.**
+
+| Bảng | Cột | Ý nghĩa |
+|---|---|---|
+| `jobs_auto` | `user_id` (khóa chính) | một hàng mỗi người; xóa theo người dùng |
+| | `sealed` | bí mật đã mã hóa (xem dưới), base64url |
+| | `kek_version` | phiên bản `JOBS_KEK` đã dùng để niêm phong `sealed` |
+| | `box_public_key` | khóa công khai X25519 của hộp "Việc mới" (32 byte base64url); không phải bí mật |
+| | `own_host` | host của app lúc bật, để từ chối URL AI trỏ vào chính app (chống SSRF) |
+| | `daily_cap` | số tin chấm tối đa mỗi ngày, 1 đến 30 |
+| | `status` | `on` hay `paused` |
+| | `last_run_day`, `last_run_at`, `last_error`, `last_count`, `fail_count` | trạng thái lần chạy gần nhất; `last_error` là mã cố định (`ai_auth`, `kek`, `source_down`...), không bao giờ là chữ do AI hay nguồn trả về |
+| | `next_run_at`, `created_at` | giờ báo thức kế và giờ bật |
+| `jobs_inbox` | `user_id`, `id` (khóa chính) | `id` là 16 byte ngẫu nhiên, 22 ký tự base64url |
+| | `sealed` | hộp ECIES (xem dưới) |
+| | `created_at` | để dọn |
+
+**`sealed`** (bí mật của người bật):
+
+- Nội dung là JSON `{aiUrl, aiToken, model, profile}`; `profile` là hồ sơ gọn (xem `parseLeanProfile`).
+- Mã hóa AES-256-GCM. Khóa = HKDF-SHA256(ikm = `JOBS_KEK`, salt rỗng, info `seelennah/jobs-auto/v1:<userId>:<kek_version>`, 32 byte). Khóa khác nhau theo người **và** theo phiên bản KEK, nên một khóa lộ không mở được hàng của người khác.
+- Nonce 12 byte ngẫu nhiên mỗi lần. Định dạng `nonce(12) || bản mã`, base64url.
+- AAD là JSON `["seelennah/jobs-auto/v1", userId, kek_version]`. Tráo `sealed` sang người khác, hay sửa `kek_version` trong hàng, đều không mở được.
+- `JOBS_KEK` là Worker secret: đúng 32 byte, base64url. Sai độ dài thì coi như không có (Tự động tắt).
+
+**Hộp "Việc mới"** (kết quả chấm, một hộp mỗi tin): ECIES.
+
+- Mỗi lần niêm phong sinh một cặp X25519 **tạm** mới. `shared` = ECDH(khóa bí mật tạm, khóa công khai người nhận). `shared` toàn 0 (điểm bậc thấp) thì từ chối.
+- Khóa = HKDF-SHA256(ikm = `shared`, salt = `ephPub || recipientPub`, info `seelennah/jobs-inbox/v1`, 32 byte). Đưa hai khóa công khai vào salt gắn khóa với đúng cặp này.
+- AES-256-GCM, nonce 12 byte ngẫu nhiên. `box` = `ephPub(32) || nonce(12) || bản mã`, base64url, tối đa 3.000 ký tự.
+- AAD là JSON `["seelennah/jobs-inbox/v1", userId, id]`: tráo hộp sang người khác hay sang `id` khác đều không mở được.
+- Nội dung (JSON tối đa khoảng 2 KB): `{v:1, id, source, title, company, location, url, posted, score, reasons}`. Máy người dùng phải kiểm lại bằng `parseJobAd` và luật điểm/lý do **trước khi hiện** (server và nguồn không đáng tin; link chỉ `https` và đúng host nguồn).
+- **Khóa hộp sinh từ `jobKey`**, không cất khóa bí mật riêng: `secret` = HKDF-SHA256(`jobKey`, info `seelennah/jobs-box/v1`, 32 byte), `public` = `crypto_scalarmult_base(secret)`. Khôi phục `jobKey` (xem "Bản sao khóa") là có lại hộp; không thêm ô nào. Server chỉ giữ `public`.
+- Vì sao server ghi được mà không đọc lại: chỉ cần khóa **công khai** để niêm phong, và khóa bí mật tạm bị bỏ ngay sau khi tính `shared`. Muốn mở phải có `secret` nằm trên máy người dùng.
+
+**API** (đều đăng nhập, có hạn mức theo người dùng, thân tối đa 4 KB):
+
+| API | Việc |
+|---|---|
+| `GET /api/jobs/auto` | `{available:false}` khi tính năng tắt (xem dưới); không thì trạng thái. **Không bao giờ** trả token, URL, hồ sơ |
+| `PUT /api/jobs/auto` | bật hay sửa: `{aiUrl, aiToken, model, profile, boxPublicKey, dailyCap}`; kiểm khuôn nghiêm (URL qua `isAllowedAiUrl`, hồ sơ qua `parseLeanProfile`, khóa công khai đúng 32 byte và qua thử ECDH). 503 `auto_off` khi tắt, 409 `full` khi hết chỗ |
+| `DELETE /api/jobs/auto` | xóa hàng `jobs_auto`, mọi `jobs_inbox` của mình, và báo thức; gọi khi chưa bật vẫn 200 |
+| `GET /api/jobs/inbox` | tối đa 200 hộp của mình, mới trước |
+| `POST /api/jobs/inbox/delete` | `{ids}` (tối đa 50), chỉ xóa hộp của mình |
+
+Tính năng **tắt mặc định** (`JOBS_AUTO_MAX = "0"`): chủ dự án đo CPU và số lần gọi mạng thật rồi mới đặt số lớn hơn 0 và đặt secret `JOBS_KEK`. Thiếu secret hay `JOBS_AUTO_MAX = 0` thì `GET` trả `{available:false}` và `PUT` trả 503; giao diện ẩn mục Tự động. `JOBS_AUTO_MAX` là số người tối đa đang bật, kiểm trong cùng một câu SQL chèn để hai người bật cùng lúc không vượt trần.
+
+**Chạy hằng ngày.** Mỗi người một Durable Object `JobAutoDO` (tên = `userId`) có một báo thức. Báo thức chạy 02:00 đến 05:00 UTC (khoảng 03:00 đến 06:00 giờ Berlin mùa đông, 04:00 đến 07:00 mùa hè), lệch cố định theo `userId` để mỗi người một giờ và tải không dồn một lúc.
+
+1. Đọc hàng; không có hay `status != 'on'` thì thôi.
+2. **Nhận phần ngày** bằng một câu `UPDATE ... WHERE last_run_day IS NULL OR last_run_day < hôm nay` **trước khi** gọi AI; không đổi được hàng nào thì dừng. Vì sao: báo thức của Durable Object tự thử lại khi `alarm()` ném lỗi (hay DO bị đẩy ra giữa chừng), mà mỗi lượt AI tốn tiền người dùng. Nên mỗi ngày tối đa một lần chạy, và `alarm()` không bao giờ ném.
+3. Mở `sealed` (KEK hiện hành hay `JOBS_KEK_OLD` theo `kek_version`). Không mở được thì tạm dừng (`last_error='kek'`).
+4. Lấy tin qua `JobSourceDO.adsFor` (đệm dùng chung, **không có truy vấn**, nên chỉ Arbeitnow; Adzuna cần truy vấn nên bị bỏ qua). Lọc phía server theo hồ sơ gọn (tối đa 10 cặp chức danh và nơi). Mọi nguồn lỗi thì ghi `source_down` và không tính vào số lần lỗi.
+5. Bỏ tin đã thấy (bảng `seen` nằm trong storage của DO: khóa là `HMAC-SHA256` rút gọn 8 byte của `adId`, khóa HMAC dẫn xuất từ `JOBS_KEK`; giữ 30 ngày, tối đa 3.000), lấy tối đa `daily_cap` tin.
+6. Cứ 10 tin một lượt gọi AI **của người dùng** (qua `callAi`, đã chặn SSRF), prompt chỉ có hồ sơ gọn và tin. Câu trả lời phải đúng khuôn (`parseScores`). `ai_auth` thì tạm dừng ngay; lỗi khác hay sai khuôn thì tăng `fail_count`, đủ 3 thì tạm dừng.
+7. Mỗi tin có điểm được niêm phong thành một hộp rồi ghi một lượt, kèm dọn hộp quá 30 ngày và giữ tối đa 200 hộp mới nhất mỗi người.
+8. Cập nhật trạng thái, đặt báo thức ngày kế.
+
+**Các trần.** Tối đa 30 tin chấm mỗi ngày mỗi người (`daily_cap`), nên tối đa 3 lượt AI (mỗi lượt 10 tin); tối đa 10 cặp truy vấn; hộp "Việc mới" tối đa 200 hàng mỗi người, giữ 30 ngày, mỗi hộp tối đa 3.000 ký tự; chạy chung một gói miễn phí nên tối đa 50 lần gọi mạng mỗi lần chạy. Cron tuần (`0 4 * * 1`) dọn hộp quá 30 ngày và dựng lại báo thức cho người bật mà báo thức đã mất, **không đọc `sealed`**.
+
+**Xoay khóa.** `JOBS_KEK_VERSION` là phiên bản hiện hành (mặc định `1`); `JOBS_KEK_OLD` là KEK của phiên bản ngay trước. Đổi KEK thì tăng `JOBS_KEK_VERSION`, đặt KEK cũ vào `JOBS_KEK_OLD`. Mỗi hàng được mở bằng khóa theo `kek_version` của nó và, ngay lần chạy kế, ghi lại bằng phiên bản hiện hành. Hàng cũ hơn một đời thì không mở được nữa: người dùng bật lại.
+
+**Server biết gì, không giấu được.** Người này có bật Tự động; giờ chạy; hồ sơ gọn (dạng đọc được lúc báo thức chạy, trong bộ nhớ); tên máy chủ AI, và vì chính server gọi AI nên cả token lúc chạy; số tin chấm mỗi ngày và `last_count`. Server **không** biết nội dung từng hộp (chỉ biết độ dài) và không đọc lại được hộp đã niêm phong.
+
 ## Giới hạn đã biết
 
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
@@ -229,6 +299,11 @@ Trả lời luôn `no-store`.
 - Tìm việc, TRƯỚC KHI bật Adzuna: ngân sách gọi Adzuna (500 mỗi ngày) là chung, nên một tài khoản hết nó trong khoảng 100 phút và Adzuna hiện "lỗi" với mọi người tới hôm sau; mỗi truy vấn mới còn ghi một hàng đệm giữ 14 ngày (tối đa 1.000 hàng, hàng thực tế khoảng 75 KB, xấu nhất khoảng 340 KB, dùng chung 500 MB D1 với ô của người dùng). Cần hạn mức riêng theo người dùng cho lượt tìm không có đệm và trần hàng/cỡ thấp hơn cho khóa `adzuna:*`.
 - Tìm việc: server hay nguồn có thể đưa tin giả. Máy làm sạch và kiểm link, nhưng không biết tin thật hay giả.
 - Tìm việc: mở tin gốc thì trang nguồn thấy IP của người dùng.
+- Tự động: kẻ có cả D1 lẫn Worker secret `JOBS_KEK` đọc được token AI và hồ sơ gọn của mọi người đang bật. Chỉ có D1 thì không đọc được. Người deploy phát tán code đã sửa cũng lấy được chúng lúc báo thức chạy.
+- Tự động: server tự ghi được hộp "Việc mới" (chỉ cần khóa công khai), nên kẻ kiểm soát server có thể **đưa tin giả** vào hộp, dù không đọc lại được. Máy kiểm khuôn và link, nhưng không biết tin thật hay giả; chỉ AAD ngăn tráo hộp giữa người này và người kia, không ngăn chính server tạo hộp mới.
+- Tự động: bảng `seen` chỉ lưu băm rút gọn của mã tin, nên không đọc ngược được tin đã chấm; nhưng nó vẫn cho biết người này đã thấy bao nhiêu tin.
+- Tự động: hạn mức Durable Object (100.000 yêu cầu mỗi ngày của gói miễn phí) dùng chung với chat. Mỗi người bật tốn khoảng một báo thức mỗi ngày, nhưng `JOBS_AUTO_MAX` mới là trần số người, và `/api/jobs/auto` có hạn mức theo người dùng.
+- Tự động: nhà cung cấp AI của người dùng thấy hồ sơ gọn và tin mỗi ngày kèm giờ chạy cố định, nên suy ra được người này đang tìm việc.
 
 ## Thông báo
 
