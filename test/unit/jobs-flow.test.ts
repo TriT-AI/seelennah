@@ -239,6 +239,7 @@ test("I2: chỉ ô lõi (ai, cv, answers, profile, settings) khóa cả Tìm vi�
   expect(lockedBy(["contact"])).toBe(false);
   expect(lockedBy(["drafts"])).toBe(false);
   expect(lockedBy(["contact", "drafts"])).toBe(false);
+  expect(lockedBy(["tracker"])).toBe(false); // Minor 4: tracker hỏng có lối ra riêng trong màn Đang theo dõi
   for (const name of ["ai", "cv", "answers", "profile", "settings"] as const) expect(lockedBy([name, "contact"])).toBe(true);
 });
 

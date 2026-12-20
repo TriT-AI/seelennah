@@ -17,10 +17,10 @@ export function stepOf(data: JobData): Step {
 }
 
 /**
- * Ô không đọc được nào thì khóa cả màn Tìm việc. `contact` và `drafts` (mục lục) thì không: chúng chỉ phục vụ Soạn hồ sơ,
- * có lối ra riêng ở đó (discardUnreadable), nên CV, hồ sơ và AI vẫn dùng được.
+ * Ô không đọc được nào thì khóa cả màn Tìm việc. `contact`, `drafts` (mục lục) và `tracker` thì không: chúng chỉ phục vụ Soạn hồ sơ
+ * hay Đang theo dõi, có lối ra riêng ở đó (discardUnreadable), nên CV, hồ sơ và AI vẫn dùng được.
  */
-export const lockedBy = (unreadable: readonly string[]): boolean => unreadable.some((name) => name !== "contact" && name !== "drafts");
+export const lockedBy = (unreadable: readonly string[]): boolean => unreadable.some((name) => name !== "contact" && name !== "drafts" && name !== "tracker");
 
 /** Câu hỏi lại trước khi xóa hết: phải liệt kê đủ, vì xóa là mất luôn. */
 export const WIPE_TEXT = "AI, token, CV, hồ sơ, các câu trả lời, bảng theo dõi, mọi bản soạn và thông tin liên hệ bị xóa khỏi server và khỏi máy này. Không khôi phục được.";

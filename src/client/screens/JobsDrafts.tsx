@@ -12,6 +12,7 @@ import { JobsGuess } from "./JobsGuess";
 import { JobsProblem } from "./JobsProblem";
 import { JobsReview } from "./JobsReview";
 import { JobsStory } from "./JobsStory";
+import { JobsUnreadable } from "./JobsUnreadable";
 import { JobsWrite } from "./JobsWrite";
 import { Header } from "./Welcome";
 
@@ -41,7 +42,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
 
   if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
 
-  if (view.k === "contact" && contactBad) return <Unreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
+  if (view.k === "contact" && contactBad) return <JobsUnreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
   if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
   if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} count={items.length} onBack={list} onCreated={(id) => setView({ k: "edit", id })} />;
 
@@ -60,6 +61,11 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
         onBack={back} onContact={() => setView({ k: "contact" })} onReview={() => setView({ k: "edit", id: draft.id, review: true })} />
     );
   }
+
+  const discardDraft = (id: string, label: string) => setAsk({
+    title: "Xóa bản không đọc được?", text: `Bản “${label}” bị xóa khỏi server và khỏi danh sách. Không khôi phục được.`, action: "Xóa bản soạn",
+    run: async () => { await jobs.discard(`draft:${id}`); setAsk(null); },
+  });
 
   const sweep = () => setAsk({
     title: `Dọn ${store.orphans} ô không còn dùng?`,
@@ -107,10 +113,11 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
               <li key={item.id} className="card">
                 <p className="jobs__text"><strong>{label}</strong></p>
                 <p className="jobs__text">{item.company} · {dateOf(item.updatedAt)}</p>
-                {broken && <p className="warning" role="status">Máy này không đọc được bản này. Dữ liệu trên server vẫn nguyên.</p>}
+                {broken && <p className="warning" role="status">Máy này không đọc được bản này. Dữ liệu trên server vẫn nguyên. Nếu máy khác còn mở được, dùng máy đó.</p>}
                 {missing && <p className="warning" role="status">Bản này không còn trên server.</p>}
                 <div className="actions">
                   {!broken && !missing && <button type="button" onClick={() => setView({ k: "edit", id: item.id })}>Mở</button>}
+                  {broken && <button type="button" className="danger" disabled={jobs.busy} onClick={() => discardDraft(item.id, label)}>Xóa bản không đọc được</button>}
                   {missing && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void jobs.run(() => jobs.forgetDraft(item.id))}>Bỏ khỏi danh sách</button>}
                   {!broken && !missing && <button type="button" className="danger" onClick={() => remove(item.id, label)}>Xóa</button>}
                 </div>
@@ -118,21 +125,6 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
             );
           })}
         </ul>
-      </div>
-    </main>
-  );
-}
-
-/** Một ô máy này không đọc được: chỉ có lối ra là xóa ô đó (đã hỏi lại), không bao giờ ghi đè lên nó. */
-function Unreadable({ what, onDiscard, onBack }: { what: string; onDiscard: () => void; onBack: () => void }) {
-  return (
-    <main className="page jobs">
-      <Header title="Không đọc được" onBack={onBack} />
-      <div className="stack">
-        <p className="warning" role="alert">Máy này không đọc được {what} đã lưu. Dữ liệu trên server vẫn nguyên.</p>
-        <p className="hint">Nếu máy khác còn mở được, dùng máy đó. Hoặc xóa bản cũ rồi nhập lại.</p>
-        <button type="button" className="danger" onClick={onDiscard}>Xóa {what} cũ</button>
-        <button type="button" className="secondary" onClick={onBack}>Quay lại</button>
       </div>
     </main>
   );

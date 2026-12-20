@@ -314,21 +314,31 @@ export async function saveDraft(userId: string, draft: Draft): Promise<JobStore>
  * Chỉ hai ô này, vì CV, hồ sơ, AI... có lối ra riêng (khóa cả màn, xóa hết). Xóa mục lục thì các ô `draft:<id>` cũ không còn
  * cách với tới (id nằm trong mục lục); chúng vẫn chiếm chỗ cho tới khi "Xóa dữ liệu Tìm việc".
  */
-export async function discardUnreadable(userId: string, name: "contact" | "drafts"): Promise<JobStore> {
+export async function discardUnreadable(userId: string, name: "contact" | "drafts" | "tracker" | `draft:${string}`): Promise<JobStore> {
   const key = await getKey();
   const state = await stateOf(userId, key);
-  if ((name !== "contact" && name !== "drafts") || !state.unreadable.includes(name)) throw userError("Chỉ xóa được ô đang không đọc được.");
+  if (!state.unreadable.includes(name)) throw userError("Chỉ xóa được ô đang không đọc được.");
+  // Chỉ các ô phụ có lối ra này. CV, hồ sơ, AI... khóa cả màn, và lối ra của chúng là xóa hết.
+  if (name !== "contact" && name !== "drafts" && name !== "tracker" && !name.startsWith("draft:")) throw userError("Chỉ xóa được ô đang không đọc được.");
   if (needsReload.get(userId)?.has(name)) throw userError("Dữ liệu đã đổi ở máy khác. Hãy tải lại rồi thử lại nhé.");
   const version = state.versions[name];
   if (version !== undefined) {
     try {
-      await api("DELETE", `/jobs/slots/${await jobSlot(key, name)}`, { version });
+      await api("DELETE", `/jobs/slots/${await jobSlot(key, name as JobSlotName)}`, { version });
     } catch (error) {
       if (error instanceof ApiError && error.code === "stale") throw await staleError(userId, key, state, name);
       throw failed(error, "Không xóa được. Kiểm tra mạng rồi thử lại.");
     }
   }
+  delete state.versions[name];
   delete state.highest[name]; // ô đã xóa: lần ghi sau bắt đầu lại từ version 0, nên version thấp hơn không phải bản lùi
+  if (name.startsWith("draft:")) {
+    // Bỏ mục khỏi mục lục (đọc được, vì bản này chỉ nằm trong `unreadable` khi mục lục mở được). Ghi hỏng thì lần tải sau báo
+    // "không còn trên server" và người dùng bỏ khỏi danh sách (forgetDraft).
+    const id = name.slice("draft:".length);
+    guard(userId, state, "drafts");
+    await writeSlot(userId, key, "drafts", { v: 1, items: indexOf(state).items.filter((item) => item.id !== id) });
+  }
   // Tải lại: các ô `draft:<id>` mà mục lục vừa bị xóa kéo theo thành ô mồ côi, và số đó phải đúng ngay.
   return fetchStore(userId, key);
 }

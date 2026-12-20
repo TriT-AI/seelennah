@@ -6,6 +6,9 @@ import { freshAfterStale } from "./jobsStale";
 import { errorText } from "./errors";
 import { useAction } from "./useAction";
 
+/** Ô phụ không đọc được mà người dùng được phép xóa (xem discardUnreadable). */
+export type DiscardName = Parameters<typeof discardUnreadable>[1];
+
 export type Jobs = {
   /** Null khi đang tải hoặc tải hỏng (xem `loadError`). */
   store: JobStore | null;
@@ -25,7 +28,7 @@ export type Jobs = {
   /** Bỏ khỏi mục lục một bản mà server không còn ô. */
   forgetDraft: (id: string) => Promise<void>;
   /** Xóa ô `contact` hay mục lục đang không đọc được (đã được người dùng xác nhận). */
-  discard: (name: "contact" | "drafts") => Promise<void>;
+  discard: (name: DiscardName) => Promise<void>;
   /** Dọn các ô bản soạn mà mục lục không biết tới (đã được người dùng xác nhận). */
   sweep: () => Promise<void>;
   wipe: () => Promise<void>;
@@ -108,7 +111,7 @@ export function useJobs(userId: string): Jobs {
   const deleteDraftBound = useCallback((id: string) => mutate(() => deleteDraft(userId, id)), [userId, mutate]);
   const forgetDraftBound = useCallback((id: string) => mutate(() => forgetDraft(userId, id)), [userId, mutate]);
 
-  const discard = useCallback((name: "contact" | "drafts") => mutate(() => discardUnreadable(userId, name)), [userId, mutate]);
+  const discard = useCallback((name: DiscardName) => mutate(() => discardUnreadable(userId, name)), [userId, mutate]);
 
   const sweep = useCallback(() => mutate(() => sweepOrphans(userId)), [userId, mutate]);
 

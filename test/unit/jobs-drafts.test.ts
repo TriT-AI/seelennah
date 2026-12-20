@@ -422,3 +422,53 @@ describe("I-A: ô mồ côi", () => {
     await expect(a.saveJob("u1", "cv", "x")).rejects.toThrow(/dọn ô không dùng/);
   });
 });
+
+// Minor 4 và 5 (review): ô tracker hỏng và một bản soạn đơn lẻ hỏng cũng phải có lối ra riêng.
+describe("lối ra cho ô tracker và một bản soạn hỏng", () => {
+  test("bản soạn B không đọc được: xóa đúng ô B theo version, rồi bỏ khỏi mục lục; bản A và ô khác không đụng", async () => {
+    const a = await openApp();
+    await a.saveJob("u1", "cv", "CV");
+    await a.saveDraft("u1", draft(ID_A));
+    await a.saveDraft("u1", draft(ID_B));
+    const bslot = await slotOf(`draft:${ID_B}`);
+    rowOf(bslot).box = await sealJobSlot(fake.jobKey!, "u1", bslot, { rác: 1 });
+    const store = await a.loadJobs("u1");
+    expect(store.unreadableDrafts).toEqual([ID_B]);
+    fake.writes.length = 0;
+    const after = await a.discardUnreadable("u1", `draft:${ID_B}`);
+    expect(fake.writes).toEqual([
+      { method: "DELETE", slot: bslot, version: 1 },
+      { method: "PUT", slot: await slotOf("drafts"), version: 2 },
+    ]);
+    expect(after.unreadableDrafts).toEqual([]);
+    expect(after.data.drafts!.items.map((i) => i.id)).toEqual([ID_A]);
+    expect(Object.keys(after.drafts)).toEqual([ID_A]);
+    expect(after.orphans).toBe(0);
+    expect(rowOf(await slotOf(`draft:${ID_A}`))).toBeDefined();
+    expect(fake.rows.get("u1")!.some((r) => r.slot === bslot)).toBe(false);
+  });
+  test("bản soạn đọc được thì không xóa bằng đường này, và id lạ cũng không: UserError, không gọi mạng", async () => {
+    const a = await openApp();
+    await a.saveDraft("u1", draft(ID_A));
+    await a.loadJobs("u1");
+    fake.calls.length = 0;
+    await expect(a.discardUnreadable("u1", `draft:${ID_A}`)).rejects.toMatchObject({ name: "UserError" });
+    await expect(a.discardUnreadable("u1", `draft:${ID_B}`)).rejects.toMatchObject({ name: "UserError" });
+    await expect(a.discardUnreadable("u1", "draft:../x" as never)).rejects.toBeTruthy();
+    expect(fake.calls).toEqual([]);
+  });
+  test("tracker hỏng: không khóa cả Tìm việc, xóa đúng ô tracker rồi ghi lại được", async () => {
+    const a = await openApp();
+    await a.saveJob("u1", "cv", "CV");
+    const slot = await slotOf("tracker");
+    fake.rows.get("u1")!.push({ slot, box: await sealJobSlot(fake.jobKey!, "u1", slot, { rác: 1 }), version: 4 });
+    const store = await a.loadJobs("u1");
+    expect(store.unreadable).toEqual(["tracker"]);
+    fake.writes.length = 0;
+    const after = await a.discardUnreadable("u1", "tracker");
+    expect(fake.writes).toEqual([{ method: "DELETE", slot, version: 4 }]);
+    expect(after.unreadable).toEqual([]);
+    await a.saveJob("u1", "tracker", { items: [] });
+    expect(fake.writes.at(-1)).toEqual({ method: "PUT", slot, version: 0 });
+  });
+});
