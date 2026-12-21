@@ -295,6 +295,14 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .bubble__retry { align-self: flex-end; min-height: 44px; background: none; color: var(--danger); font-size: calc(var(--f) * 0.82); padding: 0 4px; }
 .bubble--miss { padding: 14px 20px; border-radius: 28px; background: linear-gradient(100deg, var(--warm), var(--cool)); }
 .bubble--miss p { font-size: calc(var(--f) * 1.24); font-weight: 800; letter-spacing: -0.01em; line-height: 1.3; }
+/* Thẻ chia sẻ (bản nháp, tin vui): chữ thuần, không tràn ngang ở 375 px. */
+.bubble--share { max-width: 92%; min-width: 0; }
+.share { display: grid; gap: 6px; min-width: 0; }
+.share__title { overflow-wrap: anywhere; }
+.share summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; }
+.share__body { max-height: 55vh; overflow: auto; padding: 4px 0 8px; font-size: calc(var(--f) * 0.94); }
+.share__btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; justify-self: start; min-height: 44px; margin-top: 4px; padding: 0 16px; border-radius: 22px; background: var(--surface); color: var(--text); font-size: calc(var(--f) * 0.88); font-weight: 600; }
+.share__done { margin-top: 4px; color: var(--ink); opacity: 0.7; font-size: calc(var(--f) * 0.82); }
 
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
 .keyboard .composer { padding-bottom: 8px; }
