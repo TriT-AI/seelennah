@@ -51,6 +51,26 @@ export const queryChoices = (profile: LeanProfile): { titles: string[]; regions:
   remoteOnly: profile.remote === "yes",
 });
 
+/** Cặp (chức danh x nơi) tối đa mỗi lượt Tự động. */
+export const MAX_PAIRS = 10;
+
+/**
+ * Các cặp truy vấn mà Tự động sẽ chạy từ hồ sơ gọn, tối đa MAX_PAIRS. Hồ sơ từ xa: nơi không dùng, nên mỗi chức danh một lần.
+ * Rỗng khi hồ sơ không có chức danh nào: không có gì để tìm. `PUT /api/jobs/auto` từ chối hồ sơ như vậy (hàng `on` mà không bao giờ có
+ * việc để làm sẽ không bao giờ lỗi, nên không bao giờ bị cron xóa và giữ chỗ vĩnh viễn), và `autoRun` tạm dừng hàng cũ như vậy.
+ */
+export function queryPairs(profile: LeanProfile): SearchQuery[] {
+  const { titles, regions, remoteOnly } = queryChoices(profile);
+  const out: SearchQuery[] = [];
+  const places = remoteOnly || regions.length === 0 ? [""] : regions;
+  for (const title of titles) {
+    for (const region of places) {
+      if (out.length < MAX_PAIRS) out.push({ title, region, remoteOnly });
+    }
+  }
+  return out;
+}
+
 // Cụm giới tính trong tiêu đề tin Đức: (m/w/d), (w/m/d/x), (m/f/*), (all genders)...
 const GENDER = /\(\s*[mwdfx*](?:\s*[/:]\s*[mwdfx*]){1,3}\s*\)|\(\s*all genders?\s*\)/gu;
 

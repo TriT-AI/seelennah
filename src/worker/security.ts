@@ -52,3 +52,37 @@ export const searchLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!success) return c.json({ error: "slow_down" }, 429);
   await next();
 };
+
+/**
+ * Hạn mức Tự động theo NGƯỜI DÙNG (bật, tắt, đọc trạng thái, hộp "Việc mới"), cùng khuôn `searchLimit`. Mỗi lần bật hay tắt là một
+ * request Durable Object (`arm`/`disarm`) và một lần mã hóa, mà hạn mức DO 100.000 request/ngày dùng chung với chat. Đặt sau
+ * `requireUser`: khóa là `userId`, không phải IP.
+ */
+export const autoLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.AUTO_LIMIT.limit({ key: c.get("userId") });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};
+
+/**
+ * Hạn mức XÓA hộp "Việc mới" theo NGƯỜI DÙNG, cùng khuôn `autoLimit` nhưng rộng hơn: một câu DELETE theo id, không chạm Durable Object, và
+ * bấm "Quan tâm" hay "Bỏ qua" liên tiếp là chuyện thường. ĐỌC hộp thì KHÔNG dùng hạn mức này: mỗi lần đọc tới 200 hàng D1, nên dùng `autoLimit`.
+ */
+export const inboxLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.INBOX_LIMIT.limit({ key: c.get("userId") });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};
+
+/**
+ * Hạn mức tìm tin TOÀN CỤC (mọi người cộng lại), chạy SAU `searchLimit` và trước Durable Object. Hạn mức theo người chặn một tài khoản,
+ * nhưng nhiều tài khoản cộng lại vẫn dồn vào một `JobSourceDO` mà hạn mức 100.000 request/ngày dùng chung với chat. Khóa là hằng số
+ * "all": bộ đếm không bao giờ thấy ai tìm hay tìm gì. Chạy sau `searchLimit` để người đã bị chặn riêng không tiêu phần của cả nhóm.
+ * Đánh đổi (chấp nhận): ai đó mở nhiều tài khoản có thể làm cạn phần chung và khiến mọi người bị 429 một lúc; lúc ấy chỉ Tìm việc
+ * chậm lại, chat không bị ảnh hưởng.
+ */
+export const searchGlobalLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.SEARCH_GLOBAL_LIMIT.limit({ key: "all" });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};

@@ -103,3 +103,27 @@ export const droppedNote = (count: number | undefined): string | null =>
 
 /** Cạnh nút "Chấm bằng AI": nói đúng số tin sẽ rời máy (tối đa `MAX_SCORED`). */
 export const scoreNotice = (shown: number): string => `Hồ sơ gọn và ${Math.min(shown, MAX_SCORED)} tin này sẽ được gửi tới AI bạn chọn.`;
+
+/** Một tin trong hộp "Việc mới" sau khi gộp: `ids` là MỌI hộp của tin đó (xóa hết cùng lúc). */
+export type InboxEntry = { ad: JobAd; score: number; reasons: string[]; createdAt: number; ids: string[] };
+
+/**
+ * Gộp tin trùng `ad.id` giữa các hộp (sau khi xoay khóa KEK, một tin có thể được chấm lại và nằm trong hai hộp), giữ hộp có điểm cao nhất
+ * (hòa thì hộp mới hơn), rồi xếp điểm giảm dần (hòa thì mới hơn trước). `ids` giữ cả các hộp bị gộp: bấm Quan tâm hay Bỏ qua phải xóa chúng
+ * hết, nếu không hộp cũ ẩn đi vẫn nằm trên server tới 30 ngày và hiện lại lần sau.
+ */
+export function mergeInbox(jobs: readonly { id: string; ad: JobAd; score: number; reasons: string[]; createdAt: number }[]): InboxEntry[] {
+  const byAd = new Map<string, InboxEntry>();
+  for (const job of jobs) {
+    const have = byAd.get(job.ad.id);
+    if (!have) {
+      byAd.set(job.ad.id, { ad: job.ad, score: job.score, reasons: job.reasons, createdAt: job.createdAt, ids: [job.id] });
+      continue;
+    }
+    have.ids.push(job.id);
+    if (job.score > have.score || (job.score === have.score && job.createdAt > have.createdAt)) {
+      Object.assign(have, { ad: job.ad, score: job.score, reasons: job.reasons, createdAt: job.createdAt });
+    }
+  }
+  return [...byAd.values()].sort((a, b) => b.score - a.score || b.createdAt - a.createdAt);
+}

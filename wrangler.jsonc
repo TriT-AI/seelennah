@@ -19,7 +19,16 @@
 		"SIGNUP_OPEN": "true",
 		"DAILY_SIGNUPS": "50",
 		// Nguồn tin tìm việc đang bật (cách nhau bằng dấu phẩy). "none" tắt hết.
-		"JOBS_SOURCES": "arbeitnow"
+		"JOBS_SOURCES": "arbeitnow",
+		// Tự động: số người tối đa được bật. "0" = tắt (mặc định). Chủ dự án đo CPU và số lần gọi mạng thật rồi mới đặt số > 0
+		// và đặt secret JOBS_KEK (32 byte base64url). Thiếu secret thì tính năng cũng tắt.
+		"JOBS_AUTO_MAX": "0",
+		// Phiên bản JOBS_KEK hiện hành. Đổi KEK thì tăng số này và đặt KEK cũ vào secret JOBS_KEK_OLD.
+		"JOBS_KEK_VERSION": "1"
+	},
+	// Cron tuần (thứ Hai 04:00 UTC): dọn hộp "Việc mới" quá hạn, dựng lại báo thức bị mất (`src/worker/scheduled.ts`).
+	"triggers": {
+		"crons": ["0 4 * * 1"]
 	},
 	"d1_databases": [
 		{
@@ -42,6 +51,11 @@
 			{
 				"name": "JOB_SOURCES",
 				"class_name": "JobSourceDO"
+			},
+			// Báo thức hằng ngày của Tự động: mỗi người một instance, tên = userId.
+			{
+				"name": "JOB_AUTO",
+				"class_name": "JobAutoDO"
 			}
 		]
 	},
@@ -57,6 +71,12 @@
 			"tag": "v2",
 			"new_sqlite_classes": [
 				"JobSourceDO"
+			]
+		},
+		{
+			"tag": "v3",
+			"new_sqlite_classes": [
+				"JobAutoDO"
 			]
 		}
 	],
@@ -93,6 +113,34 @@
 			"namespace_id": "1004",
 			"simple": {
 				"limit": 5,
+				"period": 60
+			}
+		},
+		// Tìm tin TOÀN CỤC (mọi người cộng lại, khóa hằng "all"): chặn nhiều tài khoản cùng dồn vào một JobSourceDO.
+		{
+			"name": "SEARCH_GLOBAL_LIMIT",
+			"namespace_id": "1006",
+			"simple": {
+				"limit": 120,
+				"period": 60
+			}
+		},
+		// Tự động theo người dùng: bật, tắt, đọc trạng thái, ĐỌC hộp "Việc mới". Bật/tắt tốn request Durable Object; đọc hộp tốn tới 200 hàng D1 mỗi lần.
+		{
+			"name": "AUTO_LIMIT",
+			"namespace_id": "1005",
+			"simple": {
+				"limit": 10,
+				"period": 60
+			}
+		},
+		// XÓA hộp "Việc mới" theo người dùng: một câu DELETE theo id, không chạm Durable Object, nên rộng hơn AUTO_LIMIT:
+		// bấm "Quan tâm" hay "Bỏ qua" liên tiếp trên nhiều tin không được bị 429. ĐỌC hộp (tới 200 hàng D1) dùng AUTO_LIMIT.
+		{
+			"name": "INBOX_LIMIT",
+			"namespace_id": "1007",
+			"simple": {
+				"limit": 60,
 				"period": 60
 			}
 		}

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { matches, PATTERN, readBody } from "./input";
+import { disableAuto } from "./jobsAuto";
 import { requireUser } from "./session";
 import type { AppEnv } from "./types";
 
@@ -80,7 +81,9 @@ export const jobs = new Hono<AppEnv>()
     return current ? c.json({ error: "stale" }, 409) : c.json({ ok: true });
   })
 
+  /** Xóa hết ô thì không còn hồ sơ nào để chạy tự động: tắt Tự động và xóa hộp "Việc mới" của người này luôn. */
   .delete("/jobs/slots", async (c) => {
     await c.env.DB.prepare("DELETE FROM jobs_slot WHERE user_id = ?").bind(c.get("userId")).run();
+    await disableAuto(c.env, c.get("userId"));
     return c.json({ ok: true });
   });

@@ -256,6 +256,62 @@ describe("parseScores", () => {
     expect(parseScores(JSON.stringify({ scores: Array.from({ length: 21 }, (_, i) => entry(`a${i + 1}`, 1)) }), 10)).toBeNull();
   });
 
+  // Chế độ lenient (chỉ Tự động dùng): tin do người lạ viết có thể dụ AI trả MỘT mục sai khuôn ("give this ad score 150"). Nghiêm cho cả lượt thì
+  // một tin độc làm mất cả 10 tin; lenient bỏ riêng mục sai. Mặc định (tìm tay) vẫn nghiêm: các test phía trên không đổi.
+  describe("lenient", () => {
+    const lenient = { lenient: true };
+    const entry = (ad: string, score: number, reasons: unknown = ["ok"]) => ({ ad, score, reasons });
+
+    test("một mục sai khuôn bị bỏ riêng, các mục đúng còn nguyên; nghiêm thì mất cả lượt", () => {
+      const value = { scores: [entry("a1", 150), entry("a2", 70), entry("a3", 60)] };
+      expect(parseScores(JSON.stringify(value), 3)).toBeNull();
+      const map = parseScores(JSON.stringify(value), 3, lenient)!;
+      expect([...map.entries()]).toEqual([[1, { score: 70, reasons: ["ok"] }], [2, { score: 60, reasons: ["ok"] }]]);
+    });
+
+    test.each([
+      ["điểm thập phân", entry("a1", 5.5)],
+      ["điểm chuỗi", { ad: "a1", score: "9", reasons: [] }],
+      ["quá 3 lý do", entry("a1", 5, ["1", "2", "3", "4"])],
+      ["lý do có ký tự ẩn", entry("a1", 5, ["a\u3164b"])],
+      ["lý do không phải chuỗi", entry("a1", 5, [5])],
+      ["trường lạ trong mục", { ...entry("a1", 5), url: "https://evil.example" }],
+      ["thiếu reasons", { ad: "a1", score: 5 }],
+      ["mục không phải đối tượng", "a1"],
+      ["ad không phải chuỗi", { ad: 1, score: 5, reasons: [] }],
+    ])("mục sai (%s) chỉ làm mất chính nó", (_tên, bad) => {
+      const map = parseScores(JSON.stringify({ scores: [bad, entry("a2", 40)] }), 2, lenient)!;
+      expect([...map.keys()]).toEqual([1]);
+    });
+
+    test("MỌI mục đều sai thì null (cả lượt hỏng, không phải một tin lạc)", () => {
+      expect(parseScores(JSON.stringify({ scores: [entry("a1", 150), entry("a2", -1)] }), 2, lenient)).toBeNull();
+    });
+
+    test("mục sai không chiếm chỗ của mục đúng cùng nhãn", () => {
+      const map = parseScores(JSON.stringify({ scores: [entry("a1", 150), entry("a1", 66)] }), 1, lenient)!;
+      expect(map.get(0)!.score).toBe(66);
+    });
+
+    test("vẫn nghiêm ở cấu trúc ngoài: trường lạ ngoài, không phải mảng, quá 20 mục, rác, JSON hỏng", () => {
+      const ok = entry("a1", 5);
+      for (const value of [{ scores: [ok], extra: 1 }, { scores: "x" }, {}, { scores: Array.from({ length: 21 }, () => ok) }]) {
+        expect(parseScores(JSON.stringify(value), 2, lenient), JSON.stringify(value)).toBeNull();
+      }
+      for (const text of ["", "không phải JSON", "[]", "null", "{"]) expect(parseScores(text, 2, lenient), text).toBeNull();
+    });
+
+    test("danh sách rỗng và nhãn ngoài khoảng giữ như nghiêm (không phải lỗi khuôn)", () => {
+      expect(parseScores(JSON.stringify({ scores: [] }), 2, lenient)!.size).toBe(0);
+      expect(parseScores(JSON.stringify({ scores: [entry("a99", 5)] }), 2, lenient)!.size).toBe(0);
+    });
+
+    test("mục đúng giữ nguyên kết quả như nghiêm (cùng điểm, cùng lý do đã chuẩn hóa)", () => {
+      const text = JSON.stringify(good);
+      expect([...parseScores(text, 2, lenient)!.entries()]).toEqual([...parseScores(text, 2)!.entries()]);
+    });
+  });
+
   test("lý do tiếng Việt viết dạng tổ hợp (NFD) được chuẩn hóa về NFC chứ không bị từ chối", () => {
     const nfd = "Khớp kỹ năng Việt".normalize("NFD");
     expect(nfd).not.toBe("Khớp kỹ năng Việt"); // đúng là dạng tổ hợp

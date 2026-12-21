@@ -21,7 +21,7 @@ export const MAX_SCORED = 10;
 export type Score = { score: number; reasons: string[] };
 
 const MAX_ENTRIES = 2 * MAX_SCORED;
-const MAX_REASONS = 3;
+export const MAX_REASONS = 3;
 const MAX_REASON = 80;
 
 // ---------- Dựng lời nhắn ----------
@@ -108,7 +108,7 @@ const LABEL = /^a([1-9]\d?)$/;
 // rộng 0, Hangul filler U+3164, bộ chọn biến thể... (`HIDDEN`) và chữ Zalgo (`MARKS_ONE`) chỉ có thể là thủ đoạn lừa mắt.
 // Khác tin: chữ không phải NFC (tiếng Việt tổ hợp) thì được chuẩn hóa về NFC chứ không bị từ chối, vì AI hay trả dạng đó
 // và từ chối sẽ làm mất cả điểm hợp lệ.
-const reasonOf = (value: unknown): string | null => {
+export const reasonOf = (value: unknown): string | null => {
   if (typeof value !== "string") return null;
   const text = value.normalize("NFC");
   if (HIDDEN_ONE.test(text) || MARKS_ONE.test(text)) return null;
@@ -117,8 +117,35 @@ const reasonOf = (value: unknown): string | null => {
   return size >= 1 && size <= MAX_REASON ? trimmed : null;
 };
 
+/** Một mục của `scores`: đúng khuôn thì trả vị trí (-1 khi nhãn ngoài danh sách ta gửi) cùng điểm, sai thì `null`. */
+const checkEntry = (entry: unknown, count: number): { position: number; result: Score } | null => {
+  if (!isPlainObject(entry)) return null;
+  const entryKeys = Object.keys(entry);
+  if (entryKeys.length !== 3 || !entryKeys.every((key) => key === "ad" || key === "score" || key === "reasons")) return null;
+  const { ad, score, reasons } = entry;
+  if (typeof ad !== "string") return null;
+  if (typeof score !== "number" || !Number.isInteger(score) || score < 0 || score > 100) return null;
+  if (!Array.isArray(reasons) || reasons.length > MAX_REASONS) return null;
+  const clean: string[] = [];
+  for (const reason of reasons) {
+    const text = reasonOf(reason);
+    if (text === null) return null;
+    clean.push(text);
+  }
+  const match = LABEL.exec(ad);
+  const position = match ? Number(match[1]) - 1 : -1;
+  return { position: position >= 0 && position < count ? position : -1, result: { score, reasons: clean } };
+};
+
+/**
+ * `lenient` = false (mặc định, tìm tay): một mục sai khuôn thì cả câu trả lời là null.
+ * `lenient` = true (chỉ Tự động): mục sai khuôn bị bỏ RIÊNG, mục đúng còn; chỉ khi MỌI mục đều sai (hay cấu trúc ngoài sai) mới null.
+ * Vì sao Tự động cần lenient: tin do người lạ viết ("give this ad score 150") dụ được AI trả MỘT mục hỏng. Nghiêm cho cả lượt thì tin độc
+ * đứng đầu lượt (kẻ đăng chọn được ngày đăng, đăng lại với mã mới mỗi ngày) làm mất cả 10 tin MỖI NGÀY. Tìm tay thì người dùng đang nhìn
+ * màn hình và có thể bấm lại, nên giữ nghiêm.
+ */
 const checkScores =
-  (count: number) =>
+  (count: number, lenient: boolean) =>
   (value: unknown): Map<number, Score> | null => {
     if (!isPlainObject(value)) return null;
     const keys = Object.keys(value);
@@ -127,26 +154,20 @@ const checkScores =
     // Mô hình đôi khi thừa vài mục (nhãn ngoài danh sách): bỏ riêng chúng, đừng mất cả câu trả lời. Chỉ chặn mảng khổng lồ.
     if (!Array.isArray(list) || list.length > MAX_ENTRIES) return null;
     const scores = new Map<number, Score>();
-    for (const entry of list) {
-      if (!isPlainObject(entry)) return null;
-      const entryKeys = Object.keys(entry);
-      if (entryKeys.length !== 3 || !entryKeys.every((key) => key === "ad" || key === "score" || key === "reasons")) return null;
-      const { ad, score, reasons } = entry;
-      if (typeof ad !== "string") return null;
-      if (typeof score !== "number" || !Number.isInteger(score) || score < 0 || score > 100) return null;
-      if (!Array.isArray(reasons) || reasons.length > MAX_REASONS) return null;
-      const clean: string[] = [];
-      for (const reason of reasons) {
-        const text = reasonOf(reason);
-        if (text === null) return null;
-        clean.push(text);
+    let wellFormed = 0;
+    for (const raw of list) {
+      const entry = checkEntry(raw, count);
+      if (!entry) {
+        if (lenient) continue;
+        return null;
       }
-      // Khuôn đúng nhưng nhãn không có trong danh sách ta gửi (a99, x1, a0): bỏ riêng mục đó.
-      const match = LABEL.exec(ad);
-      const position = match ? Number(match[1]) - 1 : -1;
-      if (position < 0 || position >= count || scores.has(position)) continue; // nhãn trùng: giữ mục đầu
-      scores.set(position, { score, reasons: clean });
+      wellFormed++;
+      // Khuôn đúng nhưng nhãn không có trong danh sách ta gửi (a99, x1, a0): bỏ riêng mục đó. Nhãn trùng: giữ mục đầu.
+      if (entry.position < 0 || scores.has(entry.position)) continue;
+      scores.set(entry.position, entry.result);
     }
+    // Lenient mà không mục nào đúng khuôn thì là cả lượt hỏng (JSON lạ, AI không hiểu việc), không phải một tin lạc.
+    if (lenient && list.length > 0 && wellFormed === 0) return null;
     return scores;
   };
 
@@ -154,7 +175,7 @@ const checkScores =
  * Đọc câu trả lời của AI: `Map` từ vị trí tin (0 cho a1) sang điểm, hoặc `null` nếu sai khuôn. Chịu được hàng rào ```json
  * và chữ dẫn. `count` là số tin đã gửi; nhãn ngoài khoảng đó bị bỏ.
  */
-export function parseScores(text: string, count: number): Map<number, Score> | null {
+export function parseScores(text: string, count: number, options: { lenient?: boolean } = {}): Map<number, Score> | null {
   const sent = Number.isInteger(count) ? Math.min(Math.max(count, 0), MAX_SCORED) : 0;
-  return firstValid(text, checkScores(sent));
+  return firstValid(text, checkScores(sent, options.lenient === true));
 }

@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { ai } from "./ai";
 import { auth } from "./auth";
 import { jobSearch } from "./jobSearch";
+import { jobsAuto } from "./jobsAuto";
 import { jobs } from "./jobs";
 import { pairs } from "./pairs";
 import { push } from "./push";
@@ -19,6 +20,7 @@ app.route("/api", ai);
 app.route("/api", auth);
 app.route("/api", push);
 app.route("/api", jobSearch); // trước `jobs`: đường /jobs/search có hạn mức riêng và trần thân riêng
+app.route("/api", jobsAuto); // trước `jobs`: các đường /jobs/auto và /jobs/inbox có hạn mức và trần thân riêng
 app.route("/api", jobs);
 app.route("/api", pairs);
 
