@@ -30,9 +30,10 @@ jobs:
       - run: npm test
 
   # Không dùng --with-deps: nó tải 177 MB qua apt, có hôm treo 10 phút. Chromium đã đủ thư viện sẵn trên runner.
+  # 10 phút: bộ chromium đã lớn tới ~4,8 phút chạy, cộng cài đặt thì vượt 5 phút và job bị hủy dù mọi test xanh (PR 55 và 57).
   e2e-chromium:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - *checkout
       - *node
