@@ -14,13 +14,23 @@ export type CheerKind = "tiepluc" | "tuhao" | "ancung" | "rieng";
 export type Cheer = { kind: CheerKind; day: string };
 
 /**
+ * Trần độ dài một hộp (bản mã base64url) mà server nhận: `BOX = /^[\w-]{4,12000}$/` trong src/worker/RoomDO.ts. Đặt ở đây để
+ * client không phải import code worker. HAI NƠI PHẢI KHỚP: đổi số này thì đổi cả `BOX` trong RoomDO.ts (test/unit/room.test.ts
+ * đọc cả hai nơi và báo nếu lệch). Hộp vượt trần bị server từ chối, nên `sendText` (room.ts) đo hộp trước khi xếp hàng.
+ */
+export const MAX_BOX_LENGTH = 12_000;
+
+/**
  * Trần của `body`, đo như JSON (`\n`, `"`, `\` tính hai byte), không đo UTF-8 thô. Đo thô thì 7.000 dấu xuống dòng thành
- * 14.000 byte trong bản mã và vượt trần 12.000 ký tự của hộp (`BOX` trong RoomDO). Đo như JSON thì hộp tối đa ~10.300 ký tự.
+ * 14.000 byte trong bản mã và vượt `MAX_BOX_LENGTH`. Đo như JSON thì với `text` của `draftIntro` (tối đa khoảng 94 ký tự) và
+ * `role` 80 emoji, hộp tối đa 10.635 ký tự (đo thật bằng `sealBox`).
  */
 export const MAX_SHARE_BODY = 7_000;
 export const MAX_SHARE_ROLE = 80;
 export const MAX_WIN_COUNT = 99;
 export const MAX_WIN_STREAK = 999;
+/** Ngày của `win` và `cheer` không được cũ hơn số ngày này so với hôm nay của máy nhận (và không quá ngày mai). */
+export const MAX_DAY_AGE = 7;
 
 /** Câu chọn sẵn. Máy nhận dựng chữ từ `kind`, không tin `text` của máy kia. Xưng hô trung tính. */
 export const CHEERS: Record<Exclude<CheerKind, "rieng">, string> = {
@@ -42,9 +52,10 @@ const visible = (text: string, newline: boolean): boolean =>
 const hasOnly = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
   Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 
-/** Ngày thật trong lịch, không quá ngày mai. `today` do máy mình dựng, nhưng vẫn kiểm để không ném lỗi. */
+/** Ngày thật trong lịch, không quá ngày mai và không cũ hơn `MAX_DAY_AGE` ngày. `today` do máy mình dựng, nhưng vẫn kiểm để không ném lỗi. */
 const validDay = (day: unknown, today: string): day is string =>
-  isDay(day) && isDay(today) && parseRun({ from: day, to: day }, today) !== null;
+  isDay(day) && isDay(today) && parseRun({ from: day, to: day }, today) !== null
+  && day >= new Date(Date.parse(today) - MAX_DAY_AGE * 86_400_000).toISOString().slice(0, 10);
 
 const int = (value: unknown, min: number, max: number): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
@@ -120,9 +131,13 @@ export function buildWin(tracker: Tracker, today: string): Win | null {
 
 // ---------- Chữ hiển thị ----------
 
-/** Dựng từ trường có cấu trúc, không dùng `text` của máy kia. */
-export function winText(win: Win): string {
-  const orders = `Hôm nay mình đã nộp ${win.count} đơn`;
+/**
+ * Dựng từ trường có cấu trúc, không dùng `text` của máy kia. "Hôm nay" chỉ khi `win.day` đúng là `today` (ngày lịch của máy hiện
+ * chữ); ngày khác thì nói ngày dd/mm.
+ */
+export function winText(win: Win, today: string): string {
+  const when = win.day === today ? "Hôm nay" : `Ngày ${win.day.slice(8, 10)}/${win.day.slice(5, 7)}`;
+  const orders = `${when} mình đã nộp ${win.count} đơn`;
   return win.streak > 1 ? `${orders}, ${win.streak} ngày liền chăm chỉ 🌱` : `${orders} 🌱`;
 }
 

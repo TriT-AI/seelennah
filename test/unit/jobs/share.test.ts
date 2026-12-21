@@ -151,13 +151,13 @@ describe("parseCheer", () => {
 
 describe("chữ hiển thị dựng từ trường có cấu trúc", () => {
   test("winText có số đơn và số ngày, không có gì khác", () => {
-    const text = winText({ day: TODAY, count: 3, streak: 4 });
+    const text = winText({ day: TODAY, count: 3, streak: 4 }, TODAY);
     expect(text).toContain("3");
     expect(text).toContain("4");
     expect(text).not.toContain("<");
   });
   test("winText một đơn, streak 1: không khoe chuỗi", () => {
-    expect(winText({ day: TODAY, count: 1, streak: 1 })).not.toMatch(/liền/);
+    expect(winText({ day: TODAY, count: 1, streak: 1 }, TODAY)).not.toMatch(/liền/);
   });
   test("cheerText câu chọn sẵn bỏ qua custom", () => {
     expect(cheerText({ kind: "tuhao", day: TODAY }, "chữ lạ của máy kia")).toBe(CHEERS.tuhao);
@@ -286,7 +286,7 @@ describe("buildWin", () => {
     expect(JSON.stringify(win)).not.toContain("ZZZ-Firma-Geheim");
     expect(JSON.stringify(win)).not.toContain("Softwareentwickler");
     expect(JSON.stringify(win)).not.toContain("arbeitnow");
-    expect(winText(win!)).not.toContain("ZZZ");
+    expect(winText(win!, TODAY)).not.toContain("ZZZ");
   });
 
   test("hôm nay không nộp đơn nào thì null", () => {
@@ -328,5 +328,34 @@ describe("buildWin", () => {
 
   test("today sai dạng thì null, không ném lỗi", () => {
     expect(buildWin(tracked({ 0: 1 }), "hôm nay")).toBeNull();
+  });
+});
+
+// M4: ngày phải thật sự gần. Ngày cũ vô nghĩa (0000-01-01) hay quá một tuần là tin vui kẹt hoặc khai gian, bỏ cả trường.
+describe("tuổi của ngày", () => {
+  test("đúng 7 ngày trước vẫn nhận, 8 ngày thì bỏ (win và cheer)", () => {
+    expect(parseWin({ day: "2026-12-14", count: 1, streak: 1 }, TODAY)).not.toBeNull();
+    expect(parseWin({ day: "2026-12-13", count: 1, streak: 1 }, TODAY)).toBeNull();
+    expect(parseCheer({ kind: "tuhao", day: "2026-12-14" }, TODAY)).not.toBeNull();
+    expect(parseCheer({ kind: "tuhao", day: "2026-12-13" }, TODAY)).toBeNull();
+  });
+  test.each(["0000-01-01", "1970-01-01", "2025-12-21"])("ngày xa %s bị bỏ", (day) => {
+    expect(parseWin({ day, count: 1, streak: 1 }, TODAY)).toBeNull();
+    expect(parseCheer({ kind: "tuhao", day }, TODAY)).toBeNull();
+  });
+  test("ngày mai vẫn nhận (lệch múi giờ)", () => {
+    expect(parseWin({ day: "2026-12-22", count: 1, streak: 1 }, TODAY)).not.toBeNull();
+  });
+});
+
+describe("winText dùng ngày thật", () => {
+  test("trùng hôm nay thì nói 'Hôm nay'", () => {
+    expect(winText({ day: TODAY, count: 2, streak: 1 }, TODAY)).toMatch(/^Hôm nay mình đã nộp 2 đơn/);
+  });
+  test("ngày khác thì nói ngày dd/mm, không nói 'Hôm nay'", () => {
+    const text = winText({ day: "2026-12-18", count: 2, streak: 3 }, TODAY);
+    expect(text).toContain("18/12");
+    expect(text).not.toContain("Hôm nay");
+    expect(text).toContain("2 đơn");
   });
 });

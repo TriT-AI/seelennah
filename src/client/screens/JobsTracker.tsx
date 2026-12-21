@@ -33,9 +33,9 @@ export function JobsTracker({ jobs, tracker, dropped, onBack, companion }: Props
 
   if (companion && win && confirm) {
     return (
-      <JobsShare title={`Báo tin vui cho ${companion.partnerName}`} preview={winText(win)}
+      <JobsShare title={`Báo tin vui cho ${companion.partnerName}`} preview={winText(win, today)}
         warning={`${companion.partnerName} sẽ thấy đúng câu dưới đây. Tin này không có tên công ty, vị trí hay đường dẫn.`}
-        onSend={() => companion.send(winText(win), { win })} onClose={() => setConfirm(false)} />
+        onSend={() => companion.send(winText(win, today), { win })} onClose={() => setConfirm(false)} />
     );
   }
 

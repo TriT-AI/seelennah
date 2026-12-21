@@ -85,6 +85,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const [phrase, setPhrase] = useState(vault.missPhrase ?? "");
   const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
   const [missTip, setMissTip] = useState(false);
+  const [tooBig, setTooBig] = useState(false); // tin vừa soạn quá lớn để gửi (`sendText` ném `too_big`): trả lại ô soạn và báo
   const [missPaused, setMissPaused] = useState(false);
   const reading = useRef<Reading | null>(null); // chỗ đang đọc, để mở Học hay Cài đặt rồi quay lại vẫn ở đó
   const partner = state.partnerName ?? "Người ấy";
@@ -172,12 +173,13 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       )}
       <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))} />} />
       {location.error && <p className="banner" role="alert">{location.error}</p>}
+      {tooBig && <p className="banner" role="alert">Tin này dài quá để gửi. Rút gọn rồi gửi lại nhé. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
       <MessageList reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onFeedback={feedback} onCheer={setCheering} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
       {missTip && (
         <p className="tip" role="status">Nhấn giữ 💗 để đổi câu. <button type="button" className="link" onClick={closeTip}>Đã hiểu</button></p>
       )}
-      <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text)}
+      <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text).catch(() => { setDraft(text); setTooBig(true); })}
         missPaused={missPaused} onMiss={() => { const miss = savedMiss(phrase); if (miss) sendMiss(miss); else setSheet("miss"); }} onHoldMiss={changeMiss} />
       {sheet === "tampered" && (
         <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>

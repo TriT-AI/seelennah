@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CHEERS, type CheerKind, type DraftShare, type Win, cheerText, winText } from "../../jobs/share";
 import { cheerMessage, draftTitle, shareFailText } from "../companion";
 import { Icon } from "../Icon";
+import { localDay } from "../jobsList";
 import { cleanPhrase } from "../miss";
 import type { Message } from "../room";
 import { Sheet } from "../Sheet";
@@ -20,7 +21,7 @@ export function ShareBody({ m, mine, cheered, onFeedback, onCheer }: {
     const win = m.win;
     return (
       <>
-        <p data-testid="win-line">{winText(win)}</p>
+        <p data-testid="win-line">{winText(win, localDay(new Date()))}</p>
         {!mine && (cheered.has(win.day)
           ? <p className="share__done">Bạn đã động viên rồi ✓</p>
           : <button type="button" className="share__btn" onClick={() => onCheer(win)}><Icon name="heart" />Động viên</button>)}
@@ -66,7 +67,7 @@ export function CheerSheet({ win, onSend, onClose }: { win: Win; onSend: (made: 
   };
   return (
     <Sheet title="Động viên" onClose={onClose}>
-      <p className="hint">{winText(win)}</p>
+      <p className="hint">{winText(win, localDay(new Date()))}</p>
       {PICKS.map(([kind, text]) => (
         <button key={kind} type="button" className="secondary choice" disabled={busy} onClick={() => void send(kind)}>{text}</button>
       ))}

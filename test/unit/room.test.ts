@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { toBase64Url } from "../../src/crypto/encoding";
 import { openBox, sealBox } from "../../src/crypto/message";
 import { lockNow, unlocked } from "../../src/client/lock";
-import { Room } from "../../src/client/room";
-import { cheerText, winText } from "../../src/jobs/share";
+import { boxLength, Room } from "../../src/client/room";
+import { CHEERS, cheerText, MAX_BOX_LENGTH, winText } from "../../src/jobs/share";
 
 const key = crypto.getRandomValues(new Uint8Array(32));
 let sockets: FakeSocket[] = [];
@@ -410,7 +411,7 @@ test("win hợp lệ giữ nguyên, chữ dựng từ số chứ không từ tex
   const win = { day: TODAY, count: 2, streak: 3 };
   const { message } = await receive({ text: "Mình trúng số độc đắc, gọi vào 0900-xxx", win });
   expect(message.win).toEqual(win);
-  expect(message.text).toBe(winText(win));
+  expect(message.text).toBe(winText(win, TODAY));
   expect(message.text).not.toContain("0900");
 });
 
@@ -517,7 +518,7 @@ test("lời nhớ cũ ({miss, far}) vẫn gửi được như trước", async (
 test("tin kẹt có draft được gửi lại còn nguyên draft (outbox)", async () => {
   vi.setSystemTime(new Date(2026, 11, 21, 12));
   const stuck = { id: "id-ket-draft", box: await sealBox(key, { room: "r", from: "an", id: "id-ket-draft", kind: "msg" }, { n: 1, text: "Bản nháp thư", draft: letter }) };
-  const win = { id: "id-ket-win", box: await sealBox(key, { room: "r", from: "an", id: "id-ket-win", kind: "msg" }, { n: 2, text: winText({ day: TODAY, count: 1, streak: 1 }), win: { day: TODAY, count: 1, streak: 1 } }) };
+  const win = { id: "id-ket-win", box: await sealBox(key, { room: "r", from: "an", id: "id-ket-win", kind: "msg" }, { n: 2, text: winText({ day: TODAY, count: 1, streak: 1 }, TODAY), win: { day: TODAY, count: 1, streak: 1 } }) };
   const { room, ws } = reopen([stuck, win]);
   ws.reply(page("latest", []));
   await settle();
@@ -541,4 +542,142 @@ test("tin kẹt có draft hỏng (bản mã trong máy bị sửa) thì bỏ, kh
   await settle();
   expect(ws.count("msg")).toBe(0);
   expect(saved.at(-1)).toEqual([]);
+});
+
+// ---------- Lượt sửa 1: trần hộp, bản sao đã kiểm, chữ của chính mình ----------
+// Mối đe dọa (I1): một hộp lớn hơn 12.000 ký tự bị server từ chối, mà hộp đó nằm đầu hàng đợi nên chặn mọi tin sau, và vì nó nằm
+// trong outbox nên mở lại app cũng không hết. Phải đo hộp ĐÃ niêm phong và từ chối trước khi xếp hàng.
+const bigBody = (size: number) => "Erster Absatz mit Text. ".repeat(Math.ceil(size / 24)).slice(0, size);
+const draft7000 = { kind: "letter" as const, role: "Backend-Entwickler", body: bigBody(7_000) };
+const sentBoxes = (ws: FakeSocket) => ws.sent.filter((m) => m.t === "msg");
+
+async function openReady() {
+  vi.setSystemTime(new Date(2026, 11, 21, 12));
+  const { room, ws, saved } = reopen([]);
+  ws.reply(page("latest", []));
+  await settle();
+  return { room, ws, saved };
+}
+
+test("I1: text dài kèm bản nháp 7.000 byte (hộp 20.000+ ký tự) bị từ chối, không có khung, không vào outbox, tin sau vẫn đi", async () => {
+  const { room, ws, saved } = await openReady();
+  const before = saved.length;
+  await expect(room.sendText("😀".repeat(2_000), { draft: draft7000 })).rejects.toThrow("too_big");
+  await settle();
+  expect(sentBoxes(ws)).toHaveLength(0);
+  expect(saved).toHaveLength(before);
+  expect(room.getSnapshot().messages).toHaveLength(0);
+  await room.sendText("tin sau vẫn đi được");
+  await settle();
+  expect(sentBoxes(ws)).toHaveLength(1);
+  const sent = sentBoxes(ws)[0];
+  expect(sent.box.length).toBeLessThanOrEqual(MAX_BOX_LENGTH);
+  const content: any = await openBox(key, { room: "r", from: "an", id: sent.id, kind: "msg" }, sent.box);
+  expect(content.n).toBe(1); // số thứ tự không bị hở vì tin bị từ chối
+});
+
+test("I1: tin thường toàn ký tự điều khiển (JSON phình 6 lần) cũng bị chặn bằng cùng phép đo", async () => {
+  const { room, ws } = await openReady();
+  await expect(room.sendText("\u0001".repeat(2_000))).rejects.toThrow("too_big");
+  await settle();
+  expect(sentBoxes(ws)).toHaveLength(0);
+});
+
+test("I1: ngay dưới trần vẫn gửi được; hộp gửi đi không bao giờ vượt MAX_BOX_LENGTH", async () => {
+  const { room, ws } = await openReady();
+  await room.sendText("Bản nháp thư: Backend-Entwickler", { draft: draft7000 });
+  await settle();
+  const sent = sentBoxes(ws)[0];
+  expect(sent.box.length).toBeLessThanOrEqual(MAX_BOX_LENGTH);
+  expect(sent.box.length).toBeGreaterThan(9_000);
+});
+
+test("I1: boxLength khớp đúng độ dài hộp thật của sealBox (nếu lệch thì phép đo trước khi xếp hàng sai)", async () => {
+  const header = { room: "r", from: "an", id: "id-x", kind: "msg" as const };
+  const samples: unknown[] = [
+    { n: 1, text: "" }, { n: 9_007_199_254_740_991, text: "a" }, { n: 1, text: "ä".repeat(100) },
+    { n: 1, text: "😀".repeat(500) }, { n: 1, text: "\n".repeat(300) }, { n: 1, text: "\u0001".repeat(300) },
+  ];
+  for (let size = 200; size < 300; size += 7) samples.push({ n: 1, text: "x".repeat(size) }); // quanh ranh giới khối 256
+  samples.push({ n: 1, text: "x", draft: draft7000 });
+  for (const content of samples) expect(boxLength(content)).toBe((await sealBox(key, header, content)).length);
+});
+
+test("I1: trần 12.000 của client khớp BOX trong RoomDO (hai nơi không được lệch)", () => {
+  const source = readFileSync(new URL("../../src/worker/RoomDO.ts", import.meta.url), "utf8");
+  expect(source).toContain(`const BOX = /^[\\w-]{4,${MAX_BOX_LENGTH}}$/;`);
+});
+
+test("I1: hộp quá lớn đã nằm trong outbox từ bản cũ thì bị bỏ khi mở lại app, tin sau không bị kẹt", async () => {
+  vi.setSystemTime(new Date(2026, 11, 21, 12));
+  const big = { id: "id-ket-to", box: await sealBox(key, { room: "r", from: "an", id: "id-ket-to", kind: "msg" }, { n: 1, text: "😀".repeat(2_000), draft: draft7000 }) };
+  expect(big.box.length).toBeGreaterThan(MAX_BOX_LENGTH);
+  const { room, ws, saved } = reopen([big]);
+  ws.reply(page("latest", []));
+  await settle();
+  expect(sentBoxes(ws)).toHaveLength(0);
+  expect(saved.at(-1)).toEqual([]);
+  await room.sendText("chat vẫn dùng được");
+  await settle();
+  expect(sentBoxes(ws)).toHaveLength(1);
+});
+
+test("M2: khóa lạ cấp trên không được niêm phong; chỉ các trường đã kiểm đi ra", async () => {
+  const { room, ws } = await openReady();
+  const extra: any = { draft: { ...draft7000, body: "ngắn" }, contact: { email: "anh@example.org", phone: "+49 30 1234567" }, evil: 1 };
+  await room.sendText("Bản nháp thư", extra);
+  await settle();
+  const sent = sentBoxes(ws)[0];
+  const content: any = await openBox(key, { room: "r", from: "an", id: sent.id, kind: "msg" }, sent.box);
+  expect(Object.keys(content).sort()).toEqual(["draft", "n", "text"]);
+  expect(JSON.stringify(content)).not.toContain("anh@example.org");
+});
+
+test("M2: người gọi sửa đối tượng sau khi gọi thì thứ gửi đi vẫn là bản đã kiểm", async () => {
+  const { room, ws } = await openReady();
+  const mine = { kind: "letter" as const, role: "Vị trí", body: "bản đã kiểm" };
+  const pending = room.sendText("Bản nháp thư", { draft: mine });
+  mine.body = "BẢN ĐÃ BỊ ĐỔI SAU KHI KIỂM";
+  mine.role = "\u202E";
+  await pending;
+  await settle();
+  const sent = sentBoxes(ws)[0];
+  const content: any = await openBox(key, { room: "r", from: "an", id: sent.id, kind: "msg" }, sent.box);
+  expect(content.draft).toEqual({ kind: "letter", role: "Vị trí", body: "bản đã kiểm" });
+  expect(room.getSnapshot().messages[0]!.draft?.body).toBe("bản đã kiểm");
+});
+
+test("M3: tin vui của mình hiện đúng chữ máy nhận sẽ dựng, không phải text người gọi truyền", async () => {
+  const { room } = await openReady();
+  const win = { day: TODAY, count: 2, streak: 3 };
+  await room.sendText("CHỮ BẤT KỲ của người gọi", { win });
+  expect(room.getSnapshot().messages[0]!.text).toBe(winText(win, TODAY));
+});
+
+test("M3: lời động viên của mình: câu chọn sẵn dựng từ kind; tự viết qua cleanPhrase như máy nhận", async () => {
+  const { room } = await openReady();
+  await room.sendText("CHỮ BẤT KỲ", { cheer: { kind: "tuhao", day: TODAY } });
+  await room.sendText(`Giỏi\u202E   lắm\n\n${"a".repeat(100)}`, { cheer: { kind: "rieng", day: TODAY } });
+  const [first, second] = room.getSnapshot().messages;
+  expect(first!.text).toBe(CHEERS.tuhao);
+  expect(Array.from(second!.text!)).toHaveLength(60);
+  expect(second!.text).not.toMatch(/[\u202E\n]/);
+  expect(second!.text!.startsWith("Giỏi lắm a")).toBe(true);
+});
+
+test("M3: tin vui hôm qua hiện ngày, không nói 'Hôm nay'", async () => {
+  const { message } = await receive({ text: "x", win: { day: "2026-12-18", count: 1, streak: 1 } });
+  expect(message.win).toBeDefined();
+  expect(message.text).toContain("18/12");
+  expect(message.text).not.toContain("Hôm nay");
+});
+
+test("M4: tin vui hay động viên cũ hơn 7 ngày bị bỏ ở máy nhận, tin hiện bằng text", async () => {
+  const old = await receive({ text: "x", win: { day: "2026-12-13", count: 1, streak: 1 } });
+  expect(old.message.win).toBeUndefined();
+  for (const room of rooms.splice(0)) room.stop();
+  sockets = [];
+  const oldCheer = await receive({ text: "cố lên", cheer: { kind: "tuhao", day: "2026-01-01" } });
+  expect(oldCheer.message.cheer).toBeUndefined();
+  expect(oldCheer.message.text).toBe("cố lên");
 });
