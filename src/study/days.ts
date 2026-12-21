@@ -1,6 +1,11 @@
-/** Ngày theo giờ trên máy, dạng 2026-12-31. */
-export const dayOf = (date: Date): string =>
-  [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+/** Ngày học đổi lúc 4 giờ sáng. Đổi lúc nửa đêm thì bài học khuya rơi sang hôm sau, hôm nay trống và chuỗi đứt. */
+export const DAY_START = 4;
+
+/** Ngày học theo giờ trên máy, dạng 2026-12-31. */
+export function dayOf(date: Date): string {
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate() - (date.getHours() < DAY_START ? 1 : 0));
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
 
 const DAY_MS = 86_400_000;
 // Tính theo UTC để ngày đổi giờ mùa hè (23 hoặc 25 tiếng) không làm lệch.

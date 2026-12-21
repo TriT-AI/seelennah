@@ -208,6 +208,14 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 
 ---
 
+## 28. Test xanh vẫn có thể canh giữ một luật sai
+
+- **Chuyện gì:** tối nào hai bạn cũng học, mà lửa cứ lên 1 rồi tắt. Ngày đổi đúng 0 giờ, nên bài học khuya bị cắt đôi hoặc rơi sang hôm sau, và ngày hôm trước bị trống.
+- **Vì sao test không báo:** có hẳn một test ghi "qua nửa đêm thì đếm lại từ đầu". Code làm đúng luật, nhưng luật không khớp với cách người ta sống.
+- **Thế nào:** ngày học đổi lúc 4 giờ sáng (`DAY_START` trong `src/study/days.ts`). Mọi nơi đều hỏi `dayOf`, nên sửa một chỗ là đủ.
+- **Cách tìm ra:** mô phỏng "ngày nào cũng học lúc 8 giờ sáng" thì luôn xanh. Phải cho giờ học, câu sai và chỗ bỏ dở chạy ngẫu nhiên mới thấy. Và phải dò đúng bản đang chạy trên điện thoại (`origin/main`), không phải nhánh cũ trên máy.
+- **Thử phá:** đổi `DAY_START` thành 0 rồi chạy `npx vitest run test/unit/study`. Chuỗi trong test "đêm nào cũng học" ra bao nhiêu?
+
 ## Vibe coding cho chuẩn
 
 1. **Nói rõ muốn gì trước khi code.** Dự án này bắt đầu bằng phỏng vấn và bản thiết kế.
