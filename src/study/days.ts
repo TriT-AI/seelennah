@@ -43,7 +43,7 @@ export function sharedStreak(a: Run | null, b: Run | null, today: string): numbe
   return lengthOf(both);
 }
 
-const isDay = (value: unknown): value is string =>
+export const isDay = (value: unknown): value is string =>
   typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value) && value.length === 10 && !Number.isNaN(Date.parse(value)) && shift(value, 0) === value;
 
 /** Đọc chuỗi nhận từ ngoài. Không tin: sai dạng, ngày ngược, hay quá ngày mai thì bỏ. */
