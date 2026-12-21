@@ -95,7 +95,7 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
   if (companion && confirm) {
     return (
       <JobsShare title={`Gửi ${draftTitle(confirm).replace("Bản nháp ", "")} cho ${companion.partnerName}`} label={confirm.role ? `${draftTitle(confirm)} · ${confirm.role}` : draftTitle(confirm)} preview={confirm.body}
-        warning={`${companion.partnerName} sẽ đọc được toàn bộ nội dung dưới đây và có thể chép đi. Thông tin liên hệ của bạn không được gửi.`}
+        warning={`${companion.partnerName} sẽ đọc được toàn bộ nội dung dưới đây và có thể chép đi. Phần Thông tin liên hệ của bạn không được gửi kèm; nhưng nếu chính bản nháp có tên hay số điện thoại thì người ấy cũng thấy.`}
         onSend={() => companion.send(draftIntro(confirm), { draft: confirm })} onClose={() => setConfirm(null)} />
     );
   }
