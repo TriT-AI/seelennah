@@ -3,7 +3,9 @@ import { fromBase64Url } from "../crypto/encoding";
 import { type BlobKind, type BoxHeader, openBox, sealBox } from "../crypto/message";
 import { type Run, dayOf, joinRuns, parseRun } from "../study/days";
 import type { Point } from "./distance";
-import { type Miss, isMiss } from "./miss";
+import { cleanChars } from "../jobs/frame";
+import { type Cheer, type DraftShare, type Win, cheerText, parseCheer, parseDraftShare, parseWin, winText } from "../jobs/share";
+import { type Miss, cleanPhrase, isMiss } from "./miss";
 import type { Outgoing } from "./vault";
 
 export type Message = {
@@ -13,6 +15,10 @@ export type Message = {
   text: string | null; // null: không giải mã được
   n: number;
   miss?: boolean; // lời nhớ gửi bằng một chạm
+  // Ba trường dưới đây đã qua kiểm khuôn (src/jobs/share.ts). Mỗi tin chỉ có tối đa một trong miss, draft, win, cheer.
+  draft?: DraftShare;
+  win?: Win;
+  cheer?: Cheer;
   seq?: number;
   state: "sent" | "sending" | "failed";
 };
@@ -45,6 +51,18 @@ type Options = {
 };
 
 const ACK_TIMEOUT_MS = 10_000;
+
+/** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong miss, draft, win, cheer. */
+export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer };
+const KINDS = ["miss", "draft", "win", "cheer"] as const;
+
+/** Kiểm phần mở rộng trước khi gửi: hỏng thì ném lỗi, không để ra khung nào. */
+function checkExtra(extra: Extra, today: string): void {
+  if (KINDS.filter((kind) => extra[kind] !== undefined).length > 1) throw new Error("one_extra");
+  if (extra.draft !== undefined && !parseDraftShare(extra.draft)) throw new Error("bad_draft");
+  if (extra.win !== undefined && !parseWin(extra.win, today)) throw new Error("bad_win");
+  if (extra.cheer !== undefined && !parseCheer(extra.cheer, today)) throw new Error("bad_cheer");
+}
 
 /** Server có giấu, lặp hay đảo tin không? Mỗi người tự đánh số tin của mình, số nằm trong bản mã. */
 export function hasGap(list: { from: string; n: number }[], seen: Record<string, number>): boolean {
@@ -282,18 +300,33 @@ export class Room {
 
   private async accept(wire: Wire) {
     let text: string | null = null, n = 0, miss = false;
+    let draft: DraftShare | undefined, win: Win | undefined, cheer: Cheer | undefined;
     try {
-      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown };
+      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown; draft?: unknown; win?: unknown; cheer?: unknown };
       if (typeof content.text === "string" && Number.isSafeInteger(content.n)) {
         text = content.text;
         n = content.n as number;
-        miss = isMiss(content.miss);
+        // Mỗi tin chỉ mang một trường mở rộng. Hai thứ trở lên là máy kia sai hay có ý xấu: bỏ cả, hiện `text` như tin thường.
+        if (KINDS.filter((kind) => content[kind] !== undefined).length <= 1) {
+          const today = dayOf(new Date());
+          miss = isMiss(content.miss);
+          draft = parseDraftShare(content.draft) ?? undefined;
+          win = parseWin(content.win, today) ?? undefined;
+          cheer = parseCheer(content.cheer, today) ?? undefined;
+          // Chữ hiển thị của win và cheer dựng từ trường có cấu trúc, không tin `text` của máy kia.
+          if (win) text = winText(win);
+          if (cheer?.kind === "rieng") {
+            const phrase = cleanPhrase(cleanChars(content.text));
+            if (phrase === "") cheer = undefined;
+            else text = phrase;
+          } else if (cheer) text = cheerText(cheer, "");
+        }
       }
     } catch {
       // Bản mã bị sửa: vẫn hiện ra để người dùng biết.
     }
     if (wire.from === this.options.userId) this.dropBox(wire.id);
-    this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, text, n, miss, state: "sent" });
+    this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, text, n, miss, ...(draft && { draft }), ...(win && { win }), ...(cheer && { cheer }), state: "sent" });
   }
 
   private async acceptBlob(from: string, kind: BlobKind, box: string) {
@@ -372,7 +405,7 @@ export class Room {
       const { id, box } = saved;
       if (!this.messages.has(`${this.options.userId}:${id}`)) {
         try {
-          const { n, text, ...extra } = (await openBox(this.key, this.header(this.options.userId, id, "msg"), box)) as { n: number; text: string; miss?: Miss; far?: string };
+          const { n, text, ...extra } = (await openBox(this.key, this.header(this.options.userId, id, "msg"), box)) as { n: number; text: string } & Extra;
           // Số đã có tin khác dùng: có thể server từng nhận tin này rồi. Dùng id mới để số không bị lệch.
           await this.sendText(text, extra, n > this.highest(this.options.userId) ? id : crypto.randomUUID());
         } catch {
@@ -384,10 +417,12 @@ export class Room {
     }
   }
 
-  async sendText(text: string, extra: { miss?: Miss; far?: string } = {}, id: string = crypto.randomUUID()): Promise<void> {
+  /** `extra` hỏng (không qua kiểm khuôn, hay mang hai trường) thì ném lỗi trước khi đụng tới trạng thái hay khung nào. */
+  async sendText(text: string, extra: Extra = {}, id: string = crypto.randomUUID()): Promise<void> {
+    checkExtra(extra, dayOf(new Date()));
     if (this.boxes.size > 0) this.retry();
     const n = this.highest(this.options.userId) + 1;
-    this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), text, n, miss: extra.miss !== undefined, state: "sending" });
+    this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), text, n, miss: extra.miss !== undefined, ...(extra.draft && { draft: extra.draft }), ...(extra.win && { win: extra.win }), ...(extra.cheer && { cheer: extra.cheer }), state: "sending" });
     this.refresh();
     this.sealing = this.sealing.then(async () => {
       this.boxes.set(id, await this.sealFor(id, "msg", { n, text, ...extra }));
