@@ -4,11 +4,14 @@ import { cvDoc, fileName, letterDoc } from "../../jobs/document";
 import { exportBlockers } from "../../jobs/drafting";
 import type { LeanProfile } from "../../jobs/profile";
 import type { Qa } from "../../jobs/prompts";
+import { type DraftShare, buildDraftShare } from "../../jobs/share";
 import { WRITING } from "../../jobs/writing";
+import { type Companion, draftIntro, draftTitle } from "../companion";
 import { userError } from "../errors";
 import { shareOrDownload } from "../export/save";
 import type { Jobs } from "../useJobs";
 import { JobsProblem } from "./JobsProblem";
+import { JobsShare } from "./JobsShare";
 import { Header } from "./Welcome";
 
 type Kind = "letter" | "cv";
@@ -16,6 +19,8 @@ type Format = "pdf" | "docx";
 type Props = {
   jobs: Jobs; draft: Draft; contact: Contact | undefined; cv: string; qa: Qa[]; profile: LeanProfile;
   onBack: () => void; onContact: () => void; onReview: () => void;
+  /** Có khi đã ghép cặp. Thiếu thì không có nút gửi nào. */
+  companion?: Companion | null;
 };
 
 const BUTTONS: { kind: Kind; format: Format; label: string }[] = [
@@ -31,9 +36,11 @@ const RESULT: Record<"shared" | "downloaded", string> = { shared: "Đã chia s�
  * mới, chạy `share` ngay. Tạo xong mà share luôn thì cú chạm đã hết hạn và iPhone từ chối. Không có request nào khi tạo file.
  * Thư viện PDF và Word chỉ tải ở đây (import động), nên chunk chính không nặng thêm.
  */
-export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onContact, onReview }: Props) {
+export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onContact, onReview, companion }: Props) {
   const [made, setMade] = useState<{ file: File; label: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<DraftShare | null>(null); // thứ đang chờ xác nhận gửi cho người ấy
+  const [tooLong, setTooLong] = useState<Kind | null>(null);
   const input = { cv, qa, profile, draft };
   const blockers = { letter: exportBlockers(draft, contact, input, "letter"), cv: exportBlockers(draft, contact, input, "cv") };
 
@@ -74,6 +81,25 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
     setNote(result === "retry" ? "Bấm Chia sẻ lần nữa nhé." : result === "cancelled" ? null : RESULT[result]);
   };
 
+  // Chỉ chuẩn bị và hỏi lại. Việc gửi thật nằm ở nút "Gửi" của màn xác nhận (JobsShare), không ở đâu khác.
+  const kinds = (["letter", "cv"] as const).filter((kind) => {
+    const share = companion ? buildDraftShare(draft, kind) : null;
+    return share !== null && !("error" in share && share.error === "empty");
+  });
+  const ask = (kind: Kind) => {
+    const share = buildDraftShare(draft, kind);
+    if ("error" in share) return setTooLong(share.error === "too_long" ? kind : null);
+    setTooLong(null);
+    setConfirm(share);
+  };
+  if (companion && confirm) {
+    return (
+      <JobsShare title={`Gửi ${draftTitle(confirm).replace("Bản nháp ", "")} cho ${companion.partnerName}`} label={confirm.role ? `${draftTitle(confirm)} · ${confirm.role}` : draftTitle(confirm)} preview={confirm.body}
+        warning={`${companion.partnerName} sẽ đọc được toàn bộ nội dung dưới đây và có thể chép đi. Thông tin liên hệ của bạn không được gửi.`}
+        onSend={() => companion.send(draftIntro(confirm), { draft: confirm })} onClose={() => setConfirm(null)} />
+    );
+  }
+
   const all = [...new Set([...blockers.letter, ...blockers.cv])];
   return (
     <main className="page jobs">
@@ -101,6 +127,18 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
           </section>
         )}
         {note && <p role="status" className="note">{note}</p>}
+        {companion && kinds.length > 0 && (
+          <section className="card stack" aria-label={`Gửi cho ${companion.partnerName} đọc`}>
+            <p className="jobs__text"><strong>Gửi cho {companion.partnerName} đọc</strong></p>
+            <p className="hint">Chỉ gửi khi bạn bấm. Bạn sẽ thấy đúng nội dung trước khi gửi. Thông tin liên hệ không đi kèm.</p>
+            <div className="actions">
+              {kinds.map((kind) => (
+                <button key={kind} type="button" className="secondary" onClick={() => ask(kind)}>{kind === "letter" ? "Gửi thư" : "Gửi CV"} cho {companion.partnerName} đọc</button>
+              ))}
+            </div>
+            {tooLong && <p className="error" role="alert">{tooLong === "letter" ? "Thư" : "CV"} này dài quá để gửi qua tin nhắn. Rút gọn bản soạn rồi thử lại.</p>}
+          </section>
+        )}
         <button type="button" className="plain" onClick={onReview}>Xem lại bản soạn</button>
       </div>
     </main>

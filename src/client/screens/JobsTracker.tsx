@@ -1,21 +1,28 @@
+import { useState } from "react";
+import { buildWin, winText } from "../../jobs/share";
 import type { Tracker, TrackerItem, TrackStatus } from "../../jobs/tracker";
 import { track, untrack } from "../../jobs/tracker";
 import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay } from "../jobsList";
+import type { Companion } from "../companion";
 import type { Jobs } from "../useJobs";
 import { STATUS_LABEL, STATUSES, SourceCredit } from "./JobsAdCard";
 import { JobsProblem } from "./JobsProblem";
+import { JobsShare } from "./JobsShare";
 import { Header } from "./Welcome";
 
 const GROUPS: readonly TrackStatus[] = ["interested", "applied", "skipped"];
 
-type Props = { jobs: Jobs; tracker: Tracker | undefined; dropped: number | undefined; onBack: () => void };
+type Props = { jobs: Jobs; tracker: Tracker | undefined; dropped: number | undefined; onBack: () => void; companion?: Companion | null };
 
 /** Bảng theo dõi: các tin đã bấm Quan tâm, Đã nộp hay Bỏ qua, chia ba nhóm. */
-export function JobsTracker({ jobs, tracker, dropped, onBack }: Props) {
+export function JobsTracker({ jobs, tracker, dropped, onBack, companion }: Props) {
   const today = localDay(new Date());
   const groups = groupTracked(tracker);
   const note = droppedNote(dropped);
   const empty = (tracker?.items.length ?? 0) === 0;
+  // Tin vui chỉ có số (ngày, số đơn, số ngày liền), dựng từ bảng này. Chỉ có khi hôm nay có đơn "Đã nộp".
+  const win = companion && tracker ? buildWin(tracker, today) : null;
+  const [confirm, setConfirm] = useState(false);
 
   const move = (item: TrackerItem, status: TrackStatus) => jobs.run(async () => {
     await jobs.save("tracker", track(tracker, itemAd(item), status, today));
@@ -24,6 +31,14 @@ export function JobsTracker({ jobs, tracker, dropped, onBack }: Props) {
     if (tracker) await jobs.save("tracker", untrack(tracker, item.id));
   });
 
+  if (companion && win && confirm) {
+    return (
+      <JobsShare title={`Báo tin vui cho ${companion.partnerName}`} preview={winText(win)}
+        warning={`${companion.partnerName} sẽ thấy đúng câu dưới đây. Tin này không có tên công ty, vị trí hay đường dẫn.`}
+        onSend={() => companion.send(winText(win), { win })} onClose={() => setConfirm(false)} />
+    );
+  }
+
   return (
     <main className="page jobs">
       <Header title="Đang theo dõi" onBack={onBack} />
@@ -31,6 +46,7 @@ export function JobsTracker({ jobs, tracker, dropped, onBack }: Props) {
         <p className="hint">Danh sách này mã hóa, chỉ máy của bạn đọc được.</p>
         {note && <p className="warning" role="status">{note}</p>}
         <JobsProblem jobs={jobs} />
+        {companion && win && <button type="button" onClick={() => setConfirm(true)}>Báo tin vui cho {companion.partnerName}</button>}
         {empty && <p role="status">Chưa có tin nào. Tìm việc rồi bấm Quan tâm hoặc Đã nộp.</p>}
         {GROUPS.map((status) => groups[status].length > 0 && (
           <section key={status} className="stack" aria-labelledby={`jobs-group-${status}`}>
