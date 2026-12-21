@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayOf, runOf } from "../../study/days";
 import type { DraftShare, Win } from "../../jobs/share";
-import { type Companion, cheeredDays, feedbackStart } from "../companion";
+import { type Companion, cheeredDays, feedbackStart, gatedSend } from "../companion";
 import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
@@ -92,7 +92,9 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const theirs = state.partnerLocation;
   const tone = toneOf(me.userId, room.partnerId);
   // Tìm việc chỉ được mở từ đây, nên luôn có người ấy. Mọi tin chia sẻ đi qua `send`, gọi từ nút xác nhận.
-  const companion = useMemo<Companion>(() => ({ partnerName: partner, send: (text, extra) => connection.sendText(text, extra) }), [connection, partner]);
+  const ready = state.ready, status = state.status;
+  const send = useMemo(() => gatedSend({ ready, status }, (text, extra) => connection.sendText(text, extra)), [connection, ready, status]);
+  const companion = useMemo<Companion>(() => ({ partnerName: partner, send }), [partner, send]);
   const [cheering, setCheering] = useState<Win | null>(null); // tin vui đang chọn lời động viên
   const feedback = (share: Parameters<typeof feedbackStart>[0]) => {
     document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus(); // trong cú chạm này, để iPhone mở bàn phím
@@ -195,7 +197,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
       {cheering && <CheerSheet win={cheering} onClose={() => setCheering(null)}
-        onSend={async ({ text, cheer }) => { await connection.sendText(text, { cheer }); setCheering(null); }} />}
+        onSend={async ({ text, cheer }) => { await send(text, { cheer }); setCheering(null); }} />}
       {sheet === "changeMiss" && <MissSheet title="Đổi lời nhớ" phrase={phrase} onClose={() => setSheet("none")}
         onWrite={() => { setSheet("none"); push(() => setWriting("save")); }}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); }} />}

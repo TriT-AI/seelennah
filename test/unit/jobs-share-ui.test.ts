@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cheerMessage, cheeredDays, draftIntro, draftTitle, feedbackStart, shareFailText } from "../../src/client/companion";
+import { cheerMessage, cheeredDays, draftIntro, draftTitle, feedbackStart, gatedSend, shareFailText } from "../../src/client/companion";
 import { parseCheer } from "../../src/jobs/share";
 
 /**
@@ -62,5 +62,30 @@ describe("cheeredDays", () => {
   test("chỉ tính lời động viên của chính mình", () => {
     const days = cheeredDays([msg("me", "2026-12-20"), msg("them", "2026-12-21"), msg("me", null)], "me");
     expect([...days]).toEqual(["2026-12-20"]);
+  });
+});
+
+// Gửi khi chưa đồng bộ xong làm bộ đếm n của mình trùng tin cũ (hai máy cùng báo "bị sửa" mãi), và tab đã bị thay thế
+// vẫn báo "Đã gửi" rồi tự nối lại, đá tab đang dùng. Mọi đường chia sẻ phải bị chặn như ô soạn tin.
+describe("gatedSend", () => {
+  const calls: string[] = [];
+  const send = async (text: string) => { calls.push(text); };
+  test.each([
+    [{ ready: false, status: "online" }],
+    [{ ready: true, status: "replaced" }],
+    [{ ready: false, status: "connecting" }],
+  ])("không gửi khi %o, và ném not_ready", async (state) => {
+    calls.length = 0;
+    await expect(gatedSend(state, send)("x", {})).rejects.toThrow("not_ready");
+    expect(calls).toEqual([]);
+  });
+  test("gửi khi đã sẵn sàng", async () => {
+    calls.length = 0;
+    await gatedSend({ ready: true, status: "online" }, send)("x", {});
+    expect(calls).toEqual(["x"]);
+  });
+  test("câu báo lỗi cho not_ready nói chờ kết nối, không nói nội dung sai", () => {
+    expect(shareFailText(new Error("not_ready"))).toMatch(/kết nối/);
+    expect(shareFailText(new Error("not_ready"))).not.toMatch(/không hợp lệ/);
   });
 });

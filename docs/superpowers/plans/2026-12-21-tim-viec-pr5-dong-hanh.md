@@ -28,7 +28,7 @@
 | T4 | Lộ qua tin vui | tên công ty, vị trí trong tin vui | tin vui dựng chỉ từ số; test với công ty tên lạ không xuất hiện trong nội dung hộp |
 | T5 | Lộ liên hệ | địa chỉ, điện thoại đi theo thư | `buildDraftShare` không đọc `Contact`; test |
 | T6 | Tin vui giả hay tin lạm dụng | số đơn khổng lồ, ngày giả, cheer dài | `win.count` 1..99, `day` đúng khuôn và không quá ngày mai, cheer chữ qua `cleanPhrase` (60 ký tự) |
-| T7 | Làm đầy phòng | gửi nhiều bản nháp liên tục | giới hạn tốc độ tin của `RoomDO` đã có; trần 7.000 byte; không thêm đường mới |
+| T7 | Làm đầy phòng | gửi nhiều bản nháp liên tục | trần 7.000 byte và không thêm đường mới. LƯU Ý: giới hạn của `RoomDO` đã có KHÔNG đủ giữ hạn mức gói miễn phí (duyệt cuối tìm ra); ghi vào `docs/protocol.md` "Giới hạn đã biết", đóng ở PR server riêng |
 
 ## Định dạng (viết vào `docs/protocol.md` trước khi code)
 

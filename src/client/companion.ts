@@ -12,9 +12,21 @@ export type Companion = {
 };
 
 /** `sendText` ném mã lỗi ngắn khi thứ định gửi hỏng khuôn. Người dùng chỉ thấy câu tiếng Việt, không thấy mã. */
-export function shareFailText(_error: unknown): string {
+export function shareFailText(error: unknown): string {
+  if (error instanceof Error && error.message === "not_ready") return "Chưa kết nối xong. Đợi một chút rồi gửi lại.";
   return "Không gửi được. Nội dung này không hợp lệ để gửi, hãy thử lại sau khi sửa.";
 }
+
+/**
+ * Chặn gửi khi phòng chưa đồng bộ xong hoặc tab đã bị thay thế, giống ô soạn tin. Chưa đồng bộ thì mình chưa biết số n
+ * cao nhất của chính mình, tin mới trùng số với tin cũ và cả hai máy báo "bị sửa" mãi. Tab bị thay thế thì tự nối lại sau
+ * ít giây và đá tab đang dùng.
+ */
+export const gatedSend = (state: { ready: boolean; status: string }, send: Companion["send"]): Companion["send"] =>
+  async (text, extra) => {
+    if (!state.ready || state.status === "replaced") throw new Error("not_ready");
+    await send(text, extra);
+  };
 
 export const draftTitle = (share: DraftShare): string => (share.kind === "letter" ? "Bản nháp thư" : "Bản nháp CV");
 
