@@ -20,9 +20,9 @@
 		"DAILY_SIGNUPS": "50",
 		// Nguồn tin tìm việc đang bật (cách nhau bằng dấu phẩy). "none" tắt hết.
 		"JOBS_SOURCES": "arbeitnow",
-		// Tự động: số người tối đa được bật. "0" = tắt (mặc định). Chủ dự án đo CPU và số lần gọi mạng thật rồi mới đặt số > 0
-		// và đặt secret JOBS_KEK (32 byte base64url). Thiếu secret thì tính năng cũng tắt.
-		"JOBS_AUTO_MAX": "0",
+		// Tự động: số người tối đa được bật. "0" = tắt. Đang để 2 (một cặp) cho tới khi đo xong CPU và số lần gọi mạng trên gói
+		// miễn phí. Cần secret JOBS_KEK (32 byte base64url); thiếu secret thì tính năng cũng tắt.
+		"JOBS_AUTO_MAX": "2",
 		// Phiên bản JOBS_KEK hiện hành. Đổi KEK thì tăng số này và đặt KEK cũ vào secret JOBS_KEK_OLD.
 		"JOBS_KEK_VERSION": "1"
 	},
