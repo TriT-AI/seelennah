@@ -315,7 +315,7 @@ Quá trần thì server trả `{t:"error", code:"quota", id?}` và không ghi g�
 
 Người kia đốt hết hạn mức của họ thì hạn mức của mình vẫn nguyên.
 
-**Hạn mức lượt gọi.** Mỗi 20 tin WebSocket đến tính một lượt vào 100.000 lượt mỗi ngày, kể cả tin bị từ chối. Vì vậy `got` và `locoff` có xô tốc độ riêng (120 mỗi 10 giây), và máy bị từ chối vì quá tốc độ hơn 30 lần trong 10 giây thì bị ngắt (mã 4008). `locoff` vẫn luôn được làm trước khi xét, vì tắt vị trí không được phép hỏng.
+**Hạn mức lượt gọi.** Mỗi 20 tin WebSocket đến tính một lượt vào 100.000 lượt mỗi ngày, kể cả tin bị từ chối. Vì vậy `got` và `locoff` có xô tốc độ riêng (120 mỗi 10 giây), và máy bị từ chối vì quá tốc độ hơn 30 lần trong 10 giây thì bị ngắt (mã 4008). `close` chỉ tắt chiều server nói, nên máy bị sửa vẫn gửi tiếp được: quá 100 tin trong 10 giây trên kết nối đã ngắt thì Durable Object tự hủy (`ctx.abort`), cắt mọi kết nối của phòng và máy thật tự nối lại. `locoff` vẫn luôn được làm trước khi xét, vì tắt vị trí không được phép hỏng.
 
 ## Giới hạn đã biết
 

@@ -344,7 +344,8 @@ export class Room {
         return this.update({ partnerLocation: null });
       case "presence":
         return this.update({ partnerOnline: input.online });
-      case "error":
+      case "error": {
+        const older = this.loadingOlder;
         this.loadingOlder = false;
         if (input.code === "slow_down" && (!this.synced || !this.snapshot.ready)) {
           clearTimeout(this.timer);
@@ -352,8 +353,9 @@ export class Room {
         }
         // Hết hạn mức ngày: không hẹn xin lại, mỗi lần thử lại cũng tốn hạn mức. Người dùng tự bấm "thử lại".
         // Chỉ báo khi tin nhắn hay việc tải tin bị chặn; hết hạn mức vị trí thì tin vẫn gửi được.
-        if (input.code === "quota" && (input.id || !this.snapshot.ready)) this.update({ limited: true });
+        if (input.code === "quota" && (input.id || !this.synced || older)) this.update({ limited: true });
         if (input.code === "slow_down" || input.id) this.failPending();
+      }
     }
   }
 
@@ -458,7 +460,7 @@ export class Room {
         try {
           const { n, text, ...extra } = (await openBox(this.key, this.header(this.options.userId, id, "msg"), box)) as { n: number; text: string } & Extra;
           // Số đã có tin khác dùng: có thể server từng nhận tin này rồi. Dùng id mới để số không bị lệch.
-          await this.sendText(text, extra, n > this.highest(this.options.userId) ? id : crypto.randomUUID());
+          await this.sendText(text, extra, n > this.highest(this.options.userId) ? id : crypto.randomUUID(), false);
         } catch {
           // Không mở được nữa thì bỏ.
         }
@@ -473,13 +475,14 @@ export class Room {
    * `too_big`) trước khi đụng tới trạng thái hay tạo khung nào. Hộp vượt trần bị server từ chối mà vẫn đứng đầu hàng, nên sẽ
    * chặn mọi tin sau, kể cả sau khi mở lại app.
    */
-  async sendText(text: string, extra: Extra = {}, id: string = crypto.randomUUID()): Promise<void> {
+  /** `resend`: tin mới do người dùng gửi thì đẩy luôn tin đang kẹt; `restore` thì không, nếu không tin đầu bị gửi lại một lần cho mỗi tin kẹt. */
+  async sendText(text: string, extra: Extra = {}, id: string = crypto.randomUUID(), resend = true): Promise<void> {
     const now = new Date();
     const clean = checkExtra(extra, dayOf(now));
     const n = this.highest(this.options.userId) + 1;
     const content = { n, text, ...clean };
     if (boxLength(content) > MAX_BOX_LENGTH) throw new Error("too_big");
-    if (this.boxes.size > 0) this.retry();
+    if (resend && this.boxes.size > 0) this.retry();
     const shown = present({ ...content }, dayOf(now), localDay(now));
     this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), text: shown.text, n, miss: clean.miss !== undefined, ...(shown.draft && { draft: shown.draft }), ...(shown.win && { win: shown.win }), ...(shown.cheer && { cheer: shown.cheer }), state: "sending" });
     this.refresh();

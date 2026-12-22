@@ -714,3 +714,25 @@ test("hết hạn mức vị trí (không có id tin): không bật băng 'tin c
   await settle();
   expect(room.getSnapshot().limited).toBe(false);
 });
+
+test("hết hạn mức tải tin khi nối lại (đã ready): vẫn báo, vì tin đến lúc vắng mặt chưa hiện", async () => {
+  const { room, ws } = open();
+  ws.reply(page("latest", []));
+  await settle();
+  const next = await reconnect();
+  next.reply({ t: "error", code: "quota" });
+  await settle();
+  expect(room.getSnapshot().limited).toBe(true);
+});
+
+test("100 tin kẹt từ lần trước không bị gửi lặp tin đầu 100 lần (server sẽ coi là dội và ngắt)", async () => {
+  const stuck = await Promise.all(Array.from({ length: 100 }, async (_, i) => {
+    const id = `ket-${String(i).padStart(8, "0")}`;
+    return { id, box: await sealBox(key, { room: "r", from: "an", id, kind: "msg" }, { n: i + 1, text: `t${i}` }) };
+  }));
+  const { ws } = reopen(stuck);
+  ws.reply(page("latest", []));
+  await settle();
+  await settle();
+  expect(sentBoxes(ws).length).toBeLessThanOrEqual(2);
+});

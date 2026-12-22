@@ -136,3 +136,14 @@ describe("dội lệnh", () => {
     expect(wa.closed).toBeNull();
   });
 });
+
+// Máy bị sửa lờ khung đóng và gửi tiếp: `close` chỉ tắt chiều server nói, tin vẫn tới Durable Object. Chỉ `abort` mới cắt.
+test("máy bị sửa gửi tiếp sau khi bị ngắt thì Durable Object cắt hẳn kết nối", async () => {
+  const a = await newUser(), b = await newUser();
+  const room = await pairUp(a, b);
+  const wa = await Socket.open(a, true);
+  await inRoom(room, (o) => { o.marker = 1; });
+  for (let i = 0; i < 600; i++) wa.send({ t: "got", seq: 1 });
+  await new Promise((r) => setTimeout(r, 500));
+  expect(await inRoom(room, (o) => o.marker ?? null)).toBeNull(); // đối tượng đã dựng lại, mọi socket cũ đã đứt
+});

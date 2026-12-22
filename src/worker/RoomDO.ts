@@ -10,6 +10,7 @@ const CONFIRM_MS = 5_000; // máy đang mở app phải xác nhận đã nhận 
 const BURST = 60; // số lệnh tối đa mỗi 10 giây
 const CONTROL_BURST = 120; // `got` và `locoff` đếm riêng: rộng hơn, máy thật không chạm tới
 const STRIKES = 30; // bị từ chối vì quá tốc độ từng này lần trong 10 giây thì ngắt kết nối
+const AFTER_CLOSE = 100; // đã ngắt mà tin vẫn tới quá từng này trong 10 giây là máy bị sửa
 const MSG_ID = /^[\w-]{8,64}$/;
 const BOX = /^[\w-]{4,12000}$/;
 /**
@@ -69,7 +70,12 @@ export class RoomDO extends DurableObject<Bindings> {
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
     // Đóng là bên mình thôi nói; máy kia vẫn gửi tới được. Máy đã bị đăng xuất thì không được nghe theo nữa.
-    if (ws.readyState !== WebSocket.OPEN) return;
+    // `close` chỉ tắt chiều server nói: máy bị sửa lờ khung đóng và gửi tiếp, mỗi 20 tin vẫn là một lượt gọi. Chỉ `abort`
+    // mới cắt hẳn. Nó ngắt cả người kia (máy họ tự nối lại) và không chạy cùng lượt với lệnh ghi nào.
+    if (ws.readyState !== WebSocket.OPEN) {
+      if (this.tooFast(`${(ws.deserializeAttachment() as Peer).user}:closed`, AFTER_CLOSE)) this.ctx.abort("flood");
+      return;
+    }
     const peer = ws.deserializeAttachment() as Peer;
     const reply = (message: object) => ws.send(JSON.stringify(message));
     if (await this.ctx.storage.get("frozen")) return ws.close(4003, "unpaired");
