@@ -8,13 +8,15 @@ import type { AiConfig } from "../jobs";
 import { formatCount } from "../jobsFlow";
 import type { Seed } from "../jobsList";
 import type { Jobs } from "../useJobs";
+import type { LeanProfile } from "../../jobs/profile";
+import { JobsFit } from "./JobsFit";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; count: number; seed?: Seed; onBack: () => void; onCreated: (id: string) => void };
+type Props = { jobs: Jobs; ai: AiConfig; profile: LeanProfile; count: number; seed?: Seed; onBack: () => void; onCreated: (id: string) => void };
 
 /** Dán tin tuyển dụng. AI của bạn đọc nó; chỉ khi đọc đúng khuôn thì mới tạo bản soạn. */
-export function JobsAd({ jobs, ai, count, seed, onBack, onCreated }: Props) {
+export function JobsAd({ jobs, ai, profile, count, seed, onBack, onCreated }: Props) {
   const [ad, setAd] = useState(seed?.ad ?? "");
   const [extra, setExtra] = useState("");
   const pending = useRef<{ id: string | null }>({ id: null }); // id của bản đang tạo: giữ qua các lần bấm lại (xem createFromAd)
@@ -46,6 +48,7 @@ export function JobsAd({ jobs, ai, count, seed, onBack, onCreated }: Props) {
         <p className={state.problem ? "error" : "hint"} role={state.problem ? "alert" : undefined}>
           {formatCount(state.bytes)}/{formatCount(9000)} byte{state.problem && ` · ${state.problem}`}
         </p>
+        <JobsFit ad={ad} profile={profile} />
         <p className="hint">Thấy tin trong app LinkedIn? Chụp màn hình, mở ảnh, giữ ngón tay lên chữ để chép (Live Text của iPhone), rồi dán vào đây.</p>
         <label>
           Giới thiệu công ty (không bắt buộc)

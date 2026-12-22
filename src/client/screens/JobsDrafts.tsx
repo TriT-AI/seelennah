@@ -47,7 +47,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
 
   if (view.k === "contact" && contactBad) return <JobsUnreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
   if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
-  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} count={items.length} seed={seed} onBack={seed ? onBack : list} onCreated={(id) => setView({ k: "edit", id })} />;
+  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} seed={seed} onBack={seed ? onBack : list} onCreated={(id) => setView({ k: "edit", id })} />;
 
   if (view.k === "edit") {
     const draft = store.drafts[view.id];
@@ -55,7 +55,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
     const step = draftStep(draft, qa, view.review === true);
     const back = list;
     const key = `${draft.id}:${jobs.revision}`;
-    if (step === "ad" || step === "guess") return <JobsGuess key={key} jobs={jobs} draft={draft} onBack={back} />;
+    if (step === "ad" || step === "guess") return <JobsGuess key={key} jobs={jobs} draft={draft} profile={profile.profile} onBack={back} />;
     if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} draft={draft} qa={qa} onBack={back} />;
     if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
     if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;

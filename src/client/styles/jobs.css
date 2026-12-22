@@ -72,6 +72,10 @@
 .jobs__ad .jobs__row > .jobs__open, .jobs__ad .jobs__row > button.danger { grid-column: 1 / -1; }
 .jobs__ai { display: grid; gap: 10px; }
 
+/* Cảnh báo tin lệch với hồ sơ: câu trích là chữ của tin, luôn bẻ được. */
+.jobs__fit { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.jobs__fit p { margin: 0; }
+
 /* Chờ AI: đồng hồ, nút Hủy, chữ hiện dần */
 .jobs__wait, .jobs__draft { display: grid; gap: 10px; min-width: 0; }
 .jobs__wait p, .jobs__wait h3 { margin: 0; }

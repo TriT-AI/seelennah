@@ -29,6 +29,7 @@ export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
 
   const write = () => jobs.run(() => wait.run(async (call) => {
     setParts([
+      ...(draft.letter ? [] : [{ channel: "letter", title: "Yêu cầu bạn đáp ứng", keys: ["need"] } as const]),
       ...(draft.letter ? [] : [{ channel: "letter", title: "Thư", keys: ["text"] } as const]),
       ...(draft.cv ? [] : [{ channel: "cv", title: "CV", keys: ["text"] } as const]),
     ]);
@@ -58,7 +59,7 @@ export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
         <p>AI của bạn sẽ viết {what} bằng {draft.lang === "de" ? "tiếng Đức" : "tiếng Anh"}, chỉ dùng CV, câu trả lời của bạn và những điều bạn đã xác nhận. App tự kiểm văn phong và số liệu sau khi AI viết.</p>
         {draft.letter && !draft.cv && <p className="note" role="status">Thư đã có. Còn CV.</p>}
         {!draft.letter && draft.cv && <p className="note" role="status">CV đã có. Còn thư.</p>}
-        <AiWaiting wait={wait} label={`AI đang viết ${parts.map((p) => p.title === "Thư" ? "thư" : p.title).join(" và ")}…`} parts={parts} />
+        <AiWaiting wait={wait} label={`AI đang viết ${parts.filter((p) => p.keys.includes("text")).map((p) => p.title === "Thư" ? "thư" : p.title).join(" và ")}…`} parts={parts} />
         <JobsProblem jobs={jobs} />
         <button type="button" disabled={jobs.busy} onClick={() => void write()}>{jobs.busy ? "AI đang viết…" : `Viết ${what}`}</button>
         <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void byHand()}>Tự viết</button>

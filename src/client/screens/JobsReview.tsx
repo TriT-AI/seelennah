@@ -117,7 +117,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
                 <button key={w} type="button" className={work.letter?.warmth === w ? "" : "secondary"} disabled={jobs.busy} onClick={() => void generate(w)}>{label}</button>
               ))}
             </div>
-            <AiWaiting wait={wait} label="AI đang viết lại thư…" parts={[{ keys: ["text"] }]} />
+            <AiWaiting wait={wait} label="AI đang viết lại thư…" parts={[{ keys: ["need"], title: "Yêu cầu bạn đáp ứng" }, { keys: ["text"] }]} />
             {preview && (
               <div className="card stack" aria-label="Bản thư mới để xem trước">
                 <p className="hint">Bản xem trước ({WARMTH.find(([w]) => w === preview.warmth)?.[1]}). Chưa thay thư của bạn.</p>

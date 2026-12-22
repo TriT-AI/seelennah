@@ -7,7 +7,7 @@ import { type Contact, type CvBody, type Draft, type Letter, parseCvShape, parse
 import { cleanChars } from "./frame";
 import { type Issue, lintCv, lintLetter } from "./lint";
 import type { Message } from "./prompts";
-import { cvSchema, fixesSchema, type Format, letterSchema } from "./schemas";
+import { cvSchema, fixesSchema, type Format, letterSchema, plannedCvSchema, plannedLetterSchema } from "./schemas";
 import { checkCvTruth, checkLetterTruth, corpusOf, type Corpus, isBlocking, sourceOf, verifySource } from "./truth";
 import {
   cvMessages, fixCvMessages, fixLetterMessages, fixTargets, letterMessages, parseCv, parseFixes, parseLetter, rewriteCvMessages, rewriteLetterMessages, type WriteInput,
@@ -103,7 +103,7 @@ export async function writeLetter(ask: Ask, input: WriteInput, warmth: Draft["wa
   const rules = WRITING[input.draft.lang];
   const out = await loop<Letter>({
     ask,
-    first: { messages: first, format: letterSchema, parse: (reply) => parseLetter(reply, warmth) },
+    first: { messages: first, format: plannedLetterSchema, parse: (reply) => parseLetter(reply, warmth) },
     verify: (letter) => {
       const value = checkedLetter(tidyLetter(letter), input); // AI không thể khai `user` (parse từ chối), nên mọi nguồn đều được kiểm lại
       const issues = letterIssues(value, input);
@@ -128,7 +128,7 @@ export async function writeCv(ask: Ask, input: WriteInput): Promise<{ cv: CvBody
   const rules = WRITING[input.draft.lang];
   const out = await loop<CvBody>({
     ask,
-    first: { messages: first, format: cvSchema, parse: parseCv },
+    first: { messages: first, format: plannedCvSchema, parse: parseCv },
     verify: (cv) => {
       const value = checkedCv(tidyCv(cv), input);
       const issues = cvIssues(value, input);

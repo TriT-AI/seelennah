@@ -2,7 +2,7 @@
 // Một lượt quét, O(độ dài), không bao giờ ném lỗi. Thuần logic.
 import { cleanChars } from "./frame";
 
-const KEYS = ["text", "summary", "question", "reason", "must", "culture", "hypotheses"] as const;
+const KEYS = ["text", "summary", "question", "reason", "must", "culture", "hypotheses", "need"] as const;
 type Key = (typeof KEYS)[number];
 export type Preview = Record<Key, string[]> & {
   /** Các mục của `scores` đã đóng ngoặc. CHƯA kiểm: đưa qua parseScores trước khi dùng. */
@@ -45,7 +45,7 @@ function readString(json: string, from: number): { value: string; next: number; 
 type Block = { array: boolean; key: string; next: string | null; wantKey: boolean; start: number };
 
 export function partialPreview(json: string): Preview {
-  const out: Preview = { text: [], summary: [], question: [], reason: [], must: [], culture: [], hypotheses: [], scores: [] };
+  const out: Preview = { text: [], summary: [], question: [], reason: [], must: [], culture: [], hypotheses: [], need: [], scores: [] };
   const stack: Block[] = [];
   for (let i = 0; i < json.length; i++) {
     const ch = json[i];

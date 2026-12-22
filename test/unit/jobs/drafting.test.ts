@@ -4,7 +4,7 @@ import type { CvBody, Letter } from "../../../src/jobs/draft";
 import type { Draft } from "../../../src/jobs/draft";
 import { cvIssues, exportBlockers, letterIssues, MAX_REWRITES, writeCv, writeLetter, writeMissing } from "../../../src/jobs/drafting";
 import { SKIPPED } from "../../../src/jobs/prompts";
-import { cvSchema, fixesSchema, letterSchema } from "../../../src/jobs/schemas";
+import { cvSchema, fixesSchema, letterSchema, plannedCvSchema, plannedLetterSchema } from "../../../src/jobs/schemas";
 import type { WriteInput } from "../../../src/jobs/writePrompts";
 import { sampleContact, sampleCv, sampleDraft } from "./sample";
 
@@ -61,11 +61,11 @@ describe("writeLetter", () => {
     expect(out).toMatchObject({ calls: 2, issues: [] });
     expect(out!.letter).toEqual(letter());
   });
-  test("lượt sửa chỉ gửi đoạn lỗi (không CV, không đoạn khác) với fixesSchema; lượt đầu dùng letterSchema", async () => {
+  test("lượt sửa chỉ gửi đoạn lỗi (không CV, không đoạn khác) với fixesSchema; lượt đầu dùng plannedLetterSchema", async () => {
     const ask = fakeAsk([reply(withParen()), fixParen()]);
     await writeLetter(ask, input(), "warm");
     const calls = ask.mock.calls as unknown as [unknown, unknown][];
-    expect(calls.map((c) => c[1])).toEqual([letterSchema, fixesSchema]);
+    expect(calls.map((c) => c[1])).toEqual([plannedLetterSchema, fixesSchema]);
     const second = JSON.stringify(calls[1]![0]);
     expect(second).toContain("Problems");
     expect(second).toContain("Genau (dort)");
@@ -81,7 +81,7 @@ describe("writeLetter", () => {
     const short = letter((t) => t.map((x, i) => (i === 3 ? "Ich freue mich auf das Gespräch." : `${x.split(".")[0]}.`)));
     const ask = fakeAsk([reply(short), reply(letter())]);
     const out = await writeLetter(ask, input(), "warm");
-    expect((ask.mock.calls as unknown as [unknown, unknown][]).map((c) => c[1])).toEqual([letterSchema, letterSchema]);
+    expect((ask.mock.calls as unknown as [unknown, unknown][]).map((c) => c[1])).toEqual([plannedLetterSchema, letterSchema]);
     expect(out!.issues).toEqual([]);
   });
   test("gạch ngang giữa hai từ và đậm do code tự sửa: 1 lượt", async () => {
@@ -181,7 +181,7 @@ describe("writeCv", () => {
     const ask = fakeAsk([reply(bad), fixes(["experience.0.items.0", "Zahlungssystem für 2 Mio. Nutzer betrieben."], ["skills.0.text", "Cobol"])]);
     const out = await writeCv(ask, input());
     const calls = ask.mock.calls as unknown as [unknown, unknown][];
-    expect(calls.map((c) => c[1])).toEqual([cvSchema, fixesSchema]);
+    expect(calls.map((c) => c[1])).toEqual([plannedCvSchema, fixesSchema]);
     expect(JSON.stringify(calls[1]![0])).not.toContain("Schnittstellen");
     expect(out!.cv.experience[0]!.items[0]!.text).toContain("für 2 Mio");
     expect(out!.cv.skills[0]!.text).toBe(sampleCv().skills[0]!.text);
@@ -191,7 +191,7 @@ describe("writeCv", () => {
     bad.experience[0]!.from = "1999-03";
     const ask = fakeAsk([reply(bad), reply(sampleCv())]);
     const out = await writeCv(ask, input());
-    expect((ask.mock.calls as unknown as [unknown, unknown][]).map((c) => c[1])).toEqual([cvSchema, cvSchema]);
+    expect((ask.mock.calls as unknown as [unknown, unknown][]).map((c) => c[1])).toEqual([plannedCvSchema, cvSchema]);
     expect(out!.cv.experience[0]!.from).toBe("2021-03");
   });
   test("ba lần sai khuôn thì null", async () => {
@@ -216,7 +216,7 @@ describe("writeMissing: thư và CV song song", () => {
   const setup = () => {
     const letterCall = deferred(), cvCall = deferred();
     const saved: Draft[] = [];
-    const ask = vi.fn((_: unknown, format: unknown) => (format === letterSchema ? letterCall.promise : cvCall.promise));
+    const ask = vi.fn((_: unknown, format: unknown) => (format === plannedLetterSchema ? letterCall.promise : cvCall.promise));
     let active = 0, overlap = false;
     const save = async (d: Draft) => {
       overlap ||= ++active > 1;
@@ -265,14 +265,14 @@ describe("writeMissing: thư và CV song song", () => {
   });
   test("CV sai khuôn cả ba lần: thư vẫn lưu, trả false", async () => {
     const saved: Draft[] = [];
-    const out = await writeMissing(async (_, format) => (format === letterSchema ? reply(letter()) : "hỏng"), empty(), async (d) => void saved.push(d));
+    const out = await writeMissing(async (_, format) => (format === plannedLetterSchema ? reply(letter()) : "hỏng"), empty(), async (d) => void saved.push(d));
     expect(out).toBe(false);
     expect(saved).toHaveLength(1);
     expect(saved[0]!.letter).not.toBeNull();
   });
   test("lưu hỏng (stale): không lưu tiếp bằng bản cũ", async () => {
     const save = vi.fn(async () => { throw new Error("stale"); });
-    await expect(writeMissing(async (_, format) => (format === letterSchema ? reply(letter()) : cvReply), empty(), save, () => true)).rejects.toThrow("stale");
+    await expect(writeMissing(async (_, format) => (format === plannedLetterSchema ? reply(letter()) : cvReply), empty(), save, () => true)).rejects.toThrow("stale");
     expect(save).toHaveBeenCalledTimes(1);
   });
   test("lưu hỏng tạm thời (mạng): phần kia đã trả tiền AI vẫn được lưu, rồi mới báo lỗi", async () => {
@@ -281,7 +281,7 @@ describe("writeMissing: thư và CV song song", () => {
       if (save.mock.calls.length === 1) throw new Error("mang");
       saved.push(d);
     });
-    await expect(writeMissing(async (_, format) => (format === letterSchema ? reply(letter()) : cvReply), empty(), save)).rejects.toThrow("mang");
+    await expect(writeMissing(async (_, format) => (format === plannedLetterSchema ? reply(letter()) : cvReply), empty(), save)).rejects.toThrow("mang");
     expect(save).toHaveBeenCalledTimes(2);
     expect(saved).toHaveLength(1);
   });
