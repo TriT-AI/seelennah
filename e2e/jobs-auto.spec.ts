@@ -1,5 +1,6 @@
 import { type Page, type Request, type Route, expect, test } from "@playwright/test";
 import { sealInbox } from "../src/crypto/autoBox";
+import { deflateText } from "../src/jobs/pack";
 import { fromBase64Url, toBase64Url, utf8 } from "../src/crypto/encoding";
 import { ANALYSIS, AI_URL, CV, type FakeAi, TOKEN, layout, openJobs, phone, slotsOf, toOverview } from "./jobsSetup";
 
@@ -69,7 +70,7 @@ const newBoxId = () => toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
 
 async function seal(raw: Raw, forUser = userId): Promise<{ id: string; box: string; createdAt: number }> {
   const id = raw.boxId ?? newBoxId();
-  const plain = utf8(JSON.stringify({ v: 1, ...raw.ad, score: raw.score, reasons: raw.reasons }));
+  const plain = utf8(JSON.stringify({ v: raw.ad.z ? 2 : 1, ...raw.ad, score: raw.score, reasons: raw.reasons }));
   return { id, box: await sealInbox(fromBase64Url(boxPublicKey), forUser, id, plain), createdAt: Date.now() };
 }
 
@@ -222,9 +223,11 @@ test("bật: token chỉ nằm trong thân PUT, hồ sơ gửi đi là hồ sơ 
 
 test("hộp Việc mới: xếp theo điểm, gộp tin trùng, chữ trơ, hộp hỏng chỉ đếm, link an toàn", async ({}, testInfo) => {
   const best = rawAd("best", { title: "BIMATTINTOT Entwickler", company: "BIMATCONGTYA" });
+  const full = "Deine Aufgaben: Schnittstellen bauen.\n\nDein Profil: TypeScript.";
+  const withFull = { ...best, z: await deflateText(full) };
   const boxes = {
     old: await seal({ id: "", ad: best, score: 60, reasons: ["Điểm cũ của cùng tin"] }), // cùng tin, hộp khác, điểm thấp hơn
-    best: await seal({ id: "", ad: best, score: 90, reasons: ["Khớp kỹ năng TypeScript", "Ở Berlin", "Đúng cấp bậc"] }),
+    best: await seal({ id: "", ad: withFull, score: 90, reasons: ["Khớp kỹ năng TypeScript", "Ở Berlin", "Đúng cấp bậc"] }),
     img: await seal({ id: "", ad: rawAd("img", { title: IMG_TITLE }), score: 72, reasons: ["Chữ lạ vẫn chỉ là chữ"] }),
     mid: await seal({ id: "", ad: rawAd("mid", { title: "BIMATTINBOQUA Tester", company: "BIMATCONGTYB" }), score: 55, reasons: [] }),
     long: await seal({ id: "", ad: rawAd("long", { title: LONG, company: "Donaudampfschifffahrtsgesellschaftskapitän".repeat(2).slice(0, 100), location: "Garmisch-Partenkirchen-am-Sehr-Langen-Ortsnamen".repeat(2).slice(0, 100) }), score: 10, reasons: ["Verantwortungsübernahmebereitschaft-Donaudampfschifffahrtsgesellschaft"] }),
@@ -282,6 +285,13 @@ test("hộp Việc mới: xếp theo điểm, gộp tin trùng, chữ trơ, hộ
 
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "inbox", scheme);
   await an.emulateMedia({ colorScheme: "light" });
+
+  // Soạn CV và thư: mô tả đầy đủ nằm sẵn trong hộp đã mã hóa, không hỏi server thêm, quay lại hộp còn nguyên.
+  await top.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue(`BIMATTINTOT Entwickler\nBIMATCONGTYA · Berlin\n\n${full}`);
+  await back(an);
+  await expect(top).toBeVisible();
+  expect(gets).toBe(1);
 
   // Quan tâm: vào bảng theo dõi, xóa cả hai hộp của tin đó trên server.
   await forget();

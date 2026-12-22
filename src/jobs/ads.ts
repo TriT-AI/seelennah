@@ -223,3 +223,31 @@ export function parseJobAd(value: unknown): JobAd | null {
   if (!cleanTextOk(text, AD_LIMITS.text)) return null;
   return { id, source, title, company, location, remote, url: href, posted, tags: [...tags] as string[], text };
 }
+
+// ---------- Mô tả đầy đủ (để soạn hồ sơ) ----------
+
+/** Bằng trần tin của một bản soạn (`MAX_AD_BYTES`), tính theo byte UTF-8. */
+export const MAX_FULL_BYTES = 9_000;
+const utf8Length = (text: string) => new TextEncoder().encode(text).length;
+
+/** Cắt theo byte, không xẻ đôi ký tự; phần bị cắt thay bằng `…`. */
+function clipBytes(text: string, max: number): string {
+  if (utf8Length(text) <= max) return text;
+  const out = new TextDecoder().decode(new TextEncoder().encode(text).subarray(0, max - 3), { stream: true });
+  return `${out.trimEnd()}…`;
+}
+
+/** HTML thành mô tả đầy đủ đã sạch. */
+export const cleanFull = (html: string): string => clipBytes(toText(html), MAX_FULL_BYTES);
+
+/** Máy và worker kiểm lại mô tả đọc từ nơi không tin được. */
+export function parseFullText(value: unknown): string | null {
+  if (!cleanTextOk(value, MAX_FULL_BYTES) || value === "" || utf8Length(value) > MAX_FULL_BYTES) return null;
+  return value;
+}
+
+/** Chữ điền sẵn vào màn dán tin. Không có mô tả đầy đủ thì dùng đoạn trích (nếu có). */
+export function draftSeed(ad: { title: string; company: string; location: string; text: string }, full?: string): string {
+  const head = [ad.title, [ad.company, ad.location].filter(Boolean).join(" · ")].filter(Boolean).join("\n");
+  return clipBytes([head, full ?? ad.text].filter(Boolean).join("\n\n"), MAX_FULL_BYTES);
+}

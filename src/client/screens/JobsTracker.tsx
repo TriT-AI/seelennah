@@ -2,20 +2,20 @@ import { useState } from "react";
 import { buildWin, winText } from "../../jobs/share";
 import type { Tracker, TrackerItem, TrackStatus } from "../../jobs/tracker";
 import { track, untrack } from "../../jobs/tracker";
-import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay } from "../jobsList";
+import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay, type Seed, seedFor } from "../jobsList";
 import type { Companion } from "../companion";
 import type { Jobs } from "../useJobs";
-import { STATUS_LABEL, STATUSES, SourceCredit } from "./JobsAdCard";
+import { COMPOSE, STATUS_LABEL, STATUSES, SourceCredit } from "./JobsAdCard";
 import { JobsProblem } from "./JobsProblem";
 import { JobsShare } from "./JobsShare";
 import { Header } from "./Welcome";
 
 const GROUPS: readonly TrackStatus[] = ["interested", "applied", "skipped"];
 
-type Props = { jobs: Jobs; tracker: Tracker | undefined; dropped: number | undefined; onBack: () => void; companion?: Companion | null };
+type Props = { jobs: Jobs; tracker: Tracker | undefined; dropped: number | undefined; onBack: () => void; onCompose: (seed: Seed) => void; companion?: Companion | null };
 
 /** Bảng theo dõi: các tin đã bấm Quan tâm, Đã nộp hay Bỏ qua, chia ba nhóm. */
-export function JobsTracker({ jobs, tracker, dropped, onBack, companion }: Props) {
+export function JobsTracker({ jobs, tracker, dropped, onBack, onCompose, companion }: Props) {
   const today = localDay(new Date());
   const groups = groupTracked(tracker);
   const note = droppedNote(dropped);
@@ -60,6 +60,7 @@ export function JobsTracker({ jobs, tracker, dropped, onBack, companion }: Props
                   <p className="jobs__meta">{[item.company, item.location].filter(Boolean).join(" · ")}</p>
                   {saved && <p className="hint">Lưu {saved}</p>}
                   <SourceCredit source={item.source} />
+                  <button type="button" disabled={jobs.busy} onClick={() => onCompose(seedFor(itemAd(item)))}>{COMPOSE}</button>
                   <div className="jobs__row" role="group" aria-label="Đổi trạng thái">
                     {STATUSES.filter((s) => s !== status).map((s) => (
                       <button key={s} type="button" className="secondary" disabled={jobs.busy} onClick={() => void move(item, s)}>{STATUS_LABEL[s]}</button>

@@ -58,8 +58,8 @@ test("sealInbox chạy trong Worker; hộp mở được bằng WebCrypto thuầ
   );
   const aad = utf8(JSON.stringify(["seelennah/jobs-inbox/v1", "an", "id-hop-0123456789"]));
   const out = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, additionalData: aad }, aes, ct));
-  // Nội dung đã đệm ISO/IEC 7816-4 tới 2.048 byte: nội dung, 0x80, rồi toàn 0x00.
-  expect(out.length).toBe(2048);
+  // Nội dung đã đệm ISO/IEC 7816-4 tới 8.192 byte: nội dung, 0x80, rồi toàn 0x00.
+  expect(out.length).toBe(8192);
   expect(out.slice(0, plain.length)).toEqual(plain);
   expect(out[plain.length]).toBe(0x80);
   expect(out.slice(plain.length + 1).every((b) => b === 0)).toBe(true);

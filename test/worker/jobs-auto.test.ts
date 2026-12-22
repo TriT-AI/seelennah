@@ -462,7 +462,7 @@ test("B bật, tắt, sửa không đụng hàng của A; trạng thái của A 
   expect((await get(a)).json()).toMatchObject({ enabled: true, dailyCap: 9 });
 });
 
-test("GET hộp: tối đa 200 hàng, mới trước, chỉ có id, box, createdAt", async () => {
+test("GET hộp: tối đa 100 hàng, mới trước, chỉ có id, box, createdAt", async () => {
   const user = await newUser();
   const ids = Array.from({ length: 230 }, boxId);
   const at = 1_700_000_000_000;
@@ -470,11 +470,11 @@ test("GET hộp: tối đa 200 hàng, mới trước, chỉ có id, box, created
   const res = await inbox(user);
   const list = res.json().boxes as { id: string; box: string; createdAt: number }[];
   expect(res.status).toBe(200);
-  expect(list).toHaveLength(200);
+  expect(list).toHaveLength(100);
   expect(Object.keys(list[0]!).sort()).toEqual(["box", "createdAt", "id"]);
   // Hàng mới nhất là ids[229] (chunk cuối bắt đầu ở at + 200 * 1000, và hàng thứ 29 trong chunk cộng thêm 29 ms).
   expect(list[0]).toMatchObject({ id: ids[229], box: `hop-${ids[229]}`, createdAt: at + 200 * 1000 + 29 });
-  expect(list.map((x) => x.id)).not.toContain(ids[0]); // 30 hàng cũ nhất bị cắt
+  expect(list.map((x) => x.id)).not.toContain(ids[0]); // 130 hàng cũ nhất bị cắt
   expect(list.map((x) => x.createdAt)).toEqual([...list.map((x) => x.createdAt)].sort((x, y) => y - x));
 });
 

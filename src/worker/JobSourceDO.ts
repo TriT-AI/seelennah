@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { JobAd, SourceName } from "../jobs/ads";
 import { matchAds, type SearchQuery, type SearchResult, type SourceState, type SourceStatus } from "../jobs/search";
 import { CACHE, decide, isCacheKey, markFailed, quantise, readCache, readMeta, usable, writeCache, type CacheRow } from "./jobCache";
+import { readTexts, writeTexts } from "./jobText";
 import { enabledSources, type Source } from "./sources";
 import type { Bindings } from "./types";
 
@@ -58,7 +59,14 @@ export class JobSourceDO extends DurableObject<Bindings> {
         }
       }
     }
-    return { ads: matchAds(ads, query), sources: loaded.map(({ status }) => status) };
+    const matched = matchAds(ads, query);
+    const full = await this.textsFor(loaded.flatMap(({ keys }) => keys), matched.map((ad) => ad.id));
+    return { ads: matched, sources: loaded.map(({ status }) => status), ...(Object.keys(full).length > 0 && { full }) };
+  }
+
+  /** Mô tả đầy đủ của các tin đã chọn. D1 lỗi thì coi như không có. */
+  async textsFor(keys: string[], ids: string[]): Promise<Record<string, string>> {
+    return this.guarded("read", () => readTexts(this.env.DB, keys, ids), {});
   }
 
   /** Tin của một khóa đệm. Công khai để PR 4 gọi với `maxAgeMs` = 20 giờ. Không nhận truy vấn. */
@@ -69,7 +77,7 @@ export class JobSourceDO extends DurableObject<Bindings> {
     return this.exclusive(`${source}|${key}`, () => this.load(found, key, maxAgeMs, now, null));
   }
 
-  private async fromSource(source: Source, query: SearchQuery, now: number | undefined): Promise<{ list: JobAd[]; status: SourceStatus }> {
+  private async fromSource(source: Source, query: SearchQuery, now: number | undefined): Promise<{ keys: string[]; list: JobAd[]; status: SourceStatus }> {
     const keys = await source.keys(query);
     const parts = await Promise.all(keys.map((key) => this.exclusive(`${source.name}|${key}`, () => this.load(source, key, CACHE.freshMs, now, query))));
     const states = parts.map((part) => part.status.state);
@@ -77,6 +85,7 @@ export class JobSourceDO extends DurableObject<Bindings> {
     const state: SourceState = states.every((s) => s === "fresh") ? "fresh" : states.every((s) => s === "down") ? "down" : "stale";
     const times = parts.map((part) => part.status.fetchedAt).filter((t): t is number => t !== null);
     return {
+      keys,
       list: parts.flatMap((part) => part.ads),
       status: { source: source.name, state, fetchedAt: times.length > 0 ? Math.min(...times) : null },
     };
@@ -103,7 +112,8 @@ export class JobSourceDO extends DurableObject<Bindings> {
     if (source.metered && ticket === null) return fallback();
 
     // Đây là lệnh gọi ra ngoài duy nhất của mọi lượt tìm. Không truyền `send`: `fetch` toàn cục được tra lúc chạy.
-    const result = await source.load(key, query);
+    const full = new Map<string, string>();
+    const result = await source.load(key, query, undefined, full);
     if (!Array.isArray(result) && "skipped" in result) {
       // Nguồn không gọi gì (thiếu truy vấn, truy vấn không dùng được): trả lại ngân sách, không markFailed, không ghi đệm.
       if (ticket !== null) this.refund(ticket);
@@ -119,6 +129,7 @@ export class JobSourceDO extends DurableObject<Bindings> {
     }
     this.remember(key, { fetchedAt: at, failedAt: null, ads: result });
     await this.guarded("write", () => writeCache(this.env.DB, key, result, t), undefined);
+    await this.guarded("write", () => writeTexts(this.env.DB, key, full), undefined);
     return { ads: result, status: status("fresh", at) };
   }
 

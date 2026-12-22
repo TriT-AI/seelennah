@@ -1,3 +1,5 @@
+import { parseInboxPayload } from "../../src/jobs/inbox";
+import { deflateText } from "../../src/jobs/pack";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "../../src/client/errors";
 import { sealInbox } from "../../src/crypto/autoBox";
@@ -309,7 +311,13 @@ const BAD_PAYLOADS: [string, (p: typeof GOOD) => unknown][] = [
   ["thừa khóa", (p) => ({ ...p, extra: 1 })],
   ["thiếu khóa", (p) => { const { posted: _p, ...rest } = p; return rest; }],
   ["thừa khóa text (trường của tin)", (p) => ({ ...p, text: "x" })],
-  ["v = 2", (p) => ({ ...p, v: 2 })],
+  ["v = 2 nhưng thiếu z", (p) => ({ ...p, v: 2 })],
+  ["v = 1 nhưng có z", (p) => ({ ...p, z: "AAAA" })],
+  ["v = 2, z không phải chuỗi", (p) => ({ ...p, v: 2, z: 5 })],
+  ["v = 2, z không phải base64url", (p) => ({ ...p, v: 2, z: "<script>" })],
+  ["v = 2, z rỗng", (p) => ({ ...p, v: 2, z: "" })],
+  ["v = 2, z không giải nén được", (p) => ({ ...p, v: 2, z: "AAAAAAAA" })],
+  ["v = 3", (p) => ({ ...p, v: 3 })],
   ["id sai khuôn", (p) => ({ ...p, id: "../../etc" })],
   ["id lệch nguồn", (p) => ({ ...p, id: "adzuna:job-1" })],
   ["nguồn lạ", (p) => ({ ...p, source: "evil" })],
@@ -338,13 +346,13 @@ test("nội dung không phải JSON, hay không phải UTF-8, bị bỏ", async 
   expect(await loadInbox(USER)).toEqual({ jobs: [], dropped: 2 });
 });
 
-test("hàng của server sai khuôn (id xấu, box không phải chuỗi, box quá 3000 ký tự, createdAt xấu, trùng id) bị bỏ, không ném", async () => {
+test("hàng của server sai khuôn (id xấu, box không phải chuỗi, box quá 11100 ký tự, createdAt xấu, trùng id) bị bỏ, không ném", async () => {
   const good = await seal(GOOD);
   fake.handler = () => ({
     boxes: [
       { id: "ngan", box: good.box, createdAt: 1 },
       { id: newId(), box: 5, createdAt: 1 },
-      { id: newId(), box: "x".repeat(3001), createdAt: 1 },
+      { id: newId(), box: "x".repeat(11_101), createdAt: 1 },
       { id: newId(), box: good.box, createdAt: "x" },
       { id: newId(), box: good.box, createdAt: Number.NaN },
       null,
@@ -371,6 +379,25 @@ test("quá 200 hàng: chỉ mở 200 đầu, phần dư tính vào dropped", asy
   const { jobs, dropped } = await loadInbox(USER);
   expect(jobs).toHaveLength(1); // chỉ hàng đầu có id khớp AAD
   expect(dropped).toBe(204);
+});
+
+test("hộp v2: mô tả đầy đủ được giải nén và kiểm; bom nén và chữ có ký tự ẩn bị bỏ cả hộp", async () => {
+  const text = "Deine Aufgaben: kochen.\n".repeat(200).trim();
+  const good = await seal({ ...GOOD, v: 2, z: await deflateText(text) });
+  const bomb = await seal({ ...GOOD, id: "arbeitnow:job-2", v: 2, z: await deflateText("a".repeat(2_000_000)) });
+  const hidden = await seal({ ...GOOD, id: "arbeitnow:job-3", v: 2, z: await deflateText("Koch\u202e gesucht") });
+  const old = await seal({ ...GOOD, id: "arbeitnow:job-4" });
+  serve([good, bomb, hidden, old]);
+  const { jobs, dropped } = await loadInbox(USER);
+  expect(jobs.map((j) => j.id)).toEqual([good.id, old.id]);
+  expect(dropped).toBe(2);
+  expect(jobs[0]!.full).toBe(text);
+  expect("full" in jobs[1]!).toBe(false);
+});
+
+test("z quá 8000 ký tự bị từ chối ở bộ kiểm (một hộp thật không chứa nổi nó)", () => {
+  expect(parseInboxPayload({ ...GOOD, v: 2, z: "A".repeat(8000) })).not.toBeNull();
+  expect(parseInboxPayload({ ...GOOD, v: 2, z: "A".repeat(8001) })).toBeNull();
 });
 
 // ---------- dismissInbox ----------

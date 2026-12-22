@@ -6,7 +6,7 @@ import { type Tracker, type TrackStatus, track, untrack } from "../../jobs/track
 import { askAi } from "../ai";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
-import { type ListedAd, localDay, scoreNotice, sourceNote, visibleAds } from "../jobsList";
+import { type ListedAd, localDay, scoreNotice, type Seed, seedFor, sourceNote, visibleAds } from "../jobsList";
 import { searchJobs } from "../jobsSearch";
 import type { Jobs } from "../useJobs";
 import { JobsAdCard } from "./JobsAdCard";
@@ -21,10 +21,11 @@ type Props = {
   onBack: () => void;
   /** Lối ra khi AI hỏng mãi: Thử lại không bao giờ được. */
   onChangeAi: () => void;
+  onCompose: (seed: Seed) => void;
 };
 
 /** Tìm tin theo hồ sơ gọn. Chỉ chức danh, nơi và cờ từ xa đi tới server; kỹ năng, lương... ở lại máy. */
-export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi }: Props) {
+export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onCompose }: Props) {
   const choices = queryChoices(profile.profile);
   const [title, setTitle] = useState(choices.titles[0] ?? "");
   const [region, setRegion] = useState(choices.regions[0] ?? ANYWHERE);
@@ -123,7 +124,7 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi }: P
             </div>
           </div>
         )}
-        {view.ads.map((ad) => <JobsAdCard key={ad.id} ad={ad} today={today} busy={jobs.busy} score={scores.get(ad.id)} onStatus={(status) => void mark(ad, status)} />)}
+        {view.ads.map((ad) => <JobsAdCard key={ad.id} ad={ad} today={today} busy={jobs.busy} score={scores.get(ad.id)} onStatus={(status) => void mark(ad, status)} onCompose={() => onCompose(seedFor(ad, result?.full?.[ad.id]))} />)}
       </div>
     </form>
   );

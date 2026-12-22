@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type AutoSecrets, openAuto, sealAuto } from "../../src/crypto/autoBox";
 import { type Bytes, randomBytes, toBase64Url } from "../../src/crypto/encoding";
 import type { JobAd } from "../../src/jobs/ads";
+import { inflateText } from "../../src/jobs/pack";
 import { scoreMessages } from "../../src/jobs/scoring";
 import { dayOf, nextRunAt } from "../../src/worker/autoSchedule";
 import { type RunDeps, runAuto } from "../../src/worker/autoRun";
@@ -86,7 +87,7 @@ const inDO = (userId: string, fn: (inst: any, state: DurableObjectState) => unkn
 const E = (extra: object = {}) => ({ ...env, ...ON, ...extra }) as never;
 const stub = (userId: string) => env.JOB_AUTO.getByName(userId);
 const run = (userId: string, deps: Partial<RunDeps> = {}, extraEnv: object = {}) =>
-  runInDurableObject(stub(userId), (_inst, state) => runAuto(userId, { env: E(extraEnv), now: NOW, sql: state.storage.sql, adsFor: adsFake(ads(3)), ...deps } as RunDeps));
+  runInDurableObject(stub(userId), (_inst, state) => runAuto(userId, { env: E(extraEnv), now: NOW, sql: state.storage.sql, adsFor: adsFake(ads(3)), textsFor: async () => ({}), ...deps } as RunDeps));
 const rowOf = (userId: string) => env.DB.prepare("SELECT * FROM jobs_auto WHERE user_id = ?").bind(userId).first<any>();
 const boxesOf = async (userId: string) =>
   (await env.DB.prepare("SELECT id, sealed, created_at FROM jobs_inbox WHERE user_id = ? ORDER BY created_at DESC, id").bind(userId).all<{ id: string; sealed: string; created_at: number }>()).results;
@@ -604,17 +605,17 @@ test("lượt AI thứ hai lỗi: hộp của lượt đầu vẫn được ghi 
   expect([row.fail_count, row.last_error, row.last_count]).toEqual([1, "ai_busy", 10]);
 });
 
-test("hộp 'Việc mới': giữ tối đa 200 hàng mới nhất và bỏ hàng quá 30 ngày", async () => {
+test("hộp 'Việc mới': giữ tối đa 100 hàng mới nhất và bỏ hàng quá 30 ngày", async () => {
   const { user } = await enable();
-  const rows = Array.from({ length: 199 }, (_, i) => env.DB.prepare("INSERT INTO jobs_inbox VALUES (?,?,?,?)").bind(user.id, `cu-${String(i).padStart(18, "0")}`, "x", NOW - 1000 * (i + 1)));
+  const rows = Array.from({ length: 99 }, (_, i) => env.DB.prepare("INSERT INTO jobs_inbox VALUES (?,?,?,?)").bind(user.id, `cu-${String(i).padStart(18, "0")}`, "x", NOW - 1000 * (i + 1)));
   rows.push(env.DB.prepare("INSERT INTO jobs_inbox VALUES (?,?,?,?)").bind(user.id, "qua-han-000000000000", "x", NOW - 31 * DAY));
   await env.DB.batch(rows);
   await run(user.id, { callAi: aiOk() });
   const after = await boxesOf(user.id);
-  expect(after).toHaveLength(200);
+  expect(after).toHaveLength(100);
   expect(after.some((r) => r.id === "qua-han-000000000000")).toBe(false);
   expect(after.filter((r) => r.created_at === NOW)).toHaveLength(3); // 3 hộp mới, bỏ 2 hộp cũ nhất
-  expect(after.some((r) => r.id === `cu-${String(198).padStart(18, "0")}`)).toBe(false);
+  expect(after.some((r) => r.id === `cu-${String(98).padStart(18, "0")}`)).toBe(false);
   expect(after.some((r) => r.id === `cu-${String(0).padStart(18, "0")}`)).toBe(true);
 });
 
@@ -629,7 +630,7 @@ test("hộp mở được bằng khóa sinh từ jobKey; nội dung đúng khuô
   const opened: any[] = [];
   for (const box of boxes) {
     expect(box.id).toMatch(/^[\w-]{22}$/);
-    expect(box.sealed.length).toBeLessThanOrEqual(3000);
+    expect(box.sealed.length).toBe(11_003);
     const payload: any = await openBox(keys, user.id, box.id, box.sealed);
     expect(Object.keys(payload)).toEqual(["v", "id", "source", "title", "company", "location", "url", "posted", "score", "reasons"]);
     expect(payload.v).toBe(1);
@@ -652,19 +653,40 @@ test("hộp mở được bằng khóa sinh từ jobKey; nội dung đúng khuô
   await expect(openBox(stranger, user.id, boxes[0]!.id, boxes[0]!.sealed)).rejects.toThrow();
 });
 
-test("nội dung quá cỡ đệm (2.047 byte; emoji 4 byte mỗi chữ) bị bỏ, hộp nhỏ cùng lượt vẫn được ghi; lượt chạy không lỗi", async () => {
-  const { user } = await enable();
-  const emoji = "😀";
-  const fat = ad(1, { title: `${TITLE} ${emoji.repeat(100)}`, company: emoji.repeat(100), location: emoji.repeat(100) });
-  const fatReasons = Array.from({ length: 3 }, () => emoji.repeat(80));
-  const callAi = vi.fn(async (input: AiInput) => ({
-    text: JSON.stringify({ scores: Array.from({ length: labelsIn(input.messages) }, (_, i) => ({ ad: `a${i + 1}`, score: 70, reasons: i === 0 ? fatReasons : ["ok"] })) }),
+// Chữ đầy đủ đi trong hộp. Server đọc nó từ `job_text` (chữ người lạ viết), nên mọi đường hỏng phải vẫn ra hộp, không làm hỏng lượt chạy.
+const open = async (keys: BoxKeys, userId: string) =>
+  Promise.all((await boxesOf(userId)).map(async (box) => {
+    expect(box.sealed.length).toBe(11_003);
+    return openBox(keys, userId, box.id, box.sealed) as Promise<any>;
   }));
-  expect(await run(user.id, { callAi, adsFor: adsFake([fat, ad(2)]) })).toBe("done");
-  const boxes = await boxesOf(user.id);
-  expect(boxes).toHaveLength(1);
-  const row = await rowOf(user.id);
-  expect([row.last_count, row.fail_count, row.last_error]).toEqual([1, 0, null]);
+
+test("hộp mang mô tả đầy đủ (v2, nén) khi có; tin không có mô tả thì v1; chỉ hỏi mô tả của tin được chấm", async () => {
+  const { user, keys } = await enable();
+  const full = "Deine Aufgaben: Betten machen und Frühstück richten. ".repeat(150).trim();
+  const textsFor = vi.fn(async (_keys: string[], _ids: string[]) => ({ "arbeitnow:job-1": full }));
+  expect(await run(user.id, { callAi: aiOk(), adsFor: adsFake(ads(2)), textsFor })).toBe("done");
+  const byId = new Map((await open(keys, user.id)).map((p) => [p.id, p]));
+  const packed = byId.get("arbeitnow:job-1")!;
+  expect(packed.v).toBe(2);
+  expect(await inflateText(packed.z)).toBe(full);
+  expect(byId.get("arbeitnow:job-2")!.v).toBe(1);
+  expect("z" in byId.get("arbeitnow:job-2")!).toBe(false);
+  expect(textsFor).toHaveBeenCalledTimes(1);
+  expect([...textsFor.mock.calls[0]![1]].sort()).toEqual(["arbeitnow:job-1", "arbeitnow:job-2"]);
+  expect(await d1Dump()).not.toContain("Frühstück richten");
+});
+
+test("mô tả nén không vừa hộp: ghi v1, không bỏ tin; đọc mô tả hỏng: vẫn ghi hộp, lượt không lỗi", async () => {
+  const noisy = toBase64Url(randomBytes(6_700)).slice(0, 8_900); // gần như không nén được
+  const first = await enable();
+  expect(await run(first.user.id, { callAi: aiOk(), textsFor: async () => ({ "arbeitnow:job-1": noisy }) })).toBe("done");
+  expect((await open(first.keys, first.user.id)).map((p) => p.v)).toEqual([1, 1, 1]);
+
+  const second = await enable();
+  expect(await run(second.user.id, { callAi: aiOk(), textsFor: async () => { throw new Error(noisy); } })).toBe("done");
+  expect(await boxesOf(second.user.id)).toHaveLength(3);
+  const row = await rowOf(second.user.id);
+  expect([row.fail_count, row.last_error, row.last_count]).toEqual([0, null, 3]);
 });
 
 test("mọi hộp dài BẰNG NHAU dù điểm và lý do dài ngắn khác nhau (độ dài không rò kết quả chấm)", async () => {
@@ -678,7 +700,7 @@ test("mọi hộp dài BẰNG NHAU dù điểm và lý do dài ngắn khác nhau
   const boxes = await boxesOf(user.id);
   expect(boxes).toHaveLength(3);
   expect(new Set(boxes.map((b) => b.sealed.length)).size).toBe(1);
-  expect(boxes[0]!.sealed.length).toBeLessThanOrEqual(3000);
+  expect(boxes[0]!.sealed.length).toBe(11_003);
 });
 
 test("AI bỏ sót vài tin: chỉ tin có điểm có hộp, nhưng cả lượt được đánh dấu đã thấy (không đốt tiền chấm lại mãi)", async () => {

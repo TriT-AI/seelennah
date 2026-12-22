@@ -5,6 +5,7 @@ import { type Ask, AskScreen } from "../Ask";
 import type { Companion } from "../companion";
 import { draftStep } from "../draftFlow";
 import type { AiConfig, JobStore } from "../jobs";
+import type { Seed } from "../jobsList";
 import type { Jobs } from "../useJobs";
 import { JobsAd } from "./JobsAd";
 import { JobsContact } from "./JobsContact";
@@ -18,13 +19,14 @@ import { JobsWrite } from "./JobsWrite";
 import { Header } from "./Welcome";
 
 type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "edit"; id: string; review?: true };
-type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null };
+type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed };
 
 const dateOf = (ms: number) => new Date(ms).toLocaleDateString("vi-VN");
 
 /** Soạn hồ sơ: danh sách bản soạn và các bước của một bản (đọc tin, giả thuyết, chuyện, viết, xem lại, xuất). */
-export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion }: Props) {
-  const [view, setView] = useState<View>({ k: "list" });
+export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed }: Props) {
+  // Danh sách bản soạn không đọc được thì không tạo thêm được: rơi về danh sách để người dùng thấy cảnh báo.
+  const [view, setView] = useState<View>(() => (seed && !store.unreadable.includes("drafts") ? { k: "ad" } : { k: "list" }));
   const [ask, setAsk] = useState<Ask | null>(null);
   const qa = store.data.answers?.qa ?? [];
   const items = store.data.drafts?.items ?? [];
@@ -45,7 +47,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion }: 
 
   if (view.k === "contact" && contactBad) return <JobsUnreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
   if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
-  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} count={items.length} onBack={list} onCreated={(id) => setView({ k: "edit", id })} />;
+  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} count={items.length} seed={seed} onBack={seed ? onBack : list} onCreated={(id) => setView({ k: "edit", id })} />;
 
   if (view.k === "edit") {
     const draft = store.drafts[view.id];

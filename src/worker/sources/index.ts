@@ -27,7 +27,8 @@ export type Source = {
   name: SourceName;
   metered?: boolean;
   keys(query: SearchQuery): Promise<string[]>;
-  load(key: string, query: SearchQuery | null, send?: typeof fetch): Promise<Loaded>;
+  /** `full`: nguồn có mô tả đầy đủ thì ghi vào đây theo `id` tin. */
+  load(key: string, query: SearchQuery | null, send?: typeof fetch, full?: Map<string, string>): Promise<Loaded>;
 };
 
 /**

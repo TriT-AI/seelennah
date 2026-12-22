@@ -228,6 +228,53 @@ test("chấm bằng AI: chỉ hồ sơ gọn và tin đi, điểm là chữ trơ
   await an.unroute("**/api/ai");
 });
 
+test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đầy đủ, không hỏi server thêm, quay lại còn nguyên kết quả", async ({}, testInfo) => {
+  const full = "Deine Aufgaben: BIMATMOTADAYDU Schnittstellen bauen.\n\nDein Profil: <script>window.__pwned=1</script>";
+  search.reply = { status: 200, json: { ads: MAIN, sources, full: { "arbeitnow:plain": full } } };
+  await searchButton(an).click();
+  await expect(card(an, PLAIN.title as string)).toBeVisible();
+  const calls: string[] = [];
+  const note = (request: { method(): string; url(): string }) => { if (new URL(request.url()).pathname.startsWith("/api/")) calls.push(request.url()); };
+  an.on("request", note);
+
+  const results = an.locator("form.page", { has: an.getByRole("heading", { name: "Tìm việc hợp" }) });
+  await card(an, PLAIN.title as string).getByRole("button", { name: "Soạn CV và thư cho tin này" }).scrollIntoViewIfNeeded();
+  const scrolled = await results.evaluate((el) => el.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+  await card(an, PLAIN.title as string).getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await expect(an.getByRole("heading", { name: "Tin tuyển dụng" })).toBeVisible();
+  await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue(`${PLAIN.title}\nHaus GmbH · Berlin\n\n${full}`);
+  await expect(an.getByText("Đã điền sẵn mô tả từ tin. Xem lại rồi bấm Đọc tin.")).toBeVisible();
+  await expect(an.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", `${BASE}/plain`);
+  await expect(an.getByRole("button", { name: "Đọc tin" })).toBeEnabled();
+  for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "compose", scheme);
+  await an.emulateMedia({ colorScheme: "light" });
+  expect(calls, "bấm Soạn không được gọi server: server không biết người dùng chọn tin nào").toEqual([]);
+  an.off("request", note);
+  expect(await an.evaluate(() => (window as unknown as { __pwned?: unknown }).__pwned)).toBeUndefined();
+
+  await an.getByRole("button", { name: "Quay lại" }).click();
+  await expect(card(an, PLAIN.title as string)).toBeVisible();
+  // Quay lại đúng chỗ đang đọc, không nhảy lên đầu danh sách.
+  await expect.poll(() => an.locator("form.page").evaluate((el) => el.scrollTop)).toBe(scrolled);
+  // Tin không có mô tả đầy đủ: nói rõ đây chỉ là đoạn trích.
+  await card(an, "BIMATTINQUANTAM Entwickler").getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await expect(an.getByText("Đây chỉ là đoạn trích.", { exact: false })).toBeVisible();
+  await an.getByRole("button", { name: "Quay lại" }).click();
+  // Bảng theo dõi không giữ mô tả: chỉ điền tên việc và công ty, và nói rõ.
+  await backToOverview(an);
+  await an.getByRole("button", { name: /^Đang theo dõi/ }).click();
+  await card(an, "BIMATTINQUANTAM Entwickler").getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue("BIMATTINQUANTAM Entwickler\nBIMATCONGTYA · Berlin");
+  await expect(an.getByText("Mới có tên việc và công ty.", { exact: false })).toBeVisible();
+  await an.getByRole("button", { name: "Quay lại" }).click();
+  await expect(an.getByRole("heading", { name: "Đang theo dõi" })).toBeVisible();
+  await an.getByRole("button", { name: "Quay lại" }).click();
+  await openSearch(an);
+  await searchButton(an).click();
+  await expect(card(an, PLAIN.title as string)).toBeVisible();
+});
+
 test("bố cục: tiêu đề 150 chữ không khoảng trắng không làm tràn ngang ở 375, 390, 440", async ({}, testInfo) => {
   const long = "Softwareentwicklungsingenieur".repeat(6).slice(0, 150);
   search.reply = ok([ad("long", { title: long, company: "Donaudampfschifffahrtsgesellschaftskapitän".repeat(2).slice(0, 100), location: "Garmisch-Partenkirchen-am-Sehr-Langen-Ortsnamen".repeat(2).slice(0, 100), text: "Verantwortungsübernahmebereitschaft ".repeat(40).slice(0, 1000) }), ...MAIN]);

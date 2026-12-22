@@ -1,6 +1,6 @@
 // Phần thuần của màn Tìm việc và Theo dõi: lọc, cắt chữ, định dạng ngày, lời báo. Không React, không DOM, không mạng.
 // Mọi chuỗi trả ra ở đây vẫn chỉ được vẽ bằng JSX thường (xem JobsAdCard): chữ của tin là dữ liệu.
-import { isSafeAdUrl, type JobAd, type SourceName } from "../jobs/ads";
+import { isSafeAdUrl, type JobAd, type SourceName, draftSeed } from "../jobs/ads";
 import { MAX_SCORED } from "../jobs/scoring";
 import type { SourceStatus } from "../jobs/search";
 import type { Tracker, TrackerItem, TrackStatus } from "../jobs/tracker";
@@ -105,25 +105,41 @@ export const droppedNote = (count: number | undefined): string | null =>
 export const scoreNotice = (shown: number): string => `Hồ sơ gọn và ${Math.min(shown, MAX_SCORED)} tin này sẽ được gửi tới AI bạn chọn.`;
 
 /** Một tin trong hộp "Việc mới" sau khi gộp: `ids` là MỌI hộp của tin đó (xóa hết cùng lúc). */
-export type InboxEntry = { ad: JobAd; score: number; reasons: string[]; createdAt: number; ids: string[] };
+export type InboxEntry = { ad: JobAd; score: number; reasons: string[]; createdAt: number; ids: string[]; full?: string };
 
 /**
  * Gộp tin trùng `ad.id` giữa các hộp (sau khi xoay khóa KEK, một tin có thể được chấm lại và nằm trong hai hộp), giữ hộp có điểm cao nhất
  * (hòa thì hộp mới hơn), rồi xếp điểm giảm dần (hòa thì mới hơn trước). `ids` giữ cả các hộp bị gộp: bấm Quan tâm hay Bỏ qua phải xóa chúng
  * hết, nếu không hộp cũ ẩn đi vẫn nằm trên server tới 30 ngày và hiện lại lần sau.
  */
-export function mergeInbox(jobs: readonly { id: string; ad: JobAd; score: number; reasons: string[]; createdAt: number }[]): InboxEntry[] {
+export function mergeInbox(jobs: readonly { id: string; ad: JobAd; score: number; reasons: string[]; createdAt: number; full?: string }[]): InboxEntry[] {
   const byAd = new Map<string, InboxEntry>();
   for (const job of jobs) {
     const have = byAd.get(job.ad.id);
     if (!have) {
-      byAd.set(job.ad.id, { ad: job.ad, score: job.score, reasons: job.reasons, createdAt: job.createdAt, ids: [job.id] });
+      byAd.set(job.ad.id, { ad: job.ad, score: job.score, reasons: job.reasons, createdAt: job.createdAt, ids: [job.id], ...(job.full && { full: job.full }) });
       continue;
     }
     have.ids.push(job.id);
+    if (job.full && (!have.full || job.score > have.score)) have.full = job.full;
     if (job.score > have.score || (job.score === have.score && job.createdAt > have.createdAt)) {
       Object.assign(have, { ad: job.ad, score: job.score, reasons: job.reasons, createdAt: job.createdAt });
     }
   }
   return [...byAd.values()].sort((a, b) => b.score - a.score || b.createdAt - a.createdAt);
+}
+
+/** Tin đã chọn để soạn CV và thư: chữ điền sẵn vào màn dán tin, một câu nói rõ nó đủ tới đâu, và link tin gốc (đã kiểm). */
+export type Seed = { ad: string; note: string; link: string | null };
+
+export function seedFor(ad: { title: string; company: string; location: string; text: string; source: JobAd["source"]; url: string }, full?: string): Seed {
+  const text = draftSeed(ad, full);
+  const note = full
+    ? text.endsWith("…") || full.endsWith("…")
+      ? "Mô tả dài quá nên bị cắt ở cuối. Mở tin gốc nếu cần phần còn lại."
+      : "Đã điền sẵn mô tả từ tin. Xem lại rồi bấm Đọc tin."
+    : ad.text
+      ? "Đây chỉ là đoạn trích. Mở tin gốc, chép cả mô tả rồi dán thay vào để thư và CV khớp hơn."
+      : "Mới có tên việc và công ty. Mở tin gốc, chép mô tả rồi dán thêm vào dưới.";
+  return { ad: text, note, link: adLink(ad) };
 }

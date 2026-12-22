@@ -1,7 +1,8 @@
 import { type AutoSecrets, INBOX_PLAIN, openAuto, parseKek, sealAuto, sealInbox } from "../crypto/autoBox";
 import { type Bytes, hkdf, randomBytes, toBase64Url, utf8 } from "../crypto/encoding";
 import { type JobAd, parseJobAd, type SourceName } from "../jobs/ads";
-import { inboxPayload } from "../jobs/inbox";
+import { inboxPayload, MAX_PACKED } from "../jobs/inbox";
+import { deflateText } from "../jobs/pack";
 import { parseLeanProfile } from "../jobs/profile";
 import { MAX_SCORED, parseScores, type Score, scoreMessages } from "../jobs/scoring";
 import { matchAds, queryPairs, type SearchQuery, type SourceStatus } from "../jobs/search";
@@ -30,7 +31,7 @@ const MAX_KEYS = 3; // khóa đệm tối đa mỗi lượt (mỗi khóa là m�
 const SEEN_KEEP = 30 * DAY;
 const MAX_SEEN = 3000;
 const INBOX_KEEP = 30 * DAY;
-const MAX_INBOX = 200;
+const MAX_INBOX = 100;
 const PAUSE_AFTER = 3; // số ngày lỗi liên tiếp thì tạm dừng
 // Trần độ dài câu AI trả lời cho MỘT lượt 10 tin. Mỗi tin cần khoảng 50 token (nhãn, điểm, tối đa 3 lý do ngắn), tiếng Việt tốn token hơn tiếng Anh,
 // nên 2.000 là đủ rộng cho câu trả lời đúng khuôn mà vẫn chặn câu trả lời dài vô tận do tin độc dụ ra.
@@ -46,6 +47,7 @@ export type RunDeps = {
   sql: SqlStorage;
   callAi?: typeof defaultCallAi;
   adsFor?: (source: SourceName, key: string, maxAgeMs: number) => Promise<SourceAds>;
+  textsFor?: (keys: string[], ids: string[]) => Promise<Record<string, string>>;
 };
 export type RunOutcome = "done" | "skipped" | "paused" | "failed";
 
@@ -236,11 +238,24 @@ async function run(userId: string, deps: RunDeps, state: RunState): Promise<RunO
     checked.push(...batch.map((b) => b.h));
   }
 
-  // (7) Niêm phong từng tin có điểm, tới khóa đã xác thực trong `sealed`. Nội dung quá cỡ đệm (chữ nhiều byte như emoji) thì bỏ tin đó:
-  // `sealInbox` từ chối chứ không cắt, và mọi hộp dài bằng nhau nên không cần kiểm độ dài hộp. Mỗi hộp một id ngẫu nhiên (AAD gắn hộp với người và id).
+  // (7) Niêm phong từng tin có điểm, tới khóa đã xác thực trong `sealed`. Mỗi hộp mang thêm mô tả đầy đủ (nén) để máy soạn CV và thư mà không
+  // phải hỏi lại server. Không đọc được mô tả, hay nén không vừa, thì ghi hộp không mô tả: mất tiện lợi, không mất tin. Nội dung vẫn quá cỡ đệm thì
+  // bỏ tin đó: `sealInbox` từ chối chứ không cắt, và mọi hộp dài bằng nhau. Mỗi hộp một id ngẫu nhiên (AAD gắn hộp với người và id).
+  let texts: Record<string, string> = {};
+  if (scored.length > 0) {
+    const textsFor = deps.textsFor ?? ((k, ids) => env.JOB_SOURCES.getByName("v1").textsFor(k, ids) as Promise<Record<string, string>>);
+    try {
+      texts = await textsFor(keys, scored.map(({ ad }) => ad.id));
+    } catch (err) {
+      warn("auto_texts", err);
+    }
+  }
   const boxes: { id: string; sealed: string }[] = [];
   for (const { ad, result } of scored) {
-    const body = utf8(JSON.stringify(inboxPayload(ad, result)));
+    const full = Object.hasOwn(texts, ad.id) ? texts[ad.id] : undefined;
+    const z = full ? await deflateText(full) : undefined;
+    let body = utf8(JSON.stringify(inboxPayload(ad, result, z && z.length <= MAX_PACKED ? z : undefined)));
+    if (body.length > INBOX_PLAIN - 1) body = utf8(JSON.stringify(inboxPayload(ad, result)));
     if (body.length > INBOX_PLAIN - 1) continue;
     const id = toBase64Url(randomBytes(16));
     boxes.push({ id, sealed: await sealInbox(recipient, userId, id, body) });
