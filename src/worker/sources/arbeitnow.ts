@@ -1,4 +1,4 @@
-import { AD_LIMITS, cleanLine, cleanText, parseJobAd, type JobAd } from "../../jobs/ads";
+import { AD_LIMITS, cleanFull, cleanLine, cleanText, parseJobAd, type JobAd } from "../../jobs/ads";
 import type { SearchQuery } from "../../jobs/search";
 import { fetchSourceJson } from "./fetch";
 import type { Loaded, Source } from "./index";
@@ -55,7 +55,7 @@ function toAd(value: unknown): JobAd | null {
 }
 
 // `query` bị bỏ qua: Arbeitnow không có tìm phía server, mọi truy vấn dùng chung một trang đệm.
-async function load(key: string, _query: SearchQuery | null, send?: typeof fetch): Promise<Loaded> {
+async function load(key: string, _query: SearchQuery | null, send?: typeof fetch, full?: Map<string, string>): Promise<Loaded> {
   const match = KEY.exec(key);
   if (!match) return { error: "source_bad" };
   const result = await fetchSourceJson(`https://www.arbeitnow.com/api/job-board-api?page=${match[1]}`, { maxBytes: MAX_BYTES }, send);
@@ -69,6 +69,9 @@ async function load(key: string, _query: SearchQuery | null, send?: typeof fetch
     if (ad && !seen.has(ad.id)) {
       seen.add(ad.id);
       ads.push(ad);
+      const { description } = raw as { description?: string };
+      const text = cleanFull(description ?? "");
+      if (full && text) full.set(ad.id, text);
     }
   }
   // Có tin nhưng không tin nào dùng được: gần như chắc chắn nguồn đã đổi khuôn. Báo lỗi để giữ đệm cũ thay vì ghi đè bằng rỗng.

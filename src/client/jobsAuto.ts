@@ -2,6 +2,7 @@ import { fromUtf8, toBase64Url } from "../crypto/encoding";
 import { jobBoxKeys, openInbox } from "../crypto/jobsInbox";
 import type { JobAd } from "../jobs/ads";
 import { parseInboxPayload } from "../jobs/inbox";
+import { inflateText } from "../jobs/pack";
 import { type LeanProfile, parseLeanProfile } from "../jobs/profile";
 import { api } from "./api";
 import { ApiError, errorText, userError } from "./errors";
@@ -28,7 +29,7 @@ export type AutoStatus = {
   lastError?: string | null;
 };
 
-export type InboxJob = { id: string; ad: JobAd; score: number; reasons: string[]; createdAt: number };
+export type InboxJob = { id: string; ad: JobAd; score: number; reasons: string[]; createdAt: number; full?: string };
 
 const FALLBACK = "Không làm được việc này. Kiểm tra mạng rồi thử lại.";
 const BAD_REPLY = "Server trả lời không đúng khuôn. Thử lại sau.";
@@ -139,8 +140,8 @@ export async function disableAuto(): Promise<void> {
 }
 
 const BOX_ID = /^[\w-]{16,32}$/;
-/** Hộp tối đa 3.000 ký tự (docs/protocol.md): dài hơn thì bỏ trước khi giải mã, khỏi cấp phát bộ nhớ theo ý server. */
-const MAX_BOX_CHARS = 3000;
+/** Hộp tối đa 11.100 ký tự (docs/protocol.md): dài hơn thì bỏ trước khi giải mã, khỏi cấp phát bộ nhớ theo ý server. */
+const MAX_BOX_CHARS = 11_100;
 const MAX_ROWS = 200;
 const MAX_DELETE = 50;
 
@@ -172,11 +173,13 @@ export async function loadInbox(userId: string): Promise<{ jobs: InboxJob[]; dro
     seen.add(row.id);
     try {
       const payload = parseInboxPayload(JSON.parse(fromUtf8(await openInbox(secret, publicKey, userId, row.id, row.box))));
-      if (!payload) {
+      // Giải nén có trần (chống bom nén) rồi kiểm chữ; hỏng thì bỏ cả hộp như mọi sai khuôn khác.
+      const full = payload?.z === undefined ? undefined : await inflateText(payload.z);
+      if (!payload || full === null) {
         dropped++;
         continue;
       }
-      jobs.push({ id: row.id, ad: payload.ad, score: payload.score, reasons: payload.reasons, createdAt: row.createdAt });
+      jobs.push({ id: row.id, ad: payload.ad, score: payload.score, reasons: payload.reasons, createdAt: row.createdAt, ...(full !== undefined && { full }) });
     } catch {
       dropped++; // không mở được (sai khóa, sai người, bị sửa, sai đệm) hay không phải JSON: bỏ, không ghi lý do
     }

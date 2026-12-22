@@ -21,7 +21,7 @@ import type { AppEnv, Bindings } from "./types";
  */
 const MAX_BODY = 4 * 1024;
 export const MAX_CAP = 30;
-const MAX_INBOX = 200;
+const MAX_INBOX = 100;
 const MAX_DELETE = 50;
 const KEYS = ["aiUrl", "aiToken", "model", "profile", "boxPublicKey", "dailyCap"];
 const TOKEN = /^[\x21-\x7E]{8,512}$/; // cùng luật với POST /api/ai
@@ -103,8 +103,8 @@ const tooLarge = bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: 
 
 export const jobsAuto = new Hono<AppEnv>()
   .use("/jobs/auto", requireUser, autoLimit, tooLarge)
-  // ĐỌC hộp (tới 200 hàng D1 mỗi lần) dùng hạn mức hẹp `autoLimit`; chỉ XÓA hộp (một câu DELETE theo id) dùng hạn mức rộng `inboxLimit`.
-  // Số liệu ở docs/protocol.md, "Giới hạn đã biết": 200 hàng x 60 lần/phút x 1440 phút = 17,3 triệu hàng đọc mỗi ngày, gấp ba lần gói miễn phí.
+  // ĐỌC hộp (tới 100 hàng D1 mỗi lần) dùng hạn mức hẹp `autoLimit`; chỉ XÓA hộp (một câu DELETE theo id) dùng hạn mức rộng `inboxLimit`.
+  // Số liệu ở docs/protocol.md, "Giới hạn đã biết": 200 hàng (trần cũ) x 60 lần/phút x 1440 phút = 17,3 triệu hàng đọc mỗi ngày, gấp ba lần gói miễn phí.
   .use("/jobs/inbox", requireUser, autoLimit, tooLarge)
   .use("/jobs/inbox/delete", requireUser, inboxLimit, tooLarge)
 

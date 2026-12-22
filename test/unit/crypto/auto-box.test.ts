@@ -1,6 +1,6 @@
 import sodium from "libsodium-wrappers";
 import { expect, test } from "vitest";
-import { type AutoSecrets, parseKek, sealAuto, sealInbox, openAuto } from "../../../src/crypto/autoBox";
+import { type AutoSecrets, parseKek, sealAuto, sealInbox, openAuto, unpadInbox } from "../../../src/crypto/autoBox";
 import { concat, fromBase64Url, randomBytes, toBase64Url, utf8 } from "../../../src/crypto/encoding";
 import { jobBoxKeys, openInbox } from "../../../src/crypto/jobsInbox";
 import { newJobKey } from "../../../src/crypto/jobs";
@@ -141,12 +141,12 @@ test("mỗi hộp dùng một khóa tạm mới: hai hộp cùng nội dung khá
   expect(a.slice(0, 40)).not.toBe(b.slice(0, 40));
 });
 
-test("hộp dài ephPub(32)+nonce(12)+nội dung đệm 2.048+tag(16) = 2.108 byte = 2.811 ký tự", async () => {
+test("hộp dài ephPub(32)+nonce(12)+nội dung đệm 8.192+tag(16) = 8.252 byte = 11.003 ký tự", async () => {
   const { publicKey } = await jobBoxKeys(newJobKey());
   const box = await sealInbox(publicKey, "an", "id-hop-0123456789", message);
   // base64url không đệm: ceil(n * 4 / 3)
-  expect(box.length).toBe(Math.ceil(((32 + 12 + 2048 + 16) * 4) / 3));
-  expect(box.length).toBe(2811);
+  expect(box.length).toBe(Math.ceil(((32 + 12 + 8192 + 16) * 4) / 3));
+  expect(box.length).toBe(11003);
 });
 
 test("khuôn chung giữa WebCrypto và libsodium: hộp dựng tay bằng WebCrypto, mở bằng crypto_scalarmult", async () => {
@@ -165,7 +165,7 @@ test("khuôn chung giữa WebCrypto và libsodium: hộp dựng tay bằng WebCr
   );
   const nonce = randomBytes(12);
   // Đệm ISO/IEC 7816-4 viết tay (không dùng padInbox): nội dung, 0x80, rồi 0x00 cho đủ 2.048 byte.
-  const padded = new Uint8Array(2048);
+  const padded = new Uint8Array(8192);
   padded.set(message);
   padded[message.length] = 0x80;
   const ct = new Uint8Array(await crypto.subtle.encrypt(
@@ -176,6 +176,18 @@ test("khuôn chung giữa WebCrypto và libsodium: hộp dựng tay bằng WebCr
   expect(await openInbox(secret, recipient, "an", "id-hop-0123456789", box)).toEqual(message);
   // Và cùng bí mật chung ở hai phía: libsodium tính cùng kết quả với WebCrypto.
   expect(sodium.crypto_scalarmult(secret, ephPub)).toEqual(shared);
+});
+
+test("hộp cũ đệm 2.048 byte vẫn mở được; cỡ đệm khác bị từ chối", () => {
+  const pad = (size: number) => {
+    const out = new Uint8Array(size);
+    out.set(message);
+    out[message.length] = 0x80;
+    return out;
+  };
+  expect(unpadInbox(pad(2048))).toEqual(message);
+  expect(unpadInbox(pad(8192))).toEqual(message);
+  for (const size of [1024, 4096, 8191, 16384]) expect(() => unpadInbox(pad(size))).toThrow();
 });
 
 test("sealInbox từ chối khóa công khai không phải 32 byte và điểm bậc thấp", async () => {
@@ -223,11 +235,11 @@ test("hai nội dung dài khác nhau cho hai hộp dài BẰNG NHAU", async () =
   const short = await sealInbox(publicKey, "an", "id-hop-0123456789", utf8(JSON.stringify({ score: 7, reasons: ["a"] })));
   const long = await sealInbox(publicKey, "an", "id-hop-0123456789", utf8(JSON.stringify({ score: 100, reasons: ["x".repeat(200), "y".repeat(300)] })));
   expect(short.length).toBe(long.length);
-  expect(short.length).toBeLessThanOrEqual(3000);
+  expect(short.length).toBe(11_003);
 });
 
 test("nội dung quá cỡ đệm bị từ chối khi niêm phong (không âm thầm cắt, không cho hộp dài hơn)", async () => {
   const { publicKey } = await jobBoxKeys(newJobKey());
-  await expect(sealInbox(publicKey, "an", "id-hop-0123456789", new Uint8Array(2048))).rejects.toThrow();
-  await expect(sealInbox(publicKey, "an", "id-hop-0123456789", new Uint8Array(2047))).resolves.toBeTypeOf("string");
+  await expect(sealInbox(publicKey, "an", "id-hop-0123456789", new Uint8Array(8192))).rejects.toThrow();
+  await expect(sealInbox(publicKey, "an", "id-hop-0123456789", new Uint8Array(8191))).resolves.toBeTypeOf("string");
 });

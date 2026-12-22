@@ -28,7 +28,7 @@ test("payload của autoRun: sealInbox rồi openInbox (libsodium) ra đúng n�
   const payload = inboxPayload(ad, { score: 87, reasons: ["Hợp kỹ năng", "Gần nhà"] });
   const id = toBase64Url(randomBytes(16));
   const box = await sealInbox(publicKey, "nguoi-dung-a", id, utf8(JSON.stringify(payload)));
-  expect(box.length).toBeLessThanOrEqual(3000);
+  expect(box.length).toBe(11_003);
 
   const opened = JSON.parse(fromUtf8(await openInbox(secret, publicKey, "nguoi-dung-a", id, box)));
   expect(opened).toEqual(payload);

@@ -522,13 +522,15 @@ test("cờ từ xa và nơi lọc đúng", async () => {
   expect(munich.ads.map((a) => a.id)).toEqual(["arbeitnow:job-3"]); // tin từ xa không bị lọc theo nơi
 });
 
-test("trả lời chỉ gồm ads và sources, tối đa 30 tin, không dấu vết người dùng", async () => {
+test("trả lời chỉ gồm ads, sources và chữ đầy đủ của chính các tin đó, tối đa 30 tin, không dấu vết người dùng", async () => {
   fetchSpy.mockRestore();
   fetchSpy = spyFetch(() => page({ data: Array.from({ length: 100 }, (_, i) => rawAd(i + 1)), links: {}, meta: {} }));
   const user = await newUser();
   const res = await search(user, { title: "Softwareentwickler", region: "", remoteOnly: false });
   const body = (await res.json()) as SearchResult;
-  expect(Object.keys(body).sort()).toEqual(["ads", "sources"]);
+  expect(Object.keys(body).sort()).toEqual(["ads", "full", "sources"]);
+  const ids = new Set(body.ads.map((ad) => ad.id));
+  for (const id of Object.keys(body.full!)) expect(ids.has(id)).toBe(true);
   expect(body.ads).toHaveLength(30);
   expect(JSON.stringify(body)).not.toContain(user.id);
   expect(res.headers.get("Cache-Control")).toBe("no-store");

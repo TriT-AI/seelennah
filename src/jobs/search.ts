@@ -8,7 +8,8 @@ import type { LeanProfile } from "./profile";
 export type SearchQuery = { title: string; region: string; remoteOnly: boolean };
 export type SourceState = "fresh" | "stale" | "down";
 export type SourceStatus = { source: SourceName; state: SourceState; fetchedAt: number | null };
-export type SearchResult = { ads: JobAd[]; sources: SourceStatus[] };
+/** `full`: mô tả đầy đủ theo `id` tin, chỉ cho tin trong `ads`. Vắng khi không có. */
+export type SearchResult = { ads: JobAd[]; sources: SourceStatus[]; full?: Record<string, string> };
 
 export const MAX_RESULTS = 30;
 const MAX_TITLE = 60;

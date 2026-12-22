@@ -27,9 +27,11 @@ const AUTO_TAG = "seelennah/jobs-auto/v1";
 export const INBOX_TAG = "seelennah/jobs-inbox/v1";
 /**
  * Nội dung hộp được đệm tới đúng cỡ này trước khi mã hóa. Không đệm thì độ dài hộp rò độ dài `score` và `reasons`,
- * và ai chỉ ĐỌC D1 (có sẵn `job_cache` công khai) thu hẹp được tin nào đã khớp. Mọi hộp dài đúng 2.108 byte = 2.811 ký tự (< trần 3.000).
+ * và ai chỉ ĐỌC D1 (có sẵn `job_cache` công khai) thu hẹp được tin nào đã khớp. Mọi hộp dài đúng 8.252 byte = 11.003 ký tự (< trần 11.100).
  */
-export const INBOX_PLAIN = 2048;
+export const INBOX_PLAIN = 8192;
+/** Cỡ của hộp ghi trước khi hộp mang mô tả đầy đủ: chỉ còn để mở hộp cũ (chúng hết hạn sau 30 ngày). */
+const INBOX_PLAIN_OLD = 2048;
 
 /** AAD của `sealed`: gắn bản mã với đúng người và đúng phiên bản KEK. */
 const autoAad = (userId: string, version: number) => JSON.stringify([AUTO_TAG, userId, version]);
@@ -50,7 +52,7 @@ export function padInbox(plain: Uint8Array): Bytes {
 
 /** Ngược của `padInbox`. Nghiêm ngặt: sai cỡ hay sai dấu `0x80` là hộp hỏng, không đoán. */
 export function unpadInbox(padded: Uint8Array): Bytes {
-  if (padded.length !== INBOX_PLAIN) throw new Error("bad_padding");
+  if (padded.length !== INBOX_PLAIN && padded.length !== INBOX_PLAIN_OLD) throw new Error("bad_padding");
   let end = padded.length;
   while (end > 0 && padded[end - 1] === 0) end--;
   if (end === 0 || padded[end - 1] !== 0x80) throw new Error("bad_padding");
