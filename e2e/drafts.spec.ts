@@ -26,11 +26,12 @@ const fixture = (lang: "de" | "en") => readFileSync(`test/unit/jobs/fixtures/let
 // Câu "1. April" mang số 1 không có trong CV: bỏ đi, để thư không dính lỗi số lạ.
 const paragraphs = (lang: "de" | "en") => fixture(lang).map((p) => p.replace(" Ab dem 1. April könnte ich bei Ihnen anfangen.", ""));
 const KINDS = ["problem", "evidence", "person", "close"];
-const letterJson = (lang: "de" | "en", dash = false) =>
+const letterJson = (lang: "de" | "en", paren = false) =>
   JSON.stringify({
     contactPerson: null,
-    paragraphs: paragraphs(lang).map((text, i) => ({ kind: KINDS[i], text: dash && i === 0 ? text.replace("Genau dort", "Genau dort — und nur dort —") : text, source: { from: "ai" } })),
+    paragraphs: paragraphs(lang).map((text, i) => ({ kind: KINDS[i], text: paren && i === 0 ? text.replace("Genau dort", "Genau dort (und nur dort)") : text, source: { from: "ai" } })),
   });
+const fixesJson = (field: string, text: string) => JSON.stringify({ fixes: [{ field, text }] });
 const cvJson = (lang: "de" | "en", number: string) =>
   JSON.stringify({
     headline: null,
@@ -217,29 +218,33 @@ test.describe("soạn hồ sơ", () => {
     await layout(an, testInfo, "write");
   });
 
-  test("AI viết JSON hỏng: đúng 3 lượt gọi (1 viết + 2 viết lại), báo lỗi, server không có ô mới", async () => {
+  test("AI viết JSON hỏng: thư và CV đúng 3 lượt gọi mỗi bên (1 viết + 2 viết lại), báo lỗi, server không có ô mới", async () => {
     const before = (await slotsOf(an)).ids;
     fake.calls.length = 0;
     fake.queue.letter = ["hỏng một", "hỏng hai", "hỏng ba", "hỏng bốn"];
+    fake.queue.cv = ["hỏng một", "hỏng hai", "hỏng ba", "hỏng bốn"];
     await an.getByRole("button", { name: "Viết thư và CV" }).click();
     await expect(an.getByRole("alert").filter({ hasText: "AI chưa viết được bản đạt yêu cầu." })).toBeVisible();
     // Chưa có bản hợp khuôn nào thì hỏi lại đúng lời nhắn đầu, nhưng tối đa 1 + 2 lượt: không vòng lặp đốt tiền AI của người dùng.
     expect(fake.count("letter")).toBe(3);
-    expect(fake.count("cv", "rewriteLetter", "rewriteCv")).toBe(0);
+    expect(fake.count("cv")).toBe(3);
+    expect(fake.count("rewriteLetter", "rewriteCv")).toBe(0);
     fake.queue.letter = [];
+    fake.queue.cv = [];
     expect((await slotsOf(an)).ids).toEqual(before);
   });
 
-  test("viết thư (lần đầu có gạch ngang, viết lại sạch) và CV (số 77 không có nguồn)", async ({}, testInfo) => {
+  test("viết thư (lần đầu có ngoặc đơn, sửa đúng đoạn đó) và CV (số 77 không có nguồn)", async ({}, testInfo) => {
     fake.calls.length = 0;
     fake.queue.letter = [letterJson("de", true)];
-    fake.queue.rewriteLetter = [letterJson("de")];
+    fake.queue.rewriteLetter = [fixesJson("paragraphs.0", paragraphs("de")[0]!)];
     const bad = cvJson("de", "77");
     fake.queue.cv = [bad];
-    fake.queue.rewriteCv = [bad, bad];
+    const same = fixesJson("experience.0.items.0", "Zahlungssystem für 77 Mio. Nutzer betrieben.");
+    fake.queue.rewriteCv = [same, same];
     await an.getByRole("button", { name: "Viết thư và CV" }).click();
     await heading(an, "Xem lại");
-    expect(fake.count("letter", "rewriteLetter")).toBe(2); // đúng 2 lượt: gạch ngang bị bắt rồi sửa
+    expect(fake.count("letter", "rewriteLetter")).toBe(2); // đúng 2 lượt: ngoặc đơn bị bắt rồi sửa
     expect(fake.count("cv", "rewriteCv")).toBe(3); // 1 + MAX_REWRITES, rồi dừng dù số 77 vẫn còn
     for (const call of fake.calls.filter((c) => c.kind === "letter" || c.kind === "rewriteLetter")) {
       expect(call.raw).not.toContain("BIMATBO"); // giả thuyết đã bỏ
@@ -248,7 +253,7 @@ test.describe("soạn hồ sơ", () => {
     const first = fake.calls.find((c) => c.kind === "letter")!.raw;
     expect(first).toContain("BIMATTRALOI một"); // chuyện đã chọn có trong lời nhắn
     expect(first).toContain("vừa mất người giữ hệ thống thanh toán"); // giả thuyết đã xác nhận
-    await expect(an.getByText("—")).toHaveCount(0);
+    await expect(an.getByText("(und nur dort)")).toHaveCount(0);
     await expect(an.getByText("Số này không có trong CV hay câu trả lời của bạn.")).toBeVisible();
     await layout(an, testInfo, "review");
   });

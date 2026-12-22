@@ -92,7 +92,7 @@ export const parseStoryPick = (reply: string, qa: Qa[]): StoryPick | null =>
     if (!isPlainObject(v) || Object.keys(v).some((key) => key !== "answer" && key !== "reason")) return null;
     const { answer } = v;
     if (typeof answer !== "number" || !Number.isInteger(answer) || answer < 0 || answer >= qa.length || qa[answer]!.a === SKIPPED) return null;
-    if (v.reason === undefined) return { answer, reason: null };
+    if (v.reason === undefined || v.reason === null) return { answer, reason: null };
     const reason = boundedText(v.reason, MAX_REASON);
     return reason ? { answer, reason } : null;
   });

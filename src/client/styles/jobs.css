@@ -71,3 +71,8 @@
 .jobs__ad .jobs__open { background: var(--soft); }
 .jobs__ad .jobs__row > .jobs__open, .jobs__ad .jobs__row > button.danger { grid-column: 1 / -1; }
 .jobs__ai { display: grid; gap: 10px; }
+
+/* Chờ AI: đồng hồ, nút Hủy, chữ hiện dần */
+.jobs__wait, .jobs__draft { display: grid; gap: 10px; min-width: 0; }
+.jobs__wait p, .jobs__wait h3 { margin: 0; }
+.jobs__wait .secondary { background: var(--soft); min-height: 44px; }

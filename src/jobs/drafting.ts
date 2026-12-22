@@ -2,16 +2,23 @@
 // Các hàm nhận `ask` từ ngoài (không gọi mạng ở đây), nên test chạy với AI giả.
 // Mối đe dọa: AI trả lời sai mãi và app cứ gọi lại, đốt tiền AI của người dùng; hoặc một lượt viết lại tệ hơn lượt trước
 // mà vẫn thay chỗ bản tốt. Vì vậy tổng số lần gọi KHÔNG BAO GIỜ quá 1 + MAX_REWRITES, và luôn giữ bản tốt nhất.
-import type { Contact, CvBody, Draft, Letter, Source } from "./draft";
+import { tidyCv, tidyLetter } from "./autofix";
+import { type Contact, type CvBody, type Draft, type Letter, parseCvShape, parseLetterShape, type Source } from "./draft";
 import { cleanChars } from "./frame";
 import { type Issue, lintCv, lintLetter } from "./lint";
 import type { Message } from "./prompts";
+import { cvSchema, fixesSchema, type Format, letterSchema } from "./schemas";
 import { checkCvTruth, checkLetterTruth, corpusOf, type Corpus, isBlocking, sourceOf, verifySource } from "./truth";
-import { cvMessages, letterMessages, parseCv, parseLetter, rewriteCvMessages, rewriteLetterMessages, type WriteInput } from "./writePrompts";
+import {
+  cvMessages, fixCvMessages, fixLetterMessages, fixTargets, letterMessages, parseCv, parseFixes, parseLetter, rewriteCvMessages, rewriteLetterMessages, type WriteInput,
+} from "./writePrompts";
 import { WRITING } from "./writing";
 
 export const MAX_REWRITES = 2;
-export type Ask = (messages: Message[]) => Promise<string>;
+/** `part`: writeMissing chạy thư và CV cùng lúc, màn chờ cần biết chữ đang tới là của bên nào. */
+export type Ask = (messages: Message[], format: Format, part?: "letter" | "cv") => Promise<string>;
+/** Một lượt hỏi AI: lời nhắn, khuôn trả lời, và cách đọc đúng câu trả lời đó. */
+type Turn<T> = { messages: Message[]; format: Format; parse: (reply: string) => T | null };
 
 const corpusOfInput = (input: WriteInput): Corpus => corpusOf(input.cv, input.qa, input.draft.ad, input.draft.extra);
 
@@ -58,26 +65,25 @@ const better = <T>(next: Candidate<T>, best: Candidate<T> | null) =>
 
 async function loop<T>(opts: {
   ask: Ask;
-  first: Message[];
-  parse: (reply: string) => T | null;
+  first: Turn<T>;
   verify: (value: T) => { value: T; issues: Issue[]; blocking: number };
-  rewrite: (best: T, issues: Issue[]) => Message[];
+  rewrite: (best: T, issues: Issue[]) => Turn<T>;
 }): Promise<{ value: T; issues: Issue[]; calls: number } | null> {
   let best: Candidate<T> | null = null;
   let calls = 0;
   while (calls < 1 + MAX_REWRITES) {
     // Có bản rồi thì lần sau là lượt viết lại; chưa có bản nào hợp khuôn thì hỏi lại đúng lời nhắn đầu.
-    const messages = best ? opts.rewrite(best.value, best.issues) : opts.first;
+    const turn = best ? opts.rewrite(best.value, best.issues) : opts.first;
     let text: string;
     calls++;
     try {
-      text = await opts.ask(messages);
+      text = await opts.ask(turn.messages, turn.format);
     } catch (error) {
       // Lượt đầu hỏng thì người gọi phải biết (hết hạn mức, sai khóa). Đã có bản thì trả bản đó, không để mất.
       if (best) break;
       throw error;
     }
-    const parsed = opts.parse(text);
+    const parsed = turn.parse(text);
     if (parsed) {
       const checked = opts.verify(parsed);
       const candidate: Candidate<T> = { ...checked, fixable: checked.issues.filter(fixable).length };
@@ -97,14 +103,21 @@ export async function writeLetter(ask: Ask, input: WriteInput, warmth: Draft["wa
   const rules = WRITING[input.draft.lang];
   const out = await loop<Letter>({
     ask,
-    first,
-    parse: (reply) => parseLetter(reply, warmth),
+    first: { messages: first, format: letterSchema, parse: (reply) => parseLetter(reply, warmth) },
     verify: (letter) => {
-      const value = checkedLetter(letter, input); // AI không thể khai `user` (parse từ chối), nên mọi nguồn đều được kiểm lại
+      const value = checkedLetter(tidyLetter(letter), input); // AI không thể khai `user` (parse từ chối), nên mọi nguồn đều được kiểm lại
       const issues = letterIssues(value, input);
       return { value, issues, blocking: blockingOf(issues, value, null) };
     },
-    rewrite: (letter, issues) => rewriteLetterMessages(letter, issues, rules, warmth),
+    rewrite: (letter, issues) => {
+      const targets = fixTargets(letter, issues);
+      if (!targets) return { messages: rewriteLetterMessages(letter, issues, rules, warmth), format: letterSchema, parse: (reply) => parseLetter(reply, warmth) };
+      return {
+        messages: fixLetterMessages(targets, issues, rules, warmth),
+        format: fixesSchema,
+        parse: (reply) => parseFixes(reply, letter, targets, (next) => parseLetterShape(next, false)),
+      };
+    },
   });
   return out && { letter: out.value, issues: out.issues, calls: out.calls };
 }
@@ -115,16 +128,67 @@ export async function writeCv(ask: Ask, input: WriteInput): Promise<{ cv: CvBody
   const rules = WRITING[input.draft.lang];
   const out = await loop<CvBody>({
     ask,
-    first,
-    parse: parseCv,
+    first: { messages: first, format: cvSchema, parse: parseCv },
     verify: (cv) => {
-      const value = checkedCv(cv, input);
+      const value = checkedCv(tidyCv(cv), input);
       const issues = cvIssues(value, input);
       return { value, issues, blocking: blockingOf(issues, null, value) };
     },
-    rewrite: (cv, issues) => rewriteCvMessages(cv, issues, rules),
+    rewrite: (cv, issues) => {
+      const targets = fixTargets(cv, issues);
+      if (!targets) return { messages: rewriteCvMessages(cv, issues, rules), format: cvSchema, parse: parseCv };
+      return { messages: fixCvMessages(targets, issues, rules), format: fixesSchema, parse: (reply) => parseFixes(reply, cv, targets, (next) => parseCvShape(next, false)) };
+    },
   });
   return out && { cv: out.value, issues: out.issues, calls: out.calls };
+}
+
+// ---------- Viết phần còn thiếu ----------
+
+/**
+ * Viết thư và CV (phần nào chưa có) SONG SONG, cái nào xong lưu ngay. Trả false nếu có phần AI không viết được.
+ * Lỗi gọi AI hay lỗi lưu được ném ra SAU KHI phần kia đã xong, để một bên hỏng không làm mất bên kia.
+ *
+ * Mối đe dọa: hai lần lưu chồng nhau, bản sau đè mất phần của bản trước. Nên các lần lưu nối đuôi, mỗi lần dựng trên bản
+ * đã lưu gần nhất. Lần lưu hỏng mà `fatal` (máy khác vừa ghi, hay người dùng đã hủy) thì KHÔNG lưu tiếp, kẻo đè mất của máy kia. Hỏng
+ * tạm thời (mạng) thì phần sau vẫn được lưu: nó đã tốn tiền AI.
+ */
+export async function writeMissing(
+  ask: Ask, input: WriteInput, save: (draft: Draft) => Promise<unknown>, fatal: (error: unknown) => boolean = () => false,
+): Promise<boolean> {
+  let current = input.draft;
+  let saving: Promise<void> = Promise.resolve();
+  let broken: { error: unknown } | null = null;
+  const put = (patch: Partial<Draft>) => {
+    const run = saving.then(async () => {
+      if (broken) throw broken.error;
+      const next: Draft = { ...current, ...patch, updatedAt: Date.now(), reviewedAt: null };
+      try {
+        await save(next);
+      } catch (error) {
+        if (fatal(error)) broken = { error };
+        throw error;
+      }
+      current = next;
+    });
+    saving = run.catch(() => {}); // lỗi đã tới người gọi qua `run`; hàng chờ đi tiếp
+    return run;
+  };
+  const letter = async () => {
+    const out = await writeLetter((messages, format) => ask(messages, format, "letter"), input, input.draft.warmth);
+    if (out) await put({ letter: out.letter });
+    return out !== null;
+  };
+  const cv = async () => {
+    const out = await writeCv((messages, format) => ask(messages, format, "cv"), input);
+    if (out) await put({ cv: out.cv });
+    return out !== null;
+  };
+  const results = await Promise.allSettled([input.draft.letter ? true : letter(), input.draft.cv ? true : cv()]);
+  return results.map((r) => {
+    if (r.status === "rejected") throw r.reason;
+    return r.value;
+  }).every(Boolean);
 }
 
 // ---------- Điều chặn xuất ----------

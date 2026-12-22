@@ -3,7 +3,9 @@ import type { Analysis } from "../../jobs/prompts";
 import { MAX_SCORED, type Score, parseScores, scoreMessages } from "../../jobs/scoring";
 import { queryChoices, type SearchResult } from "../../jobs/search";
 import { type Tracker, type TrackStatus, track, untrack } from "../../jobs/tracker";
-import { askAi } from "../ai";
+import { scoresSchema } from "../../jobs/schemas";
+import { AiWaiting, useAiWait } from "../AiWait";
+import { liveScores } from "../aiPreview";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import { type ListedAd, localDay, scoreNotice, type Seed, seedFor, sourceNote, visibleAds } from "../jobsList";
@@ -35,6 +37,8 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onC
   // Không lưu đâu cả: tìm lại thì mất.
   const [scores, setScores] = useState<Map<string, Score>>(new Map());
   const [scoreFailed, setScoreFailed] = useState(false);
+  const [scoring, setScoring] = useState<string[]>([]); // id các tin đang chờ điểm, theo thứ tự đã gửi
+  const wait = useAiWait();
   const today = localDay(new Date());
 
   const query = title.trim();
@@ -48,18 +52,22 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onC
     setResult(await searchJobs({ title: query, region, remoteOnly }));
   });
 
-  const score = () => jobs.run(async () => {
+  // Điểm của mục nào AI viết xong thì hiện ngay; chỉ bản đọc cuối được giữ.
+  const live = wait.since === null ? null : liveScores(wait.texts.main ?? "", scoring);
+
+  const score = () => jobs.run(() => wait.run(async ({ ask, signal }) => {
     const sent = toScore; // chụp lại: danh sách có thể đổi trong lúc chờ AI
+    setScoring(sent.map((ad) => ad.id));
     setScoreFailed(false);
     try {
-      const parsed = parseScores(await askAi(ai, scoreMessages(profile.profile, sent)), sent.length);
+      const parsed = parseScores(await ask(ai, scoreMessages(profile.profile, sent), scoresSchema), sent.length);
       if (!parsed || parsed.size === 0) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại.");
       setScores(new Map([...parsed].map(([position, s]) => [sent[position]!.id, s] as const)));
     } catch (error) {
-      setScoreFailed(true);
+      setScoreFailed(!signal.aborted);
       throw error;
     }
-  });
+  }));
 
   const mark = (ad: ListedAd, status: TrackStatus) => jobs.run(async () => {
     const same = tracker?.items.find((item) => item.id === ad.id)?.status === status;
@@ -122,9 +130,11 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onC
               <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void score()}>{scoreFailed ? "Thử lại" : "Chấm bằng AI"}</button>
               {scoreFailed && !jobs.busy && <button type="button" className="secondary" onClick={onChangeAi}>Đổi AI</button>}
             </div>
+            <AiWaiting wait={wait} label={`AI đang chấm: ${live?.size ?? 0}/${scoring.length} tin đã có điểm`} />
+            {live && live.size > 0 && <p className="hint">Bản nháp đang viết, chưa kiểm</p>}
           </div>
         )}
-        {view.ads.map((ad) => <JobsAdCard key={ad.id} ad={ad} today={today} busy={jobs.busy} score={scores.get(ad.id)} onStatus={(status) => void mark(ad, status)} onCompose={() => onCompose(seedFor(ad, result?.full?.[ad.id]))} />)}
+        {view.ads.map((ad) => <JobsAdCard key={ad.id} ad={ad} today={today} busy={jobs.busy} score={live?.get(ad.id) ?? scores.get(ad.id)} draft={live?.has(ad.id)} onStatus={(status) => void mark(ad, status)} onCompose={() => onCompose(seedFor(ad, result?.full?.[ad.id]))} />)}
       </div>
     </form>
   );

@@ -77,10 +77,23 @@ test("ghép đúng địa chỉ, không theo chuyển hướng, chỉ gửi mode
 // Một tin độc dụ AI "lặp lại văn bản 500 lần" thì người dùng trả tiền cho cả câu trả lời dài. Đường Tự động (không có người xem) tự đặt trần.
 test("maxTokens (tùy chọn) đi thành max_tokens trong thân; không đặt thì thân vẫn chỉ có model và messages", async () => {
   const send = vi.fn(async (_url: string, _init: RequestInit) => reply("x"));
-  await callAi({ ...INPUT, maxTokens: 1500 }, "app.test", send as never);
+  await callAi({ ...INPUT, url: "https://api.other-ai.com/v1", maxTokens: 1500 }, "app.test", send as never);
   expect(JSON.parse(send.mock.calls[0]![1].body as string)).toEqual({ model: "gpt-4o-mini", messages: MESSAGES, max_tokens: 1500 });
   await callAi(INPUT, "app.test", send as never);
   expect(Object.keys(JSON.parse(send.mock.calls[1]![1].body as string)).sort()).toEqual(["messages", "model"]);
+});
+
+// OpenAI bỏ `max_tokens` ở các model mới; trần mới tính cả token suy luận nên phải rộng hơn.
+test.each(["https://api.openai.com/v1", "https://API.OpenAI.com./v1"])("%s nhận max_completion_tokens 8.000 thay cho max_tokens", async (url) => {
+  const send = vi.fn(async (_url: string, _init: RequestInit) => reply("x"));
+  await callAi({ ...INPUT, url, maxTokens: 1500 }, "app.test", send as never);
+  expect(JSON.parse(send.mock.calls[0]![1].body as string)).toEqual({ model: "gpt-4o-mini", messages: MESSAGES, max_completion_tokens: 8000 });
+});
+
+test("host chỉ giống openai thì vẫn là max_tokens", async () => {
+  const send = vi.fn(async (_url: string, _init: RequestInit) => reply("x"));
+  await callAi({ ...INPUT, url: "https://api.openai.com.evil.example/v1", maxTokens: 10 }, "app.test", send as never);
+  expect(JSON.parse(send.mock.calls[0]![1].body as string)).toHaveProperty("max_tokens", 10);
 });
 
 test.each([0, -1, 1.5, Number.NaN, Infinity, 100_000_000])("maxTokens bất thường (%s) không đi vào thân", async (value) => {
@@ -114,10 +127,20 @@ test.each([
   ["content không phải chuỗi", () => reply({ text: "x" }), "ai_failed"],
   ["content null", () => reply(null), "ai_failed"],
   ["không có thân", () => new Response(null, { status: 200 }), "ai_failed"],
+  ["bị cắt vì hết độ dài", () => new Response(JSON.stringify({ choices: [{ message: { content: "dở" }, finish_reason: "length" }] })), "ai_too_big"],
+  ["AI từ chối", () => new Response(JSON.stringify({ choices: [{ message: { content: "x", refusal: "Tôi từ chối" } }] })), "ai_failed"],
+  ["bị lọc nội dung", () => new Response(JSON.stringify({ choices: [{ message: { content: "dở" }, finish_reason: "content_filter" }] })), "ai_failed"],
 ])("phân loại: %s", async (_name, make, error) => {
   const send = vi.fn(async () => make());
   expect(await callAi(INPUT, "app.test", send as never)).toEqual({ error });
   expect(send).toHaveBeenCalledTimes(1); // không theo chuyển hướng, không thử lại
+});
+
+test("finish_reason stop và refusal null/rỗng vẫn là trả lời bình thường", async () => {
+  for (const refusal of [null, ""]) {
+    const send = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: "ok", refusal }, finish_reason: "stop" }] })));
+    expect(await callAi(INPUT, "app.test", send as never)).toEqual({ text: "ok" });
+  }
 });
 
 test("trả lời quá 256 KB: dừng đọc giữa chừng", async () => {

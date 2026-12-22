@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { askAi } from "../ai";
+import { AiWaiting, useAiWait } from "../AiWait";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import { maskToken } from "../jobsFlow";
@@ -15,17 +15,19 @@ export function JobsAi({ jobs, saved, onBack, onDone }: Props) {
   const [token, setToken] = useState("");
   const [model, setModel] = useState(saved?.model ?? "");
 
-  const test = () => jobs.run(async () => {
+  const wait = useAiWait();
+
+  const test = () => jobs.run(() => wait.run(async ({ ask }) => {
     const address = url.trim();
     // Để trống token chỉ có nghĩa "giữ token cũ" khi địa chỉ không đổi: không gửi token cũ tới nhà cung cấp mới.
     const secret = token.trim() || (saved && saved.url === address ? saved.token : "");
     if (!address || !secret || !model.trim()) throw userError("Điền đủ địa chỉ, token và tên model nhé.");
     const config: AiConfig = { url: address, token: secret, model: model.trim() };
-    await askAi(config, [{ role: "user", content: 'Reply with the single word "ok".' }]);
+    await ask(config, [{ role: "user", content: 'Reply with the single word "ok".' }]);
     await jobs.save("ai", config);
     setToken("");
     onDone();
-  });
+  }));
 
   return (
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void test(); }}>
@@ -48,6 +50,7 @@ export function JobsAi({ jobs, saved, onBack, onDone }: Props) {
           Tên model
           <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="ví dụ gpt-4o-mini" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" />
         </label>
+        <AiWaiting wait={wait} label="Đang thử kết nối với AI…" />
         <JobsProblem jobs={jobs} />
         <button type="submit" disabled={jobs.busy}>{jobs.busy ? "Đang thử…" : "Thử kết nối"}</button>
         <p className="hint">Kết nối được thì app mới lưu.</p>

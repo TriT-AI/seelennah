@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { analysisMessages, parseAnalysis, type Analysis } from "../../jobs/prompts";
-import { askAi } from "../ai";
+import { analysisSchema } from "../../jobs/schemas";
+import { AiWaiting, useAiWait } from "../AiWait";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import { formatCount } from "../jobsFlow";
@@ -22,12 +23,13 @@ type Props = {
 export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv, onChangeAi }: Props) {
   const [draft, setDraft] = useState<Analysis | null>(existing ?? null);
   const started = useRef(false);
+  const wait = useAiWait();
 
-  const analyze = () => jobs.run(async () => {
-    const reply = parseAnalysis(await askAi(ai, analysisMessages(cv)));
+  const analyze = () => jobs.run(() => wait.run(async ({ ask }) => {
+    const reply = parseAnalysis(await ask(ai, analysisMessages(cv), analysisSchema));
     if (!reply) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại."); // không ghi gì
     setDraft(reply);
-  });
+  }));
   useEffect(() => {
     if (draft || started.current) return; // StrictMode chạy hiệu ứng hai lần: chỉ gọi AI một lần
     started.current = true;
@@ -39,7 +41,8 @@ export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv, 
       <main className="page jobs" aria-busy={jobs.busy}>
         <Header title="Phân tích CV" onBack={onBack} />
         <div className="stack">
-          {jobs.busy ? <p role="status">AI đang đọc CV của bạn…</p> : <p>Chưa có kết quả phân tích.</p>}
+          {!jobs.busy && <p>Chưa có kết quả phân tích.</p>}
+          <AiWaiting wait={wait} label="AI đang đọc CV của bạn…" parts={[{ keys: ["summary"], title: "Tóm tắt" }]} />
           <JobsProblem jobs={jobs} />
           <button type="button" disabled={jobs.busy} onClick={() => void analyze()}>Thử lại</button>
           {onEditCv && <button type="button" className="secondary" disabled={jobs.busy} onClick={onEditCv}>Sửa CV</button>}

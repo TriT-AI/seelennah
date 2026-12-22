@@ -133,7 +133,8 @@ const checkAnalysis = (value: unknown): Analysis | null => {
 
 const checkTurn = (value: unknown): Turn | null => {
   if (!isPlainObject(value)) return null;
-  const keys = Object.keys(value);
+  // Khuôn strict (schemas.ts) bắt có đủ hai khóa, khóa không dùng là null.
+  const keys = Object.keys(value).filter((key) => !((key === "question" || key === "done") && value[key] === null));
   if (keys.length !== 1) return null;
   if (keys[0] === "done") return value.done === true ? { done: true } : null;
   if (keys[0] === "question") {
