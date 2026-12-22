@@ -15,7 +15,8 @@ import {
 import { WRITING } from "./writing";
 
 export const MAX_REWRITES = 2;
-export type Ask = (messages: Message[], format: Format) => Promise<string>;
+/** `part`: writeMissing chạy thư và CV cùng lúc, màn chờ cần biết chữ đang tới là của bên nào. */
+export type Ask = (messages: Message[], format: Format, part?: "letter" | "cv") => Promise<string>;
 /** Một lượt hỏi AI: lời nhắn, khuôn trả lời, và cách đọc đúng câu trả lời đó. */
 type Turn<T> = { messages: Message[]; format: Format; parse: (reply: string) => T | null };
 
@@ -161,12 +162,12 @@ export async function writeMissing(ask: Ask, input: WriteInput, save: (draft: Dr
       current = next;
     }));
   const letter = async () => {
-    const out = await writeLetter(ask, input, input.draft.warmth);
+    const out = await writeLetter((messages, format) => ask(messages, format, "letter"), input, input.draft.warmth);
     if (out) await put({ letter: out.letter });
     return out !== null;
   };
   const cv = async () => {
-    const out = await writeCv(ask, input);
+    const out = await writeCv((messages, format) => ask(messages, format, "cv"), input);
     if (out) await put({ cv: out.cv });
     return out !== null;
   };

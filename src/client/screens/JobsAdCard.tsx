@@ -21,6 +21,8 @@ export function SourceCredit({ source }: { source: ListedAd["source"] }) {
 
 type Props = {
   ad: ListedAd; today: string; busy: boolean; score?: Score;
+  /** Điểm đang viết dở: chưa qua bản đọc cuối, không được giữ. */
+  draft?: boolean;
   onStatus: (status: TrackStatus) => void;
   onCompose: () => void;
 };
@@ -29,7 +31,7 @@ type Props = {
  * Một tin tuyển dụng. Mọi chữ của tin (tiêu đề, công ty, mô tả, lý do của AI) là DỮ LIỆU của người lạ: chỉ vẽ làm chữ trong
  * JSX, không bao giờ qua HTML thô. Link mở tin gốc chỉ có khi `adLink` đúng ở máy.
  */
-export function JobsAdCard({ ad, today, busy, score, onStatus, onCompose }: Props) {
+export function JobsAdCard({ ad, today, busy, score, draft, onStatus, onCompose }: Props) {
   const [open, setOpen] = useState(false);
   const link = adLink(ad);
   const posted = formatPosted(ad.posted, today);
@@ -45,7 +47,7 @@ export function JobsAdCard({ ad, today, busy, score, onStatus, onCompose }: Prop
       </p>
       {score && (
         <div className="jobs__score">
-          <b>Điểm AI: {score.score}/100</b>
+          <b>Điểm AI{draft && " (chưa kiểm)"}: {score.score}/100</b>
           {score.reasons.length > 0 && <ul>{score.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul>}
         </div>
       )}

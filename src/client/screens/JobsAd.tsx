@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { MAX_DRAFTS, MAX_EXTRA_BYTES, textBytes, tidy } from "../../jobs/draft";
 import { parseAdReading, readAdMessages } from "../../jobs/adPrompts";
 import { adReadingSchema } from "../../jobs/schemas";
-import { askAi } from "../ai";
+import { AiWaiting, useAiWait } from "../AiWait";
 import { adState, createFromAd } from "../draftFlow";
 import type { AiConfig } from "../jobs";
 import { formatCount } from "../jobsFlow";
@@ -18,17 +18,18 @@ export function JobsAd({ jobs, ai, count, seed, onBack, onCreated }: Props) {
   const [ad, setAd] = useState(seed?.ad ?? "");
   const [extra, setExtra] = useState("");
   const pending = useRef<{ id: string | null }>({ id: null }); // id của bản đang tạo: giữ qua các lần bấm lại (xem createFromAd)
+  const wait = useAiWait();
   const state = adState(ad);
   const extraBytes = textBytes(tidy(extra));
   const full = count >= MAX_DRAFTS;
 
-  const read = () => jobs.run(async () => {
+  const read = () => jobs.run(() => wait.run(async (call) => {
     if (!state.canRead || extraBytes > MAX_EXTRA_BYTES) return;
     // Chỉ ghi sau khi đọc được: đọc hỏng thì không để lại gì.
     const made = await createFromAd(pending.current, ad, extra, Date.now(),
-      async (draft) => parseAdReading(await askAi(ai, readAdMessages(draft.ad, draft.extra), { format: adReadingSchema })), jobs.saveDraft);
+      async (draft) => parseAdReading(await call.ask(ai, readAdMessages(draft.ad, draft.extra), adReadingSchema)), jobs.saveDraft);
     onCreated(made.id);
-  });
+  }));
 
   return (
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void read(); }}>
@@ -51,6 +52,9 @@ export function JobsAd({ jobs, ai, count, seed, onBack, onCreated }: Props) {
           <textarea rows={4} value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Đoạn “Über uns” hay tin tức bạn tìm được" spellCheck={false} />
           {extraBytes > MAX_EXTRA_BYTES && <span className="error" role="alert">Đoạn này dài quá ({formatCount(extraBytes)}/{formatCount(MAX_EXTRA_BYTES)} byte).</span>}
         </label>
+        <AiWaiting wait={wait} label="AI đang đọc tin…" parts={[
+          { keys: ["must"], title: "Yêu cầu" }, { keys: ["culture"], title: "Văn hóa" }, { keys: ["hypotheses"], title: "Điều họ có thể cần (đoán)" },
+        ]} />
         <JobsProblem jobs={jobs} />
         <button type="submit" disabled={jobs.busy || full || !state.canRead || extraBytes > MAX_EXTRA_BYTES}>{jobs.busy ? "AI đang đọc tin…" : "Đọc tin"}</button>
       </div>

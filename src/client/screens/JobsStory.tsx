@@ -3,7 +3,7 @@ import type { Draft } from "../../jobs/draft";
 import { parseStoryPick, storyMessages } from "../../jobs/adPrompts";
 import { type Qa, SKIPPED } from "../../jobs/prompts";
 import { storySchema } from "../../jobs/schemas";
-import { askAi } from "../ai";
+import { AiWaiting, useAiWait } from "../AiWait";
 import { setStory, storyValid } from "../draftFlow";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
@@ -19,15 +19,16 @@ export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
   const [pick, setPick] = useState<number | null>(storyValid(draft, qa) ? draft.story : null);
   const [reason, setReason] = useState<string | null>(null);
   const asked = useRef(false);
+  const wait = useAiWait();
 
-  const suggest = () => jobs.run(async () => {
+  const suggest = () => jobs.run(() => wait.run(async ({ ask }) => {
     const confirmed = draft.hypotheses.filter((h) => h.status === "confirmed").map((h) => h.text);
     if (!draft.reading || usable.length === 0) return;
-    const answer = parseStoryPick(await askAi(ai, storyMessages(draft.reading, confirmed, qa), { format: storySchema }), qa);
+    const answer = parseStoryPick(await ask(ai, storyMessages(draft.reading, confirmed, qa), storySchema), qa);
     if (!answer) throw userError("AI chưa chọn được chuyện nào. Bạn chọn tay ở dưới nhé.");
     setPick(answer.answer);
     setReason(answer.reason);
-  });
+  }));
 
   useEffect(() => {
     if (asked.current || pick !== null) return; // StrictMode chạy hiệu ứng hai lần: chỉ hỏi AI một lần
@@ -52,7 +53,7 @@ export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
       <Header title="Chọn chuyện" onBack={onBack} />
       <div className="stack">
         <p>Chuyện nào của bạn chứng minh được bạn giải được việc họ cần?</p>
-        {jobs.busy && pick === null && <p role="status">AI đang chọn chuyện…</p>}
+        <AiWaiting wait={wait} label="AI đang chọn chuyện…" parts={[{ keys: ["reason"], title: "Vì sao" }]} />
         {reason && <p className="note" role="status">AI đề xuất vì: {reason}</p>}
         <fieldset className="stack">
           <legend className="visually-hidden">Các câu trả lời của bạn</legend>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_QUESTIONS, type Analysis, parseTurn, questionMessages } from "../../jobs/prompts";
 import { turnSchema } from "../../jobs/schemas";
-import { askAi } from "../ai";
+import { AiWaiting, useAiWait } from "../AiWait";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import { MAX_ANSWER_UI, SKIPPED, cleanAnswer, clipToBudget, formatCount, hasRoom, roomLeft, withAnswer } from "../jobsFlow";
@@ -27,21 +27,22 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
   const [turn, setTurn] = useState<{ after: number; question: string } | null>(null);
   const [text, setText] = useState("");
   const asked = useRef<number | null>(null);
+  const wait = useAiWait();
 
   const finish = async () => {
     await jobs.save("answers", { qa, done: true });
     onDone();
   };
 
-  const next = () => jobs.run(async () => {
+  const next = () => jobs.run(() => wait.run(async ({ ask }) => {
     const after = qa.length;
     if (after >= MAX_QUESTIONS || !hasRoom(answers)) return; // đủ rồi hoặc hết chỗ: không hỏi, không nhận thêm câu nào
-    const reply = parseTurn(await askAi(ai, questionMessages(cv, profile.profile, qa), { format: turnSchema }));
+    const reply = parseTurn(await ask(ai, questionMessages(cv, profile.profile, qa), turnSchema));
     if (!reply) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại.");
     if ("done" in reply) return finish();
     setTurn({ after, question: reply.question });
     setText("");
-  });
+  }));
 
   useEffect(() => {
     if (closed || asked.current === qa.length) return; // StrictMode chạy hiệu ứng hai lần: mỗi lượt chỉ gọi AI một lần
@@ -77,9 +78,12 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
           </>
         ) : (
           <>
-            <div className="card">
-              {current ? <h2 className="jobs__question">{current}</h2> : <p role="status">{thinking ? "AI đang nghĩ câu hỏi…" : "Chưa lấy được câu hỏi."}</p>}
-            </div>
+            {current || wait.since === null ? (
+              <div className="card">
+                {current ? <h2 className="jobs__question">{current}</h2> : <p role="status">{thinking ? "AI đang nghĩ câu hỏi…" : "Chưa lấy được câu hỏi."}</p>}
+              </div>
+            ) : null}
+            {!current && <AiWaiting wait={wait} label="AI đang nghĩ câu hỏi…" parts={[{ keys: ["question"] }]} />}
             {current && (
               <>
                 <label>

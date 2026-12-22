@@ -6,7 +6,7 @@ import type { Qa } from "../../jobs/prompts";
 import type { LeanProfile } from "../../jobs/profile";
 import { isBlocking } from "../../jobs/truth";
 import type { WriteInput } from "../../jobs/writePrompts";
-import { askAi } from "../ai";
+import { AiWaiting, useAiWait } from "../AiWait";
 import {
   addCvEntry, addCvItem, clearWriting, cvBytes, editCvField, editParagraph, LANG_LABEL, markReviewed, removeCvEntry, removeCvItem, RULE_TEXT, saveReason,
   segments, setCvDate, setLang, setRole, SOURCE_LABEL,
@@ -58,7 +58,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
   const [preview, setPreview] = useState<{ warmth: Warmth; letter: Letter } | null>(null);
   const [lang, setLangChoice] = useState<Lang>(draft.lang);
   const [redo, setRedo] = useState(false); // đang hỏi lại trước khi bỏ CV để viết lại
-  const ask: Ask = (messages, format) => askAi(ai, messages, { format });
+  const wait = useAiWait();
   const input = (d: Draft): WriteInput => ({ cv, qa, profile, draft: d });
   const letter = work.letter && checkedLetter(work.letter, input(work));
   const body = work.cv && checkedCv(work.cv, input(work));
@@ -66,11 +66,13 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
   const cIssues = work.cv ? cvIssues(work.cv, input(work)) : [];
   const dirty = work !== draft;
 
-  const generate = (warmth: Warmth) => jobs.run(async () => {
+  const generate = (warmth: Warmth) => jobs.run(() => wait.run(async (call) => {
+    const ask: Ask = (messages, format) => call.ask(ai, messages, format);
     const out = await writeLetter(ask, input({ ...work, warmth }), warmth);
+    call.signal.throwIfAborted(); // hủy giữa lượt viết lại: writeLetter trả bản trước đó, không dùng nó
     if (!out) throw userError("AI chưa viết được bản đạt yêu cầu. Thử lại nhé.");
     setPreview({ warmth, letter: out.letter }); // chỉ xem trước: chưa đè lên thư đang có
-  });
+  }));
   const adopt = () => {
     if (!preview) return;
     setWork({ ...work, warmth: preview.warmth, letter: preview.letter, updatedAt: Date.now(), reviewedAt: null });
@@ -115,7 +117,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
                 <button key={w} type="button" className={work.letter?.warmth === w ? "" : "secondary"} disabled={jobs.busy} onClick={() => void generate(w)}>{label}</button>
               ))}
             </div>
-            {jobs.busy && <p role="status">AI đang viết lại thư…</p>}
+            <AiWaiting wait={wait} label="AI đang viết lại thư…" parts={[{ keys: ["text"] }]} />
             {preview && (
               <div className="card stack" aria-label="Bản thư mới để xem trước">
                 <p className="hint">Bản xem trước ({WARMTH.find(([w]) => w === preview.warmth)?.[1]}). Chưa thay thư của bạn.</p>
