@@ -178,7 +178,18 @@ test.describe("soạn hồ sơ", () => {
     await an.getByRole("button", { name: "Soạn cho một tin mới" }).click();
     await heading(an, "Tin tuyển dụng");
     await layout(an, testInfo, "ad");
+    // Tin đòi quá hồ sơ (B1, vài năm): báo ngay khi dán, trước khi gọi AI, và chữ của tin chỉ là chữ.
+    fake.calls.length = 0;
+    await an.getByLabel("Tin tuyển dụng").fill("Consultant bei Beispiel GmbH\n<img src=x onerror=alert(1)> Near-native German language skills.\n5+ years of experience in consulting.");
+    const fit = an.getByRole("status", { name: "Tin này có thể không hợp" });
+    await expect(fit).toContainText("Tin cần tiếng Đức gần như bản ngữ (C2), hồ sơ của bạn ghi B1.");
+    await expect(fit).toContainText("Tin cần từ 5 năm kinh nghiệm");
+    await expect(fit).toContainText("<img src=x onerror=alert(1)>");
+    await expect(an.getByRole("button", { name: "Đọc tin" })).toBeEnabled(); // báo, không chặn
+    expect(fake.calls).toHaveLength(0);
+    await layout(an, testInfo, "ad-fit");
     await an.getByLabel("Tin tuyển dụng").fill(AD);
+    await expect(fit).toHaveCount(0);
     const before = (await slotsOf(an)).ids;
     fake.queue.read = [`{"role": "Backend-Entw`];
     await an.getByRole("button", { name: "Đọc tin" }).click();

@@ -4,13 +4,15 @@ import { mentionsAi } from "../../jobs/adPrompts";
 import { addHypothesis, LANG_LABEL, setHypothesis, setLang } from "../draftFlow";
 import type { Lang } from "../../jobs/writing";
 import type { Jobs } from "../useJobs";
+import type { LeanProfile } from "../../jobs/profile";
+import { JobsFit } from "./JobsFit";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; draft: Draft; onBack: () => void };
+type Props = { jobs: Jobs; draft: Draft; profile: LeanProfile; onBack: () => void };
 
 /** Xác nhận từng giả thuyết AI đoán về công ty. Chỉ giả thuyết "Đúng" mới được dùng khi viết thư. */
-export function JobsGuess({ jobs, draft, onBack }: Props) {
+export function JobsGuess({ jobs, draft, profile, onBack }: Props) {
   const [work, setWork] = useState(draft); // bản đang sửa; chỉ lưu khi bấm Tiếp
   const [editing, setEditing] = useState<{ i: number; text: string } | null>(null);
   const [mine, setMine] = useState<string | null>(null);
@@ -38,6 +40,7 @@ export function JobsGuess({ jobs, draft, onBack }: Props) {
           <p className="jobs__text">{work.company}</p>
           {reading.must.length > 0 && <p className="jobs__text">Yêu cầu: {reading.must.join(" · ")}</p>}
         </section>
+        <JobsFit ad={work.ad} profile={profile} />
         {(reading.aiNotice || mentionsAi(work.ad)) && <p className="warning" role="status">Tin này hỏi về việc dùng AI. Hãy tự khai báo trung thực.</p>}
 
         {work.hypotheses.map((h, i) => (

@@ -202,8 +202,13 @@ test("soạn hồ sơ: đọc tin, chọn chuyện, thư và CV hiện cùng lú
   const cvPart = waiting().getByRole("region", { name: "CV", exact: true });
   const before = await versions();
   await an.getByRole("button", { name: "Viết thư và CV" }).click();
-  expect([(await call(10)).format, (await call(11)).format]).toEqual(["letter", "cv"]);
-  await send(10, '{"contactPerson":null,"paragraphs":[{"kind":"problem","text":"Thư đang viết');
+  expect([(await call(10)).format, (await call(11)).format]).toEqual(["planned_letter", "planned_cv"]);
+  // AI đối chiếu yêu cầu trước khi viết: người dùng thấy bước đó, không phải nhìn màn chờ trống.
+  await send(10, '{"plan":{"matches":[{"need":"SQL từ tin","proof":"BIMATPROOF"}],"gaps":[],"angle":"x"},');
+  await expect(waiting().getByRole("region", { name: "Yêu cầu bạn đáp ứng" }).getByText("SQL từ tin")).toBeVisible();
+  await expect(letterPart.getByText("Chưa có chữ nào.")).toBeVisible();
+  await an.waitForTimeout(150); // xem trước vẽ tối đa một lần mỗi 100 ms
+  await send(10, '"contactPerson":null,"paragraphs":[{"kind":"problem","text":"Thư đang viết');
   await send(11, '{"headline":{"text":"CV đang viết');
   await expect(letterPart.getByText("Thư đang viết")).toBeVisible();
   await expect(cvPart.getByText("CV đang viết")).toBeVisible();
@@ -226,7 +231,7 @@ test("soạn hồ sơ: đọc tin, chọn chuyện, thư và CV hiện cùng lú
   await cancel();
   await aborted(13);
   await an.getByRole("button", { name: "Viết CV" }).click();
-  expect((await call(14)).format).toBe("cv");
+  expect((await call(14)).format).toBe("planned_cv");
   await answer(14, CV_JSON);
   await heading("Xem lại");
 });
@@ -235,7 +240,7 @@ test("viết lại thư: xem chữ đang tới, Hủy thì thư cũ còn nguyên
   const old = await an.getByLabel("Mở đầu").inputValue();
   const before = await versions();
   await an.getByRole("button", { name: "Trang trọng" }).click();
-  expect((await call(15)).format).toBe("letter");
+  expect((await call(15)).format).toBe("planned_letter");
   await send(15, `{"contactPerson":null,"paragraphs":[{"kind":"problem","text":"${HOSTILE}`);
   await inert(HOSTILE);
   await cancel();

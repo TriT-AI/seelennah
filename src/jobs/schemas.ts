@@ -53,19 +53,26 @@ export const storySchema = format("story_pick", { answer: integer, reason: nulla
 const source = object({ from: choice("cv", "answer", "ad", "ai"), quote: nullableString });
 const item = object({ text: string, source });
 
-export const letterSchema = format("letter", {
+/** Chỗ AI đối chiếu yêu cầu với bằng chứng TRƯỚC khi viết (khóa đứng đầu nên được sinh trước). Bộ đọc bỏ nó đi. */
+const plan = object({ matches: list(object({ need: string, proof: string })), gaps: list(string), angle: string });
+
+const letter = {
   contactPerson: nullableString,
   paragraphs: list(object({ kind: choice("problem", "evidence", "person", "close"), text: string, source })),
-});
+};
+export const letterSchema = format("letter", letter);
+export const plannedLetterSchema = format("planned_letter", { plan, ...letter });
 
 const entry = object({ from: string, to: string, title: string, org: string, place: string, items: list(item), source });
 
-export const cvSchema = format("cv", {
+const cv = {
   headline: { anyOf: [item, { type: "null" }] },
   experience: list(entry),
   education: list(entry),
   skills: list(object({ label: string, text: string, source })),
-});
+};
+export const cvSchema = format("cv", cv);
+export const plannedCvSchema = format("planned_cv", { plan, ...cv });
 
 export const scoresSchema = format("scores", { scores: list(object({ ad: string, score: integer, reasons: list(string) })) });
 

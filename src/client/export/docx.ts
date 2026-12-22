@@ -14,10 +14,11 @@ import { escapeXml, xmlText } from "./xml";
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const TAB = 2551; // 45 mm
+const BULLET = 227; // 4 mm: dấu đầu dòng rồi chữ thụt vào
 const PT = (n: number) => n * 20; // pt sang twip
 
 type Run = { text: string; bold?: boolean; size?: number } | "tab";
-type Para = { runs: Run[]; align?: "right"; before?: number; after?: number; hang?: boolean; indent?: boolean; keep?: boolean };
+type Para = { runs: Run[]; align?: "right"; before?: number; after?: number; hang?: boolean; indent?: boolean; bullet?: boolean; keep?: boolean };
 
 /** Một đoạn chữ. `\n` thành <w:br/>; mọi chữ qua xmlText. */
 function run(r: Run): string {
@@ -29,8 +30,9 @@ function run(r: Run): string {
 
 function para(p: Para): string {
   const spacing = `<w:spacing w:before="${PT(p.before ?? 0)}" w:after="${PT(p.after ?? 0)}"/>`;
-  const tabs = p.hang ? `<w:tabs><w:tab w:val="left" w:pos="${TAB}"/></w:tabs>` : "";
-  const ind = p.hang ? `<w:ind w:left="${TAB}" w:hanging="${TAB}"/>` : p.indent ? `<w:ind w:left="${TAB}"/>` : "";
+  const stop = p.hang ? TAB : p.bullet ? TAB + BULLET : null;
+  const tabs = stop === null ? "" : `<w:tabs><w:tab w:val="left" w:pos="${stop}"/></w:tabs>`;
+  const ind = p.hang ? `<w:ind w:left="${TAB}" w:hanging="${TAB}"/>` : p.bullet ? `<w:ind w:left="${TAB + BULLET}" w:hanging="${BULLET}"/>` : p.indent ? `<w:ind w:left="${TAB}"/>` : "";
   const jc = p.align ? `<w:jc w:val="${p.align}"/>` : "";
   const keep = p.keep ? "<w:keepNext/>" : "";
   return `<w:p><w:pPr>${keep}${tabs}${spacing}${ind}${jc}</w:pPr>${p.runs.map(run).join("")}</w:p>`;
@@ -90,8 +92,8 @@ export function cvDocx(doc: CvDoc): Uint8Array {
     paras.push({ runs: [{ text: section.heading, bold: true, size: 12 }], before: 14, after: 6, keep: true });
     for (const row of section.rows) {
       paras.push({ runs: [{ text: row.dates }, "tab", { text: row.title, bold: true }], hang: true, before: 6, keep: true });
-      if (row.org !== "") paras.push({ runs: [{ text: row.org }], indent: true });
-      for (const text of row.lines) paras.push({ runs: [{ text }], indent: true, before: 2 });
+      if (row.org !== "") paras.push({ runs: [{ text: row.org }], indent: true, keep: row.lines.length > 0 });
+      row.lines.forEach((text, i) => paras.push({ runs: [{ text: "•" }, "tab", { text }], bullet: true, before: i === 0 ? 4 : 2 }));
     }
   }
   if (doc.skills.length > 0) {

@@ -16,6 +16,7 @@ const unmark = (match: string, inner: string) => (/^[a-z][a-z0-9]*$/.test(inner)
 
 export function plainText(text: string): string {
   let out = text
+    .replace(/[‐‑]/g, "-") // gạch nối Unicode AI hay dùng: về "-" để máy lọc hồ sơ tìm ra từ
     .replace(/^#{1,6}[ \t]+/gm, "")
     .replace(/^[ \t]*[-*•·▪][ \t]+/gm, "")
     .replace(/(?<!\d)\*\*([^*\n]+)\*\*(?!\d)/g, "$1")

@@ -25,9 +25,9 @@ function strict(node: Node, path: string) {
   if (types.includes("array")) strict(node.items, `${path}[]`);
 }
 
-test("đủ tám khuôn, tên hợp lệ, không quá 8000 ký tự, đúng luật strict", () => {
-  expect(all).toHaveLength(8);
-  expect(new Set(all.map((s) => s.name)).size).toBe(8);
+test("đủ mười khuôn, tên hợp lệ, không quá 8000 ký tự, đúng luật strict", () => {
+  expect(all).toHaveLength(10);
+  expect(new Set(all.map((s) => s.name)).size).toBe(10);
   for (const { name, schema } of all) {
     expect(name).toMatch(/^[\w-]{1,64}$/);
     expect(JSON.stringify(schema).length, name).toBeLessThanOrEqual(8000);
@@ -58,6 +58,8 @@ test.each([true, false])("câu trả lời đúng khuôn (nulls=%s) qua được
   expect(parseAnalysis(reply(schemas.analysisSchema, nulls))).not.toBeNull();
   expect(parseAdReading(reply(schemas.adReadingSchema, nulls))).not.toBeNull();
   expect(parseStoryPick(reply(schemas.storySchema, nulls), qa)).toEqual({ answer: 1, reason: nulls ? null : "chữ" });
+  expect(parseLetter(reply(schemas.plannedLetterSchema, nulls), "warm")).not.toBeNull();
+  expect(parseCv(reply(schemas.plannedCvSchema, nulls))).not.toBeNull();
   const letter = parseLetter(reply(schemas.letterSchema, nulls), "warm");
   expect(letter).not.toBeNull();
   expect("quote" in letter!.paragraphs[0]!.source).toBe(!nulls);

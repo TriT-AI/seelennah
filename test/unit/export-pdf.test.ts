@@ -120,6 +120,61 @@ describe("cvPdf", () => {
   });
 });
 
+// Lỗi thấy ở file thật: "Education" nằm trơ cuối trang 1 còn mục của nó sang trang 2; câu thành tích dính liền tên công ty.
+describe("cvPdf: bố cục đọc được", () => {
+  type Drawn = { page: number; text: string; x: number; y: number };
+  const draw = async (doc: CvDoc): Promise<Drawn[]> => {
+    const spy = vi.spyOn(PDFPage.prototype, "drawText");
+    const last = (await PDFDocument.load(await cvPdf(doc, FONTS))).getPageCount();
+    spy.mockClear();
+    await cvPdf(doc, FONTS);
+    const pages: unknown[] = [];
+    const out = spy.mock.calls.map(([text, o], i) => {
+      const page = spy.mock.contexts[i];
+      if (!pages.includes(page)) pages.push(page);
+      return { page: pages.indexOf(page), text, x: o!.x! / (72 / 25.4), y: o!.y! / (72 / 25.4) };
+    });
+    const skip = pages.length - last; // vẽ lại ở cỡ nhỏ hơn: chỉ xét lần vẽ cuối
+    return out.filter((d) => d.page >= skip);
+  };
+  const row = (n: number) => ({ dates: "01/2020 bis 01/2021", title: "Entwickler", org: "Firma, Berlin", lines: Array.from({ length: n }, () => "Wort ".repeat(30).trim()) });
+
+  test("đầu mục luôn cùng trang với mục đầu tiên của nó, ở mọi độ đầy của trang 1", async () => {
+    for (let n = 0; n <= 12; n++) {
+      const doc = cv();
+      doc.skills = [{ label: "Tools", text: "Wort ".repeat(60).trim() }];
+      doc.sections = [{ heading: "Berufserfahrung", rows: [row(4), row(4), row(n % 5), row(Math.min(4, Math.floor(n / 3)))] }, { heading: "Ausbildung", rows: [{ ...row(4), title: "ERSTER" }] }];
+      const drawn = await draw(doc);
+      const page = (text: string) => drawn.find((d) => d.text === text)!.page;
+      expect(page("Ausbildung"), `n=${n}`).toBe(page("ERSTER"));
+      expect(page("Kenntnisse"), `n=${n}`).toBe(page("Tools"));
+      vi.restoreAllMocks();
+    }
+  });
+
+  test("CV hơi quá hai trang ở 10,5 pt thì thu về 10 pt thay vì báo quá dài", async () => {
+    const doc = cv();
+    Object.assign(doc, { skills: [], headline: null, contact: ["Berlin"], name: "Ánh" });
+    doc.sections = [{ heading: "Berufserfahrung", rows: Array.from({ length: 10 }, () => row(2)) }];
+    const spy = vi.spyOn(PDFPage.prototype, "drawText");
+    expect((await PDFDocument.load(await cvPdf(doc, FONTS))).getPageCount()).toBe(2);
+    expect(spy.mock.calls.at(-1)![1]!.size).toBe(10);
+  });
+
+  test("mỗi câu có dấu đầu dòng, chữ thụt vào, và cách tên công ty hơn một dòng thường", async () => {
+    const doc = cv();
+    doc.sections = [{ heading: "Berufserfahrung", rows: [row(2)] }];
+    const drawn = await draw(doc);
+    const bullets = drawn.filter((d) => d.text === "•");
+    expect(bullets).toHaveLength(2);
+    const org = drawn.find((d) => d.text === "Firma, Berlin")!, title = drawn.find((d) => d.text === "Entwickler")!;
+    const first = drawn.find((d) => d.text.startsWith("Wort"))!;
+    expect(first.y).toBeCloseTo(bullets[0]!.y);
+    expect(first.x).toBeGreaterThan(bullets[0]!.x);
+    expect(org.y - first.y).toBeGreaterThan(title.y - org.y);
+  });
+});
+
 describe("missingChars", () => {
   test("chữ Việt, Đức và € đều có trong phông", async () => {
     expect(await missingChars(["Trương ạ ä ö ü ß €"], FONTS)).toEqual([]);

@@ -14,6 +14,7 @@ describe("plainText", () => {
     ["Genau - dort", "Genau, dort"],
     ["Genau—dort", "Genau, dort"],
     ["Berlin–Hamburg", "Berlin-Hamburg"],
+    ["co\u2011developed, end\u2010to\u2010end", "co-developed, end-to-end"],
   ])("sửa %j", (input, output) => expect(plainText(input)).toBe(output));
 
   test.each([

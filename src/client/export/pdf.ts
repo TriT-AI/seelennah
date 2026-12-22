@@ -111,13 +111,23 @@ export async function letterPdf(doc: LetterDoc, bytes: FontBytes): Promise<Uint8
 }
 
 /**
- * CV: tên 16 pt đậm, cột ngày ở x 25, nội dung ở x 70 (rộng 120). Mỗi câu thành tích là một đoạn riêng, không ký hiệu đầu dòng.
- * Một mục vừa một trang thì không bị cắt đôi giữa hai trang. Quá 2 trang thì ném `too_long`.
+ * CV: tên 16 pt đậm, cột ngày ở x 25, nội dung ở x 70 (rộng 120). Mỗi câu thành tích có dấu "•" (ký tự có trong phông), chữ thụt vào 4 mm.
+ * Đầu mục luôn cùng trang với mục đầu tiên của nó. Một mục vừa một trang thì không bị cắt đôi giữa hai trang. Quá 2 trang thì thử lại với chữ 10 pt,
+ * vẫn quá thì ném `too_long`.
  */
 export async function cvPdf(doc: CvDoc, bytes: FontBytes): Promise<Uint8Array> {
+  try {
+    return await drawCv(doc, bytes, 10.5);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== "too_long") throw error;
+    return drawCv(doc, bytes, 10);
+  }
+}
+
+async function drawCv(doc: CvDoc, bytes: FontBytes, SIZE: number): Promise<Uint8Array> {
   const { pdf, fonts } = await start(doc, bytes);
-  const SIZE = 10.5, STEP = (SIZE * 1.3) / MM;
-  const DATE_X = 25, TEXT_X = 70, TEXT_W = 120, TOP = 20, BOTTOM = 297 - 18;
+  const STEP = (SIZE * 1.3) / MM;
+  const DATE_X = 25, TEXT_X = 70, TEXT_W = 120, BULLET = 4, ORG_GAP = 1.5, HEAD = 9, TOP = 20, BOTTOM = 297 - 18;
   let page: PDFPage, draw: ReturnType<typeof pen>, y = TOP, pages = 0;
   const newPage = () => {
     if (++pages > 2) throw new Error("too_long");
@@ -140,43 +150,47 @@ export async function cvPdf(doc: CvDoc, bytes: FontBytes): Promise<Uint8Array> {
   }
 
   for (const section of doc.sections) {
-    room(STEP * 3);
-    draw!.text(section.heading, DATE_X, y + 2, 12, true);
-    y += 9;
-    for (const row of section.rows) {
+    section.rows.forEach((row, index) => {
       const title = lines(row.title, fonts.bold, SIZE, TEXT_W);
       const org = lines(row.org, fonts.regular, SIZE, TEXT_W);
-      const body = row.lines.map((line) => lines(line, fonts.regular, SIZE, TEXT_W));
-      const height = (title.length + org.length + body.reduce((n, b) => n + b.length, 0)) * STEP + body.length * 1.5;
+      const body = row.lines.map((line) => lines(line, fonts.regular, SIZE, TEXT_W - BULLET));
+      const height = (title.length + org.length + body.reduce((n, b) => n + b.length, 0)) * STEP + (body.length > 0 ? ORG_GAP + body.length * 1.5 : 0);
+      const head = index === 0 ? HEAD : 0;
       // Vừa một trang thì dời cả mục sang trang mới; dài hơn một trang thì để chảy qua trang, từng dòng.
-      if (height <= BOTTOM - TOP) room(height);
+      if (head + height <= BOTTOM - TOP) room(head + height);
+      else room(head + STEP * 3);
+      if (index === 0) { draw!.text(section.heading, DATE_X, y + 2, 12, true); y += HEAD; }
       const dates = lines(row.dates, fonts.regular, SIZE, 42);
       room(STEP);
       const top = y;
       dates.forEach((line, i) => draw!.text(line, DATE_X, top + i * STEP, SIZE));
       for (const line of title) { room(STEP); draw!.text(line, TEXT_X, y, SIZE, true); y += STEP; }
       for (const line of org) { room(STEP); draw!.text(line, TEXT_X, y, SIZE); y += STEP; }
+      if (body.length > 0) y += ORG_GAP;
       for (const paragraph of body) {
-        for (const line of paragraph) { room(STEP); draw!.text(line, TEXT_X, y, SIZE); y += STEP; }
+        paragraph.forEach((line, i) => {
+          room(STEP);
+          if (i === 0) draw!.text("•", TEXT_X, y, SIZE);
+          draw!.text(line, TEXT_X + BULLET, y, SIZE);
+          y += STEP;
+        });
         y += 1.5;
       }
       y += 4;
-    }
+    });
   }
 
   if (doc.skills.length > 0) {
-    room(STEP * 3);
-    draw!.text(doc.skillsHeading, DATE_X, y + 2, 12, true);
-    y += 9;
-    for (const skill of doc.skills) {
+    doc.skills.forEach((skill, index) => {
       const label = lines(skill.label, fonts.bold, SIZE, 42);
       const text = lines(skill.text, fonts.regular, SIZE, TEXT_W);
-      room(Math.max(label.length, text.length) * STEP);
+      room((index === 0 ? HEAD : 0) + Math.max(label.length, text.length) * STEP);
+      if (index === 0) { draw!.text(doc.skillsHeading, DATE_X, y + 2, 12, true); y += HEAD; }
       const top = y;
       label.forEach((line, i) => draw!.text(line, DATE_X, top + i * STEP, SIZE, true));
       for (const line of text) { room(STEP); draw!.text(line, TEXT_X, y, SIZE); y += STEP; }
       y = Math.max(y, top + label.length * STEP) + 2;
-    }
+    });
   }
   return pdf.save();
 }

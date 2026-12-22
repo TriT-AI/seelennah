@@ -121,6 +121,13 @@ describe("DOCX: bố cục", () => {
     expect(text).toContain("03/2021 bis heute");
     expect(text).toContain("<w:tab/>");
   });
+  test("CV: mỗi câu thành tích có dấu đầu dòng, thụt treo; tên nơi làm dính với câu đầu", () => {
+    const text = parts(cvDocx(cv()))["word/document.xml"]!;
+    expect(count(text, "w:p")).toBeGreaterThan(0);
+    expect(text.split("•").length - 1).toBe(2); // CV mẫu có hai câu
+    expect(text).toMatch(/w:hanging="227"[\s\S]*?•<\/w:t><\/w:r><w:r><w:tab\/><\/w:r>[\s\S]*?Zahlungssystem/);
+    expect(text).toMatch(/<w:keepNext\/>(?:(?!<w:p>).)*Nordpay GmbH/);
+  });
   test("xuống dòng cứng trong đoạn thành <w:br/>, không thành ký tự thô", () => {
     const d = letter();
     d.paragraphs[0] = "Zeile eins\nZeile zwei";
