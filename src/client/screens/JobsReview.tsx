@@ -58,7 +58,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
   const [preview, setPreview] = useState<{ warmth: Warmth; letter: Letter } | null>(null);
   const [lang, setLangChoice] = useState<Lang>(draft.lang);
   const [redo, setRedo] = useState(false); // đang hỏi lại trước khi bỏ CV để viết lại
-  const ask: Ask = (messages) => askAi(ai, messages);
+  const ask: Ask = (messages, format) => askAi(ai, messages, { format });
   const input = (d: Draft): WriteInput => ({ cv, qa, profile, draft: d });
   const letter = work.letter && checkedLetter(work.letter, input(work));
   const body = work.cv && checkedCv(work.cv, input(work));

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { AI_MAX_CONTENT, AI_MAX_MESSAGES, AI_MAX_TOTAL } from "../jobs/limits";
 import type { Message } from "../jobs/prompts";
 import { AiStreamError, readText } from "./aiStream";
@@ -20,6 +21,9 @@ const TOTAL_MS = 240_000;
 const OPENAI_HOST = "api.openai.com";
 const OPENAI_MAX_COMPLETION = 8_000;
 const MAX_SCHEMA = 8_000;
+// Trần thân của route: AI_MAX_TOTAL ký tự, tệ nhất 6 byte mỗi ký tự khi thành JSON (\uXXXX) = 360.000 byte, cộng khuôn
+// 8.000 ký tự (3 byte mỗi ký tự), url, token, model và khung. Nhỏ hơn thì chặn nhầm lời nhắn do chính app dựng.
+const MAX_BODY = 400 * 1024;
 const BLOCKED_SUFFIXES = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
 
 /**
@@ -235,7 +239,7 @@ function parseFormat(value: unknown): AiFormat | null | undefined {
 
 export const ai = new Hono<AppEnv>()
   // Hạn mức theo người dùng nên phải sau `requireUser`, và chạy trước mọi lệnh gọi ra ngoài.
-  .use("/ai", requireUser, aiLimit)
+  .use("/ai", requireUser, aiLimit, bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: "too_large" }, 413) }))
   .post("/ai", async (c) => {
     const { url, token, model, messages: rawMessages, format: rawFormat, stream } = await readBody(c);
     const messages = parseMessages(rawMessages);

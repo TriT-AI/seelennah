@@ -2,6 +2,9 @@
 // khóa tùy chọn thì nullable. Độ dài, số lượng, ký tự lạ vẫn do bộ đọc kiểm: khuôn này không phải lớp bảo vệ, vì nhà cung
 // cấp khác OpenAI có thể lờ nó đi. Thuần dữ liệu.
 
+/** `format` gửi kèm một lượt gọi AI (xem askAi). */
+export type Format = { name: string; schema: object };
+
 const string = { type: "string" };
 const integer = { type: "integer" };
 const boolean = { type: "boolean" };

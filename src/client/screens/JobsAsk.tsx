@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_QUESTIONS, type Analysis, parseTurn, questionMessages } from "../../jobs/prompts";
+import { turnSchema } from "../../jobs/schemas";
 import { askAi } from "../ai";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
@@ -35,7 +36,7 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
   const next = () => jobs.run(async () => {
     const after = qa.length;
     if (after >= MAX_QUESTIONS || !hasRoom(answers)) return; // đủ rồi hoặc hết chỗ: không hỏi, không nhận thêm câu nào
-    const reply = parseTurn(await askAi(ai, questionMessages(cv, profile.profile, qa)));
+    const reply = parseTurn(await askAi(ai, questionMessages(cv, profile.profile, qa), { format: turnSchema }));
     if (!reply) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại.");
     if ("done" in reply) return finish();
     setTurn({ after, question: reply.question });

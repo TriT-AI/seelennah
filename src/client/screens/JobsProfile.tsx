@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { analysisMessages, parseAnalysis, type Analysis } from "../../jobs/prompts";
+import { analysisSchema } from "../../jobs/schemas";
 import { askAi } from "../ai";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
@@ -24,7 +25,7 @@ export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv, 
   const started = useRef(false);
 
   const analyze = () => jobs.run(async () => {
-    const reply = parseAnalysis(await askAi(ai, analysisMessages(cv)));
+    const reply = parseAnalysis(await askAi(ai, analysisMessages(cv), { format: analysisSchema }));
     if (!reply) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại."); // không ghi gì
     setDraft(reply);
   });

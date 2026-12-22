@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Draft } from "../../jobs/draft";
 import { parseStoryPick, storyMessages } from "../../jobs/adPrompts";
 import { type Qa, SKIPPED } from "../../jobs/prompts";
+import { storySchema } from "../../jobs/schemas";
 import { askAi } from "../ai";
 import { setStory, storyValid } from "../draftFlow";
 import { userError } from "../errors";
@@ -22,7 +23,7 @@ export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
   const suggest = () => jobs.run(async () => {
     const confirmed = draft.hypotheses.filter((h) => h.status === "confirmed").map((h) => h.text);
     if (!draft.reading || usable.length === 0) return;
-    const answer = parseStoryPick(await askAi(ai, storyMessages(draft.reading, confirmed, qa)), qa);
+    const answer = parseStoryPick(await askAi(ai, storyMessages(draft.reading, confirmed, qa), { format: storySchema }), qa);
     if (!answer) throw userError("AI chưa chọn được chuyện nào. Bạn chọn tay ở dưới nhé.");
     setPick(answer.answer);
     setReason(answer.reason);

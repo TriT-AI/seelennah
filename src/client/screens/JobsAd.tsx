@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { MAX_DRAFTS, MAX_EXTRA_BYTES, textBytes, tidy } from "../../jobs/draft";
 import { parseAdReading, readAdMessages } from "../../jobs/adPrompts";
+import { adReadingSchema } from "../../jobs/schemas";
 import { askAi } from "../ai";
 import { adState, createFromAd } from "../draftFlow";
 import type { AiConfig } from "../jobs";
@@ -25,7 +26,7 @@ export function JobsAd({ jobs, ai, count, seed, onBack, onCreated }: Props) {
     if (!state.canRead || extraBytes > MAX_EXTRA_BYTES) return;
     // Chỉ ghi sau khi đọc được: đọc hỏng thì không để lại gì.
     const made = await createFromAd(pending.current, ad, extra, Date.now(),
-      async (draft) => parseAdReading(await askAi(ai, readAdMessages(draft.ad, draft.extra))), jobs.saveDraft);
+      async (draft) => parseAdReading(await askAi(ai, readAdMessages(draft.ad, draft.extra), { format: adReadingSchema })), jobs.saveDraft);
     onCreated(made.id);
   });
 

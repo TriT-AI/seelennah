@@ -3,6 +3,7 @@ import type { Analysis } from "../../jobs/prompts";
 import { MAX_SCORED, type Score, parseScores, scoreMessages } from "../../jobs/scoring";
 import { queryChoices, type SearchResult } from "../../jobs/search";
 import { type Tracker, type TrackStatus, track, untrack } from "../../jobs/tracker";
+import { scoresSchema } from "../../jobs/schemas";
 import { askAi } from "../ai";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
@@ -52,7 +53,7 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onC
     const sent = toScore; // chụp lại: danh sách có thể đổi trong lúc chờ AI
     setScoreFailed(false);
     try {
-      const parsed = parseScores(await askAi(ai, scoreMessages(profile.profile, sent)), sent.length);
+      const parsed = parseScores(await askAi(ai, scoreMessages(profile.profile, sent), { format: scoresSchema }), sent.length);
       if (!parsed || parsed.size === 0) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại.");
       setScores(new Map([...parsed].map(([position, s]) => [sent[position]!.id, s] as const)));
     } catch (error) {

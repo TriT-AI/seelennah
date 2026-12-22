@@ -137,6 +137,8 @@ Vì URL do người dùng nhập, server có thể bị lợi dụng để gọi
 
 Yêu cầu: `{url, token, model, messages, stream?: true, format?: {name, schema}}`. Trường khác bị bỏ.
 
+Thân yêu cầu tối đa 400 KB, quá thì `413 too_large` (các API khác 64 KB). Đủ cho 60.000 ký tự lời nhắn ở trường hợp tốn byte nhất cộng khuôn 8.000 ký tự. Trần này đặt **sau** khi đăng nhập: người lạ bị `401` mà server không đọc thân.
+
 - `format` (tùy chọn) bắt AI trả lời đúng khuôn: `name` khớp `^[\w-]{1,64}$`, `schema` là một đối tượng, viết ra JSON tối đa 8.000 ký tự. Sai thì `400 invalid`, không gọi ra ngoài. Server gửi `response_format: {type: "json_schema", json_schema: {name, strict: true, schema}}`. Nhà cung cấp trả 400 thì server gọi lại **đúng một lần** không có `response_format` (nhiều nơi chưa hỗ trợ).
 - Không có `stream`: trả lời `{text}` (hoặc `{error}` kèm mã HTTP).
 - Có `stream: true`: lỗi xảy ra trước khi có chữ vẫn là JSON kèm mã HTTP như trên. Được thì `200 text/event-stream`, `Cache-Control: no-store`. Mỗi sự kiện là một dòng `data: <json>` rồi một dòng trống: `{"t":"chữ"}` nhiều lần, rồi đúng một trong `{"done":true}` hay `{"error":"ai_failed"|"ai_timeout"|"ai_too_big"}`.
