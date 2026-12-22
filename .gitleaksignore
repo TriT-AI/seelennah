@@ -3,3 +3,6 @@ de229046230851776789a6cc4a6e3088fa5c8cf5:test/worker/ai.test.ts:generic-api-key:
 # Khóa giả của test Adzuna (adz-secret-...): dùng để chứng minh key không rò; không phải khóa thật.
 bd3cd10294aafbc0673b2a9ca9f8a2062eb15780:test/worker/adzuna.test.ts:generic-api-key:18
 b150832b395cacc5bd87edc4e2aa34a3ab1ec2aa:docs/superpowers/plans/2026-12-18-tim-viec-pr3-tim-viec.md:generic-api-key:368
+# Token giả trong test streaming và hạn mức AI (sk-proj-BiMat...); không phải khóa thật.
+77e39eda14c90f6874d1b93ce85d7dffaf2add1b:test/worker/ai-limit.test.ts:generic-api-key:8
+9c914b7f7d1cecaa4afc695ef219488392949c23:test/worker/ai-stream.test.ts:generic-api-key:10
