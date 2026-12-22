@@ -5,6 +5,7 @@ import type { Companion } from "../companion";
 import { KEY_ELSEWHERE } from "../jobKey";
 import { lockedBy, stepOf, WIPE_BLIND, WIPE_TEXT } from "../jobsFlow";
 import { type AutoStatus, disableAuto, getAutoStatus } from "../jobsAuto";
+import type { Seed } from "../jobsList";
 import { profileLines } from "../profileForm";
 import { type Jobs, useJobs } from "../useJobs";
 import { JobsAi } from "./JobsAi";
@@ -29,6 +30,7 @@ export function JobsScreen({ userId, onBack, companion }: Props) {
   const [mode, setMode] = useState<Mode | null>(null); // người dùng tự mở lại một bước từ màn tổng quan
   const [resume, setResume] = useState<Mode | null>(null); // mở "Đổi AI" từ một bước khác: xong thì quay lại đúng bước đó
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [seed, setSeed] = useState<Seed | null>(null); // đang soạn CV và thư cho một tin vừa chọn
   const [info, setInfo] = useState<string | null>(null); // lời nhắn ngắn trên màn tổng quan (ví dụ: dừng hỏi vì hết chỗ lưu)
   // Trạng thái Tự động (chỉ một lời hỏi trạng thái, KHÔNG tải hộp): quyết định có hiện mục Tự động và Việc mới ở màn tổng quan hay không.
   // Hỏi lỗi (mạng hay trả lời lệch khuôn) thì KHÔNG giữ im lặng: `autoError` bật để màn tổng quan hiện một dòng báo cố định kèm "Thử lại" và "Tắt Tự động".
@@ -112,9 +114,20 @@ export function JobsScreen({ userId, onBack, companion }: Props) {
         onDiscard={() => setAsk({ title: "Xóa bảng theo dõi cũ?", text: "Bảng theo dõi trên server bị xóa, bạn bắt đầu lại. Không khôi phục được.", action: "Xóa bảng theo dõi", run: async () => { await jobs.discard("tracker"); setAsk(null); } })} />
     );
   }
-  if (view === "inbox") return <JobsInbox jobs={jobs} userId={userId} tracker={data.tracker} onCount={setInboxCount} onBack={back} />;
-  if (view === "search") return <JobsSearch jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} onBack={back} onChangeAi={changeAi} />;
-  if (view === "tracker") return <JobsTracker jobs={jobs} tracker={data.tracker} dropped={store.dropped.tracker} onBack={back} companion={companion} />;
+  // Màn nguồn chỉ bị ẩn, không bị tháo, trong lúc soạn: quay lại vẫn còn kết quả tìm, điểm AI và hộp đã mở.
+  const source =
+    view === "inbox" ? <JobsInbox jobs={jobs} userId={userId} tracker={data.tracker} onCount={setInboxCount} onBack={back} onCompose={setSeed} />
+    : view === "search" ? <JobsSearch jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} onBack={back} onChangeAi={changeAi} onCompose={setSeed} />
+    : view === "tracker" ? <JobsTracker jobs={jobs} tracker={data.tracker} dropped={store.dropped.tracker} onBack={back} onCompose={setSeed} companion={companion} />
+    : null;
+  if (source) {
+    return (
+      <>
+        <div hidden={seed !== null}>{source}</div>
+        {seed && <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={() => setSeed(null)} companion={companion} seed={seed} />}
+      </>
+    );
+  }
   return (
     <Overview jobs={jobs} info={info} auto={auto} autoError={autoError} onRetryAuto={() => void refreshAuto()} onTurnOffAuto={() => void turnOffAuto()} inboxCount={inboxCount} profile={data.profile} count={data.answers?.qa.length ?? 0} tracked={data.tracker?.items.length ?? 0} onBack={onBack} onMode={setMode}
       onWipe={() => askWipe(WIPE_TEXT)} />

@@ -1,4 +1,4 @@
-import { type JobAd, parseJobAd } from "../jobs/ads";
+import { type JobAd, parseFullText, parseJobAd } from "../jobs/ads";
 import { MAX_RESULTS, type SearchQuery, type SearchResult, type SourceStatus } from "../jobs/search";
 import { api } from "./api";
 import { ApiError, errorText, userError } from "./errors";
@@ -66,5 +66,13 @@ export async function searchJobs(query: SearchQuery): Promise<SearchResult> {
       sources.push(status);
     }
   }
-  return { ads, sources };
+  // Mô tả đầy đủ: chỉ cho tin đã nhận ở trên, và phải qua cùng bộ kiểm chữ. Không qua thì tin vẫn hiện, chỉ không có chữ đầy đủ.
+  const full: Record<string, string> = {};
+  if (isPlainObject(reply.full)) {
+    for (const ad of ads) {
+      const text = Object.hasOwn(reply.full, ad.id) ? parseFullText(reply.full[ad.id]) : null;
+      if (text !== null) full[ad.id] = text;
+    }
+  }
+  return { ads, sources, ...(Object.keys(full).length > 0 && { full }) };
 }

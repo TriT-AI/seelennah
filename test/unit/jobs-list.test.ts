@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { AD_HOSTS, type JobAd } from "../../src/jobs/ads";
 import { track, type Tracker } from "../../src/jobs/tracker";
-import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay, mergeInbox, scoreNotice, snippet, sourceCredit, sourceNote, visibleAds } from "../../src/client/jobsList";
+import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay, mergeInbox, scoreNotice, seedFor, snippet, sourceCredit, sourceNote, visibleAds } from "../../src/client/jobsList";
 
 const ad = (n: number, over: Partial<JobAd> = {}): JobAd => ({
   id: `arbeitnow:job-${n}`, source: "arbeitnow", title: `Entwickler ${n}`, company: "Haus GmbH", location: "Berlin", remote: false,
@@ -183,4 +183,32 @@ describe("mergeInbox", () => {
     mergeInbox(input);
     expect(input).toEqual(copy);
   });
+});
+
+describe("seedFor: chữ điền sẵn vào màn dán tin", () => {
+  const base = { title: "Koch (m/w/d)", company: "Haus GmbH", location: "Berlin", text: "Đoạn trích ngắn", source: "arbeitnow" as const, url: "https://www.arbeitnow.com/jobs/x" };
+
+  test("có mô tả đầy đủ thì điền nó, kèm link tin gốc", () => {
+    const seed = seedFor(base, "Deine Aufgaben: kochen.");
+    expect(seed.ad).toBe("Koch (m/w/d)\nHaus GmbH · Berlin\n\nDeine Aufgaben: kochen.");
+    expect(seed.note).toBe("Đã điền sẵn mô tả từ tin. Xem lại rồi bấm Đọc tin.");
+    expect(seed.link).toBe(base.url);
+  });
+
+  test("bị cắt, chỉ có đoạn trích, hay chỉ có tên: nói thật", () => {
+    expect(seedFor(base, "a".repeat(9000)).note).toBe("Mô tả dài quá nên bị cắt ở cuối. Mở tin gốc nếu cần phần còn lại.");
+    expect(seedFor(base).note).toBe("Đây chỉ là đoạn trích. Mở tin gốc, chép cả mô tả rồi dán thay vào để thư và CV khớp hơn.");
+    expect(seedFor({ ...base, text: "" }).note).toBe("Mới có tên việc và công ty. Mở tin gốc, chép mô tả rồi dán thêm vào dưới.");
+  });
+
+  test("link lạ thì không đưa ra", () => {
+    expect(seedFor({ ...base, url: "javascript:alert(1)" }).link).toBeNull();
+    expect(seedFor({ ...base, url: "https://evil.example/x" }).link).toBeNull();
+  });
+});
+
+test("mergeInbox giữ mô tả đầy đủ, kể cả khi hộp thắng không có", () => {
+  const job = (id: string, score: number, full?: string) => ({ id, ad: { id: "arbeitnow:a" } as JobAd, score, reasons: [], createdAt: 1, ...(full && { full }) });
+  expect(mergeInbox([job("1", 10, "cũ"), job("2", 90)])[0]!.full).toBe("cũ");
+  expect(mergeInbox([job("1", 10), job("2", 90, "mới")])[0]!.full).toBe("mới");
 });

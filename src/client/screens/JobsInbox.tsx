@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { track, type Tracker, type TrackStatus } from "../../jobs/tracker";
 import { errorText } from "../errors";
 import { dismissInbox, loadInbox } from "../jobsAuto";
-import { adLink, formatPosted, type InboxEntry, localDay, mergeInbox } from "../jobsList";
+import { adLink, formatPosted, type InboxEntry, localDay, mergeInbox, type Seed, seedFor } from "../jobsList";
 import type { Jobs } from "../useJobs";
-import { STATUS_LABEL, SourceCredit } from "./JobsAdCard";
+import { COMPOSE, STATUS_LABEL, SourceCredit } from "./JobsAdCard";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
@@ -13,6 +13,7 @@ type Props = {
   /** Báo số tin còn lại cho màn tổng quan, chỉ sau khi hộp đã được mở (không tải ngầm). */
   onCount: (count: number) => void;
   onBack: () => void;
+  onCompose: (seed: Seed) => void;
 };
 
 type Loaded = { entries: InboxEntry[]; dropped: number };
@@ -24,7 +25,7 @@ type State = { k: "loading" } | { k: "error"; message: string } | ({ k: "ok" } &
  * Quan tâm hay Bỏ qua: ghi vào bảng theo dõi (mã hóa) TRƯỚC, rồi mới xóa hộp trên server. Ghi bảng hỏng thì hộp còn nguyên, không mất tin;
  * xóa hộp hỏng thì tin vẫn nằm đó và bấm lại là xong (ghi bảng hai lần cùng trạng thái không đổi gì).
  */
-export function JobsInbox({ jobs, userId, tracker, onCount, onBack }: Props) {
+export function JobsInbox({ jobs, userId, tracker, onCount, onBack, onCompose }: Props) {
   const [state, setState] = useState<State>({ k: "loading" });
   const today = localDay(new Date());
 
@@ -90,6 +91,7 @@ export function JobsInbox({ jobs, userId, tracker, onCount, onBack }: Props) {
                     {entry.reasons.length > 0 && <ul>{entry.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul>}
                   </div>
                   <SourceCredit source={ad.source} />
+                  <button type="button" disabled={jobs.busy} onClick={() => onCompose(seedFor(ad, entry.full))}>{COMPOSE}</button>
                   <div className="jobs__row" role="group" aria-label="Theo dõi tin này">
                     <button type="button" disabled={jobs.busy} onClick={() => void decide(entry, "interested")}>{STATUS_LABEL.interested}</button>
                     <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void decide(entry, "skipped")}>{STATUS_LABEL.skipped}</button>

@@ -91,3 +91,22 @@ test("hết phiên đăng nhập (401) nói đúng là hết phiên, không đ�
   fake.reply = new ApiError(401, "unauthorized");
   await expect(searchJobs(query)).rejects.toMatchObject({ name: "UserError", message: "Phiên đăng nhập đã hết. Đăng nhập lại nhé." });
 });
+
+test("mô tả đầy đủ chỉ nhận cho tin đã qua kiểm, và phải đúng khuôn chữ", async () => {
+  const long = "Deine Aufgaben. ".repeat(100).trim();
+  fake.reply = {
+    ads: [ad(1), ad(2), ad(3)],
+    sources: [],
+    full: {
+      "arbeitnow:job-1": long,
+      "arbeitnow:job-2": "Koch\u202e gesucht", // ký tự đảo chiều: bỏ
+      "arbeitnow:job-3": "a".repeat(9001), // quá trần: bỏ
+      "arbeitnow:job-99": long, // không có trong ads: bỏ
+    },
+  };
+  expect((await searchJobs(query)).full).toEqual({ "arbeitnow:job-1": long });
+  for (const bad of [undefined, null, "x", [long], { __proto__: { "arbeitnow:job-1": long } }]) {
+    fake.reply = { ads: [ad(1)], sources: [], full: bad };
+    expect((await searchJobs(query)).full).toBeUndefined();
+  }
+});

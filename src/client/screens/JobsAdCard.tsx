@@ -6,6 +6,7 @@ import { type ListedAd, adLink, formatPosted, snippet, sourceCredit } from "../j
 export const STATUS_LABEL: Record<TrackStatus, string> = { interested: "Quan tâm", applied: "Đã nộp", skipped: "Bỏ qua" };
 export const STATUSES: readonly TrackStatus[] = ["interested", "applied", "skipped"];
 const PREVIEW = 300;
+export const COMPOSE = "Soạn CV và thư cho tin này";
 
 /** Dòng ghi công nguồn: chữ + link về trang chủ nguồn. Cố định theo nguồn, không lấy từ tin. */
 export function SourceCredit({ source }: { source: ListedAd["source"] }) {
@@ -21,13 +22,14 @@ export function SourceCredit({ source }: { source: ListedAd["source"] }) {
 type Props = {
   ad: ListedAd; today: string; busy: boolean; score?: Score;
   onStatus: (status: TrackStatus) => void;
+  onCompose: () => void;
 };
 
 /**
  * Một tin tuyển dụng. Mọi chữ của tin (tiêu đề, công ty, mô tả, lý do của AI) là DỮ LIỆU của người lạ: chỉ vẽ làm chữ trong
  * JSX, không bao giờ qua HTML thô. Link mở tin gốc chỉ có khi `adLink` đúng ở máy.
  */
-export function JobsAdCard({ ad, today, busy, score, onStatus }: Props) {
+export function JobsAdCard({ ad, today, busy, score, onStatus, onCompose }: Props) {
   const [open, setOpen] = useState(false);
   const link = adLink(ad);
   const posted = formatPosted(ad.posted, today);
@@ -54,6 +56,7 @@ export function JobsAdCard({ ad, today, busy, score, onStatus }: Props) {
         </>
       )}
       <SourceCredit source={ad.source} />
+      <button type="button" disabled={busy} onClick={onCompose}>{COMPOSE}</button>
       <div className="jobs__row" role="group" aria-label="Theo dõi tin này">
         {STATUSES.map((status) => (
           <button key={status} type="button" className={ad.status === status ? "" : "secondary"} aria-pressed={ad.status === status} disabled={busy} onClick={() => onStatus(status)}>

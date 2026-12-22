@@ -5,15 +5,16 @@ import { askAi } from "../ai";
 import { adState, createFromAd } from "../draftFlow";
 import type { AiConfig } from "../jobs";
 import { formatCount } from "../jobsFlow";
+import type { Seed } from "../jobsList";
 import type { Jobs } from "../useJobs";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; count: number; onBack: () => void; onCreated: (id: string) => void };
+type Props = { jobs: Jobs; ai: AiConfig; count: number; seed?: Seed; onBack: () => void; onCreated: (id: string) => void };
 
 /** Dán tin tuyển dụng. AI của bạn đọc nó; chỉ khi đọc đúng khuôn thì mới tạo bản soạn. */
-export function JobsAd({ jobs, ai, count, onBack, onCreated }: Props) {
-  const [ad, setAd] = useState("");
+export function JobsAd({ jobs, ai, count, seed, onBack, onCreated }: Props) {
+  const [ad, setAd] = useState(seed?.ad ?? "");
   const [extra, setExtra] = useState("");
   const pending = useRef<{ id: string | null }>({ id: null }); // id của bản đang tạo: giữ qua các lần bấm lại (xem createFromAd)
   const state = adState(ad);
@@ -32,7 +33,9 @@ export function JobsAd({ jobs, ai, count, onBack, onCreated }: Props) {
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void read(); }}>
       <Header title="Tin tuyển dụng" onBack={onBack} />
       <div className="stack">
-        <p className="hint">Chỉ chữ bạn dán mới được gửi tới AI của bạn. Seelennah không tự mở trang web của công ty.</p>
+        <p className="hint">Chỉ chữ trong các ô bên dưới mới được gửi tới AI của bạn, khi bạn bấm Đọc tin. Seelennah không tự mở trang web của công ty.</p>
+        {seed && <p className="note" role="status">{seed.note}</p>}
+        {seed?.link && <a className="jobs__open" href={seed.link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Mở tin gốc</a>}
         {full && <p className="warning" role="alert">Đã có {MAX_DRAFTS} bản soạn. Xóa bớt bản cũ nhé.</p>}
         <label>
           <span className="visually-hidden">Tin tuyển dụng</span>
