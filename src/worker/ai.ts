@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { AI_MAX_CONTENT, AI_MAX_MESSAGES, AI_MAX_TOTAL } from "../jobs/limits";
 import type { Message } from "../jobs/prompts";
-import { AiStreamError, readText } from "./aiStream";
+import { AiStreamError, failureOf, readText } from "./aiStream";
 import { readCapped } from "./capped";
 import { isObject, matches, readBody } from "./input";
 import { aiLimit } from "./security";
@@ -59,12 +59,20 @@ const normalise = (host: string) => host.toLowerCase().replace(/\.$/, "");
 export type AiFormat = { name: string; schema: Record<string, unknown> };
 type AiInput = { url: string; token: string; model: string; messages: Message[]; maxTokens?: number; format?: AiFormat };
 
-/** Gửi tới nhà cung cấp. Chỉ gọi sau khi `isAllowedAiUrl` đã nhận URL. */
-async function postChat(input: AiInput, send: typeof fetch, signal: AbortSignal, stream: boolean): Promise<Response> {
+/**
+ * Gửi tới nhà cung cấp. Chỉ gọi sau khi `isAllowedAiUrl` đã nhận URL.
+ *
+ * Trả 400 thì lùi dần: (khuôn, stream) → (khuôn, không stream) → (không khuôn, không stream), bỏ nấc trùng khi vốn không xin
+ * khuôn hay stream. Vì sao stream bỏ trước: OpenAI trả 400 cho `stream` với tổ chức chưa xác minh (một số model), mà khuôn thì
+ * vẫn dùng được. Mọi nấc chung một `signal`, tức là chung một hạn tổng. `waiting` (hẹn giờ im lặng) chỉ bọc lượt có stream:
+ * lượt không stream chỉ có header khi AI viết xong, nên im lặng lâu là bình thường.
+ */
+async function postChat(input: AiInput, send: typeof fetch, signal: AbortSignal, stream: boolean, waiting = (p: Promise<Response>) => p): Promise<Response> {
   const url = new URL(input.url);
   const capped = Number.isInteger(input.maxTokens) && input.maxTokens! >= 1 && input.maxTokens! <= MAX_TOKENS_LIMIT;
-  const post = (format?: AiFormat) =>
-    send(`${url.origin}${url.pathname.replace(/\/+$/, "")}/chat/completions`, {
+  const post = (format: AiFormat | undefined, streaming: boolean) => {
+    signal.throwIfAborted();
+    const pending = send(`${url.origin}${url.pathname.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
       // Không theo chuyển hướng: URL đã kiểm có thể chuyển tiếp sang 169.254.169.254, vượt mọi kiểm tra ở trên.
       redirect: "manual",
@@ -75,14 +83,21 @@ async function postChat(input: AiInput, send: typeof fetch, signal: AbortSignal,
         messages: input.messages,
         ...(capped && (normalise(url.hostname) === OPENAI_HOST ? { max_completion_tokens: OPENAI_MAX_COMPLETION } : { max_tokens: input.maxTokens })),
         ...(format && { response_format: { type: "json_schema", json_schema: { name: format.name, strict: true, schema: format.schema } } }),
-        ...(stream && { stream: true }),
+        ...(streaming && { stream: true }),
       }),
     });
-  const res = await post(input.format);
-  if (res.status !== 400 || !input.format) return res;
-  // Nhiều nhà cung cấp chưa hỗ trợ `response_format`: thử lại đúng một lần không có nó.
-  await res.body?.cancel().catch(() => {});
-  return post();
+    return streaming ? waiting(pending) : pending;
+  };
+  let res = await post(input.format, stream);
+  const fallbacks: [AiFormat | undefined, boolean][] = [];
+  if (stream) fallbacks.push([input.format, false]);
+  if (input.format) fallbacks.push([undefined, false]);
+  for (const [format, streaming] of fallbacks) {
+    if (res.status !== 400) break;
+    await res.body?.cancel().catch(() => {});
+    res = await post(format, streaming);
+  }
+  return res;
 }
 
 /** Phân loại câu trả lời không phải 2xx. Bỏ thân lỗi, không đọc. 3xx cũng rơi vào đây, vì `ok` chỉ đúng với 2xx. */
@@ -117,7 +132,11 @@ export async function callAi(
     if (!res.ok) return { error: await refused(res) };
     const raw = await readCapped(res.body, MAX_REPLY, signal);
     if (raw === "too_big") return { error: "ai_too_big" };
-    const content: unknown = (JSON.parse(raw) as { choices?: { message?: { content?: unknown } }[] })?.choices?.[0]?.message?.content;
+    const choice = (JSON.parse(raw) as { choices?: Parameters<typeof failureOf>[0][] })?.choices?.[0];
+    // Câu trả lời cụt hay bị từ chối không phải câu trả lời: nói đúng lỗi, đừng để bộ đọc JSON đoán.
+    const bad = failureOf(choice, choice?.message?.refusal);
+    if (bad) return { error: bad };
+    const content = choice?.message?.content;
     return typeof content === "string" ? { text: content } : { error: "ai_failed" };
   } catch (error) {
     // Không log `error`: thông báo lỗi có thể chứa địa chỉ, token hay một phần thân trả lời.
@@ -168,7 +187,7 @@ export async function streamAi(
   let pieces: AsyncGenerator<string, void>;
   let first: IteratorResult<string, void>;
   try {
-    const res = await waiting(postChat(input, send, abort.signal, true));
+    const res = await postChat(input, send, abort.signal, true, waiting);
     if (!res.ok) {
       finish();
       return { error: await refused(res) };

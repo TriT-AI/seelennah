@@ -73,7 +73,12 @@ test("lượt hỏi: khóa kia là null thì nhận, còn lại bỏ", () => {
   for (const bad of ['{"question":null,"done":null}', '{"question":"x","done":true}', '{"question":"x","done":false}', '{"question":null,"done":false}', '{"question":"x","done":null,"z":null}']) {
     expect(parseTurn(bad), bad).toBeNull();
   }
-  expect(shaped(schemas.turnSchema.schema as Node, "", false)).toHaveProperty("done", true); // khuôn không cho done:false
+});
+
+test("done không dùng enum; trình độ nullable là anyOf (strict của OpenAI kén enum trên kiểu ghép)", () => {
+  expect((schemas.turnSchema.schema as Node).properties.done).toEqual({ type: ["boolean", "null"] });
+  const { de, en } = (schemas.analysisSchema.schema as Node).properties.profile.properties.languages.properties;
+  for (const level of [de, en]) expect(level).toEqual({ anyOf: [{ type: "string", enum: ["A1", "A2", "B1", "B2", "C1", "C2", "native"] }, { type: "null" }] });
 });
 
 test("null ở trường không nullable vẫn bị từ chối", () => {

@@ -139,8 +139,9 @@ Yêu cầu: `{url, token, model, messages, stream?: true, format?: {name, schema
 
 Thân yêu cầu tối đa 400 KB, quá thì `413 too_large` (các API khác 64 KB). Đủ cho 60.000 ký tự lời nhắn ở trường hợp tốn byte nhất cộng khuôn 8.000 ký tự. Trần này đặt **sau** khi đăng nhập: người lạ bị `401` mà server không đọc thân.
 
-- `format` (tùy chọn) bắt AI trả lời đúng khuôn: `name` khớp `^[\w-]{1,64}$`, `schema` là một đối tượng, viết ra JSON tối đa 8.000 ký tự. Sai thì `400 invalid`, không gọi ra ngoài. Server gửi `response_format: {type: "json_schema", json_schema: {name, strict: true, schema}}`. Nhà cung cấp trả 400 thì server gọi lại **đúng một lần** không có `response_format` (nhiều nơi chưa hỗ trợ).
-- Không có `stream`: trả lời `{text}` (hoặc `{error}` kèm mã HTTP).
+- `format` (tùy chọn) bắt AI trả lời đúng khuôn: `name` khớp `^[\w-]{1,64}$`, `schema` là một đối tượng, viết ra JSON tối đa 8.000 ký tự. Sai thì `400 invalid`, không gọi ra ngoài. Server gửi `response_format: {type: "json_schema", json_schema: {name, strict: true, schema}}`.
+- Nhà cung cấp trả 400 thì server lùi dần: (khuôn, stream) → (khuôn, không stream) → (không khuôn, không stream), bỏ nấc trùng khi yêu cầu vốn không xin khuôn hay stream; tối đa 3 lượt. Vì sao: OpenAI trả 400 cho `stream: true` với tổ chức chưa xác minh (một số model), còn nhiều nơi khác chưa hỗ trợ `response_format`. Mọi lượt chung một hạn tổng; lỗi khác 400 không thử lại. Máy xin stream mà lượt thành công không stream vẫn nhận `t` rồi `done`.
+- Không có `stream`: trả lời `{text}` (hoặc `{error}` kèm mã HTTP). `finish_reason: "length"` là `502 ai_too_big`; `message.refusal` khác rỗng hay `content_filter` là `502 ai_failed` (trước đây phần chữ dở vẫn được trả về). `callAi` cũng là đường của Tự động, nên ở đó các lỗi này tính vào `fail_count`.
 - Có `stream: true`: lỗi xảy ra trước khi có chữ vẫn là JSON kèm mã HTTP như trên. Được thì `200 text/event-stream`, `Cache-Control: no-store`. Mỗi sự kiện là một dòng `data: <json>` rồi một dòng trống: `{"t":"chữ"}` nhiều lần, rồi đúng một trong `{"done":true}` hay `{"error":"ai_failed"|"ai_timeout"|"ai_too_big"}`.
   - `finish_reason: "length"` thành `ai_too_big`. `refusal`, `content_filter`, lỗi giữa luồng, hay luồng đứt trước khi xong thành `ai_failed`.
   - Nhà cung cấp bỏ qua `stream` và trả JSON thường thì server gửi một `t` rồi `done`.
@@ -152,7 +153,7 @@ Khi gọi:
 
 - Không theo chuyển hướng (redirect): chuyển hướng là cách vượt kiểm tra URL.
 - Không `stream`: hết 60 giây thì hủy. Phản hồi của nhà cung cấp tối đa 256 KB.
-- Có `stream`: nhà cung cấp im lặng 90 giây thì cắt, cả lượt tối đa 240 giây. Tối đa 4 MB byte thô, 256 KB chữ (tính theo UTF-8), 64 KB một dòng; vượt là `ai_too_big`. Trả JSON thường thì vẫn trần 256 KB.
+- Có `stream`: nhà cung cấp im lặng 90 giây thì cắt, cả lượt tối đa 240 giây (tính cả các lượt thử lại; lượt không stream chỉ chịu hạn tổng, không chịu hạn im lặng). Tối đa 4 MB byte thô, 256 KB chữ (tính theo UTF-8), 64 KB một dòng; vượt là `ai_too_big`. Trả JSON thường thì vẫn trần 256 KB.
 - Máy ngắt kết nối thì server hủy luôn lượt gọi ra ngoài.
 - Tối đa 20 lượt mỗi phút mỗi người.
 - Lỗi của nhà cung cấp chỉ được phân loại rồi báo lại, **không chép nguyên văn**, vì nó có thể chứa token hay nội dung của người dùng.

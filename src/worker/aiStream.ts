@@ -25,7 +25,7 @@ const decoder = new TextDecoder();
 type Choice = { delta?: { content?: unknown; refusal?: unknown }; message?: { content?: unknown; refusal?: unknown }; finish_reason?: unknown };
 
 /** Lỗi (nếu có) mà một `choice` báo: bị cắt vì hết độ dài, bị lọc, hay AI từ chối. */
-function failure(choice: Choice | undefined, refusal: unknown): StreamError | null {
+export function failureOf(choice: Choice | undefined, refusal: unknown): StreamError | null {
   if (choice?.finish_reason === "length") return "ai_too_big";
   if (choice?.finish_reason === "content_filter" || (typeof refusal === "string" && refusal !== "")) return "ai_failed";
   return null;
@@ -41,7 +41,7 @@ export async function* readText(res: Response, signal: AbortSignal, waiting: <T>
     const raw = await waiting(readCapped(res.body, MAX_TEXT, signal));
     if (raw === "too_big") throw new AiStreamError("ai_too_big");
     const choice = (JSON.parse(raw) as { choices?: Choice[] })?.choices?.[0];
-    const bad = failure(choice, choice?.message?.refusal);
+    const bad = failureOf(choice, choice?.message?.refusal);
     if (bad) throw new AiStreamError(bad);
     const content = choice?.message?.content;
     if (typeof content !== "string") throw new AiStreamError("ai_failed");
@@ -90,7 +90,7 @@ export async function* readText(res: Response, signal: AbortSignal, waiting: <T>
           if (textSize > MAX_TEXT) { end = "ai_too_big"; break; }
           text += content;
         }
-        end = failure(choice, choice?.delta?.refusal) ?? (typeof choice?.finish_reason === "string" && choice.finish_reason ? "done" : null);
+        end = failureOf(choice, choice?.delta?.refusal) ?? (typeof choice?.finish_reason === "string" && choice.finish_reason ? "done" : null);
       }
       if (text) yield text;
       if (end === "done") return;

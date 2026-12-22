@@ -76,7 +76,26 @@ test("SSE bị cắt ở mọi vị trí, kể cả giữa một ký tự nhiề
   reply = sse(Array.from(whole, (b) => Uint8Array.of(b)));
   const seen: string[] = [];
   expect(await askAi(config, messages, { onText: (t) => seen.push(t) })).toBe("Chào bạn 👋 Müller ạ");
-  expect(seen).toEqual(["Chào bạn 👋 ", "Chào bạn 👋 Müller ạ"]);
+  expect(seen.at(-1)).toBe("Chào bạn 👋 Müller ạ");
+});
+
+test("xem trước tối đa một lần mỗi 100 ms, chữ cuối luôn được đưa ra", async () => {
+  let now = 1_000;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  const parts = ["a", "b", "c", "d", "e"].map((t) => events({ t })[0]!);
+  let at = 0;
+  // Mỗi mảnh mạng cách nhau 40 ms.
+  reply = () =>
+    new Response(new ReadableStream<Uint8Array>({
+      pull(c) {
+        now += 40;
+        c.enqueue(at < parts.length ? parts[at++]! : events({ done: true })[0]!);
+      },
+    }, { highWaterMark: 0 }), { headers: { "Content-Type": "text/event-stream" } });
+  const seen: string[] = [];
+  expect(await askAi(config, messages, { onText: (t) => seen.push(t) })).toBe("abcde");
+  expect(seen).toEqual(["a", "abcd", "abcde"]);
+  clock.mockRestore();
 });
 
 test("\\r\\n, dòng chú thích và onText ném lỗi không làm hỏng kết quả", async () => {

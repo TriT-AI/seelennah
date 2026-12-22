@@ -127,10 +127,20 @@ test.each([
   ["content không phải chuỗi", () => reply({ text: "x" }), "ai_failed"],
   ["content null", () => reply(null), "ai_failed"],
   ["không có thân", () => new Response(null, { status: 200 }), "ai_failed"],
+  ["bị cắt vì hết độ dài", () => new Response(JSON.stringify({ choices: [{ message: { content: "dở" }, finish_reason: "length" }] })), "ai_too_big"],
+  ["AI từ chối", () => new Response(JSON.stringify({ choices: [{ message: { content: "x", refusal: "Tôi từ chối" } }] })), "ai_failed"],
+  ["bị lọc nội dung", () => new Response(JSON.stringify({ choices: [{ message: { content: "dở" }, finish_reason: "content_filter" }] })), "ai_failed"],
 ])("phân loại: %s", async (_name, make, error) => {
   const send = vi.fn(async () => make());
   expect(await callAi(INPUT, "app.test", send as never)).toEqual({ error });
   expect(send).toHaveBeenCalledTimes(1); // không theo chuyển hướng, không thử lại
+});
+
+test("finish_reason stop và refusal null/rỗng vẫn là trả lời bình thường", async () => {
+  for (const refusal of [null, ""]) {
+    const send = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: "ok", refusal }, finish_reason: "stop" }] })));
+    expect(await callAi(INPUT, "app.test", send as never)).toEqual({ text: "ok" });
+  }
 });
 
 test("trả lời quá 256 KB: dừng đọc giữa chừng", async () => {

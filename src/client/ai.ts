@@ -22,11 +22,13 @@ const CANCELLED = "Đã hủy.";
 /** Trần chữ gộp (khớp trần của server) và trần một dòng SSE (JSON thoát ký tự làm dòng dài hơn chữ). */
 const MAX_TEXT = 256 * 1024;
 const MAX_LINE = 2 * 1024 * 1024;
+/** Bản xem trước quét lại TOÀN BỘ chữ mỗi lần vẽ: vẽ theo mỗi mảnh thì thành O(n²). */
+const PREVIEW_MS = 100;
 
 export type AskOptions = {
   /** Khuôn JSON strict (xem src/jobs/schemas.ts). */
   format?: { name: string; schema: object };
-  /** Toàn bộ chữ đã có. CHỈ để xem trước: chữ dở, chưa qua bộ kiểm nào. */
+  /** Toàn bộ chữ đã có, tối đa một lần mỗi 100 ms (chữ cuối luôn được gọi). CHỈ để xem trước: chữ dở, chưa qua bộ kiểm nào. */
   onText?: (textSoFar: string) => void;
   signal?: AbortSignal;
 };
@@ -51,6 +53,14 @@ async function readStream(body: ReadableStream<Uint8Array>, { onText, signal }: 
   try {
     const decoder = new TextDecoder(); // stream: true giữ nửa ký tự nhiều byte cho mảnh sau
     let buffer = "", text = "";
+    let shownAt = -Infinity, shownLength = 0;
+    const preview = (final: boolean) => {
+      const now = Date.now();
+      if (text.length === shownLength || (!final && now - shownAt < PREVIEW_MS)) return;
+      shownAt = now;
+      shownLength = text.length;
+      show(onText, text);
+    };
     for (;;) {
       signal?.throwIfAborted();
       const { done, value } = await reader.read();
@@ -58,7 +68,6 @@ async function readStream(body: ReadableStream<Uint8Array>, { onText, signal }: 
       if (done) throw userError(UNUSABLE);
       let from = 0, scan = buffer.length;
       buffer += decoder.decode(value, { stream: true });
-      const before = text.length;
       for (let end; (end = buffer.indexOf("\n", scan)) >= 0; from = scan = end + 1) {
         const line = buffer.slice(from, end).replace(/\r$/, "");
         if (!line.startsWith("data:")) continue; // dòng trống giữa các sự kiện, dòng chú thích
@@ -72,14 +81,14 @@ async function readStream(body: ReadableStream<Uint8Array>, { onText, signal }: 
           text += event.t;
           if (text.length > MAX_TEXT) throw userError(UNUSABLE);
         } else if (event?.done === true) {
-          if (text.length > before) show(onText, text);
+          preview(true);
           return text;
         } else if (typeof event?.error === "string") throw failed(event.error);
         else throw userError(UNUSABLE);
       }
       buffer = buffer.slice(from);
       if (buffer.length > MAX_LINE) throw userError(UNUSABLE);
-      if (text.length > before) show(onText, text); // một lần cho mỗi mảnh mạng, không phải mỗi sự kiện
+      preview(false);
     }
   } finally {
     signal?.removeEventListener("abort", stop);

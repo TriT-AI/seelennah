@@ -289,27 +289,72 @@ test("format đúng (schema vừa đủ 8.000 ký tự): gửi response_format s
   });
 });
 
-test.each([["không stream", false], ["có stream", true]])("bên AI trả 400 với response_format (%s): gọi lại đúng một lần, bỏ response_format", async (_name, streaming) => {
-  const ok = () => streaming ? upstream([delta("ok"), stop()]).res() : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
-  let n = 0;
-  const send = vi.fn(async (_url: string, _init: RequestInit) => (n++ === 0 ? new Response(`bad ${TOKEN}`, { status: 400 }) : ok()));
-  const input = { ...INPUT, format: FORMAT };
-  const out = streaming ? await run(send, {}, input) : await callAi(input, "app.test", send as never);
-  expect(out).toMatchObject({ text: "ok" });
-  expect(send).toHaveBeenCalledTimes(2);
-  const bodies = send.mock.calls.map((c) => JSON.parse(c[1].body as string));
-  expect(bodies[0].response_format).toEqual(RESPONSE_FORMAT);
-  expect(bodies[1]).not.toHaveProperty("response_format");
-  expect(bodies[1].stream).toBe(streaming ? true : undefined);
+/** Nhà cung cấp giả: trả 400 khi thân có khóa bị cấm, còn lại trả lời đúng kiểu được xin. */
+const picky = (...banned: ("stream" | "response_format")[]) =>
+  vi.fn(async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    if (banned.some((key) => key in body)) return new Response(`bad ${TOKEN}`, { status: 400 });
+    return body.stream ? upstream([delta("ok"), stop()]).res() : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
+  });
+/** Mỗi lượt đã gửi: có response_format không, có stream không. */
+const sent = (send: ReturnType<typeof picky>) =>
+  send.mock.calls.map((c) => {
+    const body = JSON.parse(c[1].body as string) as Record<string, unknown>;
+    return [("response_format" in body), ("stream" in body)];
+  });
+const WITH = { ...INPUT, format: FORMAT };
+
+test("400 vì stream (tổ chức chưa xác minh): giữ format, bỏ stream; máy vẫn nhận t rồi done", async () => {
+  const send = picky("stream");
+  expect(await run(send, {}, WITH)).toMatchObject({ list: [{ t: "ok" }, { done: true }] });
+  expect(sent(send)).toEqual([[true, true], [true, false]]);
+  expect(JSON.parse(send.mock.calls[1]![1].body as string).response_format).toEqual(RESPONSE_FORMAT);
 });
 
-test("400 cả hai lần: ai_failed sau đúng hai lượt; không có format thì 400 không thử lại; lỗi khác không thử lại", async () => {
+test("400 vì response_format: thang đi hết ba nấc khi xin stream, hai nấc khi không", async () => {
+  const streaming = picky("response_format");
+  expect(await run(streaming, {}, WITH)).toMatchObject({ text: "ok", end: { done: true } });
+  expect(sent(streaming)).toEqual([[true, true], [true, false], [false, false]]);
+  const plain = picky("response_format");
+  expect(await callAi(WITH, "app.test", plain as never)).toEqual({ text: "ok" });
+  expect(sent(plain)).toEqual([[true, false], [false, false]]);
+});
+
+test("400 mãi: số lượt đúng bằng số nấc (bỏ nấc trùng); lỗi khác không thử lại", async () => {
   const bad = () => vi.fn(async () => new Response("{}", { status: 400 }));
-  const twice = bad(), once = bad(), auth = vi.fn(async () => new Response("{}", { status: 401 }));
-  expect(await run(twice, {}, { ...INPUT, format: FORMAT })).toEqual({ error: "ai_failed" });
-  expect(await run(once)).toEqual({ error: "ai_failed" });
-  expect(await run(auth, {}, { ...INPUT, format: FORMAT })).toEqual({ error: "ai_auth" });
-  expect([twice.mock.calls.length, once.mock.calls.length, auth.mock.calls.length]).toEqual([2, 1, 1]);
+  const [both, onlyStream, onlyFormat, neither] = [bad(), bad(), bad(), bad()];
+  const auth = vi.fn(async () => new Response("{}", { status: 401 }));
+  expect(await run(both, {}, WITH)).toEqual({ error: "ai_failed" });
+  expect(await run(onlyStream)).toEqual({ error: "ai_failed" });
+  expect(await callAi(WITH, "app.test", onlyFormat as never)).toEqual({ error: "ai_failed" });
+  expect(await callAi(INPUT, "app.test", neither as never)).toEqual({ error: "ai_failed" });
+  expect(await run(auth, {}, WITH)).toEqual({ error: "ai_auth" });
+  expect([both, onlyStream, onlyFormat, neither, auth].map((f) => f.mock.calls.length)).toEqual([3, 2, 2, 1, 1]);
+});
+
+test("các lượt thử lại chung một hạn tổng, không đặt lại đồng hồ", async () => {
+  let n = 0;
+  const send = vi.fn(async (_url: string, init: RequestInit) => {
+    await new Promise((r) => setTimeout(r, 60));
+    init.signal!.throwIfAborted();
+    n++;
+    return new Response("{}", { status: 400 });
+  });
+  expect(await soon(run(send, { idleMs: 1000, totalMs: 90 }, WITH))).toEqual({ error: "ai_timeout" });
+  expect(n).toBe(1);
+  expect(new Set(send.mock.calls.map((c) => c[1].signal)).size).toBe(1);
+});
+
+test("lượt không stream chỉ có header khi AI viết xong: hẹn giờ im lặng không cắt nó, hạn tổng vẫn cắt", async () => {
+  const slow = () =>
+    vi.fn(async (_url: string, init: RequestInit) => {
+      if ("stream" in (JSON.parse(init.body as string) as object)) return new Response("{}", { status: 400 });
+      await new Promise((r) => setTimeout(r, 80));
+      init.signal!.throwIfAborted();
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }));
+    });
+  expect(await soon(run(slow(), { idleMs: 30, totalMs: 5000 }))).toMatchObject({ text: "ok", end: { done: true } });
+  expect(await soon(run(slow(), { idleMs: 30, totalMs: 40 }))).toEqual({ error: "ai_timeout" });
 });
 
 test("callAi/streamAi stream: URL nội bộ bị chặn trước khi gọi ra ngoài", async () => {

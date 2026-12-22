@@ -14,7 +14,7 @@ const choice = (...values: string[]) => ({ type: "string", enum: values });
 const object = (properties: Record<string, object>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const format = (name: string, properties: Record<string, object>) => ({ name, schema: object(properties) });
 
-const level = { type: ["string", "null"], enum: ["A1", "A2", "B1", "B2", "C1", "C2", "native", null] };
+const level = { anyOf: [choice("A1", "A2", "B1", "B2", "C1", "C2", "native"), { type: "null" }] };
 
 export const analysisSchema = format("analysis", {
   summary: string,
@@ -31,10 +31,11 @@ export const analysisSchema = format("analysis", {
   }),
 });
 
-// Gốc không được là anyOf nên lượt hỏi có cả hai khóa, một cái null. `done` chỉ là true hoặc null.
+// Gốc không được là anyOf nên lượt hỏi có cả hai khóa, một cái null. `done` chỉ nên là true hoặc null
+// (bộ đọc bỏ false; không dùng enum trên kiểu ghép).
 export const turnSchema = format("question_turn", {
   question: nullableString,
-  done: { type: ["boolean", "null"], enum: [true, null] },
+  done: { type: ["boolean", "null"] },
 });
 
 export const adReadingSchema = format("ad_reading", {

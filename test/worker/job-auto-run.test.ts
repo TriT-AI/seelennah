@@ -426,6 +426,13 @@ test("ba lần lỗi liên tiếp (ba ngày giả): lần ba thì tạm dừng, 
   expect(callAi).toHaveBeenCalledTimes(3);
 });
 
+test("câu trả lời bị cắt (ai_too_big) tính vào số lần lỗi: lần thứ ba thì tạm dừng, không đốt tiền mãi", async () => {
+  const { user } = await enable({ row: { fail_count: 2, last_error: "ai_too_big" } });
+  expect(await run(user.id, { callAi: aiError("ai_too_big") })).toBe("paused");
+  const row = await rowOf(user.id);
+  expect([row.status, row.fail_count, row.last_error]).toEqual(["paused", 3, "ai_too_big"]);
+});
+
 test("một ngày thành công xóa số lần lỗi và lỗi cũ", async () => {
   const { user } = await enable({ row: { fail_count: 2, last_error: "ai_failed" } });
   expect(await run(user.id, { callAi: aiOk() })).toBe("done");
