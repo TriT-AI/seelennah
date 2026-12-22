@@ -299,6 +299,22 @@ Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/Job
 
 **Server biết gì, không giấu được.** Người này có bật Tự động; giờ chạy; hồ sơ gọn (dạng đọc được lúc báo thức chạy, trong bộ nhớ); tên máy chủ AI, và vì chính server gọi AI nên cả token lúc chạy; số tin chấm mỗi ngày và `last_count`. Server **không** biết nội dung từng hộp (mọi hộp dài bằng nhau nhờ đệm, nên độ dài không tiết lộ gì) và không đọc lại được hộp đã niêm phong. Số hộp và giờ ghi thì biết, và hệ quả: `last_count` cùng số hộp mỗi ngày bằng số tin MỚI khớp bộ lọc (khi chưa chạm `daily_cap`). Kẻ chỉ ĐỌC được D1 có sẵn `job_cache`, nên ghép nhiều ngày thì thử được giả thuyết "chức danh X ở vùng Y" (đệm đã che độ dài hộp nhưng không che SỐ hộp). Chưa đóng: muốn đóng thì mỗi lượt phải ghi đủ `daily_cap` hộp, phần thiếu là hộp giả mà máy lặng lẽ bỏ.
 
+## Hạn mức của phòng
+
+Mối đe dọa: người ấy (hay máy bị chiếm) gửi dồn tin, vị trí hay lệnh tải tin để đốt hạn mức gói miễn phí, vốn tính cho **cả tài khoản** (100.000 hàng ghi và 5 triệu hàng đọc mỗi ngày, 5 GB; đặt lại lúc 00:00 UTC). Hết hạn mức thì mọi cặp cùng lỗi.
+
+`RoomDO` đếm cho **từng người** trong phòng, theo ngày UTC, trong bảng `quota` (đếm trong bộ nhớ thì Durable Object ngủ là mất):
+
+| Loại | Trần mỗi ngày |
+|---|---|
+| Tin `msg` | 1.500 tin và 4.000.000 ký tự hộp |
+| `loc`, `profile`, `streak` | 1.500 lượt gộp lại |
+| `sync` | 1.000 lượt |
+
+Quá trần thì server trả `{t:"error", code:"quota", id?}` và không ghi gì. Tin server đã nhận, gửi lại, thì không tính. Máy giữ tin ở "chưa gửi" và không tự thử lại theo vòng. Ngoài ra phòng có trần dung lượng 100 MB (`sql.databaseSize`); đầy thì trả `room_full` như trần 100.000 tin.
+
+Người kia đốt hết hạn mức của họ thì hạn mức của mình vẫn nguyên.
+
 ## Giới hạn đã biết
 
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
@@ -312,7 +328,7 @@ Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/Job
 - Người ấy đồng hành: "chuỗi ngày chăm chỉ" trong tin vui tính từ bảng theo dõi trên máy gửi, theo giờ máy gửi; đổi ngày hay giờ trên máy gửi thì đổi số. Người nhận chỉ kiểm khuôn và "không quá ngày mai", không kiểm được số đó thật hay giả: người kia khai gian được con số này (như chuỗi ngày học).
 - Người ấy đồng hành: tin chia sẻ đang kẹt trong hàng đợi mà không còn qua kiểm khuôn lúc mở lại app (ví dụ ngày của tin vui đã cũ hơn 7 ngày, hay người dùng chỉnh đồng hồ máy lùi) thì `restore` bỏ nó, người dùng không được báo. Không ảnh hưởng số thứ tự `n` (`sendText` tính lại), nhưng trái ý "không mất tin" của hàng đợi.
 - Người ấy đồng hành: tin vui đếm theo ngày của LẦN ĐÁNH DẤU gần nhất của đơn (`at` trong bảng theo dõi, đặt lại cả khi trạng thái không đổi). Bấm lại "đã nộp" hay đổi qua lại trạng thái thì đơn chuyển sang ngày hôm nay, nên số đơn hôm nay và chuỗi ngày có thể thấp hơn hay cao hơn thực tế (đổi một đơn đã nộp sang "bỏ qua" cũng xóa ngày đó khỏi chuỗi). Đây là con số tự khai, không phải lỗ bảo mật.
-- Người ấy đồng hành, **làm đầy phòng** (có từ trước PR này, PR này không đóng): giới hạn tốc độ của `RoomDO` (60 lệnh mỗi 10 giây, chỉ trong bộ nhớ của Durable Object) và trần 100.000 tin mỗi phòng không giữ được hạn mức ghi của gói miễn phí cho cả app. Bản nháp tối đa 10.635 ký tự làm chuyện này nặng hơn tin chữ thường: tính trên code, khoảng 6 hộp lớn mỗi giây cho một phòng đầy khoảng 1,2 GB sau vài giờ. Một người ghép cặp xấu (hay máy bị sửa) có thể dùng hết hạn mức ghi trong ngày, khi đó mọi cặp khác không ghi được tin. Con số hạn mức của Cloudflare ở đây chưa đối chiếu với trang giá hiện hành. Cách đóng (chưa làm, nên là PR server riêng): hạn mức theo ngày cho mỗi phòng theo số hàng và số byte, và trần dung lượng phòng.
+- **Hạn mức phòng chỉ giảm chứ không chặn hẳn việc đốt hạn mức của cả app.** Một người phá dùng tối đa khoảng 8.500 hàng ghi mỗi ngày (khoảng 9% hạn mức miễn phí; con số ước tính, coi mỗi tin ghi ba hàng), nên cần khoảng chục người phá ở nhiều phòng mới làm hết. Kẻ tạo nhiều tài khoản và cặp thì mỗi phòng mới có hạn mức mới. Lệnh WebSocket bị từ chối vẫn được Cloudflare tính vào hạn mức lượt gọi (20 tin tính một lượt), trần này không chặn được. Người phá có thể làm đầy phòng chung tới 100 MB sau khoảng 25 ngày, khi đó cả hai không gửi thêm được trong phòng đó (lối ra là hủy ghép).
 - Người ấy đồng hành: các nút gửi bị chặn khi phòng chưa đồng bộ xong hoặc tab đã bị thay thế (`gatedSend`, `src/client/companion.ts`), giống ô soạn tin. Gửi lúc chưa đồng bộ thì bộ đếm `n` của mình trùng tin cũ và hai máy cùng báo "bị sửa" mãi; tab đã bị thay thế thì tự nối lại sau ít giây và đá tab đang dùng.
 - Người ấy đồng hành: thông báo đẩy vẫn chỉ nói "Bạn có tin nhắn mới", và server không phân biệt bản nháp với tin thường qua thông báo. Tin mang hai trường trở lên (ví dụ `miss` cùng `draft`) cũng chỉ hiện câu chung đó, giống trong app.
 - Tìm việc: server thấy trong bộ nhớ mọi thứ máy gửi tới AI (CV, câu trả lời, hồ sơ, bản soạn), token, và câu trả lời của AI trên đường về (`POST /api/ai`). Người deploy phát tán code đã sửa có thể ghi lại chúng.

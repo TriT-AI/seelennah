@@ -30,6 +30,8 @@ export type Snapshot = {
   messages: Message[];
   hasMore: boolean;
   tampered: boolean;
+  /** Server từ chối vì đã chạm hạn mức trong ngày của mình (xem RoomDO). */
+  limited: boolean;
   partnerOnline: boolean;
   partnerName: string | null;
   partnerLocation: SharedLocation | null;
@@ -156,7 +158,7 @@ export class Room {
   private paged = false; // lần nối mạng này đã nhận trang đầu, nên biết server đang giữ gì
   private partnerRunAt = -Infinity;
   private snapshot: Snapshot = {
-    status: "connecting", ready: false, messages: [], hasMore: false, tampered: false,
+    status: "connecting", ready: false, messages: [], hasMore: false, tampered: false, limited: false,
     partnerOnline: false, partnerName: null, partnerLocation: null, myRun: null, partnerRun: null,
   };
 
@@ -308,7 +310,7 @@ export class Room {
         this.paged = true;
         this.shareRun();
         this.loadingOlder = false;
-        this.update({ partnerOnline: input.online, ...(input.dir !== "after" && { hasMore: input.more }) });
+        this.update({ limited: false, partnerOnline: input.online, ...(input.dir !== "after" && { hasMore: input.more }) });
         // Máy mới khôi phục: lật lại lịch sử tới khi biết mình đã đánh số tới đâu, rồi mới cho gửi.
         const counterKnown = !this.snapshot.hasMore || this.highest(this.options.userId) > 0;
         if (counterKnown) this.update({ ready: true });
@@ -326,6 +328,7 @@ export class Room {
         if (this.synced) this.cursor = Math.max(this.cursor, input.m.seq);
         return this.refresh();
       case "ack": {
+        if (this.snapshot.limited) this.update({ limited: false });
         const message = this.messages.get(`${this.options.userId}:${input.id}`);
         if (message) this.messages.set(`${message.from}:${message.id}`, { ...message, seq: input.seq, at: input.at, state: "sent" });
         if (this.synced) this.cursor = Math.max(this.cursor, input.seq);
@@ -347,6 +350,8 @@ export class Room {
           clearTimeout(this.timer);
           this.timer = window.setTimeout(() => (this.synced ? this.loadOlder() : this.sync()), 5000);
         }
+        // Hết hạn mức ngày: không hẹn xin lại, mỗi lần thử lại cũng tốn hạn mức. Người dùng tự bấm "thử lại".
+        if (input.code === "quota") this.update({ limited: true });
         if (input.code === "slow_down" || input.id) this.failPending();
     }
   }
