@@ -707,3 +707,10 @@ test("hết hạn mức tải tin lúc mới vào: báo limited và không xin l
   expect(ws.count("sync")).toBe(1);
   expect(room.getSnapshot().limited).toBe(true);
 });
+
+test("hết hạn mức vị trí (không có id tin): không bật băng 'tin chưa gửi'", async () => {
+  const { room, ws } = await openReady();
+  ws.reply({ t: "error", code: "quota" });
+  await settle();
+  expect(room.getSnapshot().limited).toBe(false);
+});

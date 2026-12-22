@@ -308,12 +308,14 @@ Mối đe dọa: người ấy (hay máy bị chiếm) gửi dồn tin, vị tr�
 | Loại | Trần mỗi ngày |
 |---|---|
 | Tin `msg` | 1.500 tin và 4.000.000 ký tự hộp |
-| `loc`, `profile`, `streak` | 1.500 lượt gộp lại |
+| `loc`, `profile`, `streak` | 2.000 lượt gộp lại (vị trí mỗi phút cả ngày là 1.440) |
 | `sync` | 1.000 lượt |
 
 Quá trần thì server trả `{t:"error", code:"quota", id?}` và không ghi gì. Tin server đã nhận, gửi lại, thì không tính. Máy giữ tin ở "chưa gửi" và không tự thử lại theo vòng. Ngoài ra phòng có trần dung lượng 100 MB (`sql.databaseSize`); đầy thì trả `room_full` như trần 100.000 tin.
 
 Người kia đốt hết hạn mức của họ thì hạn mức của mình vẫn nguyên.
+
+**Hạn mức lượt gọi.** Mỗi 20 tin WebSocket đến tính một lượt vào 100.000 lượt mỗi ngày, kể cả tin bị từ chối. Vì vậy `got` và `locoff` có xô tốc độ riêng (120 mỗi 10 giây), và máy bị từ chối vì quá tốc độ hơn 30 lần trong 10 giây thì bị ngắt (mã 4008). `locoff` vẫn luôn được làm trước khi xét, vì tắt vị trí không được phép hỏng.
 
 ## Giới hạn đã biết
 
@@ -328,7 +330,9 @@ Người kia đốt hết hạn mức của họ thì hạn mức của mình v�
 - Người ấy đồng hành: "chuỗi ngày chăm chỉ" trong tin vui tính từ bảng theo dõi trên máy gửi, theo giờ máy gửi; đổi ngày hay giờ trên máy gửi thì đổi số. Người nhận chỉ kiểm khuôn và "không quá ngày mai", không kiểm được số đó thật hay giả: người kia khai gian được con số này (như chuỗi ngày học).
 - Người ấy đồng hành: tin chia sẻ đang kẹt trong hàng đợi mà không còn qua kiểm khuôn lúc mở lại app (ví dụ ngày của tin vui đã cũ hơn 7 ngày, hay người dùng chỉnh đồng hồ máy lùi) thì `restore` bỏ nó, người dùng không được báo. Không ảnh hưởng số thứ tự `n` (`sendText` tính lại), nhưng trái ý "không mất tin" của hàng đợi.
 - Người ấy đồng hành: tin vui đếm theo ngày của LẦN ĐÁNH DẤU gần nhất của đơn (`at` trong bảng theo dõi, đặt lại cả khi trạng thái không đổi). Bấm lại "đã nộp" hay đổi qua lại trạng thái thì đơn chuyển sang ngày hôm nay, nên số đơn hôm nay và chuỗi ngày có thể thấp hơn hay cao hơn thực tế (đổi một đơn đã nộp sang "bỏ qua" cũng xóa ngày đó khỏi chuỗi). Đây là con số tự khai, không phải lỗ bảo mật.
-- **Hạn mức phòng chỉ giảm chứ không chặn hẳn việc đốt hạn mức của cả app.** Một người phá dùng tối đa khoảng 8.500 hàng ghi mỗi ngày (khoảng 9% hạn mức miễn phí; con số ước tính, coi mỗi tin ghi ba hàng), nên cần khoảng chục người phá ở nhiều phòng mới làm hết. Kẻ tạo nhiều tài khoản và cặp thì mỗi phòng mới có hạn mức mới. Lệnh WebSocket bị từ chối vẫn được Cloudflare tính vào hạn mức lượt gọi (20 tin tính một lượt), trần này không chặn được. Người phá có thể làm đầy phòng chung tới 100 MB sau khoảng 25 ngày, khi đó cả hai không gửi thêm được trong phòng đó (lối ra là hủy ghép).
+- **Hạn mức phòng chỉ giảm chứ không chặn hẳn việc đốt hạn mức của cả app.** Đo trong workerd cục bộ: một tin ghi 3 hàng, một blob 2 hàng, mỗi lần đếm 1 hàng. Một người phá dùng tối đa khoảng 14.500 hàng ghi mỗi ngày (khoảng 15% hạn mức), thêm tối đa 2.000 nếu xen `locoff`, nên khoảng bảy người phá ở nhiều phòng là làm hết. Kẻ tạo nhiều tài khoản và cặp thì mỗi phòng mới có hạn mức mới. Người phá có thể làm đầy phòng chung tới 100 MB sau khoảng 25 ngày, khi đó cả hai không gửi thêm được trong phòng đó (lối ra là hủy ghép).
+- **Lượt gọi HTTP không chặn được hết** (có từ trước): giới hạn 120 lượt mỗi phút theo IP vẫn là khoảng 170.000 lượt mỗi ngày, hơn 100.000 lượt miễn phí, và yêu cầu bị từ chối vẫn đã gọi Worker. Kẻ bị ngắt vì dội có thể nối lại theo đường này. Cách đóng nằm ngoài code: quy tắc WAF hay gói trả phí.
+- Máy mới khôi phục phải lật lịch sử tới tin của chính mình mới gửi được. Nếu tin đó nằm sâu hơn 50.000 tin (1.000 lượt `sync` một ngày) thì hôm đó chưa gửi được.
 - Người ấy đồng hành: các nút gửi bị chặn khi phòng chưa đồng bộ xong hoặc tab đã bị thay thế (`gatedSend`, `src/client/companion.ts`), giống ô soạn tin. Gửi lúc chưa đồng bộ thì bộ đếm `n` của mình trùng tin cũ và hai máy cùng báo "bị sửa" mãi; tab đã bị thay thế thì tự nối lại sau ít giây và đá tab đang dùng.
 - Người ấy đồng hành: thông báo đẩy vẫn chỉ nói "Bạn có tin nhắn mới", và server không phân biệt bản nháp với tin thường qua thông báo. Tin mang hai trường trở lên (ví dụ `miss` cùng `draft`) cũng chỉ hiện câu chung đó, giống trong app.
 - Tìm việc: server thấy trong bộ nhớ mọi thứ máy gửi tới AI (CV, câu trả lời, hồ sơ, bản soạn), token, và câu trả lời của AI trên đường về (`POST /api/ai`). Người deploy phát tán code đã sửa có thể ghi lại chúng.

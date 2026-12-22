@@ -8,6 +8,8 @@ const MAX_MESSAGES = 100_000;
 const ALIVE_MS = 60_000; // máy gửi "ping" mỗi 25 giây; im lâu hơn mức này coi như đã rời
 const CONFIRM_MS = 5_000; // máy đang mở app phải xác nhận đã nhận tin trong mức này
 const BURST = 60; // số lệnh tối đa mỗi 10 giây
+const CONTROL_BURST = 120; // `got` và `locoff` đếm riêng: rộng hơn, máy thật không chạm tới
+const STRIKES = 30; // bị từ chối vì quá tốc độ từng này lần trong 10 giây thì ngắt kết nối
 const MSG_ID = /^[\w-]{8,64}$/;
 const BOX = /^[\w-]{4,12000}$/;
 /**
@@ -15,7 +17,7 @@ const BOX = /^[\w-]{4,12000}$/;
  * Gói miễn phí cho cả tài khoản 100.000 hàng ghi, 5 triệu hàng đọc mỗi ngày và 5 GB; hết là mọi cặp cùng lỗi.
  * Xem docs/protocol.md "Hạn mức của phòng".
  */
-const LIMITS = { msgs: 1_500, bytes: 4_000_000, blobs: 1_500, syncs: 1_000, room: 100_000_000 };
+const LIMITS = { msgs: 1_500, bytes: 4_000_000, blobs: 2_000, syncs: 1_000, room: 100_000_000 };
 
 type Peer = { user: string; partner: string; origin: string; since: number };
 type Message = { seq: number; id: string; from: string; at: number; box: string };
@@ -79,18 +81,23 @@ export class RoomDO extends DurableObject<Bindings> {
     }
     if (!isObject(input)) return reply({ t: "error", code: "invalid" });
 
-    // Lệnh tắt vị trí không bao giờ bị giới hạn tốc độ.
+    // Lệnh tắt vị trí luôn được làm (quyền riêng tư), kể cả khi đang dội; dội thì sau đó bị ngắt.
     if (input.t === "locoff") {
       this.ctx.storage.sql.exec("DELETE FROM blobs WHERE user = ? AND kind = 'loc'", peer.user);
       this.sendTo(peer.partner, { t: "locoff", from: peer.user });
+      if (this.tooFast(`${peer.user}:control`, CONTROL_BURST)) this.strike(ws, peer.user);
       return;
     }
     // Xác nhận đã nhận tin cũng vậy: mỗi tin nhận được kèm đúng một lần xác nhận.
     if (input.t === "got") {
+      if (this.tooFast(`${peer.user}:control`, CONTROL_BURST)) return this.strike(ws, peer.user);
       if (Number.isSafeInteger(input.seq)) this.got.set(peer.user, Math.max(this.got.get(peer.user) ?? 0, input.seq as number));
       return;
     }
-    if (this.tooFast(peer.user)) return reply({ t: "error", code: "slow_down" });
+    if (this.tooFast(peer.user)) {
+      reply({ t: "error", code: "slow_down" });
+      return this.strike(ws, peer.user);
+    }
 
     switch (input.t) {
       case "sync":
@@ -205,11 +212,19 @@ export class RoomDO extends DurableObject<Bindings> {
     return sent;
   }
 
-  private tooFast(user: string): boolean {
+  /**
+   * Lệnh bị từ chối vẫn được Cloudflare tính tiền (20 tin một lượt gọi), nên dội tiếp thì ngắt. Muốn dội nữa phải nối lại
+   * qua `/api/room/ws`, chỗ có giới hạn theo IP.
+   */
+  private strike(ws: WebSocket, user: string) {
+    if (this.tooFast(`${user}:strike`, STRIKES)) ws.close(4008, "flood");
+  }
+
+  private tooFast(key: string, max = BURST): boolean {
     const now = Date.now();
-    const times = (this.recent.get(user) ?? []).filter((t) => t > now - 10_000);
-    this.recent.set(user, times);
-    if (times.length >= BURST) return true;
+    const times = (this.recent.get(key) ?? []).filter((t) => t > now - 10_000);
+    this.recent.set(key, times);
+    if (times.length >= max) return true;
     times.push(now);
     return false;
   }

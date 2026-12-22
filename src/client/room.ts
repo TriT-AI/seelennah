@@ -351,7 +351,8 @@ export class Room {
           this.timer = window.setTimeout(() => (this.synced ? this.loadOlder() : this.sync()), 5000);
         }
         // Hết hạn mức ngày: không hẹn xin lại, mỗi lần thử lại cũng tốn hạn mức. Người dùng tự bấm "thử lại".
-        if (input.code === "quota") this.update({ limited: true });
+        // Chỉ báo khi tin nhắn hay việc tải tin bị chặn; hết hạn mức vị trí thì tin vẫn gửi được.
+        if (input.code === "quota" && (input.id || !this.snapshot.ready)) this.update({ limited: true });
         if (input.code === "slow_down" || input.id) this.failPending();
     }
   }

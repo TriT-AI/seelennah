@@ -24,7 +24,7 @@ const spent = (room: string, user: string, day: string, row: { msgs?: number; by
 describe("hạn mức theo ngày của phòng", () => {
   test("mặc định đủ rộng cho người thật và đủ hẹp cho hạn mức miễn phí", async () => {
     const { room } = await couple();
-    expect(await inRoom(room, (o) => ({ ...o.limits }))).toEqual({ msgs: 1_500, bytes: 4_000_000, blobs: 1_500, syncs: 1_000, room: 100_000_000 });
+    expect(await inRoom(room, (o) => ({ ...o.limits }))).toEqual({ msgs: 1_500, bytes: 4_000_000, blobs: 2_000, syncs: 1_000, room: 100_000_000 });
   });
 
   test("quá số tin trong ngày thì từ chối, không ghi; người kia vẫn gửi được", async () => {
@@ -98,5 +98,41 @@ describe("hạn mức theo ngày của phòng", () => {
     wa.send(m);
     expect(await wa.next("error")).toMatchObject({ code: "room_full", id: m.id });
     expect(await stored(room)).toBe(0);
+  });
+});
+
+// `got` và `locoff` không ghi hàng nào, nhưng 20 tin WebSocket tính một lượt vào 100.000 lượt gọi mỗi ngày của cả tài khoản.
+describe("dội lệnh", () => {
+  const flood = (socket: Socket, message: object, times: number) => { for (let i = 0; i < times; i++) socket.send(message); };
+
+  test("dội got không ngừng thì bị ngắt kết nối", async () => {
+    const { wa } = await couple();
+    flood(wa, { t: "got", seq: 1 }, 400);
+    expect(await wa.waitClosed()).toBe(4008);
+  });
+
+  test("dội locoff thì bị ngắt, nhưng lệnh tắt vị trí vẫn được làm", async () => {
+    const { room, wa, wb } = await couple();
+    wa.send({ t: "loc", box: b64(100) });
+    await wb.next("loc");
+    flood(wa, { t: "locoff" }, 400);
+    expect(await wa.waitClosed()).toBe(4008);
+    expect(await inRoom(room, (_o, s) => s.storage.sql.exec("SELECT kind FROM blobs").toArray())).toEqual([]);
+  });
+
+  test("bị báo chậm lại mà vẫn dội tiếp thì bị ngắt", async () => {
+    const { wa } = await couple();
+    flood(wa, { t: "sync" }, 200);
+    expect(await wa.waitClosed()).toBe(4008);
+  });
+
+  test("dùng bình thường dồn dập (60 xác nhận, 1 tắt vị trí, vài lệnh quá tốc độ) không bị ngắt", async () => {
+    const { wa } = await couple();
+    flood(wa, { t: "got", seq: 1 }, 60);
+    wa.send({ t: "locoff" });
+    flood(wa, { t: "sync" }, 65);
+    await wa.next("error");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(wa.closed).toBeNull();
   });
 });
