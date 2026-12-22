@@ -1,5 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dayOf, runOf } from "../../study/days";
+import type { DraftShare, Win } from "../../jobs/share";
+import { type Companion, cheeredDays, feedbackStart, gatedSend } from "../companion";
 import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
@@ -15,6 +17,7 @@ import { Sheet } from "../Sheet";
 import { useHour, useStudy } from "../study";
 import { useAction } from "../useAction";
 import { type Vault, updateVault } from "../vault";
+import { CheerSheet, ShareBody } from "./ChatShare";
 import { SettingsScreen } from "./Settings";
 import { StudyScreen, todayFor } from "./Study";
 import { Form, Header } from "./Welcome";
@@ -82,11 +85,21 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const [phrase, setPhrase] = useState(vault.missPhrase ?? "");
   const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
   const [missTip, setMissTip] = useState(false);
+  const [tooBig, setTooBig] = useState(false); // tin vừa soạn quá lớn để gửi (`sendText` ném `too_big`): trả lại ô soạn và báo
   const [missPaused, setMissPaused] = useState(false);
   const reading = useRef<Reading | null>(null); // chỗ đang đọc, để mở Học hay Cài đặt rồi quay lại vẫn ở đó
   const partner = state.partnerName ?? "Người ấy";
   const theirs = state.partnerLocation;
   const tone = toneOf(me.userId, room.partnerId);
+  // Tìm việc chỉ được mở từ đây, nên luôn có người ấy. Mọi tin chia sẻ đi qua `send`, gọi từ nút xác nhận.
+  const ready = state.ready, status = state.status;
+  const send = useMemo(() => gatedSend({ ready, status }, (text, extra) => connection.sendText(text, extra)), [connection, ready, status]);
+  const companion = useMemo<Companion>(() => ({ partnerName: partner, send }), [partner, send]);
+  const [cheering, setCheering] = useState<Win | null>(null); // tin vui đang chọn lời động viên
+  const feedback = (share: Parameters<typeof feedbackStart>[0]) => {
+    document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus(); // trong cú chạm này, để iPhone mở bàn phím
+    setDraft((old) => `${old.trim() ? `${old.trimEnd()}\n` : ""}${feedbackStart(share)}`.slice(0, MAX_LENGTH));
+  };
 
   const closeTip = () => {
     localStorage.setItem(MISS_TIP, "seen");
@@ -114,7 +127,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   if (jobs) {
     return (
       <Suspense fallback={null}>
-        <JobsScreen userId={me.userId} onBack={() => setJobs(false)} />
+        <JobsScreen userId={me.userId} onBack={() => setJobs(false)} companion={companion} />
       </Suspense>
     );
   }
@@ -162,12 +175,13 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       )}
       <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))} />} />
       {location.error && <p className="banner" role="alert">{location.error}</p>}
+      {tooBig && <p className="banner" role="alert">Tin này dài quá để gửi. Rút gọn rồi gửi lại nhé. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
       <MessageList reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
-        onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
+        onFeedback={feedback} onCheer={setCheering} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
       {missTip && (
         <p className="tip" role="status">Nhấn giữ 💗 để đổi câu. <button type="button" className="link" onClick={closeTip}>Đã hiểu</button></p>
       )}
-      <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text)}
+      <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text).catch(() => { setDraft(text); setTooBig(true); })}
         missPaused={missPaused} onMiss={() => { const miss = savedMiss(phrase); if (miss) sendMiss(miss); else setSheet("miss"); }} onHoldMiss={changeMiss} />
       {sheet === "tampered" && (
         <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>
@@ -182,6 +196,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
         onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
+      {cheering && <CheerSheet win={cheering} onClose={() => setCheering(null)}
+        onSend={async ({ text, cheer }) => { await send(text, { cheer }); setCheering(null); }} />}
       {sheet === "changeMiss" && <MissSheet title="Đổi lời nhớ" phrase={phrase} onClose={() => setSheet("none")}
         onWrite={() => { setSheet("none"); push(() => setWriting("save")); }}
         onPick={(miss) => { saveMiss(miss); setSheet("none"); }} />}
@@ -411,6 +427,7 @@ type Reading = { fromBottom: number; atBottom: boolean; newest: string };
 type ListProps = {
   reading: React.RefObject<Reading | null>;
   partner: string; messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void;
+  onFeedback: (share: DraftShare) => void; onCheer: (win: Win) => void;
 };
 
 const keyOf = (m: Message) => m.from + m.id;
@@ -426,7 +443,7 @@ const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
  */
 const fromBottom = (el: HTMLElement) => Math.max(0, -el.scrollTop);
 
-function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, onRetry }: ListProps) {
+function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, onRetry, onFeedback, onCheer }: ListProps) {
   const box = useRef<HTMLDivElement>(null);
   const saved = reading.current;
   const atBottom = useRef(saved?.atBottom ?? true);
@@ -437,6 +454,7 @@ function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, 
   const newest = useRef(saved?.newest ?? "");
   const lastMine = last?.from === me && last.state === "sending";
   // Tin đã có lúc mở danh sách thì không nảy lên như tin mới tới.
+  const cheered = cheeredDays(messages, me);
   const old = useRef<Set<string>>(null);
   old.current ??= new Set(messages.map(keyOf));
 
@@ -491,9 +509,9 @@ function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, 
           return (
             <div key={keyOf(m)} data-key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"}`}>
               {newDay && <p className="messages__day">{day(m.at)}</p>}
-              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""}`}>
+              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""}`}>
                 <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
-                <p>{m.text ?? "Không giải mã được tin này."}</p>
+                <ShareBody m={m} mine={mine} cheered={cheered} onFeedback={onFeedback} onCheer={onCheer} />
               </div>
               {m.state === "sending"
                 ? <time><Icon name="clock" /><span className="visually-hidden">Đang gửi…</span></time>

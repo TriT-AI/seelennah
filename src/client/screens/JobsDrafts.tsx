@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MAX_DRAFTS } from "../../jobs/draft";
 import type { Analysis } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
+import type { Companion } from "../companion";
 import { draftStep } from "../draftFlow";
 import type { AiConfig, JobStore } from "../jobs";
 import type { Jobs } from "../useJobs";
@@ -17,12 +18,12 @@ import { JobsWrite } from "./JobsWrite";
 import { Header } from "./Welcome";
 
 type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "edit"; id: string; review?: true };
-type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void };
+type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null };
 
 const dateOf = (ms: number) => new Date(ms).toLocaleDateString("vi-VN");
 
 /** Soạn hồ sơ: danh sách bản soạn và các bước của một bản (đọc tin, giả thuyết, chuyện, viết, xem lại, xuất). */
-export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
+export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion }: Props) {
   const [view, setView] = useState<View>({ k: "list" });
   const [ask, setAsk] = useState<Ask | null>(null);
   const qa = store.data.answers?.qa ?? [];
@@ -57,7 +58,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack }: Props) {
     if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
     if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;
     return (
-      <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile}
+      <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile} companion={companion}
         onBack={back} onContact={() => setView({ k: "contact" })} onReview={() => setView({ k: "edit", id: draft.id, review: true })} />
     );
   }

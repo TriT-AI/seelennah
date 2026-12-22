@@ -8,6 +8,10 @@ type Notice = { title: string; body: string };
 
 const GENERIC: Notice = { title: "Seelennah", body: "Bạn có tin nhắn mới" };
 
+// Mỗi tin chỉ mang MỘT trong các trường này (docs/protocol.md; room.ts đếm cùng cách). Danh sách chép lại ở đây vì file này chạy
+// trong service worker, không nên kéo room.ts vào.
+const KINDS = ["miss", "draft", "win", "cheer"] as const;
+
 /** Màn hình khóa ai cũng nhìn được, nên chỉ lời nhớ mới hiện rõ; tin thường thì không. */
 export async function noticeFor(last: LastMessage | null, vault: Pick<Vault, "rooms"> | null): Promise<Notice> {
   const saved = last && vault?.rooms[last.room];
@@ -15,7 +19,10 @@ export async function noticeFor(last: LastMessage | null, vault: Pick<Vault, "ro
   try {
     const key = fromBase64Url(saved.key);
     const { room, from } = last;
-    const { miss, far } = (await openBox(key, { room, from, id: last.id, kind: "msg" }, last.box)) as { miss?: unknown; far?: unknown };
+    const content = (await openBox(key, { room, from, id: last.id, kind: "msg" }, last.box)) as Record<string, unknown>;
+    // Hai trường trở lên: trong app đây là tin thường, nên màn hình khóa cũng không được hiện lời nhớ.
+    if (KINDS.filter((kind) => content[kind] !== undefined).length > 1) return GENERIC;
+    const { miss, far } = content;
     if (!isMiss(miss)) return GENERIC;
     const profile = last.profile && (await openBox(key, { room, from, id: "profile", kind: "profile" }, last.profile)
       .catch(() => null) as { name?: unknown } | null);

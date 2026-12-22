@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { type Analysis, MAX_QUESTIONS } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
+import type { Companion } from "../companion";
 import { KEY_ELSEWHERE } from "../jobKey";
 import { lockedBy, stepOf, WIPE_BLIND, WIPE_TEXT } from "../jobsFlow";
 import { type AutoStatus, disableAuto, getAutoStatus } from "../jobsAuto";
@@ -20,10 +21,10 @@ import { JobsUnreadable } from "./JobsUnreadable";
 import { Header } from "./Welcome";
 
 type Mode = "ai" | "cv" | "analyze" | "profile" | "ask" | "drafts" | "search" | "tracker" | "auto" | "inbox";
-type Props = { userId: string; onBack: () => void };
+type Props = { userId: string; onBack: () => void; companion?: Companion | null };
 
 /** Tìm việc: nối AI, dán CV, hồ sơ, hỏi thêm. Bước kế tiếp suy ra từ dữ liệu đang có (stepOf). */
-export function JobsScreen({ userId, onBack }: Props) {
+export function JobsScreen({ userId, onBack, companion }: Props) {
   const jobs = useJobs(userId);
   const [mode, setMode] = useState<Mode | null>(null); // người dùng tự mở lại một bước từ màn tổng quan
   const [resume, setResume] = useState<Mode | null>(null); // mở "Đổi AI" từ một bước khác: xong thì quay lại đúng bước đó
@@ -103,7 +104,7 @@ export function JobsScreen({ userId, onBack }: Props) {
   if (view === "profile") return <JobsProfile jobs={jobs} ai={data.ai} cv={data.cv} existing={data.profile} onBack={back} onDone={done} />;
   if (view === "ask") return <JobsAsk jobs={jobs} ai={data.ai} cv={data.cv} profile={data.profile} answers={data.answers} onBack={back} onDone={done} onChangeAi={changeAi} />;
   if (view === "auto" && auto) return <JobsAuto ai={data.ai} profile={data.profile.profile} status={auto} onStatus={(next) => { setAuto(next); if (!next.enabled) setInboxCount(null); }} onBack={back} />;
-  if (view === "drafts") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={back} />;
+  if (view === "drafts") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={back} companion={companion} />;
   // Ô tracker không đọc được: tìm và theo dõi đều cần nó, nên hai màn này chỉ cho lối ra là xóa ô (đã hỏi lại). CV và hồ sơ vẫn dùng được.
   if ((view === "search" || view === "tracker" || view === "inbox") && store.unreadable.includes("tracker")) {
     return (
@@ -113,7 +114,7 @@ export function JobsScreen({ userId, onBack }: Props) {
   }
   if (view === "inbox") return <JobsInbox jobs={jobs} userId={userId} tracker={data.tracker} onCount={setInboxCount} onBack={back} />;
   if (view === "search") return <JobsSearch jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} onBack={back} onChangeAi={changeAi} />;
-  if (view === "tracker") return <JobsTracker jobs={jobs} tracker={data.tracker} dropped={store.dropped.tracker} onBack={back} />;
+  if (view === "tracker") return <JobsTracker jobs={jobs} tracker={data.tracker} dropped={store.dropped.tracker} onBack={back} companion={companion} />;
   return (
     <Overview jobs={jobs} info={info} auto={auto} autoError={autoError} onRetryAuto={() => void refreshAuto()} onTurnOffAuto={() => void turnOffAuto()} inboxCount={inboxCount} profile={data.profile} count={data.answers?.qa.length ?? 0} tracked={data.tracker?.items.length ?? 0} onBack={onBack} onMode={setMode}
       onWipe={() => askWipe(WIPE_TEXT)} />

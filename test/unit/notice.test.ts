@@ -45,3 +45,22 @@ test("không có tin, không có khóa, bản mã bị tráo loại: báo chung 
   expect(await noticeFor(await last({ miss: "em" }), { rooms: {} })).toEqual(GENERIC);
   expect(await noticeFor(await last({ miss: "em" }, "loc"), vault)).toEqual(GENERIC);
 });
+
+// Mỗi tin chỉ mang một trường (docs/protocol.md). Máy kia gửi miss cùng draft/win/cheer thì app coi là tin thường, nên màn hình
+// khóa cũng phải báo chung chung: không được hiện lời nhớ trong khi trong app không có lời nhớ.
+test.each<[string, object]>([
+  ["miss và draft", { miss: "em", far: "3 km", draft: { kind: "letter", role: "x", body: "BÍ MẬT" } }],
+  ["miss và win", { miss: "em", win: { day: "2026-12-21", count: 1, streak: 1 } }],
+  ["miss và cheer", { miss: "anh", cheer: { kind: "tuhao", day: "2026-12-21" } }],
+  ["miss và draft hỏng", { miss: "em", draft: "<script>" }],
+  ["miss và draft null", { miss: "em", draft: null }],
+])("tin có hai trường (%s): màn hình khóa chỉ báo chung chung", async (_name, extra) =>
+  expect(await noticeFor(await last({ n: 1, text: "BÍ MẬT", ...extra }), vault)).toEqual(GENERIC));
+
+test("tin bản nháp, tin vui, động viên không lộ chữ nào ra màn hình khóa", async () => {
+  for (const extra of [
+    { draft: { kind: "letter", role: "BÍ MẬT", body: "BÍ MẬT" } },
+    { win: { day: "2026-12-21", count: 1, streak: 1 } },
+    { cheer: { kind: "rieng", day: "2026-12-21" } },
+  ]) expect(await noticeFor(await last({ n: 1, text: "BÍ MẬT", ...extra }), vault)).toEqual(GENERIC);
+});

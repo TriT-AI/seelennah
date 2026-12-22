@@ -8,6 +8,7 @@
 .jobs__question { overflow-wrap: anywhere; }
 /* Chữ do AI viết: giữ xuống dòng, bẻ chữ dài; vẫn là chữ thường trong JSX. */
 .jobs__text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.jobs__share { min-width: 0; } /* nội dung sắp gửi: chữ thuần, giữ xuống dòng, không tràn ngang */
 
 .jobs__lean { gap: 16px; }
 /* Thẻ đã trắng: ô nhập dùng màu nền để còn thấy khung. */
