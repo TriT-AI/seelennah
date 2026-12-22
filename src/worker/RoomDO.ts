@@ -8,8 +8,17 @@ const MAX_MESSAGES = 100_000;
 const ALIVE_MS = 60_000; // máy gửi "ping" mỗi 25 giây; im lâu hơn mức này coi như đã rời
 const CONFIRM_MS = 5_000; // máy đang mở app phải xác nhận đã nhận tin trong mức này
 const BURST = 60; // số lệnh tối đa mỗi 10 giây
+const CONTROL_BURST = 120; // `got` và `locoff` đếm riêng: rộng hơn, máy thật không chạm tới
+const STRIKES = 30; // bị từ chối vì quá tốc độ từng này lần trong 10 giây thì ngắt kết nối
+const AFTER_CLOSE = 100; // đã ngắt mà tin vẫn tới quá từng này trong 10 giây là máy bị sửa
 const MSG_ID = /^[\w-]{8,64}$/;
 const BOX = /^[\w-]{4,12000}$/;
+/**
+ * Hạn mức mỗi người mỗi ngày (UTC, cùng mốc Cloudflare đặt lại hạn mức), và trần dung lượng một phòng.
+ * Gói miễn phí cho cả tài khoản 100.000 hàng ghi, 5 triệu hàng đọc mỗi ngày và 5 GB; hết là mọi cặp cùng lỗi.
+ * Xem docs/protocol.md "Hạn mức của phòng".
+ */
+const LIMITS = { msgs: 1_500, bytes: 4_000_000, blobs: 2_000, syncs: 1_000, room: 100_000_000 };
 
 type Peer = { user: string; partner: string; origin: string; since: number };
 type Message = { seq: number; id: string; from: string; at: number; box: string };
@@ -19,6 +28,7 @@ export class RoomDO extends DurableObject<Bindings> {
   private recent = new Map<string, number[]>();
   private got = new Map<string, number>(); // mỗi người đã xác nhận nhận tới tin số mấy
   private confirmMs = CONFIRM_MS;
+  private limits = { ...LIMITS }; // test đặt số nhỏ
 
   constructor(ctx: DurableObjectState, env: Bindings) {
     super(ctx, env);
@@ -35,6 +45,9 @@ export class RoomDO extends DurableObject<Bindings> {
       CREATE TABLE IF NOT EXISTS blobs (
         user TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, box TEXT NOT NULL, PRIMARY KEY (user, kind)
       );
+      CREATE TABLE IF NOT EXISTS quota (
+        user TEXT PRIMARY KEY, day TEXT NOT NULL, msgs INTEGER NOT NULL, bytes INTEGER NOT NULL, blobs INTEGER NOT NULL, syncs INTEGER NOT NULL
+      ) WITHOUT ROWID;
     `);
   }
 
@@ -57,7 +70,12 @@ export class RoomDO extends DurableObject<Bindings> {
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
     // Đóng là bên mình thôi nói; máy kia vẫn gửi tới được. Máy đã bị đăng xuất thì không được nghe theo nữa.
-    if (ws.readyState !== WebSocket.OPEN) return;
+    // `close` chỉ tắt chiều server nói: máy bị sửa lờ khung đóng và gửi tiếp, mỗi 20 tin vẫn là một lượt gọi. Chỉ `abort`
+    // mới cắt hẳn. Nó ngắt cả người kia (máy họ tự nối lại) và không chạy cùng lượt với lệnh ghi nào.
+    if (ws.readyState !== WebSocket.OPEN) {
+      if (this.tooFast(`${(ws.deserializeAttachment() as Peer).user}:closed`, AFTER_CLOSE)) this.ctx.abort("flood");
+      return;
+    }
     const peer = ws.deserializeAttachment() as Peer;
     const reply = (message: object) => ws.send(JSON.stringify(message));
     if (await this.ctx.storage.get("frozen")) return ws.close(4003, "unpaired");
@@ -69,22 +87,28 @@ export class RoomDO extends DurableObject<Bindings> {
     }
     if (!isObject(input)) return reply({ t: "error", code: "invalid" });
 
-    // Lệnh tắt vị trí không bao giờ bị giới hạn tốc độ.
+    // Lệnh tắt vị trí luôn được làm (quyền riêng tư), kể cả khi đang dội; dội thì sau đó bị ngắt.
     if (input.t === "locoff") {
       this.ctx.storage.sql.exec("DELETE FROM blobs WHERE user = ? AND kind = 'loc'", peer.user);
       this.sendTo(peer.partner, { t: "locoff", from: peer.user });
+      if (this.tooFast(`${peer.user}:control`, CONTROL_BURST)) this.strike(ws, peer.user);
       return;
     }
     // Xác nhận đã nhận tin cũng vậy: mỗi tin nhận được kèm đúng một lần xác nhận.
     if (input.t === "got") {
+      if (this.tooFast(`${peer.user}:control`, CONTROL_BURST)) return this.strike(ws, peer.user);
       if (Number.isSafeInteger(input.seq)) this.got.set(peer.user, Math.max(this.got.get(peer.user) ?? 0, input.seq as number));
       return;
     }
-    if (this.tooFast(peer.user)) return reply({ t: "error", code: "slow_down" });
+    if (this.tooFast(peer.user)) {
+      reply({ t: "error", code: "slow_down" });
+      return this.strike(ws, peer.user);
+    }
 
     switch (input.t) {
       case "sync":
         if ([input.after, input.before].some((v) => v !== undefined && !Number.isSafeInteger(v))) break;
+        if (!this.spend(peer.user, "syncs")) return reply({ t: "error", code: "quota" });
         return reply(this.page(peer, input.after as number | undefined, input.before as number | undefined));
       case "msg":
         if (!matches(input.id, MSG_ID) || !matches(input.box, BOX)) break;
@@ -93,6 +117,7 @@ export class RoomDO extends DurableObject<Bindings> {
       case "profile":
       case "streak":
         if (!matches(input.box, BOX)) break;
+        if (!this.spend(peer.user, "blobs")) return reply({ t: "error", code: "quota" });
         return this.storeBlob(peer, input.t, input.box);
     }
     reply({ t: "error", code: "invalid", ...(matches(input.id, MSG_ID) && { id: input.id }) });
@@ -112,15 +137,32 @@ export class RoomDO extends DurableObject<Bindings> {
     const sql = this.ctx.storage.sql;
     const existing = sql.exec<{ seq: number; at: number }>("SELECT seq, at FROM messages WHERE sender = ? AND id = ?", peer.user, id).toArray()[0];
     if (existing) return reply({ t: "ack", id, seq: existing.seq, at: existing.at });
-    if ((sql.exec<{ n: number | null }>("SELECT max(seq) AS n FROM messages").one().n ?? 0) >= MAX_MESSAGES) {
+    if ((sql.exec<{ n: number | null }>("SELECT max(seq) AS n FROM messages").one().n ?? 0) >= MAX_MESSAGES || sql.databaseSize >= this.limits.room) {
       return reply({ t: "error", code: "room_full", id });
     }
+    if (!this.spend(peer.user, "msgs", box.length)) return reply({ t: "error", code: "quota", id });
     const at = Date.now();
     const { seq } = sql.exec<{ seq: number }>("INSERT INTO messages (id, sender, at, box) VALUES (?,?,?,?) RETURNING seq", id, peer.user, at, box).one();
     reply({ t: "ack", id, seq, at });
     const message: Message = { seq, id, from: peer.user, at, box };
     const online = this.sendTo(peer.partner, { t: "msg", m: message });
     this.ctx.waitUntil(this.alertUnlessGot(peer, seq, online));
+  }
+
+  /**
+   * Trừ vào hạn mức hôm nay; `false` là đã hết và không ghi gì. Đếm nằm trong SQLite chứ không trong bộ nhớ,
+   * vì Durable Object ngủ sau vài giây im lặng: đếm trong bộ nhớ thì chỉ cần gửi từng đợt là số về 0.
+   */
+  private spend(user: string, kind: "msgs" | "blobs" | "syncs", bytes = 0): boolean {
+    const sql = this.ctx.storage.sql;
+    const day = new Date().toISOString().slice(0, 10);
+    const row = sql.exec<{ day: string; msgs: number; bytes: number; blobs: number; syncs: number }>("SELECT * FROM quota WHERE user = ?", user).toArray()[0];
+    const used = row?.day === day ? row : { msgs: 0, bytes: 0, blobs: 0, syncs: 0 };
+    const next = { msgs: used.msgs, bytes: used.bytes + bytes, blobs: used.blobs, syncs: used.syncs };
+    next[kind] += 1;
+    if (next[kind] > this.limits[kind] || next.bytes > this.limits.bytes) return false;
+    sql.exec("INSERT OR REPLACE INTO quota (user, day, msgs, bytes, blobs, syncs) VALUES (?,?,?,?,?,?)", user, day, next.msgs, next.bytes, next.blobs, next.syncs);
+    return true;
   }
 
   /** iPhone bị khóa thì kết nối vẫn tưởng còn mở, nên chỉ tin khi máy kia xác nhận đã nhận. */
@@ -176,11 +218,19 @@ export class RoomDO extends DurableObject<Bindings> {
     return sent;
   }
 
-  private tooFast(user: string): boolean {
+  /**
+   * Lệnh bị từ chối vẫn được Cloudflare tính tiền (20 tin một lượt gọi), nên dội tiếp thì ngắt. Muốn dội nữa phải nối lại
+   * qua `/api/room/ws`, chỗ có giới hạn theo IP.
+   */
+  private strike(ws: WebSocket, user: string) {
+    if (this.tooFast(`${user}:strike`, STRIKES)) ws.close(4008, "flood");
+  }
+
+  private tooFast(key: string, max = BURST): boolean {
     const now = Date.now();
-    const times = (this.recent.get(user) ?? []).filter((t) => t > now - 10_000);
-    this.recent.set(user, times);
-    if (times.length >= BURST) return true;
+    const times = (this.recent.get(key) ?? []).filter((t) => t > now - 10_000);
+    this.recent.set(key, times);
+    if (times.length >= max) return true;
     times.push(now);
     return false;
   }

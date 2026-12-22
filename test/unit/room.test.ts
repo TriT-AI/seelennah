@@ -681,3 +681,58 @@ test("M4: tin vui hay động viên cũ hơn 7 ngày bị bỏ ở máy nhận, 
   expect(oldCheer.message.cheer).toBeUndefined();
   expect(oldCheer.message.text).toBe("cố lên");
 });
+
+// Server từ chối vì hết hạn mức trong ngày: tin giữ lại, báo cho người dùng, và KHÔNG tự thử lại theo vòng (mỗi lần thử lại cũng tốn hạn mức).
+test("hết hạn mức: tin thành 'chưa gửi', bật cờ limited, không tự gửi lại; được nhận thì tắt cờ", async () => {
+  const { room, ws } = await openReady();
+  await room.sendText("quá nhiều");
+  await settle();
+  const id = sentBoxes(ws)[0].id;
+  ws.reply({ t: "error", code: "quota", id });
+  await settle();
+  expect(room.getSnapshot().limited).toBe(true);
+  expect(room.getSnapshot().messages[0]!.state).toBe("failed");
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sentBoxes(ws)).toHaveLength(1);
+  ws.reply({ t: "ack", id, seq: 1, at: 1 });
+  await settle();
+  expect(room.getSnapshot().limited).toBe(false);
+});
+
+test("hết hạn mức tải tin lúc mới vào: báo limited và không xin lại liên tục", async () => {
+  const { room, ws } = open();
+  ws.reply({ t: "error", code: "quota" });
+  await settle();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(ws.count("sync")).toBe(1);
+  expect(room.getSnapshot().limited).toBe(true);
+});
+
+test("hết hạn mức vị trí (không có id tin): không bật băng 'tin chưa gửi'", async () => {
+  const { room, ws } = await openReady();
+  ws.reply({ t: "error", code: "quota" });
+  await settle();
+  expect(room.getSnapshot().limited).toBe(false);
+});
+
+test("hết hạn mức tải tin khi nối lại (đã ready): vẫn báo, vì tin đến lúc vắng mặt chưa hiện", async () => {
+  const { room, ws } = open();
+  ws.reply(page("latest", []));
+  await settle();
+  const next = await reconnect();
+  next.reply({ t: "error", code: "quota" });
+  await settle();
+  expect(room.getSnapshot().limited).toBe(true);
+});
+
+test("100 tin kẹt từ lần trước không bị gửi lặp tin đầu 100 lần (server sẽ coi là dội và ngắt)", async () => {
+  const stuck = await Promise.all(Array.from({ length: 100 }, async (_, i) => {
+    const id = `ket-${String(i).padStart(8, "0")}`;
+    return { id, box: await sealBox(key, { room: "r", from: "an", id, kind: "msg" }, { n: i + 1, text: `t${i}` }) };
+  }));
+  const { ws } = reopen(stuck);
+  ws.reply(page("latest", []));
+  await settle();
+  await settle();
+  expect(sentBoxes(ws).length).toBeLessThanOrEqual(2);
+});
