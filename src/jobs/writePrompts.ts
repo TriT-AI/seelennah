@@ -234,10 +234,26 @@ export const rewriteCvMessages = (cv: CvBody, issues: Issue[], rules: WritingRul
 
 // ---------- Đọc kết quả ----------
 
+/**
+ * Khuôn strict bắt `source.quote` phải có, không trích thì là null. Bỏ null ở đúng chỗ đó và CHỈ cho câu trả lời của AI:
+ * bộ đọc bản đã lưu (draft.ts) không nới.
+ */
+const noNullQuote = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(noNullQuote);
+  if (!isPlainObject(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => {
+      if (key !== "source" || !isPlainObject(item) || item.quote !== null) return [key, noNullQuote(item)];
+      const { quote: _, ...rest } = item;
+      return [key, rest];
+    }),
+  );
+};
+
 /** Nhận đúng bốn đoạn theo thứ tự. AI không được tự đặt `warmth` hay trường lạ; nguồn `user` bị từ chối. */
 export const parseLetter = (reply: string, warmth: Warmth): Letter | null =>
   firstValid(reply, (raw) => {
-    const value = calm(raw);
+    const value = noNullQuote(calm(raw));
     if (!isPlainObject(value) || Object.keys(value).some((key) => key !== "contactPerson" && key !== "paragraphs")) return null;
     const letter = parseLetterShape({ warmth, ...value, contactPerson: value.contactPerson === "" ? null : (value.contactPerson ?? null) }, false);
     return letter && jsonBytes(letter) <= MAX_LETTER_BYTES ? letter : null;
@@ -245,6 +261,6 @@ export const parseLetter = (reply: string, warmth: Warmth): Letter | null =>
 
 export const parseCv = (reply: string): CvBody | null =>
   firstValid(reply, (raw) => {
-    const cv = parseCvShape(calm(raw), false);
+    const cv = parseCvShape(noNullQuote(calm(raw)), false);
     return cv && jsonBytes(cv) <= MAX_CV_BYTES ? cv : null;
   });
