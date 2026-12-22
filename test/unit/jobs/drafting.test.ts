@@ -272,8 +272,18 @@ describe("writeMissing: thư và CV song song", () => {
   });
   test("lưu hỏng (stale): không lưu tiếp bằng bản cũ", async () => {
     const save = vi.fn(async () => { throw new Error("stale"); });
-    await expect(writeMissing(async (_, format) => (format === letterSchema ? reply(letter()) : cvReply), empty(), save)).rejects.toThrow("stale");
+    await expect(writeMissing(async (_, format) => (format === letterSchema ? reply(letter()) : cvReply), empty(), save, () => true)).rejects.toThrow("stale");
     expect(save).toHaveBeenCalledTimes(1);
+  });
+  test("lưu hỏng tạm thời (mạng): phần kia đã trả tiền AI vẫn được lưu, rồi mới báo lỗi", async () => {
+    const saved: Draft[] = [];
+    const save = vi.fn(async (d: Draft) => {
+      if (save.mock.calls.length === 1) throw new Error("mang");
+      saved.push(d);
+    });
+    await expect(writeMissing(async (_, format) => (format === letterSchema ? reply(letter()) : cvReply), empty(), save)).rejects.toThrow("mang");
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(saved).toHaveLength(1);
   });
   test("đã có thư: chỉ viết CV", async () => {
     const ask = fakeAsk([cvReply]);

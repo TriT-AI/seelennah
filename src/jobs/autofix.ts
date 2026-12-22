@@ -7,19 +7,22 @@ import { type CvBody, type Letter, parseCvShape, parseLetterShape } from "./draf
 
 /** Từ đứng cạnh gạch ngang mà là tên tháng hay "nay": đó là khoảng thời gian ("März – Juni", "Mai – heute"). */
 const TIME_WORD =
-  /^(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december|jan|feb|mär|mar|apr|jun|jul|aug|sep|sept|okt|oct|nov|dez|dec|heute|jetzt|now|present|today)$/i;
+  /^(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december|jan|feb|mär|mar|apr|jun|jul|aug|sep|sept|okt|oct|nov|dez|dec|heute|jetzt|now|present|today|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun|frühling|frühjahr|sommer|herbst|winter|spring|summer|autumn|fall|ws|ss)$/i;
 /** Chỉ khi HAI BÊN đều là chữ cái. Nhóm 1 là dấu gạch (kèm khoảng trắng). */
 const DASH = /(?<=\p{L})([ \t]+[‒-―−-][ \t]+|[‒-―−])(?=(\p{L}+))/gu;
 const WORD_BEFORE = /\p{L}+$/u;
+
+const unmark = (match: string, inner: string) => (/^[a-z][a-z0-9]*$/.test(inner) ? match : inner);
 
 export function plainText(text: string): string {
   let out = text
     .replace(/^#{1,6}[ \t]+/gm, "")
     .replace(/^[ \t]*[-*•·▪][ \t]+/gm, "")
     .replace(/(?<!\d)\*\*([^*\n]+)\*\*(?!\d)/g, "$1")
-    .replace(/(?<!\d)__([^_\n]+)__(?!\d)/g, "$1")
+    // Gạch dưới quanh một từ viết thường (`__init__`, `_privat_`) là tên kỹ thuật, một dữ kiện: để yên. Còn lại là đậm hay nghiêng.
+    .replace(/(?<![\w_])__([^_\n]+)__(?![\w_])/g, unmark)
     .replace(/(?<![\w*])\*([^*\s\n][^*\n]*)\*(?![\w*])/gu, "$1")
-    .replace(/(?<![\w_])_([^_\s\n][^_\n]*)_(?![\w_])/gu, "$1");
+    .replace(/(?<![\w_])_([^_\s\n][^_\n]*)_(?![\w_])/gu, unmark);
   if (/\p{Extended_Pictographic}/u.test(out)) {
     // Thay bằng khoảng trắng để hai con số hai bên không dính vào nhau.
     out = out.replace(/\p{Extended_Pictographic}+/gu, " ").replace(/[ \t]{2,}/g, " ").replace(/ (?=[.,;:!?])/g, "").trim();

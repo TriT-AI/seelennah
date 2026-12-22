@@ -42,3 +42,9 @@ test("tidyLetter và tidyCv sửa chữ, giữ nguồn và câu trích; vượt 
   full.paragraphs[0]!.text = `${"a".repeat(896)} b—c`;
   expect(tidyLetter(full)).toEqual(full);
 });
+
+test("không biến khoảng thứ, mùa, học kỳ thành danh sách; không ăn mất tên kỹ thuật có gạch dưới", () => {
+  for (const text of ["Montag – Freitag", "Mo – Fr", "Monday – Friday", "Sommer – Herbst 2020", "WS – SS", "Python (__init__, __main__)", "Biến _privat_ trong lớp"]) {
+    expect(plainText(text)).toBe(text);
+  }
+});

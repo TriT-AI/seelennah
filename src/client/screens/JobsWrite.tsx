@@ -7,7 +7,7 @@ import type { WriteInput } from "../../jobs/writePrompts";
 import { AiWaiting, type PreviewPart, useAiWait } from "../AiWait";
 import { blankCv, blankLetter } from "../draftFlow";
 import { userError } from "../errors";
-import type { AiConfig } from "../jobs";
+import { type AiConfig, isStale } from "../jobs";
 import type { Jobs } from "../useJobs";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
@@ -38,7 +38,7 @@ export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
       call.signal.throwIfAborted();
       await jobs.saveDraft(next);
     };
-    if (!(await writeMissing(ask, input(draft), save))) throw userError(WRITE_FAILED);
+    if (!(await writeMissing(ask, input(draft), save, (error) => isStale(error) || call.signal.aborted))) throw userError(WRITE_FAILED);
   }));
 
   const byHand = () => jobs.run(() => jobs.saveDraft(stamp(draft, {

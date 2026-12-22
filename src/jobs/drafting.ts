@@ -150,17 +150,30 @@ export async function writeCv(ask: Ask, input: WriteInput): Promise<{ cv: CvBody
  * Lỗi gọi AI hay lỗi lưu được ném ra SAU KHI phần kia đã xong, để một bên hỏng không làm mất bên kia.
  *
  * Mối đe dọa: hai lần lưu chồng nhau, bản sau đè mất phần của bản trước. Nên các lần lưu nối đuôi, mỗi lần dựng trên bản
- * đã lưu gần nhất. Một lần lưu hỏng thì KHÔNG lưu tiếp: hỏng vì máy khác vừa ghi (`stale`) mà ghi tiếp bản cũ là đè mất của họ.
+ * đã lưu gần nhất. Lần lưu hỏng mà `fatal` (máy khác vừa ghi, hay người dùng đã hủy) thì KHÔNG lưu tiếp, kẻo đè mất của máy kia. Hỏng
+ * tạm thời (mạng) thì phần sau vẫn được lưu: nó đã tốn tiền AI.
  */
-export async function writeMissing(ask: Ask, input: WriteInput, save: (draft: Draft) => Promise<unknown>): Promise<boolean> {
+export async function writeMissing(
+  ask: Ask, input: WriteInput, save: (draft: Draft) => Promise<unknown>, fatal: (error: unknown) => boolean = () => false,
+): Promise<boolean> {
   let current = input.draft;
   let saving: Promise<void> = Promise.resolve();
-  const put = (patch: Partial<Draft>) =>
-    (saving = saving.then(async () => {
+  let broken: { error: unknown } | null = null;
+  const put = (patch: Partial<Draft>) => {
+    const run = saving.then(async () => {
+      if (broken) throw broken.error;
       const next: Draft = { ...current, ...patch, updatedAt: Date.now(), reviewedAt: null };
-      await save(next);
+      try {
+        await save(next);
+      } catch (error) {
+        if (fatal(error)) broken = { error };
+        throw error;
+      }
       current = next;
-    }));
+    });
+    saving = run.catch(() => {}); // lỗi đã tới người gọi qua `run`; hàng chờ đi tiếp
+    return run;
+  };
   const letter = async () => {
     const out = await writeLetter((messages, format) => ask(messages, format, "letter"), input, input.draft.warmth);
     if (out) await put({ letter: out.letter });
