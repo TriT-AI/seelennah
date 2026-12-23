@@ -38,4 +38,16 @@ class Phone: XCTestCase {
     func tap(_ app: XCUIApplication, _ label: String, _ type: XCUIElement.ElementType = .button, within seconds: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) {
         see(app, label, type, within: seconds, file: file, line: line).tap()
     }
+
+    /// Chạm rồi đợi `next` hiện ra. Chạm đúng lúc màn đang vẽ có thể bị hụt: chạm lại, và ghi "CHAM HUT" ra log để còn biết.
+    func tap(_ app: XCUIApplication, _ label: String, until next: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let button = see(app, label, .button, within: 60, file: file, line: line)
+        sleep(2)
+        for _ in 0..<3 {
+            if button.exists { button.tap() }
+            if next.waitForExistence(timeout: 10) { return }
+            print("CHAM HUT", label)
+        }
+        XCTFail("Chạm “\(label)” mà màn không đổi", file: file, line: line)
+    }
 }

@@ -42,9 +42,8 @@ final class Journey: Phone {
         sleep(5)
         shot("mo-tu-icon", home)
         shot("mo-tu-icon-web", web)
-        tap(web, "Bắt đầu")
         let name = web.textFields.firstMatch
-        XCTAssert(name.waitForExistence(timeout: 15))
+        tap(web, "Bắt đầu", until: name)
         name.tap()
         sleep(2)
         shot("ban-phim", web)
