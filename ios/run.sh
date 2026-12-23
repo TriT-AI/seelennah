@@ -13,7 +13,7 @@ done
 
 SHOTS="$PWD/test-results/iphone"
 mkdir -p "$SHOTS"
-rm -f "${SHOTS:?}"/*.png "${SHOTS:?}"/*.txt "${SHOTS:?}"/*.log "${SHOTS:?}"/*.ips
+rm -f "${SHOTS:?}"/*.png "${SHOTS:?}"/*.txt "${SHOTS:?}"/*.log "${SHOTS:?}"/*.ips "${SHOTS:?}"/BAO-CAO.md
 STARTED="$SHOTS/started"; touch "$STARTED"
 PIDS=()
 # Chỉ dọn tiến trình do script này mở. Mỗi cái là một nhóm riêng (set -m) nên tắt được cả con của nó.
@@ -25,6 +25,7 @@ clean() {
   fi
   { vm_stat; sysctl hw.memsize vm.swapusage; uptime; } >"$SHOTS/may.log" 2>/dev/null
   for pid in "${PIDS[@]:-}"; do [ -n "$pid" ] && kill -- "-$pid" 2>/dev/null; done
+  node ios/report.mjs "$SHOTS" || true
   return 0
 }
 trap clean EXIT

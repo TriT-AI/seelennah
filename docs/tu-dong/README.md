@@ -12,6 +12,8 @@ Năm task Claude Code chạy theo lịch trên cloud. Bốn task chỉ mở PR. 
 
 Mọi task đọc [luat-chung.md](luat-chung.md) trước sổ tay của mình. Prompt trong mỗi task trên cloud chỉ trỏ tới các file này, nên **muốn đổi cách bot làm việc thì sửa file ở đây qua PR**, không cần sửa task trên cloud.
 
+PR đổi giao diện được thử trên iPhone giả lập bằng nhãn `iphone`: [iphone.md](iphone.md).
+
 ## Dòng chảy
 
 ```

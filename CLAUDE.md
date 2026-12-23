@@ -5,6 +5,7 @@ App chat mã hóa đầu cuối cho cặp đôi. Chủ dự án làm để **h�
 ## Lệnh
 
 - `npm test`: đơn vị + tấn công server. `npm run e2e`: toàn bộ hành trình. `npm run typecheck`.
+- iPhone giả lập: gắn nhãn `iphone` cho PR, rồi xem ảnh theo `docs/tu-dong/iphone.md`. Mac có Xcode: `npm run iphone`.
 - `npm run dev`: chạy tại http://localhost:4173.
 
 ## Bố cục

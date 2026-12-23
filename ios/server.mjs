@@ -1,5 +1,4 @@
-// Server cho iPhone giả lập: proxy đứng trước `npm run preview:test`, thay đúng HAI thứ: AI (POST /api/ai trả lời soạn sẵn)
-// và thêm passkey dự phòng vào trang (ios/passkey.js), vì máy giả lập không có iCloud.
+// Server cho iPhone giả lập: proxy đứng trước `npm run preview:test`, chỉ thay MỘT thứ là AI (POST /api/ai trả lời soạn sẵn).
 // Vì sao là proxy: app và Worker chạy đúng bản sẽ phát hành, không có cửa sau hay cờ test nào trong code thật.
 // Chỉ nghe ở máy này (127.0.0.1). Mọi dữ liệu ở đây là giả.
 import { readFileSync } from "node:fs";
@@ -51,29 +50,13 @@ async function fakeAi(req, res) {
   res.end('data: {"done":true}\n\n');
 }
 
-const PASSKEY = readFileSync(new URL("./passkey.js", import.meta.url));
 const cert = (name) => readFileSync(new URL(`../test-results/cert/${name}`, import.meta.url)); // ios/cert.sh
 const TLS = { ca: cert("ca.pem"), servername: "localhost" };
 const server = createServer({ key: cert("site.key"), cert: cert("site.pem") }, (req, res) => {
   if (req.method === "POST" && req.url === "/api/ai") return void fakeAi(req, res).catch(() => res.destroy());
-  if (req.url === "/__test/passkey.js") return void res.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" }).end(PASSKEY);
-  if (req.url.startsWith("/__test/log?")) {
-    console.log("[trang]", new URL(req.url, "https://localhost").searchParams.get("m"));
-    return void res.writeHead(204).end();
-  }
-  const page = req.headers["sec-fetch-dest"] === "document" || (req.headers.accept ?? "").includes("text/html") || req.url === "/";
-  const headers = { ...req.headers };
-  if (page) for (const name of ["accept-encoding", "if-none-match", "if-modified-since"]) delete headers[name]; // cần HTML nguyên bản để chèn
-  const up = request({ ...TLS, host: "127.0.0.1", port: UP, method: req.method, path: req.url, headers }, async (from) => {
-    if (!page || !(from.headers["content-type"] ?? "").includes("text/html")) {
-      res.writeHead(from.statusCode, from.headers);
-      return void from.pipe(res);
-    }
-    const chunks = [];
-    for await (const chunk of from) chunks.push(chunk);
-    const { "content-length": _, "transfer-encoding": __, etag: ___, ...rest } = from.headers;
-    res.writeHead(from.statusCode, rest);
-    res.end(Buffer.concat(chunks).toString("utf8").replace("<head>", '<head><script src="/__test/passkey.js"></script>'));
+  const up = request({ ...TLS, host: "127.0.0.1", port: UP, method: req.method, path: req.url, headers: req.headers }, (from) => {
+    res.writeHead(from.statusCode, from.headers);
+    from.pipe(res);
   });
   up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
   req.pipe(up);
