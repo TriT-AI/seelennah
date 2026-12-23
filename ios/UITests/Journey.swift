@@ -109,9 +109,10 @@ final class Journey: Phone {
         tap(web, "Soạn cho một tin mới")
         fill("Tin tuyển dụng", "Backend-Entwickler bei Beispiel GmbH. TypeScript und SQL. Erfahrung mit Zahlungen. Kleines Team.")
         tap(web, "Đọc tin")
-        see(web, "Đúng", .button, within: 60)
+        // Nút bật/tắt (aria-pressed) là Switch với iOS, không phải Button.
+        see(web, "Đúng", .switch, within: 60)
         shot("ho-can-gi", web)
-        tap(web, "Đúng")
+        tap(web, "Đúng", .switch)
         tap(web, "Tiếp")
         see(web, "Dùng chuyện này", .button, within: 60)
         shot("chon-chuyen", web)

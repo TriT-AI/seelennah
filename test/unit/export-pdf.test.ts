@@ -150,7 +150,7 @@ describe("cvPdf: bố cục đọc được", () => {
       expect(page("Kenntnisse"), `n=${n}`).toBe(page("Tools"));
       vi.restoreAllMocks();
     }
-  });
+  }, 30_000); // dựng 13 file PDF: máy CI chậm từng mất hơn 5 giây
 
   test("CV hơi quá hai trang ở 10,5 pt thì thu về 10 pt thay vì báo quá dài", async () => {
     const doc = cv();

@@ -20,11 +20,11 @@ export function check(tree) {
     if (button && n.depth <= button.depth) button = null;
     if (n.w <= 0 || n.h <= 0) continue;
     const name = `${n.type} “${n.label}”`;
-    if (n.type === "Button") {
+    if (n.type === "Button" || n.type === "Switch") {
       if (!button && (n.h < 43.5 || n.w < 43.5)) found.push(`${name} nhỏ hơn 44 pt (${n.w}×${n.h})`); // nút con nằm trong nút khác thì bỏ qua
       button ??= n;
     }
-    if (/^(Button|StaticText|TextField|SecureTextField|TextView)$/.test(n.type) && (n.x < -0.5 || n.x + n.w > screen.w + 0.5)) found.push(`${name} tràn ngang (tới ${n.x + n.w}/${screen.w})`);
+    if (/^(Button|Switch|StaticText|TextField|SecureTextField|TextView)$/.test(n.type) && (n.x < -0.5 || n.x + n.w > screen.w + 0.5)) found.push(`${name} tràn ngang (tới ${n.x + n.w}/${screen.w})`);
     if (n.rest.includes("Keyboard Focused") && n.y + n.h > keyboard) found.push(`${name} đang gõ mà bị bàn phím che ${Math.round(n.y + n.h - keyboard)} pt`);
   }
   return found;
