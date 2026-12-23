@@ -50,4 +50,29 @@ class Phone: XCTestCase {
         }
         XCTFail("Chạm “\(label)” mà màn không đổi", file: file, line: line)
     }
+
+    /// Gõ vào ô có nhãn `label` rồi bấm ✓ đóng bàn phím, như người dùng: bàn phím che nút bên dưới, không đóng thì cú chạm trúng phím.
+    func fill(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .textView]
+        let match = NSPredicate(format: "label BEGINSWITH %@ AND elementType IN %@", label, types.map { $0.rawValue })
+        let field = web.descendants(matching: .any).matching(match).firstMatch
+        if !field.waitForExistence(timeout: 30) { XCTFail("Không thấy ô “\(label)”", file: file, line: line) }
+        field.tap()
+        sleep(2)
+        field.typeText(text)
+        shot("go-\(label.replacingOccurrences(of: " ", with: "-"))", web)
+        tap(web, "Done", file: file, line: line)
+        sleep(2)
+    }
+
+    /// Bảng passkey của iOS nằm ngoài app (SpringBoard), nút xanh của nó không phải kiểu Button. Face ID do ios/run.sh “khớp mặt”.
+    func confirmPasskey(_ name: String) {
+        let go = home.descendants(matching: .any).matching(identifier: "ASAuthorizationControllerContinueButton").firstMatch
+        guard go.waitForExistence(timeout: 30) else { print("PASSKEY không có bảng:", name); return }
+        shot("passkey-\(name)", home)
+        go.tap()
+        sleep(5)
+        shot("passkey-\(name)-sau", home)
+        print("PASSKEY", name, "bảng còn mở:", go.exists)
+    }
 }

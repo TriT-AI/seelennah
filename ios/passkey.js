@@ -21,7 +21,7 @@
   const attempt = async (name, run) => {
     let timer;
     try {
-      const found = await Promise.race([run(), new Promise((_, no) => { timer = setTimeout(() => no(new DOMException("", "TimeoutError")), 25000); })]);
+      const found = await Promise.race([run(), new Promise((_, no) => { timer = setTimeout(() => no(new DOMException("", "TimeoutError")), 90000); })]);
       log(`${name}: passkey THẬT chạy được`);
       return found;
     } catch (error) {

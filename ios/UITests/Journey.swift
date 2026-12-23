@@ -53,36 +53,41 @@ final class Journey: Phone {
         }
         let name = web.textFields.firstMatch
         tap(web, "Bắt đầu", until: name)
-        name.tap()
-        sleep(2)
-        shot("ban-phim", web)
-        name.typeText("An")
-        shot("da-go", web)
-        // Bàn phím che nút bên dưới: đóng nó như người dùng, bằng dấu ✓. Không đóng thì cú chạm trúng phím.
-        tap(web, "Done")
-        sleep(2)
+        fill("Tên gọi", "An")
         XCTAssertEqual(name.value as? String, "An")
-        shot("dong-ban-phim", web)
         tap(web, "Tạo bằng passkey")
-        sleep(6)
-        shot("passkey", web)
-        shot("passkey-home", home)
-        for app in [home, web, XCUIApplication(bundleIdentifier: "com.apple.AuthenticationServicesUI"), XCUIApplication(bundleIdentifier: "com.apple.AuthKitUIService")] {
-            let go = app.buttons["Continue"].firstMatch
-            if go.exists { print("CONTINUE ở", app); go.tap(); break }
-        }
-        sleep(8)
-        shot("sau-passkey", web)
-        shot("sau-passkey-home", home)
-        see(web, "Đã cất", within: 60)
+        confirmPasskey("tao")
+        see(web, "Đã cất", within: 120)
         shot("ma-khoi-phuc", web)
         tap(web, "Đã cất", until: find(web, "Để sau", .button))
         shot("doi-may", web)
-        tap(web, "Bật", until: find(web, "Chào An")) // quét passkey lần nữa, lấy khóa PRF
+        tap(web, "Bật") // quét passkey lần nữa, lấy khóa PRF
+        confirmPasskey("bat")
+        see(web, "Chào An", within: 120)
         shot("man-chinh", web)
+    }
+
+    func test3_Jobs() {
+        web.activate()
         tap(web, "Học và Tìm việc", until: find(web, "Tìm việc", .button))
         shot("ung-dung", web)
         tap(web, "Tìm việc", until: find(web, "Địa chỉ AI"))
         shot("tim-viec", web)
+        // AI, token và CV đều là giả; proxy test trả lời thay AI.
+        fill("Địa chỉ AI", "https://ai.example.test/v1")
+        fill("Token", "sk-test-FAKE-1234")
+        fill("Tên model", "test-model")
+        tap(web, "Thử kết nối")
+        see(web, "Nội dung CV", within: 60)
+        shot("cv-trong", web)
+        fill("Nội dung CV", "Backend-Entwickler bei Nordpay GmbH in Berlin von 2021 bis heute: Zahlungssystem betrieben. TypeScript und SQL.")
+        tap(web, "Lưu CV")
+        see(web, "Lưu và tiếp tục", within: 90)
+        shot("ho-so", web)
+        tap(web, "Lưu và tiếp tục")
+        fill("Câu trả lời của bạn", "Toi giu he thong thanh toan chay on dinh.")
+        tap(web, "Trả lời")
+        sleep(10)
+        shot("tong-quan", web)
     }
 }
