@@ -60,7 +60,7 @@ for _ in $(seq 60); do curl -sf http://localhost:4173/api/health >/dev/null && o
 for path in / /manifest.webmanifest /icons/icon-192.png /icons/apple-touch-icon.png; do curl -sf "http://localhost:4173$path" >/dev/null || true; done
 xcrun simctl openurl "$UDID" http://localhost:4173/ || true
 # Face ID luôn “khớp mặt” khi máy hỏi.
-(while sleep 2; do xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done) >/dev/null 2>&1 & PIDS+=($!)
+(while sleep 4; do xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done) >/dev/null 2>&1 & PIDS+=($!)
 
 TEST=(-project ios/Seelennah.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath "$PWD/test-results/derived")
 xcodebuild build-for-testing -quiet "${TEST[@]}"

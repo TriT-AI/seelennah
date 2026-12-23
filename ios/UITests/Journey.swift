@@ -58,6 +58,11 @@ final class Journey: Phone {
         shot("ban-phim", web)
         name.typeText("An")
         shot("da-go", web)
+        // Bàn phím che nút bên dưới: đóng nó như người dùng, bằng dấu ✓. Không đóng thì cú chạm trúng phím.
+        tap(web, "Done")
+        sleep(2)
+        XCTAssertEqual(name.value as? String, "An")
+        shot("dong-ban-phim", web)
         tap(web, "Tạo bằng passkey")
         sleep(6)
         shot("passkey", web)
@@ -69,11 +74,15 @@ final class Journey: Phone {
         sleep(8)
         shot("sau-passkey", web)
         shot("sau-passkey-home", home)
-        see(web, "Đã cất")
+        see(web, "Đã cất", within: 60)
         shot("ma-khoi-phuc", web)
-        tap(web, "Đã cất")
-        tap(web, "Để sau")
-        see(web, "Chào An")
+        tap(web, "Đã cất", until: find(web, "Để sau", .button))
+        shot("doi-may", web)
+        tap(web, "Bật", until: find(web, "Chào An")) // quét passkey lần nữa, lấy khóa PRF
         shot("man-chinh", web)
+        tap(web, "Học và Tìm việc", until: find(web, "Tìm việc", .button))
+        shot("ung-dung", web)
+        tap(web, "Tìm việc", until: find(web, "Địa chỉ AI"))
+        shot("tim-viec", web)
     }
 }
