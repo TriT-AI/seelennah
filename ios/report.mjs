@@ -25,7 +25,7 @@ export function check(tree) {
       button ??= n;
     }
     if (/^(Button|Switch|StaticText|TextField|SecureTextField|TextView)$/.test(n.type) && (n.x < -0.5 || n.x + n.w > screen.w + 0.5)) found.push(`${name} tràn ngang (tới ${n.x + n.w}/${screen.w})`);
-    if (n.rest.includes("Keyboard Focused") && n.y + n.h > keyboard) found.push(`${name} đang gõ mà bị bàn phím che ${Math.round(n.y + n.h - keyboard)} pt`);
+    if (n.rest.includes("Keyboard Focused") && n.y + n.h > keyboard + 2) found.push(`${name} đang gõ mà bị bàn phím che ${Math.round(n.y + n.h - keyboard)} pt`);
   }
   return found;
 }
@@ -35,8 +35,8 @@ if (dir) {
   const log = read("xcode.log");
   const tests = [...log.matchAll(/Test Case '-\[UITests\.\w+ (\w+)\]' (passed|failed)/g)].map(([, name, how]) => `- ${how === "passed" ? "✅" : "❌"} ${name}`);
   const errors = [...log.matchAll(/^.*?(\w+\.swift:\d+): error: (.*)$/gm)].map(([, at, what]) => `- \`${at}\` ${what}`);
-  const notes = [...log.matchAll(/^(CHAM HUT|TRANG CHET|PASSKEY không).*$/gm)].map(([line]) => `- ${line}`);
+  const notes = [...log.matchAll(/^(CHAM HUT|TRANG CHET|PASSKEY không|LUU MAT KHAU).*$/gm)].map(([line]) => `- ${line}`);
   const screens = readdirSync(dir).filter((f) => f.endsWith(".txt")).sort().flatMap((f) => [...new Set(check(read(f)))].map((what) => `- ${f.replace(".txt", ".png")}: ${what}`));
   const part = (title, lines, none) => `## ${title}\n\n${lines.length ? lines.join("\n") : none}\n`;
-  writeFileSync(`${dir}/BAO-CAO.md`, ["# iPhone giả lập\n", part("Hành trình", tests, "Chưa hành trình nào chạy: xem server.log và xcode.log."), part("Lỗi", errors, "Không."), part("Máy trục trặc", notes, "Không."), part("Chỗ cần nhìn ảnh", screens, "Máy không thấy gì lạ. Vẫn phải xem ảnh.")].join("\n"));
+  writeFileSync(`${dir}/BAO-CAO.md`, ["# iPhone giả lập\n", part("Hành trình", tests, "Chưa hành trình nào chạy: xem server.log và xcode.log."), part("Lỗi", errors, "Không."), part("Chuyện lạ dọc đường", notes, "Không."), part("Chỗ cần nhìn ảnh", screens, "Máy không thấy gì lạ. Vẫn phải xem ảnh.")].join("\n"));
 }

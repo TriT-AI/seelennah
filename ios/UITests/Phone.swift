@@ -6,6 +6,8 @@ class Phone: XCTestCase {
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let web = XCUIApplication(bundleIdentifier: "com.apple.webapp")
     let site = URL(string: "https://localhost:4173/")!
+    /// Từ iOS 27, bàn phím thuộc tiến trình riêng, không còn trong cây giao diện của app.
+    let input = XCUIApplication(bundleIdentifier: "com.apple.InputUI")
     static var step = 0
 
     override func setUp() { continueAfterFailure = false }
@@ -20,7 +22,31 @@ class Phone: XCTestCase {
         let dir = ProcessInfo.processInfo.environment["SHOTS"] ?? "/tmp/shots"
         let base = "\(dir)/\(String(format: "%02d", Phone.step))-\(name)"
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: base + ".png"))
-        if let app { try? app.debugDescription.write(toFile: base + ".txt", atomically: true, encoding: .utf8) }
+        if let app {
+            var tree = app.debugDescription
+            if app == web, let top = keyboardTop() { tree += "\n    Toolbar, 0x0, {{0.0, \(top - 68)}, {402.0, 68.0}}, label: 'Bàn phím iOS 27'\n" }
+            try? tree.write(toFile: base + ".txt", atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Mép trên của bàn phím iOS 27 (kể cả hàng gợi ý chữ); nil nếu bàn phím không mở hoặc iOS cũ hơn.
+    func keyboardTop() -> CGFloat? {
+        guard input.state != .notRunning, input.state != .unknown else { return nil }
+        let keys = input.keyboards.firstMatch, hints = input.otherElements["SystemInputAssistantView"].firstMatch
+        guard keys.exists, keys.frame.height > 100 else { return nil }
+        return hints.exists && hints.frame.height > 0 ? min(hints.frame.minY, keys.frame.minY) : keys.frame.minY
+    }
+
+    /// Bấm ✓ như người dùng: bàn phím che nút bên dưới, không đóng thì cú chạm trúng phím.
+    func hideKeyboard(file: StaticString = #filePath, line: UInt = #line) {
+        let done = web.buttons["Done"].firstMatch
+        if done.exists { done.tap() }
+        else if let top = keyboardTop() {
+            // iOS 27 không đặt tên cho ✓: nó nằm bên phải thanh cao 68 pt ngay trên bàn phím.
+            web.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: web.frame.width - 40, dy: top - 34)).tap()
+        }
+        sleep(2)
+        if done.exists || keyboardTop() != nil { XCTFail("bàn phím không đóng", file: file, line: line) }
     }
 
     /// Phần tử đầu tiên có nhãn bắt đầu bằng `label` (chữ trên nút, tiêu đề, dòng chữ).
@@ -51,7 +77,7 @@ class Phone: XCTestCase {
         XCTFail("Chạm “\(label)” mà màn không đổi", file: file, line: line)
     }
 
-    /// Gõ vào ô có nhãn `label` rồi bấm ✓ đóng bàn phím, như người dùng: bàn phím che nút bên dưới, không đóng thì cú chạm trúng phím.
+    /// Gõ vào ô có nhãn `label` rồi đóng bàn phím.
     func fill(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .textView]
         let match = NSPredicate(format: "label BEGINSWITH %@ AND elementType IN %@", label, types.map { $0.rawValue })
@@ -61,8 +87,7 @@ class Phone: XCTestCase {
         sleep(2)
         field.typeText(text)
         shot("go-\(label.replacingOccurrences(of: " ", with: "-"))", web)
-        tap(web, "Done", file: file, line: line)
-        sleep(2)
+        hideKeyboard(file: file, line: line)
     }
 
     /// Bảng passkey của iOS nằm ngoài app (SpringBoard), nút xanh của nó không phải kiểu Button. Face ID do ios/run.sh “khớp mặt”.

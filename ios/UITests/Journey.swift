@@ -82,6 +82,13 @@ final class Journey: Phone {
         fill("Token", "sk-test-FAKE-1234")
         fill("Tên model", "test-model")
         tap(web, "Thử kết nối")
+        // iOS 27 tưởng token là mật khẩu và mời lưu. Từ chối như người cẩn thận, và ghi vào báo cáo.
+        let later = web.buttons["Not Now"].firstMatch
+        if later.waitForExistence(timeout: 15) {
+            print("LUU MAT KHAU: iOS mời lưu token AI")
+            shot("moi-luu-mat-khau", web)
+            later.tap()
+        }
         see(web, "Nội dung CV", within: 60)
         shot("cv-trong", web)
         fill("Nội dung CV", "Backend-Entwickler bei Nordpay GmbH in Berlin von 2021 bis heute: Zahlungssystem für 2 Mio. Nutzer betrieben. TypeScript und SQL.")

@@ -31,6 +31,13 @@ clean() {
 }
 trap clean EXIT
 
+# Xcode 27 gỡ ổ iOS khi không máy ảo nào chạy: gắn lại trước, không thì máy ảo báo "runtime profile not found".
+for _ in $(seq 30); do
+  xcrun simctl list runtimes available | grep -q "^iOS" && break
+  xcrun simctl runtime scan-and-mount >/dev/null 2>&1 || true
+  sleep 2
+done
+
 # Một máy ảo riêng, xóa trắng mỗi lần: không đụng máy ảo khác, và lượt nào cũng như iPhone mới.
 NAME="Seelennah Test"
 UDID=$(xcrun simctl list devices available -j | node -e '

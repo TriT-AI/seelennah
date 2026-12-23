@@ -29,6 +29,8 @@ Cloud của bạn chạy Linux, không mở được iPhone Simulator. Máy Mac 
 | `NN-HONG.png` | Màn đúng lúc test dừng. File `.txt` cùng tên là cây giao diện. |
 | `CHAM HUT` | Cú chạm rơi vào lúc màn đang vẽ. Lặp lại nhiều lần thì coi là lỗi thật. |
 | `TRANG CHET` | Tiến trình web chết. Máy GitHub rất yếu nên có thể do máy; gặp hai lượt liền thì điều tra app. |
+| `LUU MAT KHAU` | iOS 27 mời lưu token AI như mật khẩu. Chưa sửa trong app thì dòng này luôn có. |
+| `PASSKEY không có bảng` | iOS không hiện bảng Face ID trong 30 giây. Trên máy GitHub thường là do chậm. |
 | Chữ nút không thấy | App đổi chữ: sửa `ios/UITests/Journey.swift` cho khớp. |
 
 ## Thêm hành trình
@@ -47,4 +49,6 @@ Thông báo đẩy, camera quét QR, rung, và tốc độ thật. Phải thử 
 
 ## Trên Mac có Xcode
 
-`npm run iphone` chạy đúng hành trình đó, kết quả ở `test-results/iphone/`.
+`npm run iphone` chạy đúng hành trình đó trong khoảng 5 phút, kết quả ở `test-results/iphone/`. Tắt `npm run dev` trước, vì cùng dùng cổng 4173. Lần đầu cần mở Xcode một lần để đồng ý điều khoản, rồi `xcodebuild -downloadPlatform iOS`.
+
+GitHub chạy iOS 26, Xcode mới trên Mac chạy iOS 27, và hai bản khác nhau thật (bàn phím, lời mời lưu mật khẩu). Sửa hành trình thì thử cả hai nếu được.
