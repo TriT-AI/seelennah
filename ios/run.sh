@@ -13,10 +13,17 @@ done
 
 SHOTS="$PWD/test-results/iphone"
 mkdir -p "$SHOTS"
-rm -f "${SHOTS:?}"/*.png "${SHOTS:?}"/*.txt "${SHOTS:?}"/*.log
+rm -f "${SHOTS:?}"/*.png "${SHOTS:?}"/*.txt "${SHOTS:?}"/*.log "${SHOTS:?}"/*.ips
+STARTED="$SHOTS/started"; touch "$STARTED"
 PIDS=()
 # Chỉ dọn tiến trình do script này mở. Mỗi cái là một nhóm riêng (set -m) nên tắt được cả con của nó.
 clean() {
+  # Bằng chứng khi trang web chết giữa chừng: báo cáo crash của WebKit và log nói vì sao tiến trình bị tắt. Chỉ lấy của lượt này.
+  find "$HOME/Library/Logs/DiagnosticReports" -name "com.apple.WebKit*" -newer "$STARTED" -exec cp {} "$SHOTS/" \; 2>/dev/null
+  if [ -n "${UDID:-}" ]; then
+    xcrun simctl spawn "$UDID" log show --last 6m --style compact --predicate '(process == "Web" OR process BEGINSWITH "com.apple.WebKit") AND (eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "unresponsive" OR eventMessage CONTAINS[c] "memory limit" OR eventMessage CONTAINS[c] "didClose")' 2>/dev/null | tail -300 >"$SHOTS/webkit.log"
+  fi
+  { vm_stat; sysctl hw.memsize vm.swapusage; uptime; } >"$SHOTS/may.log" 2>/dev/null
   for pid in "${PIDS[@]:-}"; do [ -n "$pid" ] && kill -- "-$pid" 2>/dev/null; done
   return 0
 }

@@ -42,6 +42,15 @@ final class Journey: Phone {
         sleep(5)
         shot("mo-tu-icon", home)
         shot("mo-tu-icon-web", web)
+        // Tiến trình web có thể chết ngay sau khi tải: ghi lại rồi mở lại app, để vẫn thấy được các bước sau.
+        for _ in 0..<2 where !find(web, "Bắt đầu", .button).waitForExistence(timeout: 40) {
+            print("TRANG CHET, mở lại")
+            shot("trang-chet", web)
+            web.terminate()
+            sleep(2)
+            for _ in 0..<4 where !icon.isHittable { home.swipeLeft(); sleep(1) }
+            icon.tap()
+        }
         let name = web.textFields.firstMatch
         tap(web, "Bắt đầu", until: name)
         name.tap()
