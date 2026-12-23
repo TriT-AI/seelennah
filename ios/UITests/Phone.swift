@@ -5,7 +5,7 @@ class Phone: XCTestCase {
     let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let web = XCUIApplication(bundleIdentifier: "com.apple.webapp")
-    let site = URL(string: "http://localhost:4173/")!
+    let site = URL(string: "https://localhost:4173/")!
     static var step = 0
 
     override func setUp() { continueAfterFailure = false }

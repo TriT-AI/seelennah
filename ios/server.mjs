@@ -3,8 +3,8 @@
 // Vì sao là proxy: app và Worker chạy đúng bản sẽ phát hành, không có cửa sau hay cờ test nào trong code thật.
 // Chỉ nghe ở máy này (127.0.0.1). Mọi dữ liệu ở đây là giả.
 import { readFileSync } from "node:fs";
-import { createServer, request } from "node:http";
-import { connect } from "node:net";
+import { createServer, request } from "node:https";
+import { connect } from "node:tls";
 
 const PORT = 4173, UP = Number(process.env.E2E_PORT ?? 4174);
 const KINDS = ["problem", "evidence", "person", "close"];
@@ -52,17 +52,19 @@ async function fakeAi(req, res) {
 }
 
 const PASSKEY = readFileSync(new URL("./passkey.js", import.meta.url));
-const server = createServer((req, res) => {
+const cert = (name) => readFileSync(new URL(`../test-results/cert/${name}`, import.meta.url)); // ios/cert.sh
+const TLS = { ca: cert("ca.pem"), servername: "localhost" };
+const server = createServer({ key: cert("site.key"), cert: cert("site.pem") }, (req, res) => {
   if (req.method === "POST" && req.url === "/api/ai") return void fakeAi(req, res).catch(() => res.destroy());
   if (req.url === "/__test/passkey.js") return void res.writeHead(200, { "Content-Type": "text/javascript", "Cache-Control": "no-store" }).end(PASSKEY);
   if (req.url.startsWith("/__test/log?")) {
-    console.log("[trang]", new URL(req.url, "http://localhost").searchParams.get("m"));
+    console.log("[trang]", new URL(req.url, "https://localhost").searchParams.get("m"));
     return void res.writeHead(204).end();
   }
   const page = req.headers["sec-fetch-dest"] === "document" || (req.headers.accept ?? "").includes("text/html") || req.url === "/";
   const headers = { ...req.headers };
   if (page) for (const name of ["accept-encoding", "if-none-match", "if-modified-since"]) delete headers[name]; // cần HTML nguyên bản để chèn
-  const up = request({ host: "127.0.0.1", port: UP, method: req.method, path: req.url, headers }, async (from) => {
+  const up = request({ ...TLS, host: "127.0.0.1", port: UP, method: req.method, path: req.url, headers }, async (from) => {
     if (!page || !(from.headers["content-type"] ?? "").includes("text/html")) {
       res.writeHead(from.statusCode, from.headers);
       return void from.pipe(res);
@@ -78,7 +80,7 @@ const server = createServer((req, res) => {
 });
 // WebSocket của phòng chat: chuyển nguyên từng byte.
 server.on("upgrade", (req, socket, head) => {
-  const up = connect(UP, "127.0.0.1", () => {
+  const up = connect({ ...TLS, host: "127.0.0.1", port: UP }, () => {
     const lines = req.rawHeaders.reduce((all, part, i) => all + (i % 2 ? `${part}\r\n` : `${part}: `), "");
     up.write(`${req.method} ${req.url} HTTP/1.1\r\n${lines}\r\n`);
     up.write(head);
@@ -87,4 +89,4 @@ server.on("upgrade", (req, socket, head) => {
   up.on("error", () => socket.destroy());
   socket.on("error", () => up.destroy());
 });
-server.listen(PORT, "127.0.0.1", () => console.log(`http://localhost:${PORT}`));
+server.listen(PORT, "127.0.0.1", () => console.log(`https://localhost:${PORT}`));
