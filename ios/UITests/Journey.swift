@@ -22,7 +22,10 @@ final class Journey: Phone {
         if !find(safari, "Add to Home Screen").isHittable { safari.swipeUp(); sleep(1) }
         shot("chia-se-2", safari)
         tap(safari, "Add to Home Screen", .any)
-        sleep(3)
+        // Đợi trang này tải xong tên và icon: bấm Add sớm thì icon chỉ là một chữ “S”.
+        let title = safari.textFields.matching(NSPredicate(format: "value == %@", "Seelennah")).firstMatch
+        XCTAssert(title.waitForExistence(timeout: 60), "trang thêm vào màn hình chính không tải xong")
+        sleep(10)
         shot("them", safari)
         safari.buttons["Add"].firstMatch.tap()
         sleep(4)
@@ -32,8 +35,11 @@ final class Journey: Phone {
     func test2_SignUp() {
         XCUIDevice.shared.press(.home)
         sleep(2)
-        home.icons["Seelennah"].firstMatch.tap()
-        sleep(8)
+        let icon = home.icons["Seelennah"].firstMatch
+        for _ in 0..<4 where !icon.isHittable { home.swipeLeft(); sleep(1) } // nút Home đưa về trang 1, icon mới nằm trang sau
+        icon.tap()
+        if !web.wait(for: .runningForeground, timeout: 60) { print("WEBAPP state", web.state.rawValue, "safari", safari.state.rawValue) }
+        sleep(5)
         shot("mo-tu-icon", home)
         shot("mo-tu-icon-web", web)
         tap(web, "Bắt đầu")
@@ -57,5 +63,9 @@ final class Journey: Phone {
         shot("sau-passkey-home", home)
         see(web, "Đã cất")
         shot("ma-khoi-phuc", web)
+        tap(web, "Đã cất")
+        tap(web, "Để sau")
+        see(web, "Chào An")
+        shot("man-chinh", web)
     }
 }

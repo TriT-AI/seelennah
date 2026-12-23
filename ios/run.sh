@@ -49,6 +49,8 @@ E2E_PORT=4174 node ios/server.mjs >"$SHOTS/proxy.log" 2>&1 & PIDS+=($!)
 ok=""
 for _ in $(seq 60); do curl -sf http://localhost:4173/api/health >/dev/null && ok=1 && break; sleep 2; done
 [ -n "$ok" ] || { echo "Server không lên:"; tail -30 "$SHOTS"/*.log; exit 1; }
+# Làm nóng server: lần đầu trả một file có thể mất cả chục giây.
+for path in / /manifest.webmanifest /icons/icon-192.png /icons/apple-touch-icon.png; do curl -sf "http://localhost:4173$path" >/dev/null || true; done
 xcrun simctl openurl "$UDID" http://localhost:4173/ || true
 # Face ID luôn “khớp mặt” khi máy hỏi.
 (while sleep 2; do xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done) >/dev/null 2>&1 & PIDS+=($!)
