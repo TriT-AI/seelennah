@@ -1,0 +1,41 @@
+import XCTest
+
+/// Tay lái của một chiếc iPhone giả lập: chạm, gõ, đợi, và sau mỗi bước chụp ảnh kèm cây giao diện vào thư mục `SHOTS`.
+class Phone: XCTestCase {
+    let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let web = XCUIApplication(bundleIdentifier: "com.apple.webapp")
+    let site = URL(string: "http://localhost:4173/")!
+    static var step = 0
+
+    override func setUp() { continueAfterFailure = false }
+
+    override func record(_ issue: XCTIssue) {
+        shot("HONG", web.state == .runningForeground ? web : home)
+        super.record(issue)
+    }
+
+    func shot(_ name: String, _ app: XCUIApplication? = nil) {
+        Phone.step += 1
+        let dir = ProcessInfo.processInfo.environment["SHOTS"] ?? "/tmp/shots"
+        let base = "\(dir)/\(String(format: "%02d", Phone.step))-\(name)"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: base + ".png"))
+        if let app { try? app.debugDescription.write(toFile: base + ".txt", atomically: true, encoding: .utf8) }
+    }
+
+    /// Phần tử đầu tiên có nhãn bắt đầu bằng `label` (chữ trên nút, tiêu đề, dòng chữ).
+    func find(_ app: XCUIApplication, _ label: String, _ type: XCUIElement.ElementType = .any) -> XCUIElement {
+        app.descendants(matching: type).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+    }
+
+    @discardableResult
+    func see(_ app: XCUIApplication, _ label: String, _ type: XCUIElement.ElementType = .any, within seconds: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let hit = find(app, label, type)
+        if !hit.waitForExistence(timeout: seconds) { XCTFail("Không thấy “\(label)”", file: file, line: line) }
+        return hit
+    }
+
+    func tap(_ app: XCUIApplication, _ label: String, _ type: XCUIElement.ElementType = .button, within seconds: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) {
+        see(app, label, type, within: seconds, file: file, line: line).tap()
+    }
+}

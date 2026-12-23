@@ -1,0 +1,61 @@
+import XCTest
+
+final class Journey: Phone {
+    func test1_Install() {
+        // Lần đầu trên máy ảo chậm, Safari có thể mở quá giờ: đã được mở sẵn từ ngoài, ở đây chỉ đưa lên trước.
+        safari.activate()
+        XCUIDevice.shared.system.open(site)
+        see(safari, "Cài Seelennah", within: 90)
+        shot("cai-dat", safari)
+        let tip = safari.buttons["Close"].firstMatch
+        if tip.exists { tip.tap() }
+        shot("cai-dat-2", safari)
+        let more = safari.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@", ["More", "Page Menu", "More Menu"], ["MoreMenuButton", "MoreButton", "PageFormatMenuButton"])).firstMatch
+        XCTAssert(more.waitForExistence(timeout: 10), "không thấy nút ⋯")
+        more.tap()
+        sleep(2)
+        shot("menu", safari)
+        tap(safari, "Share", .any)
+        sleep(4)
+        shot("chia-se", safari)
+        if !find(safari, "Add to Home Screen").exists, find(safari, "View More").exists { find(safari, "View More").tap(); sleep(1) }
+        if !find(safari, "Add to Home Screen").isHittable { safari.swipeUp(); sleep(1) }
+        shot("chia-se-2", safari)
+        tap(safari, "Add to Home Screen", .any)
+        sleep(3)
+        shot("them", safari)
+        safari.buttons["Add"].firstMatch.tap()
+        sleep(4)
+        shot("man-hinh-chinh", home)
+    }
+
+    func test2_SignUp() {
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        home.icons["Seelennah"].firstMatch.tap()
+        sleep(8)
+        shot("mo-tu-icon", home)
+        shot("mo-tu-icon-web", web)
+        tap(web, "Bắt đầu")
+        let name = web.textFields.firstMatch
+        XCTAssert(name.waitForExistence(timeout: 15))
+        name.tap()
+        sleep(2)
+        shot("ban-phim", web)
+        name.typeText("An")
+        shot("da-go", web)
+        tap(web, "Tạo bằng passkey")
+        sleep(6)
+        shot("passkey", web)
+        shot("passkey-home", home)
+        for app in [home, web, XCUIApplication(bundleIdentifier: "com.apple.AuthenticationServicesUI"), XCUIApplication(bundleIdentifier: "com.apple.AuthKitUIService")] {
+            let go = app.buttons["Continue"].firstMatch
+            if go.exists { print("CONTINUE ở", app); go.tap(); break }
+        }
+        sleep(8)
+        shot("sau-passkey", web)
+        shot("sau-passkey-home", home)
+        see(web, "Đã cất")
+        shot("ma-khoi-phuc", web)
+    }
+}
