@@ -22,6 +22,7 @@ clean() {
   find "$HOME/Library/Logs/DiagnosticReports" -name "com.apple.WebKit*" -newer "$STARTED" -exec cp {} "$SHOTS/" \; 2>/dev/null
   if [ -n "${UDID:-}" ]; then
     xcrun simctl spawn "$UDID" log show --last 6m --style compact --predicate '(process == "Web" OR process BEGINSWITH "com.apple.WebKit") AND (eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "unresponsive" OR eventMessage CONTAINS[c] "memory limit" OR eventMessage CONTAINS[c] "didClose")' 2>/dev/null | tail -300 >"$SHOTS/webkit.log"
+    xcrun simctl spawn "$UDID" log show --last 10m --info --style compact --predicate 'process CONTAINS "AuthenticationServices" OR subsystem CONTAINS "AuthenticationServices" OR (subsystem == "com.apple.WebKit" AND category == "WebAuthn")' 2>/dev/null | tail -400 >"$SHOTS/passkey.log"
   fi
   { vm_stat; sysctl hw.memsize vm.swapusage; uptime; } >"$SHOTS/may.log" 2>/dev/null
   for pid in "${PIDS[@]:-}"; do [ -n "$pid" ] && kill -- "-$pid" 2>/dev/null; done

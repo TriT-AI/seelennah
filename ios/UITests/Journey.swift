@@ -62,7 +62,11 @@ final class Journey: Phone {
         tap(web, "Đã cất", until: find(web, "Để sau", .button))
         shot("doi-may", web)
         tap(web, "Bật") // quét passkey lần nữa, lấy khóa PRF
-        confirmPasskey("bat")
+        // iOS đôi khi từ chối ngay mà không hiện bảng; app mời thử lại, nên bấm lại một lần như người dùng. Báo cáo có ghi.
+        if !confirmPasskey("bat") {
+            tap(web, "Bật")
+            confirmPasskey("bat-lai")
+        }
         see(web, "Chào An", within: 120)
         shot("man-chinh", web)
     }

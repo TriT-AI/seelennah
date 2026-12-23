@@ -66,13 +66,15 @@ class Phone: XCTestCase {
     }
 
     /// Bảng passkey của iOS nằm ngoài app (SpringBoard), nút xanh của nó không phải kiểu Button. Face ID do ios/run.sh “khớp mặt”.
-    func confirmPasskey(_ name: String) {
+    /// Trả về false nếu iOS không hiện bảng.
+    @discardableResult
+    func confirmPasskey(_ name: String) -> Bool {
         let go = home.descendants(matching: .any).matching(identifier: "ASAuthorizationControllerContinueButton").firstMatch
-        guard go.waitForExistence(timeout: 30) else { print("PASSKEY không có bảng:", name); return }
+        guard go.waitForExistence(timeout: 30) else { print("PASSKEY không có bảng:", name); shot("khong-co-bang", web); return false }
         shot("passkey-\(name)", home)
         go.tap()
         sleep(5)
         shot("passkey-\(name)-sau", home)
-        print("PASSKEY", name, "bảng còn mở:", go.exists)
+        return true
     }
 }
