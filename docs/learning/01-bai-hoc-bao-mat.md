@@ -216,6 +216,15 @@ Mỗi bài: chặn ai, chặn thế nào, hỏng khi nào, và một cách **t�
 - **Cách tìm ra:** mô phỏng "ngày nào cũng học lúc 8 giờ sáng" thì luôn xanh. Phải cho giờ học, câu sai và chỗ bỏ dở chạy ngẫu nhiên mới thấy. Và phải dò đúng bản đang chạy trên điện thoại (`origin/main`), không phải nhánh cũ trên máy.
 - **Thử phá:** đổi `DAY_START` thành 0 rồi chạy `npx vitest run test/unit/study`. Chuỗi trong test "đêm nào cũng học" ra bao nhiêu?
 
+## 29. Phép kiểm tra biết trước đáp án thì không kiểm tra gì
+
+- **Chuyện gì:** script thu giọng cho máy nghe lại từng từ để bắt lỗi, mà nhiều từ đọc kiểu Anh vẫn lọt.
+- **Vì sao:** script báo trước cho máy nghe là "tiếng Đức". Nghe "Bed", nó tự sửa thành *Bett* rồi chấm đúng. Bỏ gợi ý thì lỗi hiện ra ngay.
+- **Trong security cũng vậy:** test tấn công mà gọi thẳng hàm đã lọc sẵn đầu vào thì luôn xanh. Người kiểm phải đứng ở chỗ của kẻ tấn công, không phải chỗ của người viết code. Vì thế test phải **đỏ** trước đã.
+- **Tham số bị bỏ qua trong im lặng:** script xin đọc chậm 0,9, model nhận mà không làm và không báo lỗi. Cờ bảo mật cũng hay hỏng kiểu này, nên phải đo kết quả chứ đừng tin là đã bật.
+- **Hai lớp chặn tiền:** script tự dừng ở `--max-usd`, còn khóa có ngân sách trên Vercel. Lớp đầu ngăn code chạy quá tay, lớp sau ngăn kẻ trộm khóa. Kẻ trộm không chạy script của bạn.
+- **Thử phá:** trong `matches` (`scripts/make-audio.py`), so cả hai vế với `hard_ends=True`. *Bett* và "Bed" có còn bị phân biệt không? Vì sao chỉ được nới một chiều?
+
 ## Vibe coding cho chuẩn
 
 1. **Nói rõ muốn gì trước khi code.** Dự án này bắt đầu bằng phỏng vấn và bản thiết kế.
