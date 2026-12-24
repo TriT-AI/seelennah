@@ -31,6 +31,7 @@ class Phone: XCTestCase {
 
     /// Mép trên của bàn phím iOS 27 (kể cả hàng gợi ý chữ); nil nếu bàn phím không mở hoặc iOS cũ hơn.
     func keyboardTop() -> CGFloat? {
+        guard #available(iOS 27, *) else { return nil } // iOS 26 có tiến trình này nhưng hỏi nó thì treo tới hết giờ
         guard input.state != .notRunning, input.state != .unknown else { return nil }
         let keys = input.keyboards.firstMatch, hints = input.otherElements["SystemInputAssistantView"].firstMatch
         guard keys.exists, keys.frame.height > 100 else { return nil }
