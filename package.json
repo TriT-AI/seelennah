@@ -10,6 +10,7 @@
     "typecheck": "wrangler types --strict-vars=false && tsc && tsc -p tsconfig.worker.json",
     "test": "vitest run",
     "e2e": "playwright test",
+    "iphone": "ios/run.sh",
     "db:local": "wrangler d1 migrations apply DB --local",
     "preview:test": "rm -rf .wrangler/e2e && wrangler d1 migrations apply DB --local --persist-to .wrangler/e2e && wrangler dev --var JOBS_SOURCES:none --var JOBS_AUTO_MAX:5 --var JOBS_KEK:c2VlbGVubmFoLWUyZS1naWEta2hvbmctYmktbWF0ISE --port ${E2E_PORT:-4173} --persist-to .wrangler/e2e",
     "release": "wrangler d1 migrations apply DB --remote && wrangler deploy",
