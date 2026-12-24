@@ -32,6 +32,18 @@ test.describe("hồ sơ Tìm việc", () => {
     await openJobs(an);
     await expect(an.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
     await layout(an, testInfo, "ai", "light");
+    // Chuyển ô khi bàn phím đã mở, rồi bàn phím cao thêm: ô đang gõ luôn cách mép bàn phím một khoảng, không chỉ lúc bàn phím vừa hiện.
+    const size = an.viewportSize()!;
+    const gap = (label: string) => an.getByLabel(label).evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom);
+    await an.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // app đo xong bề ngang mới, thì màn thấp đi mới là bàn phím
+    await an.getByLabel("Địa chỉ AI").focus();
+    await an.setViewportSize({ ...size, height: 420 });
+    await expect(an.locator("html")).toHaveClass(/keyboard/);
+    await an.getByLabel("Tên model").evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+    await expect.poll(() => gap("Tên model")).toBeGreaterThanOrEqual(12);
+    await an.setViewportSize({ ...size, height: 340 });
+    await expect.poll(() => gap("Tên model")).toBeGreaterThanOrEqual(12);
+    await an.setViewportSize(size);
     await connectAi(an);
     // Lần gọi thử đi qua server chuyển tiếp với đúng địa chỉ, token và model đã nhập.
     const body = JSON.parse(fake.calls[0]!.raw) as { url: string; token: string; model: string };

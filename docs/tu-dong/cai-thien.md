@@ -46,7 +46,7 @@ Việc giao diện phải có con số trước và sau, giống việc hiệu n
 - **Chạy e2e trên cloud:** mỗi lần chạy là một máy mới, trình duyệt lần trước đã cài không còn. Luôn chạy `npx playwright install chromium` trước (khoảng 20 giây). Không cài được thì dùng Chromium có sẵn bằng `executablePath` (tìm bằng `find /opt/pw-browsers -name chrome -type f`), và ghi rõ đã dùng bản nào.
 - **Khoảng trống lớn mà không phải cuộn vẫn là vấn đề.** Đừng đánh `[-]` một mục UI chỉ vì màn đã vừa. So số đo với ngưỡng ghi trong mục backlog.
 - **Đạt con số mà không đạt ý thì chưa xong.** Kéo giãn khung rỗng, đệm thêm padding hay đổi cách đo để lọt ngưỡng đều là gian lận chỉ số. Nếu chỉ đạt ngưỡng được bằng cách đó, đừng đẩy code: báo lại bằng số đo và hỏi chủ dự án, như PR #42 đã làm.
-- **Xem trên iPhone giả lập trước khi giao.** PR đổi giao diện thì gắn nhãn `iphone`, tải ảnh về và tự xem, theo [iphone.md](iphone.md).
+- **iPhone giả lập chỉ có trên máy Mac của chủ dự án.** PR đổi giao diện thì ghi rõ màn nào cần xem ở đó, theo [iphone.md](iphone.md).
 
 ## Chỗ được sáng tạo
 
