@@ -176,7 +176,7 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
 
 **Nguồn.**
 
-- **Arbeitnow** (`www.arbeitnow.com/api/job-board-api`): API công khai, có tài liệu, không cần key. Không có tìm phía server (chỉ có `?page=`, mỗi trang 300 tin, 2 đến 4 MB), nên server tải cả 3 trang đầu rồi tự lọc. Mỗi trang chỉ khoảng 100 tin ở Đức (link `www.arbeitnow.com`); tin của tên miền nước khác (`.co.uk`, `.fr`, `.ch`, `.nl`) bị bỏ vì không thuộc host được phép. Vì vậy Arbeitnow **không bao giờ thấy truy vấn**. Điều khoản của họ bắt buộc có link về Arbeitnow.com và chỉ cho dùng phi thương mại; app ghi nguồn và link trên từng tin.
+- **Arbeitnow** (`www.arbeitnow.com/api/job-board-api`): API công khai, có tài liệu, không cần key. Không có tìm phía server (chỉ có `?page=`, mỗi trang 300 tin, 2 đến 4 MB), nên server tải cả 3 trang đầu rồi tự lọc. Nước của tin suy ra từ host của link: mỗi trang có khoảng 100 tin ở Đức (`www.arbeitnow.com`), 50 ở Pháp (`www.arbeitnow.fr`), 50 ở Hà Lan (`www.arbeitnow.nl`). Chỉ ba host này được phép; tin Anh (`.co.uk`) và Thụy Sĩ (`.ch`) bị bỏ vì ngoài EU. Vì vậy Arbeitnow **không bao giờ thấy truy vấn**. Điều khoản của họ bắt buộc có link về Arbeitnow.com và chỉ cho dùng phi thương mại; app ghi nguồn và link trên từng tin.
 - **Adzuna** (nguồn phụ, **tắt mặc định**): chỉ bật khi chủ dự án tự đăng ký key và đồng ý điều khoản. Adzuna có tìm phía server, nên **thấy chức danh và nơi** (từ IP của server, không biết ai hỏi).
   - Khóa đệm là 32 hex đầu của **HMAC-SHA256** (khóa HMAC là `app_key`, secret của Worker) trên `chức danh đã chuẩn hóa \n nơi đã chuẩn hóa`. Chuỗi gửi tới Adzuna (`what`, `where`) là **đúng chuỗi đã chuẩn hóa đó**, không phải chuỗi người dùng gõ, nên nội dung đệm là hàm thuần của khóa: không ai đầu độc được khóa của người khác bằng chữ giả dạng (dấu ghép, chữ toàn chiều rộng...). `load` tự tính lại khóa từ truy vấn và từ chối nếu lệch.
   - Không có truy vấn (cron của PR 4 chỉ có khóa) thì Adzuna bị **bỏ qua lần đó**, không tính là lỗi (không lùi 5 phút, không ghi đệm). Truy vấn mà URL mã hóa vượt 1000 ký tự cũng bị bỏ qua như vậy.
@@ -186,7 +186,7 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
 
 **Truy vấn** gồm đúng ba trường: `title` (1 đến 60 ký tự), `region` (0 đến 60 ký tự), `remoteOnly` (đúng/sai). **Không** gồm kỹ năng, lương, ngôn ngữ, phép làm việc, cấp bậc, loại hợp đồng hay bất cứ phần nào khác của hồ sơ. Khóa lạ trong thân thì từ chối.
 
-**Cách khớp.** Mọi nguồn chỉ có tin ở Đức, nên nơi là tên cả nước ("German", "Germany", "Deutschland", "Đức", "bundesweit") nghĩa là không lọc nơi, và Adzuna không nhận `where`; "Berlin, Germany" lọc theo "Berlin". Chức danh: mọi từ phải có trong tiêu đề hay nhãn; từ 2 chữ ("AI", "IT") phải khớp nguyên từ, từ dài hơn khớp cả trong từ ghép; "KI" là "AI", "engineering" là "engineer".
+**Cách khớp.** `region` rỗng hay là tên nước Đức ("German", "Germany", "Đức", "bundesweit") nghĩa là mọi tin ở Đức; `EU` (hay "Europe", "Châu Âu") là mọi tin, hiện chỉ gồm Đức, Pháp, Hà Lan; tên nước Pháp hay Hà Lan là tin của nước đó. Còn lại thì so với địa điểm của tin; "Berlin, Germany" lọc theo "Berlin" ở Đức. Tin từ xa bỏ qua thành phố nhưng vẫn phải đúng nước. Adzuna chỉ có tin Đức, và chỉ nhận `where` khi có thành phố. Chức danh: mọi từ phải có trong tiêu đề hay nhãn; từ 2 chữ ("AI", "IT") phải khớp nguyên từ, từ dài hơn khớp cả trong từ ghép; "KI" là "AI", "engineering" là "engineer".
 
 **Ai thấy truy vấn.**
 

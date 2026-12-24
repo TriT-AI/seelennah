@@ -25,10 +25,20 @@ export type JobAd = {
 export const AD_LIMITS = { title: 150, company: 100, location: 100, tag: 40, tags: 5, text: 1000, url: 500, raw: 100_000 };
 
 export const AD_HOSTS: Record<SourceName, readonly string[]> = {
-  arbeitnow: ["www.arbeitnow.com"],
+  // Ba trang trong EU của cùng một chủ. Liệt kê từng host, không theo mẫu "arbeitnow.*": tên miền đuôi khác ai cũng mua được.
+  // `.co.uk` và `.ch` có trong API nhưng ngoài EU, nên tin của chúng bị bỏ.
+  arbeitnow: ["www.arbeitnow.com", "www.arbeitnow.fr", "www.arbeitnow.nl"],
   // TODO(owner): verify against a live response when a key exists (host of `redirect_url`).
   adzuna: ["www.adzuna.de", "adzuna.de"],
 };
+
+export type Country = "de" | "fr" | "nl";
+
+/** Nước của tin, theo host của link (chữ địa điểm thường chỉ có thành phố, hay để trống). Link lạ thì coi là Đức: `parseJobAd` đã loại nó rồi. */
+export function countryOf(ad: Pick<JobAd, "url">): Country {
+  const host = URL.canParse(ad.url) ? new URL(ad.url).hostname : "";
+  return host === "www.arbeitnow.fr" ? "fr" : host === "www.arbeitnow.nl" ? "nl" : "de";
+}
 
 // ---------- Làm sạch chữ ----------
 

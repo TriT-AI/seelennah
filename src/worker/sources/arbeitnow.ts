@@ -8,8 +8,8 @@ import type { Loaded, Source } from "./index";
 // Điều khoản mục 11 bắt buộc có link về Arbeitnow.com: giao diện lo phần đó.
 
 /**
- * Số trang Arbeitnow mỗi lần đệm. Một trang có 300 tin nhưng chỉ khoảng 100 tin ở Đức (phần còn lại bị `AD_HOSTS` loại), chưa tới một ngày
- * đăng. 3 trang là trần của `isAllowedSourceUrl`; mỗi trang thêm là thêm 2 đến 4 MB, một subrequest và khoảng 8 câu D1 (trần 50 mỗi lượt).
+ * Số trang Arbeitnow mỗi lần đệm. Một trang có 300 tin: khoảng 100 ở Đức, 50 ở Pháp, 50 ở Hà Lan (phần còn lại bị `AD_HOSTS` loại),
+ * chưa tới một ngày đăng. 3 trang là trần của `isAllowedSourceUrl`; mỗi trang thêm là thêm 2 đến 4 MB, một subrequest và khoảng 8 câu D1 (trần 50 mỗi lượt).
  */
 export const ARBEITNOW_PAGES = 3;
 

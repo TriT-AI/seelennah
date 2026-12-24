@@ -22,6 +22,12 @@ Lúc điều tra cũng dính bẫy này: phép đo đầu tiên bỏ qua bước
 - Tải 3 trang thay vì 1 thì mỗi lần hết đệm gọi nguồn 3 lần. Đe dọa: một người bấm liên tục để biến server thành máy dội Arbeitnow. Test kiểm từng địa chỉ: 20 truy vấn khác nhau, hay 5 người cùng lúc, vẫn **mỗi trang đúng một lần**.
 - Trang 3 nặng 3,8 MB, sát trần cũ 4 MB. Trần lên 6 MB nhưng vẫn phải có: không có trần thì nguồn bị chiếm quyền làm cạn bộ nhớ của Durable Object.
 
+## Thêm "Cả EU": mở danh sách host thế nào cho đúng
+
+Tin ở Pháp và Hà Lan có link về `www.arbeitnow.fr` và `www.arbeitnow.nl`, trước đây bị loại. Mối đe dọa: kẻ xấu mua một tên miền trông giống (`arbeitnow.eu`, `www.arbeitnow.fr.evil.test`) rồi lừa người dùng bấm vào trang giả. Vì vậy thêm **đúng hai host**, không viết mẫu kiểu `arbeitnow.*`: đuôi tên miền nào cũng mua được.
+
+Nước của tin suy từ host đã kiểm, không từ chữ địa điểm do người đăng tự gõ.
+
 ## Còn hở
 
 - Nguồn chỉ cho biết vài ngày tin gần nhất. "0 tin" với chức danh hiếm ("LLM Engineer") vẫn có thể là thật.

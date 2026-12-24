@@ -2,7 +2,7 @@
 // Truy vấn chỉ gồm chức danh, nơi và cờ "từ xa". Cố tình KHÔNG có kỹ năng, lương, ngôn ngữ... để những thứ đó
 // không bao giờ rời máy chỉ vì một lượt tìm (xem docs/protocol.md, "Tìm tin").
 
-import type { JobAd, SourceName } from "./ads";
+import { countryOf, type Country, type JobAd, type SourceName } from "./ads";
 import type { LeanProfile } from "./profile";
 
 export type SearchQuery = { title: string; region: string; remoteOnly: boolean };
@@ -48,7 +48,7 @@ export const parseSearchQuery = (value: unknown): SearchQuery | null => {
 // Chỉ ba thứ này của hồ sơ gọn được dùng để dựng truy vấn.
 export const queryChoices = (profile: LeanProfile): { titles: string[]; regions: string[]; remoteOnly: boolean } => ({
   titles: [...profile.titles],
-  regions: [...profile.regions],
+  regions: [...new Set(profile.regions.map(canonicalRegion))],
   remoteOnly: profile.remote === "yes",
 });
 
@@ -56,14 +56,14 @@ export const queryChoices = (profile: LeanProfile): { titles: string[]; regions:
 export const MAX_PAIRS = 10;
 
 /**
- * Các cặp truy vấn mà Tự động sẽ chạy từ hồ sơ gọn, tối đa MAX_PAIRS. Hồ sơ từ xa: nơi không dùng, nên mỗi chức danh một lần.
+ * Các cặp truy vấn mà Tự động sẽ chạy từ hồ sơ gọn, tối đa MAX_PAIRS. Hồ sơ từ xa: thành phố không dùng, nên mỗi chức danh một lần, ở Đức hay cả EU.
  * Rỗng khi hồ sơ không có chức danh nào: không có gì để tìm. `PUT /api/jobs/auto` từ chối hồ sơ như vậy (hàng `on` mà không bao giờ có
  * việc để làm sẽ không bao giờ lỗi, nên không bao giờ bị cron xóa và giữ chỗ vĩnh viễn), và `autoRun` tạm dừng hàng cũ như vậy.
  */
 export function queryPairs(profile: LeanProfile): SearchQuery[] {
   const { titles, regions, remoteOnly } = queryChoices(profile);
   const out: SearchQuery[] = [];
-  const places = remoteOnly || regions.length === 0 ? [""] : regions;
+  const places = remoteOnly ? [regions.includes(EU) ? EU : ""] : regions.length === 0 ? [""] : regions;
   for (const title of titles) {
     for (const region of places) {
       if (out.length < MAX_PAIRS) out.push({ title, region, remoteOnly });
@@ -110,32 +110,63 @@ const tokens = (text: string): string[] =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => length(word) >= 2);
 
-// Tên cả nước Đức, viết trên chữ đã `normalise` ("Germany" đã thành "deutschland", "Đức" thành "duc"). Mọi nguồn chỉ có tin ở Đức
-// (`AD_HOSTS`, Adzuna `/de/`), mà phần lớn tin chỉ ghi thành phố: so chữ "Germany" với "Berlin" thì loại gần hết tin đúng.
-const COUNTRY = /(?<![\p{L}\p{N}])(?:nuoc duc|duc|deutschland|german|bundesweit)(?![\p{L}\p{N}])/gu;
+// Tên nước, viết trên chữ đã `normalise` ("Germany" đã thành "deutschland", "Đức" thành "duc"). Phần lớn tin chỉ ghi thành phố, nên so chữ
+// "Germany" với "Berlin" thì loại gần hết tin đúng: tên nước phải so với nước của tin (`countryOf`).
+const word = (names: string) => new RegExp(`${NOT_WORD}(?:${names})${NOT_WORD_AFTER}`, "gu");
+const COUNTRIES: ReadonlyArray<readonly [Country, RegExp]> = [
+  ["de", word("nuoc duc|duc|deutschland|german|bundesweit")],
+  ["fr", word("nuoc phap|phap|france|frankreich")],
+  ["nl", word("ha lan|the netherlands|netherlands|nederland|niederlande|holland")],
+];
+const EUROPE = /^(?:(?:toan bo|toan|ca) )?(?:eu|europe|europa|european union|europaische union|chau au|lien minh chau au)$/u;
 
-/** Nơi cần lọc, đã chuẩn hóa và bỏ tên nước. Rỗng nghĩa là cả nước. Không có tên nước thì y như `normalise`. */
-export const placeOf = (region: string): string => {
+/** Giá trị `region` nghĩa là mọi nước trong EU mà nguồn có. */
+export const EU = "EU";
+const isEurope = (region: string): boolean => EUROPE.test(tokens(region).join(" "));
+
+/** Tách nơi thành nước và phần còn lại (thành phố, bang; đã chuẩn hóa). Không có tên nước thì phần còn lại y như `normalise`. */
+function splitRegion(region: string): { country: Country | null; place: string } {
   const place = normalise(region);
-  const rest = place.replace(COUNTRY, " ");
-  return rest === place ? place : tokens(rest).join(" ");
+  for (const [country, names] of COUNTRIES) {
+    const rest = place.replace(names, " ");
+    if (rest !== place) return { country, place: tokens(rest).join(" ") };
+  }
+  return { country: null, place };
+}
+
+/** Thành phố hay bang cần lọc, đã chuẩn hóa. Rỗng nghĩa là cả nước hay cả EU. */
+export const placeOf = (region: string): string => (isEurope(region) ? "" : splitRegion(region).place);
+
+/** Cùng nghĩa thì cùng một giá trị: cả nước Đức là rỗng, cả EU là `EU`. Nơi khác giữ nguyên chữ. */
+const canonicalRegion = (region: string): string => {
+  if (isEurope(region)) return EU;
+  const { country, place } = splitRegion(region);
+  return country === "de" && place === "" ? "" : region;
 };
 
-const matchesRegion = (location: string, region: string): boolean => {
-  const wanted = tokens(placeOf(region)).join(" ");
-  if (wanted === "") return true; // nơi rỗng, cả nước (hay toàn emoji) thì không lọc nơi
-  const where = tokens(location).join(" ");
-  // Khớp từ đầu từ, để "Essen" không khớp "Wessel" nhưng "Berlin" vẫn khớp "Berlin-Mitte".
-  return (` ${where}`).includes(` ${wanted}`);
-};
+/** Bộ lọc nơi. Không nêu nước thì "cả nước" và tin từ xa là của Đức; thành phố thì tìm ở mọi nước ("Paris"). */
+function regionFilter({ region, remoteOnly }: SearchQuery): (ad: JobAd) => boolean {
+  if (isEurope(region)) return () => true;
+  const { country, place } = splitRegion(region);
+  const home = country ?? "de";
+  const wanted = tokens(place).join(" "); // toàn emoji thì cũng rỗng
+  return (ad) => {
+    const inHome = countryOf(ad) === home;
+    if (remoteOnly || ad.remote === true || wanted === "") return inHome;
+    if (country !== null && !inHome) return false;
+    // Khớp từ đầu từ, để "Essen" không khớp "Wessel" nhưng "Berlin" vẫn khớp "Berlin-Mitte".
+    return ` ${tokens(ad.location).join(" ")}`.includes(` ${wanted}`);
+  };
+}
 
-// Hai cách viết của cùng một nghề: tin Đức viết "KI", hồ sơ viết "AI"; "engineer" là chuỗi con của "engineering" nên khớp cả hai.
-const SAME_WORD = new Map([["ki", "ai"], ["engineering", "engineer"]]);
+// Hai cách viết của cùng một nghề: tin Đức viết "KI", tin Pháp viết "IA", hồ sơ viết "AI"; "engineer" là chuỗi con của "engineering" nên khớp cả hai.
+const SAME_WORD = new Map([["ki", "ai"], ["ia", "ai"], ["engineering", "engineer"]]);
 const titleWords = (text: string): string[] => tokens(text).map((word) => SAME_WORD.get(word) ?? word);
 
 export const matchAds = (ads: JobAd[], query: SearchQuery): JobAd[] => {
   const words = titleWords(query.title);
   if (words.length === 0) return [];
+  const inRegion = regionFilter(query);
   const hits = ads.filter((ad) => {
     if (query.remoteOnly && ad.remote !== true) return false;
     // Chuỗi con (không phải từ nguyên) để từ ghép tiếng Đức vẫn khớp: "Entwickler" trong "Softwareentwickler".
@@ -143,8 +174,7 @@ export const matchAds = (ads: JobAd[], query: SearchQuery): JobAd[] => {
     const have = titleWords(`${ad.title} ${ad.tags.join(" ")}`);
     const haystack = have.join(" ");
     if (!words.every((word) => (length(word) === 2 ? have.includes(word) : haystack.includes(word)))) return false;
-    if (query.remoteOnly || ad.remote === true) return true;
-    return matchesRegion(ad.location, query.region);
+    return inRegion(ad);
   });
   // Mới trước; tin không có ngày xuống cuối. `sort` của JS ổn định nên tin cùng ngày giữ thứ tự nguồn.
   return hits

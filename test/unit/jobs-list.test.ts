@@ -100,6 +100,12 @@ describe("adLink", () => {
     expect(adLink(ad(1))).toBe("https://www.arbeitnow.com/jobs/job-1");
     expect(adLink({ source: "arbeitnow", url: "javascript:alert(1)" })).toBeNull();
     expect(adLink({ source: "arbeitnow", url: "http://www.arbeitnow.com/jobs/1" })).toBeNull();
+    // Mở thêm đúng hai tên miền trong EU, không mở theo mẫu "arbeitnow.*".
+    for (const host of ["www.arbeitnow.fr", "www.arbeitnow.nl"]) expect(adLink({ source: "arbeitnow", url: `https://${host}/jobs/1` })).toBe(`https://${host}/jobs/1`);
+    for (const host of ["www.arbeitnow.co.uk", "www.arbeitnow.ch", "arbeitnow.fr", "x.arbeitnow.fr", "www.arbeitnow.fr.evil.test", "www.arbeitnow.eu", "www.arbeitnow.fr@evil.test"]) {
+      expect(adLink({ source: "arbeitnow", url: `https://${host}/jobs/1` })).toBeNull();
+    }
+    expect(adLink({ source: "adzuna", url: "https://www.arbeitnow.fr/jobs/1" })).toBeNull();
   });
   test("sai host của nguồn thì null (link Adzuna không hợp lệ cho nguồn Arbeitnow)", () => {
     expect(adLink({ source: "arbeitnow", url: "https://www.adzuna.de/x" })).toBeNull();
