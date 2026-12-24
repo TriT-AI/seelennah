@@ -48,6 +48,14 @@ async function expectCollapsed(page: Page, title: string) {
   expect(leak.filter(Boolean)).toEqual([]);
   const box = (await bar.boundingBox())!;
   expect(box.y).toBe(0);
+  // Trên iOS 27, lớp mờ có lúc không chạy: nền phải tự đủ đục, kẻo chữ phía sau đè lên tiêu đề.
+  const alpha = await bar.evaluate((el) => {
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.fillStyle = getComputedStyle(el, "::before").backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    return context.getImageData(0, 0, 1, 1).data[3]! / 255;
+  });
+  expect(alpha).toBeGreaterThanOrEqual(0.95);
   expect(box.height, "thanh nhỏ như iOS: 44pt cộng vùng an toàn (máy test không có tai thỏ)").toBeLessThanOrEqual(56);
   // Tiêu đề nhỏ hiện ở giữa thanh.
   const small = bar.locator(".nav__title");

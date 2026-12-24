@@ -72,3 +72,19 @@ test.describe("app lạ trên iPhone", () => {
     await expect(page.getByText("Không thấy nút ⋯? Mở bằng Safari.")).toBeVisible();
   });
 });
+
+for (const [version, steps] of [
+  [26, ["Bấm ⋯ bên dưới", "Chia sẻ", "Thêm vào MH chính"]],
+  // iOS 27: thanh dưới không còn nút ⋯, và bảng Chia sẻ giấu “Thêm vào MH chính” sau “Xem thêm”.
+  [27, ["Bấm nút bên trái địa chỉ", "Chia sẻ", "Xem thêm", "Thêm vào MH chính"]],
+] as const) {
+  test.describe(`Safari ${version}`, () => {
+    test.use({ userAgent: iphone(`Version/${version}.0 Mobile/15E148 Safari/604.1`) });
+
+    test("hướng dẫn cài đúng từng bước", async ({ page }) => {
+      await page.goto("/");
+      await expect(page.locator(".steps li")).toHaveText(steps.map((s, i) => `${i + 1}${s}`));
+      await expect(page.getByText(`${steps.length} chạm, khoảng 10 giây`)).toBeVisible();
+    });
+  });
+}

@@ -16,6 +16,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   useEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
+    // showModal tự focus nút Đóng và iOS viền nó như đang được chọn. Đưa focus về bảng: VoiceOver vẫn đọc tên bảng, Tab vẫn tới nút.
+    dialog.focus();
     return () => {
       clearTimeout(timer.current);
       dialog.close();
@@ -29,7 +31,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     timer.current = window.setTimeout(() => latest.current(), CLOSE_MS);
   };
   return (
-    <dialog ref={ref} className={closing ? "sheet sheet--closing" : "sheet"} aria-label={title} onCancel={(e) => { e.preventDefault(); close(); }}
+    <dialog ref={ref} tabIndex={-1} className={closing ? "sheet sheet--closing" : "sheet"} aria-label={title} onCancel={(e) => { e.preventDefault(); close(); }}
       onPointerDown={(e) => { pressedOutside.current = e.target === e.currentTarget; }}
       onClick={(e) => { if (e.target === e.currentTarget && pressedOutside.current) close(); }}>
       <div className="stack">

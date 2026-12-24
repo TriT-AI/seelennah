@@ -64,9 +64,11 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
         </label>
         {hasVault && <p className="warning">Máy này đang giữ khóa của một tài khoản. Tạo tài khoản mới sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục.</p>}
         {problem}
-        <PasskeyHelp error={cause} missing={missing} />
+        {!missing && <PasskeyHelp error={cause} />}
         <button type="submit" disabled={busy || !name.trim()}><Icon name="face" />Tạo bằng passkey</button>
         <p className="hint">Không cần mật khẩu. {systemOf(navigator) === "ios" ? "Xác nhận bằng Face ID." : "Xác nhận bằng khuôn mặt, vân tay hoặc mã PIN."}</p>
+        {/* Mở sẵn thì thẻ rất cao: để dưới nút, kẻo đẩy nút xuống dưới bàn phím. */}
+        {missing && <PasskeyHelp missing />}
       </Form>
     );
   }

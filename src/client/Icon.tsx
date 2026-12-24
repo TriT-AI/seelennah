@@ -31,6 +31,7 @@ const PATHS = {
   check: "M5 12.5l5 5L20 7",
   pen: "M4 20l1-5L16 4l4 4L9 19l-5 1z",
   more: "M5 12h.01M12 12h.01M19 12h.01",
+  page: "M4 7h16M4 12h16M4 17h10",
   open: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5",
   cloudOff: "M4 4l16 16M8 8a6 6 0 00-1 11h10M10 6a6 6 0 018 6 4 4 0 013 5",
 } as const;
