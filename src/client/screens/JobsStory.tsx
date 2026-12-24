@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Draft } from "../../jobs/draft";
 import { parseStoryPick, storyMessages } from "../../jobs/adPrompts";
-import { type Qa, SKIPPED } from "../../jobs/prompts";
+import { storyCandidates } from "../../jobs/interview";
+import type { Qa } from "../../jobs/prompts";
 import { storySchema } from "../../jobs/schemas";
 import { AiWaiting, useAiWait } from "../AiWait";
 import { setStory, storyValid } from "../draftFlow";
@@ -15,7 +16,7 @@ type Props = { jobs: Jobs; ai: AiConfig; draft: Draft; qa: Qa[]; onBack: () => v
 
 /** Chọn MỘT chuyện thật làm bằng chứng. AI đề xuất, bạn đổi được. */
 export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
-  const usable = qa.map((item, i) => ({ item, i })).filter(({ item }) => item.a !== SKIPPED);
+  const usable = storyCandidates(qa).map((i) => ({ item: qa[i]!, i }));
   const [pick, setPick] = useState<number | null>(storyValid(draft, qa) ? draft.story : null);
   const [reason, setReason] = useState<string | null>(null);
   const asked = useRef(false);

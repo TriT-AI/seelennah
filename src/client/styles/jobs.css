@@ -85,3 +85,13 @@
 .jobs__wait, .jobs__draft { display: grid; gap: 10px; min-width: 0; }
 .jobs__wait p, .jobs__wait h3 { margin: 0; }
 .jobs__wait .secondary { background: var(--soft); min-height: 44px; }
+
+/* Phỏng vấn dạng chat: câu của agent bên trái, của mình bên phải, thẻ chuyện viền màu người kia. */
+.jobs__talk { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.jobs__talk > li { display: grid; gap: 8px; min-width: 0; }
+.jobs__bubble { justify-self: start; max-width: 88%; margin: 0; padding: 12px 16px; border-radius: 20px; background: var(--surface); overflow-wrap: anywhere; }
+h2.jobs__bubble { font-size: var(--f); line-height: 1.4; }
+.jobs__bubble--me { justify-self: end; background: var(--warm); color: var(--ink); }
+.jobs__storyCard { min-width: 0; gap: 10px; padding: 14px 16px; border: 2px solid var(--cool); border-radius: 20px; background: var(--surface); overflow-wrap: anywhere; }
+.jobs__storyCard p { margin: 0; }
+.jobs__storyCard textarea { background: var(--bg); }

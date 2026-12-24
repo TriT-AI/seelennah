@@ -6,8 +6,9 @@
 // Không hàm nào nhận hay trả khóa AI: việc gọi mạng nằm ở nơi khác. Thuần logic, test chạy không cần mạng.
 import { type AdReading, MAX_AD_BYTES, MAX_EXTRA_BYTES, parseReadingShape } from "./draft";
 import { boundedText, calm, clip, defang, firstValid, isPlainObject } from "./frame";
-import { type Message, type Qa, SKIPPED } from "./prompts";
+import { type Message, type Qa } from "./prompts";
 import { WRITING } from "./writing";
+import { storyCandidates } from "./interview";
 
 const MAX_ANSWER = 2000; // khớp MAX_ANSWER trong prompts
 const MAX_QUESTION = 300;
@@ -69,9 +70,8 @@ const STORY_SYSTEM = [
 /** `confirmed` là chữ giả thuyết ĐÃ xác nhận; người gọi lọc trước, nên giả thuyết khác không thể lọt vào đây. */
 export const storyMessages = (reading: AdReading, confirmed: string[], qa: Qa[]): Message[] => {
   const guesses = confirmed.map((text) => `- ${clip(text, 300)}`).join("\n");
-  const answers = qa
-    .map((item, i) => ({ item, i }))
-    .filter(({ item }) => item.a !== SKIPPED)
+  const answers = storyCandidates(qa)
+    .map((i) => ({ item: qa[i]!, i }))
     .map(({ item, i }) => `[${i}] Q: ${defang(clip(item.q, MAX_QUESTION))}\nA: ${defang(clip(item.a, MAX_ANSWER))}`)
     .join("\n\n");
   return [
@@ -91,7 +91,7 @@ export const parseStoryPick = (reply: string, qa: Qa[]): StoryPick | null =>
     const v = calm(value);
     if (!isPlainObject(v) || Object.keys(v).some((key) => key !== "answer" && key !== "reason")) return null;
     const { answer } = v;
-    if (typeof answer !== "number" || !Number.isInteger(answer) || answer < 0 || answer >= qa.length || qa[answer]!.a === SKIPPED) return null;
+    if (typeof answer !== "number" || !Number.isInteger(answer) || answer < 0 || !storyCandidates(qa).includes(answer)) return null;
     if (v.reason === undefined || v.reason === null) return { answer, reason: null };
     const reason = boundedText(v.reason, MAX_REASON);
     return reason ? { answer, reason } : null;

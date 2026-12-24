@@ -75,5 +75,5 @@ export async function readyProfile(page: Page, o: { aiUrl: string; token: string
   }
   await expect(page.getByRole("heading", { name: new RegExp(`^Câu hỏi thứ ${o.answers.length + 1}`) })).toBeVisible();
   await page.getByRole("button", { name: "Đủ rồi" }).click();
-  await expect(page.getByText(`Đã trả lời ${o.answers.length}/8 câu hỏi thêm.`)).toBeVisible();
+  await expect(page.getByText(`Đã kể 0/3 chuyện, ${o.answers.length}/12 lượt.`)).toBeVisible();
 }

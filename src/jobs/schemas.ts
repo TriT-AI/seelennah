@@ -34,7 +34,9 @@ export const analysisSchema = format("analysis", {
 // Gốc không được là anyOf nên lượt hỏi có cả hai khóa, một cái null. `done` chỉ nên là true hoặc null
 // (bộ đọc bỏ false; không dùng enum trên kiểu ghép).
 export const turnSchema = format("question_turn", {
+  reply: nullableString,
   question: nullableString,
+  story: { anyOf: [object({ title: string, context: string, action: string, result: string }), { type: "null" }] },
   done: { type: ["boolean", "null"] },
 });
 

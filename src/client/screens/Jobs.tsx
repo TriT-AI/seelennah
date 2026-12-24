@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { type Analysis, MAX_QUESTIONS } from "../../jobs/prompts";
+import { interview, TARGET_STORIES, MAX_TURNS } from "../../jobs/interview";
+import type { Analysis } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
 import type { Companion } from "../companion";
 import { KEY_ELSEWHERE } from "../jobKey";
@@ -129,7 +130,7 @@ export function JobsScreen({ userId, onBack, companion }: Props) {
     );
   }
   return (
-    <Overview jobs={jobs} info={info} auto={auto} autoError={autoError} onRetryAuto={() => void refreshAuto()} onTurnOffAuto={() => void turnOffAuto()} inboxCount={inboxCount} profile={data.profile} count={data.answers?.qa.length ?? 0} tracked={data.tracker?.items.length ?? 0} onBack={onBack} onMode={setMode}
+    <Overview jobs={jobs} info={info} auto={auto} autoError={autoError} onRetryAuto={() => void refreshAuto()} onTurnOffAuto={() => void turnOffAuto()} inboxCount={inboxCount} profile={data.profile} talk={interview(data.answers?.qa ?? [])} tracked={data.tracker?.items.length ?? 0} onBack={onBack} onMode={setMode}
       onWipe={() => askWipe(WIPE_TEXT)} />
   );
 }
@@ -150,7 +151,7 @@ const autoLabel = (auto: AutoStatus): string => {
   return auto.status === "paused" ? "Tự động (tạm dừng)" : "Tự động (đang bật)";
 };
 
-function Overview({ jobs, info, auto, autoError, onRetryAuto, onTurnOffAuto, inboxCount, profile, count, tracked, onBack, onMode, onWipe }: { jobs: Jobs; info: string | null; auto: AutoStatus | null; autoError: boolean; onRetryAuto: () => void; onTurnOffAuto: () => void; inboxCount: number | null; profile: Analysis; count: number; tracked: number; onBack: () => void; onMode: (mode: Mode) => void; onWipe: () => void }) {
+function Overview({ jobs, info, auto, autoError, onRetryAuto, onTurnOffAuto, inboxCount, profile, talk, tracked, onBack, onMode, onWipe }: { jobs: Jobs; info: string | null; auto: AutoStatus | null; autoError: boolean; onRetryAuto: () => void; onTurnOffAuto: () => void; inboxCount: number | null; profile: Analysis; talk: ReturnType<typeof interview>; tracked: number; onBack: () => void; onMode: (mode: Mode) => void; onWipe: () => void }) {
   return (
     <main className="page jobs">
       <Header title="Tìm việc" onBack={onBack} />
@@ -176,10 +177,10 @@ function Overview({ jobs, info, auto, autoError, onRetryAuto, onTurnOffAuto, inb
           {auto && (auto.available || auto.enabled) && <button type="button" className="secondary" onClick={() => onMode("auto")}>{autoLabel(auto)}</button>}
           <button type="button" className="secondary" onClick={() => onMode("profile")}>Sửa hồ sơ</button>
           <button type="button" className="secondary" onClick={() => onMode("cv")}>Sửa CV</button>
-          {count < MAX_QUESTIONS && <button type="button" className="secondary" onClick={() => onMode("ask")}>Hỏi thêm</button>}
+          {talk.canAddMore && <button type="button" className="secondary" onClick={() => onMode("ask")}>Hỏi thêm</button>}
           <button type="button" className="secondary" onClick={() => onMode("ai")}>Đổi AI</button>
         </div>
-        <p className="hint">Đã trả lời {count}/{MAX_QUESTIONS} câu hỏi thêm.</p>
+        <p className="hint">Đã kể {talk.stories}/{TARGET_STORIES} chuyện, {talk.turns}/{MAX_TURNS} lượt.</p>
         <section className="card">
           <h2>Về bạn</h2>
           <p className="jobs__text">{profile.summary}</p>
