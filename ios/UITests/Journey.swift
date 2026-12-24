@@ -140,4 +140,72 @@ final class Journey: Phone {
         shot("bang-chia-se", web)
         XCTAssert(found, "bảng chia sẻ của iOS không hiện")
     }
+
+    func test5_Chat() {
+        // Mở lại app từ icon như người dùng: khỏi phải lần ngược ra khỏi màn Tìm việc.
+        web.terminate()
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        let icon = home.icons["Seelennah"].firstMatch
+        for _ in 0..<4 where !icon.isHittable { home.swipeLeft(); sleep(1) }
+        icon.tap()
+        confirmPasskey("mo-khoa") // app khóa khi mở lại: quét Face ID như người dùng
+        tap(web, "Tôi mời", within: 90)
+        tap(web, "Tạo mã mời")
+        let code = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "SN1.")).firstMatch
+        XCTAssert(code.waitForExistence(timeout: 30), "không đọc được mã mời")
+        shot("ma-moi", web)
+        partner(["do": "join", "code": code.label])
+        see(web, "Giống nhau", .button, within: 60)
+        shot("bon-hinh", web)
+        tap(web, "Giống nhau")
+        let box = web.textViews.firstMatch
+        XCTAssert(box.waitForExistence(timeout: 90), "không vào được phòng chat")
+        sleep(3)
+        shot("chat-trong", web)
+        partner(["do": "say", "text": "Chào An, tối nay mình ăn gì?"])
+        see(web, "Chào An, tối nay", .staticText)
+        shot("chat-nhan-tin", web)
+        box.tap()
+        sleep(2)
+        shot("chat-ban-phim", web)
+        box.typeText("Pho nha, 7 gio minh qua don")
+        shot("chat-dang-go", web)
+        web.buttons.matching(NSPredicate(format: "label == %@", "Gửi")).firstMatch.tap() // khớp đúng chữ: còn nút “Gửi lời nhớ”
+        partner(["do": "wait", "text": "Pho nha, 7 gio minh qua don"])
+        sleep(2)
+        shot("chat-da-gui", web)
+        for text in ["Được đó!", "Nhớ mang theo áo mưa nha, dự báo nói chiều nay mưa to từ năm giờ tới tận khuya, đừng để bị ướt rồi cảm.", "Yêu bạn 💛"] {
+            partner(["do": "say", "text": text])
+        }
+        see(web, "Yêu bạn", .staticText)
+        shot("chat-nhieu-tin", web)
+        hideKeyboard()
+        shot("chat-dong-ban-phim", web)
+        tap(web, "Cài đặt")
+        sleep(2)
+        shot("cai-dat-app", web)
+        tap(web, "Quay lại")
+        tap(web, "Ứng dụng")
+        sleep(1)
+        tap(web, "Học tiếng Đức")
+        sleep(3)
+        shot("hoc-tieng-duc", web)
+    }
+
+    /// Sai “người ấy” (ios/partner.mjs) làm một việc và đợi xong.
+    private func partner(_ body: [String: String], file: StaticString = #filePath, line: UInt = #line) {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:4175/")!)
+        request.httpMethod = "POST"
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        request.timeoutInterval = 120
+        let done = expectation(description: "partner")
+        var answer = "không trả lời"
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            answer = (response as? HTTPURLResponse)?.statusCode == 200 ? "" : (data.flatMap { String(data: $0, encoding: .utf8) } ?? "\(String(describing: error))")
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 130)
+        if !answer.isEmpty { XCTFail("Người ấy không làm được “\(body["do"] ?? "")”: \(answer)", file: file, line: line) }
+    }
 }
