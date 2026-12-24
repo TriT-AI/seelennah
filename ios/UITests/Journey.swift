@@ -73,9 +73,7 @@ final class Journey: Phone {
 
     func test3_Jobs() {
         web.activate()
-        tap(web, "Học và Tìm việc", until: find(web, "Tìm việc", .button))
-        shot("ung-dung", web)
-        tap(web, "Tìm việc", until: find(web, "Địa chỉ AI"))
+        tap(web, "Việc", until: find(web, "Địa chỉ AI"))
         shot("tim-viec", web)
         // AI, token và CV đều là giả; proxy test trả lời thay AI.
         fill("Địa chỉ AI", "https://ai.example.test/v1")
@@ -189,9 +187,7 @@ final class Journey: Phone {
         sleep(2)
         shot("cai-dat-app", web)
         tap(web, "Quay lại")
-        tap(web, "Ứng dụng")
-        sleep(1)
-        tap(web, "Học tiếng Đức")
+        tap(web, "Học")
         sleep(3)
         shot("hoc-tieng-duc", web)
     }

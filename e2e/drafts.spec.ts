@@ -403,8 +403,7 @@ test.describe("soạn hồ sơ", () => {
     await page.getByRole("button", { name: "Khôi phục" }).click();
     await page.getByRole("button", { name: "Tạo passkey" }).click();
     await heading(page, "Chào An Soạn Thư");
-    await page.getByRole("button", { name: /^(Ứng dụng|Học và Tìm việc)/ }).click();
-    await page.getByRole("dialog", { name: "Ứng dụng" }).getByRole("button", { name: /^Tìm việc/ }).click();
+    await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: "Việc" }).click();
     await page.getByRole("button", { name: "Soạn hồ sơ ứng tuyển" }).click();
     await expect(page.getByText("Backend-Entwickler").first()).toBeVisible();
     await page.getByRole("button", { name: "Thông tin liên hệ" }).click();

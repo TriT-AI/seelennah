@@ -7,7 +7,7 @@ import type { Jobs } from "../useJobs";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; saved?: AiConfig; onBack: () => void; onDone: () => void };
+type Props = { jobs: Jobs; saved?: AiConfig; onBack?: () => void; onDone: () => void };
 
 /** Nối AI của chính bạn. Chỉ lưu khi gọi thử thành công. */
 export function JobsAi({ jobs, saved, onBack, onDone }: Props) {

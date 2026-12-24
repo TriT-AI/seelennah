@@ -36,7 +36,7 @@ for (const [width, height] of sizes) {
         if (last && block.top <= last.bottom) last.bottom = Math.max(last.bottom, block.bottom); else merged.push({ ...block });
       }
       // khe: giữa hai khối liền nhau, và hai mép trên dưới của màn
-      const gaps = [merged[0]!.top, ...merged.slice(1).map((r, i) => r.top - merged[i]!.bottom), innerHeight - merged[merged.length - 1]!.bottom];
+      const gaps = [merged[0]!.top, ...merged.slice(1).map((r, i) => r.top - merged[i]!.bottom), main.getBoundingClientRect().bottom - merged[merged.length - 1]!.bottom /* dưới nữa là thanh tab */];
       // Hai thẻ cùng một hàng nên bằng nhau (chữ một thẻ xuống dòng thì thẻ kia cao theo). Thẻ cao nhất phải đúng bằng nội dung + đệm.
       const natural = (card: Element) => {
         const inner = [...card.children].map((el) => el.getBoundingClientRect());

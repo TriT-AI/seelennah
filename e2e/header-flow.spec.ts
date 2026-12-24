@@ -40,7 +40,7 @@ async function expectAtTop(page: Page) {
   await expect(nav(page).locator(".nav__title")).toHaveCSS("opacity", "0");
 }
 
-async function expectCollapsed(page: Page, title: string) {
+async function expectCollapsed(page: Page, title: string, hasBack = true) {
   const bar = nav(page);
   await expect(bar).toHaveAttribute("data-state", "collapsed");
   // Thanh nằm sát mép trên: mọi điểm trên cùng của màn đều thuộc thanh, không có nội dung nào lộ ra phía trên nó.
@@ -63,6 +63,8 @@ async function expectCollapsed(page: Page, title: string) {
   await expect(small).toHaveCSS("opacity", "1");
   const t = (await small.boundingBox())!;
   expect(Math.abs(t.x + t.width / 2 - 375 / 2)).toBeLessThanOrEqual(2);
+  // Màn gốc của một tab không có nút quay lại.
+  if (!hasBack) return;
   // Nút quay lại vẫn trong màn và bấm được (không bị nội dung cuộn qua che).
   const back = page.getByRole("button", { name: "Quay lại" });
   await expect(back).toBeInViewport({ ratio: 1 });
@@ -106,17 +108,17 @@ test("thanh điều hướng kiểu iOS, và đổi màn có chuyển động pu
   await expect(page.getByRole("heading", { name: "Học tiếng Đức", level: 1 })).toBeVisible();
   await expectAtTop(page);
   await scrollToEnd(page);
-  await expectCollapsed(page, "Học tiếng Đức");
+  await expectCollapsed(page, "Học tiếng Đức", false);
 
-  expect(await transitions(page)).toEqual(["push", "pop", "push"]);
+  expect(await transitions(page)).toEqual(["push", "pop"]);
   // Xong chuyển động thì không để lại dấu.
   await expect(page.locator("html")).not.toHaveAttribute("data-nav", /.+/);
 
   // Người bật Giảm chuyển động: đổi màn ngay, không trượt.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("button", { name: "Quay lại" }).click();
+  await page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: "Chat" }).click();
   await expect(page.getByRole("heading", { name: "Chào An" })).toBeVisible();
   await page.getByRole("button", { name: "Cài đặt" }).click();
   await expect(page.getByRole("heading", { name: "Cài đặt", level: 1 })).toBeVisible();
-  expect(await transitions(page)).toEqual(["push", "pop", "push"]);
+  expect(await transitions(page)).toEqual(["push", "pop"]);
 });

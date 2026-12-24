@@ -7,7 +7,7 @@ import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
 /** `onDone(changed)`: `changed` là CV khác bản đã lưu trước đó. */
-type Props = { jobs: Jobs; initial?: string; onBack: () => void; onDone: (changed: boolean) => void };
+type Props = { jobs: Jobs; initial?: string; onBack?: () => void; onDone: (changed: boolean) => void };
 
 /** Dán hoặc chọn file CV. Lưu rồi sang bước phân tích. */
 export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {

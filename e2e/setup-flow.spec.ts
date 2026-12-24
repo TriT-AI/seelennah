@@ -77,12 +77,11 @@ test("máy chưa bật passkey: chỉ đường bằng chuỗi nút", async ({ b
   expect(button.y).toBeLessThan((await guide.boundingBox())!.y);
 });
 
-test("Home lần đầu: Học và Tìm việc chỉ là một dòng nhỏ", async ({ browser }) => {
+test("Home lần đầu: Học và Việc nằm ở thanh tab, không chen vào màn ghép cặp", async ({ browser }) => {
   const page = await newPhone(browser);
   await signUp(page, "Nam");
-  await expect(page.getByRole("button", { name: "Học và Tìm việc" })).toHaveClass(/\blink\b/);
-  await expect(page.getByRole("button", { name: "Học tiếng Đức" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tìm việc", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Mục chính" }).getByRole("button")).toHaveText(["Chat", "Học", "Việc"]);
+  await expect(page.locator("main.page").getByRole("button", { name: /^(Học|Tìm việc)/ })).toHaveCount(0);
   await expect(page.getByText("Ghép với người ấy")).toBeVisible();
   await expect(page.getByText("Nên ghép khi ở cạnh nhau hoặc đang gọi điện.")).toBeVisible();
 });
@@ -106,13 +105,4 @@ test("tạo tài khoản mới: thanh tiến độ ở màn mã (2/3) và màn p
   await expect(bar.locator("li.on")).toHaveCount(2);
   await page.getByRole("button", { name: "Đã cất" }).click();
   await expect(page.getByLabel("Bước 3/3").locator("li.on")).toHaveCount(3);
-});
-
-test("mở bảng Ứng dụng: không nút nào bị viền sẵn", async ({ browser }) => {
-  const page = await newPhone(browser);
-  await signUp(page, "Nam");
-  await page.getByRole("button", { name: "Học và Tìm việc" }).click();
-  await expect(page.getByRole("dialog", { name: "Ứng dụng" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Đóng" })).toBeFocused();
 });

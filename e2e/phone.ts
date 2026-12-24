@@ -9,10 +9,12 @@ export const haveAccount = (page: Page, way: "Passkey" | "Mã khôi phục") =>
   page.getByRole("button", { name: "Tôi đã có tài khoản" }).click()
     .then(() => page.getByRole("dialog").getByRole("button", { name: new RegExp(`^${way}`) }).click());
 
-/** Học và Tìm việc cùng nằm sau một nút: ở chat là icon "Ứng dụng", ở màn chính là dòng "Học và Tìm việc". Bấm nút rồi chọn trong bảng. */
+/** Thanh tab ở đáy: Chat, Học, Việc. */
+export const tab = (page: Page, name: "Chat" | "Học" | "Việc") =>
+  page.getByRole("navigation", { name: "Mục chính" }).getByRole("button", { name: new RegExp(`^${name}`) });
+
 export const openApp = async (page: Page, app: "Học tiếng Đức" | "Tìm việc") => {
-  await page.getByRole("button", { name: /^(Ứng dụng|Học và Tìm việc)/ }).click();
-  await page.getByRole("dialog", { name: "Ứng dụng" }).getByRole("button", { name: new RegExp(`^${app}`) }).click();
+  await tab(page, app === "Tìm việc" ? "Việc" : "Học").click();
 };
 
 let phones = 0;
