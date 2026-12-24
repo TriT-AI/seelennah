@@ -61,7 +61,7 @@ export function JobsGuess({ jobs, draft, profile, onBack }: Props) {
                 <p className="jobs__text">{h.text}</p>
                 {!h.byUser && <p className="hint">Đúng không?</p>}
                 <p role="status" className="hint">{h.status === "confirmed" ? "Đã xác nhận" : h.status === "dropped" ? "Đã bỏ" : "Chưa xác nhận"}</p>
-                <div className="actions">
+                <div className="jobs__row">
                   <button type="button" className={h.status === "confirmed" ? "" : "secondary"} aria-pressed={h.status === "confirmed"} onClick={() => setWork(setHypothesis(work, i, { status: "confirmed" }))}>Đúng</button>
                   <button type="button" className="secondary" onClick={() => setEditing({ i, text: h.text })}>Sửa</button>
                   <button type="button" className="danger" aria-pressed={h.status === "dropped"} onClick={() => setWork(setHypothesis(work, i, { status: "dropped" }))}>Bỏ</button>

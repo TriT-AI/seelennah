@@ -118,7 +118,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
                 <p className="jobs__text">{item.company} · {dateOf(item.updatedAt)}</p>
                 {broken && <p className="warning" role="status">Máy này không đọc được bản này. Dữ liệu trên server vẫn nguyên. Nếu máy khác còn mở được, dùng máy đó.</p>}
                 {missing && <p className="warning" role="status">Bản này không còn trên server.</p>}
-                <div className="actions">
+                <div className="jobs__row">
                   {!broken && !missing && <button type="button" onClick={() => setView({ k: "edit", id: item.id })}>Mở</button>}
                   {broken && <button type="button" className="danger" disabled={jobs.busy} onClick={() => discardDraft(item.id, label)}>Xóa bản không đọc được</button>}
                   {missing && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void jobs.run(() => jobs.forgetDraft(item.id))}>Bỏ khỏi danh sách</button>}

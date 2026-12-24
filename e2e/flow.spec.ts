@@ -69,6 +69,13 @@ test("nhắc bật thông báo trong chat; bỏ qua một lần thì chỉ còn 
   const ask = an.getByText("Bật thông báo để biết khi người ấy nhắn.");
   await expect(ask).toBeVisible();
   await expect(an.getByRole("button", { name: "Bật", exact: true })).toBeVisible();
+  // Đang gõ thì màn hình chỉ còn một nửa: lời nhắc nhường chỗ cho tin nhắn, gõ xong thì hiện lại.
+  const size = an.viewportSize()!;
+  await an.getByLabel("Tin nhắn mới").focus();
+  await an.setViewportSize({ width: size.width, height: size.height - 340 });
+  await expect(ask).toBeHidden();
+  await an.setViewportSize(size);
+  await expect(ask).toBeVisible();
   await an.getByRole("button", { name: "Bỏ qua" }).click();
   await expect(ask).toHaveCount(0);
   await an.reload();

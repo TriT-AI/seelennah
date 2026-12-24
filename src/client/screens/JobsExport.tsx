@@ -114,7 +114,7 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
         )}
         <button type="button" className="secondary" onClick={onContact}>{contact ? "Sửa thông tin liên hệ" : "Điền thông tin liên hệ"}</button>
         <JobsProblem jobs={jobs} />
-        <div className="actions">
+        <div className="jobs__row jobs__row--two">
           {BUTTONS.map(({ kind, format, label }) => (
             <button key={label} type="button" className={made?.label === label ? "" : "secondary"} disabled={jobs.busy || blockers[kind].length > 0} onClick={() => void build(kind, format, label)}>{label}</button>
           ))}

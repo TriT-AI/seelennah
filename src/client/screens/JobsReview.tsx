@@ -112,7 +112,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
         {letter && work.letter && (
           <section className="card stack" aria-label="Thư">
             <h2>Thư</h2>
-            <div className="actions" role="group" aria-label="Độ ấm của thư">
+            <div className="jobs__row" role="group" aria-label="Độ ấm của thư">
               {WARMTH.map(([w, label]) => (
                 <button key={w} type="button" className={work.letter?.warmth === w ? "" : "secondary"} disabled={jobs.busy} onClick={() => void generate(w)}>{label}</button>
               ))}

@@ -61,6 +61,13 @@
 .jobs__more { justify-self: start; min-height: 44px; padding: 0 12px; }
 .jobs__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; }
 .jobs__row > button, .jobs__row > .jobs__open { min-width: 0; min-height: 44px; padding: 0 8px; }
+/* Bốn nút xuất: hai file mỗi loại nằm một hàng (PDF, Word). */
+.jobs__row--two { grid-template-columns: 1fr 1fr; }
+
+/* Màn tổng quan: hai việc chính chiếm cả hàng, việc phụ hai cột; nút lẻ cuối cùng tự giãn hết hàng. */
+.jobs__menu { display: flex; flex-wrap: wrap; gap: 8px; }
+.jobs__menu > button { flex: 1 1 40%; min-width: 0; padding: 0 8px; }
+.jobs__menu > .jobs__main { flex-basis: 100%; }
 
 /* Link chạm được: cao ≥ 44px, và đủ rộng cho link ghi công nguồn (Adzuna đòi tối thiểu 116×23px). */
 .jobs__link, .jobs__open { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 116px; padding: 0 8px; color: inherit; font-weight: 600; }

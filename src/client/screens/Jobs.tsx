@@ -155,6 +155,31 @@ function Overview({ jobs, info, auto, autoError, onRetryAuto, onTurnOffAuto, inb
     <main className="page jobs">
       <Header title="Tìm việc" onBack={onBack} />
       <div className="stack">
+        {info && <p className="note" role="status">{info}</p>}
+        <JobsProblem jobs={jobs} />
+        {autoError && (
+          <section className="card" aria-labelledby="auto-unknown">
+            <h2 id="auto-unknown">Tự động</h2>
+            <p className="warning" role="status">Không hỏi được trạng thái Tự động.</p>
+            <div className="actions">
+              <button type="button" className="secondary" onClick={onRetryAuto}>Thử lại</button>
+              {(!auto || auto.enabled) && <button type="button" className="danger" onClick={onTurnOffAuto}>Tắt Tự động</button>}
+            </div>
+          </section>
+        )}
+        {/* Việc làm được đứng trước, hồ sơ để đọc đứng sau: ở iPhone nhỏ không phải cuộn mới thấy nút. */}
+        <div className="jobs__menu">
+          <button type="button" className="jobs__main" onClick={() => onMode("search")}>Tìm việc hợp</button>
+          <button type="button" className="jobs__main" onClick={() => onMode("drafts")}>Soạn hồ sơ ứng tuyển</button>
+          {auto?.enabled && <button type="button" className="secondary" onClick={() => onMode("inbox")}>{inboxCount ? `Việc mới (${inboxCount})` : "Việc mới"}</button>}
+          <button type="button" className="secondary" onClick={() => onMode("tracker")}>Đang theo dõi ({tracked})</button>
+          {auto && (auto.available || auto.enabled) && <button type="button" className="secondary" onClick={() => onMode("auto")}>{autoLabel(auto)}</button>}
+          <button type="button" className="secondary" onClick={() => onMode("profile")}>Sửa hồ sơ</button>
+          <button type="button" className="secondary" onClick={() => onMode("cv")}>Sửa CV</button>
+          {count < MAX_QUESTIONS && <button type="button" className="secondary" onClick={() => onMode("ask")}>Hỏi thêm</button>}
+          <button type="button" className="secondary" onClick={() => onMode("ai")}>Đổi AI</button>
+        </div>
+        <p className="hint">Đã trả lời {count}/{MAX_QUESTIONS} câu hỏi thêm.</p>
         <section className="card">
           <h2>Về bạn</h2>
           <p className="jobs__text">{profile.summary}</p>
@@ -170,31 +195,7 @@ function Overview({ jobs, info, auto, autoError, onRetryAuto, onTurnOffAuto, inb
             ))}
           </dl>
         </section>
-        <p className="hint">Đã trả lời {count}/{MAX_QUESTIONS} câu hỏi thêm.</p>
-        {info && <p className="note" role="status">{info}</p>}
-        <JobsProblem jobs={jobs} />
-        {autoError && (
-          <section className="card" aria-labelledby="auto-unknown">
-            <h2 id="auto-unknown">Tự động</h2>
-            <p className="warning" role="status">Không hỏi được trạng thái Tự động.</p>
-            <div className="actions">
-              <button type="button" className="secondary" onClick={onRetryAuto}>Thử lại</button>
-              {(!auto || auto.enabled) && <button type="button" className="danger" onClick={onTurnOffAuto}>Tắt Tự động</button>}
-            </div>
-          </section>
-        )}
-        <div className="actions">
-          <button type="button" onClick={() => onMode("search")}>Tìm việc hợp</button>
-          {auto?.enabled && <button type="button" className="secondary" onClick={() => onMode("inbox")}>{inboxCount ? `Việc mới (${inboxCount})` : "Việc mới"}</button>}
-          <button type="button" onClick={() => onMode("drafts")}>Soạn hồ sơ ứng tuyển</button>
-          <button type="button" className="secondary" onClick={() => onMode("tracker")}>Đang theo dõi ({tracked})</button>
-          {auto && (auto.available || auto.enabled) && <button type="button" className="secondary" onClick={() => onMode("auto")}>{autoLabel(auto)}</button>}
-          <button type="button" className="secondary" onClick={() => onMode("profile")}>Sửa hồ sơ</button>
-          <button type="button" className="secondary" onClick={() => onMode("cv")}>Sửa CV</button>
-          {count < MAX_QUESTIONS && <button type="button" className="secondary" onClick={() => onMode("ask")}>Hỏi thêm</button>}
-          <button type="button" className="secondary" onClick={() => onMode("ai")}>Đổi AI</button>
-          <button type="button" className="danger" onClick={onWipe}>Xóa dữ liệu Tìm việc</button>
-        </div>
+        <button type="button" className="danger" onClick={onWipe}>Xóa dữ liệu Tìm việc</button>
       </div>
     </main>
   );
