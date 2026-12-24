@@ -55,13 +55,13 @@ const openSearch = async (page: Page) => {
 };
 const backToOverview = async (page: Page) => {
   await page.getByRole("button", { name: "Quay lại" }).click();
-  await expect(page.getByText("Đã trả lời 0/8 câu hỏi thêm.")).toBeVisible();
+  await expect(page.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
 };
 async function reopenJobs(page: Page) {
   await page.reload();
   await expect(page.getByRole("heading", { name: `Chào ${NAME}` })).toBeVisible();
   await openJobs(page);
-  await expect(page.getByText("Đã trả lời 0/8 câu hỏi thêm.")).toBeVisible();
+  await expect(page.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
 }
 
 let an: Page, other: Page, fake: FakeAi, code: string, search: Search;

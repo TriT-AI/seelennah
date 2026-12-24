@@ -148,6 +148,6 @@ export async function toOverview(page: Page, fake: FakeAi, name: string): Promis
   await page.getByRole("button", { name: "Lưu CV" }).click();
   await expect(page.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
   await page.getByRole("button", { name: "Lưu và tiếp tục" }).click();
-  await expect(page.getByText("Đã trả lời 0/8 câu hỏi thêm.")).toBeVisible();
+  await expect(page.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
   return code;
 }

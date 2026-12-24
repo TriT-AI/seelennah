@@ -5,7 +5,7 @@ import {
   MAX_ANSWER_UI, MAX_FILE, SKIPPED, cleanAnswer, clipToBudget, cvState, formatCount, hasRoom, isTooBig, lockedBy, maskToken, WIPE_BLIND, WIPE_TEXT, readCvFile, roomLeft, stepOf, withAnswer,
 } from "../../src/client/jobsFlow";
 import { MAX_JSON_BYTES, jobSlot, sealJobSlot } from "../../src/crypto/jobs";
-import { MAX_CV, MAX_QUESTIONS } from "../../src/jobs/prompts";
+import { MAX_CV, MAX_TURNS } from "../../src/jobs/prompts";
 
 // Chỉ để chứng minh một CV đúng MAX_CV chữ "ệ" đi qua lớp lưu thật (mã hóa thật), mạng thì giả.
 const fake = vi.hoisted(() => ({ puts: 0 }));
@@ -141,24 +141,20 @@ test("cleanAnswer: rỗng hoặc khoảng trắng là không có câu trả lờ
   expect(cut).toBe("a".repeat(1999));
 });
 
-test("withAnswer: thêm một lượt; 'bỏ qua' vẫn là một lượt có chữ; đủ MAX_QUESTIONS thì done", () => {
+test("withAnswer: thêm một lượt; 'bỏ qua' vẫn là một lượt có chữ; done đã bật thì giữ", () => {
   const first = withAnswer(undefined, "Câu 1?", "Trả lời 1");
   expect(first).toEqual({ qa: [{ q: "Câu 1?", a: "Trả lời 1" }], done: false });
   const skipped = withAnswer(first, "Câu 2?", SKIPPED);
   expect(skipped.qa[1]).toEqual({ q: "Câu 2?", a: SKIPPED });
   expect(SKIPPED.trim()).not.toBe("");
-  // done đã bật từ trước (Hỏi thêm sau khi xong) thì giữ nguyên
   expect(withAnswer({ qa: [], done: true }, "Q", "A").done).toBe(true);
-  // đủ số câu thì tự xong
-  let answers = { qa: [] as { q: string; a: string }[], done: false };
-  for (let i = 0; i < MAX_QUESTIONS; i++) answers = withAnswer(answers, `Q${i}`, "A");
-  expect(answers.done).toBe(true);
-  expect(answers.qa).toHaveLength(MAX_QUESTIONS);
 });
 
-test("withAnswer: đã đủ MAX_QUESTIONS thì không thêm nữa", () => {
-  const full = { qa: Array.from({ length: MAX_QUESTIONS }, (_, i) => ({ q: `Q${i}`, a: "A" })), done: true };
-  expect(withAnswer(full, "thừa", "A").qa).toHaveLength(MAX_QUESTIONS);
+test("withAnswer: đủ MAX_TURNS lượt thì không thêm nữa; thẻ chuyện không tính là lượt", () => {
+  const turns = Array.from({ length: MAX_TURNS }, (_, i) => ({ q: `Q${i}`, a: "A" }));
+  expect(withAnswer({ qa: turns, done: false }, "thừa", "A")).toEqual({ qa: turns, done: true });
+  const card = { q: "Chuyện: x", a: "y", story: true as const };
+  expect(withAnswer({ qa: [...turns.slice(1), card], done: false }, "Q", "A").qa).toHaveLength(MAX_TURNS + 1);
 });
 
 // ---------- token ----------

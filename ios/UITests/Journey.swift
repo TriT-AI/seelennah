@@ -98,6 +98,9 @@ final class Journey: Phone {
         tap(web, "Lưu và tiếp tục")
         fill("Câu trả lời của bạn", "Toi giu he thong thanh toan chay on dinh.")
         tap(web, "Trả lời")
+        see(web, "Đúng", .button, within: 60)
+        shot("the-chuyen", web)
+        tap(web, "Đúng")
         see(web, "Soạn hồ sơ ứng tuyển", within: 60)
         shot("tong-quan", web)
     }

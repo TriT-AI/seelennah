@@ -89,7 +89,7 @@ const SHAPES: { [K in FixedSlotName]: (value: unknown) => JobData[K] | undefined
     const qa: Qa[] = [];
     for (const item of v.qa) {
       if (!isObject(item) || typeof item.q !== "string" || typeof item.a !== "string") return undefined;
-      qa.push({ q: item.q, a: item.a });
+      qa.push(item.story === true ? { q: item.q, a: item.a, story: true } : { q: item.q, a: item.a });
     }
     return { qa, done: v.done };
   },

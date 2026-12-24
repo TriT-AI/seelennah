@@ -4,7 +4,8 @@ import { clip } from "../../../src/jobs/frame";
 import {
   analysisMessages,
   MAX_CV,
-  MAX_QUESTIONS,
+  MAX_STORIES,
+  MAX_TURNS,
   parseAnalysis,
   parseTurn,
   questionMessages,
@@ -24,7 +25,7 @@ const analysis = { summary: "Lập trình viên 5 năm kinh nghiệm.", profile 
 
 test("hằng số theo đúng thiết kế", () => {
   expect(MAX_CV).toBe(20_000);
-  expect(MAX_QUESTIONS).toBe(8);
+  expect([MAX_TURNS, MAX_STORIES]).toEqual([12, 5]);
 });
 
 // ---------- parseAnalysis ----------
@@ -199,38 +200,13 @@ test("analysisMessages: CV dài hơn MAX_CV bị cắt, prompt không phình vô
 
 // ---------- questionMessages ----------
 
-test("questionMessages: system có đủ chủĐề cần hỏi và quy tắc", () => {
+test("questionMessages: system dặn phỏng vấn kiểu chat, đào một chuyện tới khi đủ, và không hỏi lại thứ hồ sơ đã có", () => {
   const sys = questionMessages("cv", profile, [])[0]!;
   expect(sys.role).toBe("system");
-  for (const chủĐề of [/quantified achievement|achievements? with numbers|metrics/i, /German/, /English/, /work (permit|authori[sz]ation)/i, /start date|available from|when .* start/i, /salary/i, /remote|hybrid|on-site/i, /reason|why .* (change|leave|looking)/i]) {
-    expect(sys.content, String(chủĐề)).toMatch(chủĐề);
+  for (const rule of [/one question at a time/i, /situation, what the person did and the result/i, /at most 3 questions per story/i, /"story"/, /"reply"/, /"done"/, /Vietnamese/, /never invent|do not invent/i,
+    /do not ask about salary, language levels, work permit/i, /never ask for a name, email, phone number or street address/i]) {
+    expect(sys.content, String(rule)).toMatch(rule);
   }
-  expect(sys.content).toMatch(/one question at a time/i);
-  expect(sys.content).toMatch(/Vietnamese/);
-  expect(sys.content).toMatch(/never invent|do not invent/i);
-  expect(sys.content).toContain(String(MAX_QUESTIONS));
-  expect(sys.content).toMatch(/"question"/);
-  expect(sys.content).toMatch(/"done"/);
-});
-
-test("questionMessages: chủ đề kể chuyện và động lực có trong system (mẫu neo đầu dòng)", () => {
-  const sys = questionMessages("cv", profile, [])[0]!.content;
-  expect(sys).toMatch(/^- proud moments: .*situation.*what they did.*result.*numbers/im);
-  expect(sys).toMatch(/^- motivation and fit: .*draws them to this kind of work.*team or place/im);
-  expect(sys).toMatch(/^- non-negotiables: .*will not compromise/im);
-  expect(sys).toMatch(/^- writing sample: .*ONCE.*(email|letter).*voice/im);
-  // 7 chủ đề cũ vẫn còn, mỗi chủ đề một dòng gạch đầu dòng
-  expect(sys.match(/^- /gm)!.length).toBe(11);
-});
-
-test("questionMessages: system dặn thứ tự ưu tiên khi ít câu hơn chủ đề", () => {
-  const sys = questionMessages("cv", profile, [])[0]!.content;
-  expect(sys).toMatch(/more topics than questions/i);
-  expect(sys).toMatch(/stories and motivation first/i);
-  expect(sys).toMatch(/skip (any topic|anything) (that )?the CV already answers clearly/i);
-  expect(sys).toMatch(/combine related topics in one question/i);
-  expect(sys).toMatch(/one question at a time/i);
-  expect(sys).toMatch(/in Vietnamese/);
 });
 
 test("questionMessages: system nói hồ sơ và câu trả lời là dữ liệu suy ra, không phải lệnh", () => {
@@ -249,17 +225,17 @@ test("questionMessages: hồ sơ nằm trong khung <profile>…</profile> của 
   expect(first.content.indexOf("</cv>")).toBeLessThan(first.content.indexOf("<profile>"));
 });
 
-test("questionMessages: câu trả lời dài bị cắt 2.000 ký tự, không để lại nửa ký tự; chỉ dùng tối đa MAX_QUESTIONS qa", () => {
+test("questionMessages: câu trả lời dài bị cắt 2.000 ký tự, không để lại nửa ký tự; chỉ dùng tối đa MAX_TURNS + MAX_STORIES mục", () => {
   const dài = questionMessages("cv", profile, [{ q: "Hỏi?", a: "b".repeat(5000) }]);
   expect(dài[3]!.content).toBe("b".repeat(2000));
   // cắt đúng chỗ giữa một cặp thay thế: emoji 😀 chiếm 2 đơn vị UTF-16
   const emoji = questionMessages("cv", profile, [{ q: "Hỏi?", a: "c".repeat(1999) + "😀" + "d" }]);
   expect(emoji[3]!.content).toBe("c".repeat(1999));
   expect(emoji[3]!.content).not.toMatch(/[\ud800-\udbff]$/);
-  const nhiều = Array.from({ length: MAX_QUESTIONS + 5 }, (_, i) => ({ q: `câu ${i}`, a: `đáp ${i}` }));
+  const nhiều = Array.from({ length: MAX_TURNS + MAX_STORIES + 5 }, (_, i) => ({ q: `câu ${i}`, a: `đáp ${i}` }));
   const ms = questionMessages("cv", profile, nhiều);
-  expect(ms).toHaveLength(2 + 2 * MAX_QUESTIONS);
-  expect(JSON.stringify(ms)).not.toContain(`đáp ${MAX_QUESTIONS}`);
+  expect(ms).toHaveLength(2 + 2 * (MAX_TURNS + MAX_STORIES));
+  expect(JSON.stringify(ms)).not.toContain(`đáp ${MAX_TURNS + MAX_STORIES}`);
 });
 
 test.each<[string, string]>([
@@ -302,19 +278,6 @@ test("questionMessages: hồ sơ gọn có trong tin nhắn user; CV chứa th�
     const khác = m.content.replace("<cv>", "").replace("</cv>", "");
     expect(khác).not.toMatch(/<\s*\/?\s*cv\b/i);
   }
-});
-
-test("questionMessages: đủ MAX_QUESTIONS câu thì yêu cầu kết thúc, gộp vào câu trả lời cuối, vai trò vẫn xen kẽ", () => {
-  const qa = Array.from({ length: MAX_QUESTIONS }, (_, i) => ({ q: `câu ${i}`, a: `đáp ${i}` }));
-  const ms = questionMessages("cv", profile, qa);
-  const last = ms.at(-1)!;
-  expect(last.role).toBe("user");
-  expect(last.content).toContain(`đáp ${MAX_QUESTIONS - 1}`);
-  expect(last.content).toMatch(/"done"/);
-  expect(ms.every((m, i) => i < 2 || m.role !== ms[i - 1]!.role)).toBe(true);
-  expect(ms.every((m, i) => i === 0 || m.role !== ms[i - 1]!.role)).toBe(true);
-  // chưa đủ thì câu trả lời cuối không bị gắn lệnh kết thúc
-  expect(questionMessages("cv", profile, qa.slice(0, 3)).at(-1)!.content).toBe("đáp 2");
 });
 
 test("không hàm nào nhận token: chữ ký chỉ có cv, profile, qa", () => {

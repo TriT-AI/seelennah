@@ -94,7 +94,7 @@ test.describe("hồ sơ Tìm việc", () => {
     await an.getByRole("button", { name: "Trả lời" }).click();
     await expect(an.getByRole("heading", { name: "Câu hỏi thứ 3: bạn tự hào về điều gì?" })).toBeVisible();
     await an.getByRole("button", { name: "Đủ rồi" }).click();
-    await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
+    await expect(an.getByText("Đã kể 0/3 chuyện, 2/12 lượt.")).toBeVisible();
     await expect(an.getByText(TITLES)).toBeVisible();
     await layout(an, testInfo, "overview", "light");
     // iPhone nhỏ: việc chính phải thấy ngay, không phải cuộn qua hồ sơ; các việc phụ xếp hai cột.
@@ -109,7 +109,7 @@ test.describe("hồ sơ Tìm việc", () => {
     await an.reload();
     await expect(an.getByRole("heading", { name: "Chào An Tìm Việc" })).toBeVisible();
     await openJobs(an);
-    await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
+    await expect(an.getByText("Đã kể 0/3 chuyện, 2/12 lượt.")).toBeVisible();
     await expect(an.getByText(TITLES)).toBeVisible();
     await expect(an.getByText(ANALYSIS.summary)).toBeVisible();
     // Câu trả lời và CV không hiện trên màn tổng quan; mở "Hỏi thêm" thì app giải mã chúng và đưa vào lời nhắn cho AI.
@@ -119,7 +119,7 @@ test.describe("hồ sơ Tìm việc", () => {
     const sent = fake.calls.at(-1)!.raw;
     for (const text of [CV, ...ANSWERS]) expect(sent).toContain(JSON.stringify(text).slice(1, -1));
     await an.getByRole("button", { name: "Đủ rồi" }).click();
-    await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
+    await expect(an.getByText("Đã kể 0/3 chuyện, 2/12 lượt.")).toBeVisible();
   });
 
   test("dò server: không token, không chữ nào của CV, chức danh hay câu trả lời", async () => {
@@ -167,7 +167,7 @@ test.describe("hồ sơ Tìm việc", () => {
     await expect(an.getByRole("heading", { name: /^Câu hỏi thứ 3/ })).toBeVisible();
     await layout(an, testInfo, "ask", "dark");
     await an.getByRole("button", { name: "Đủ rồi" }).click();
-    await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
+    await expect(an.getByText("Đã kể 0/3 chuyện, 2/12 lượt.")).toBeVisible();
     await an.emulateMedia({ colorScheme: "light" });
   });
 
@@ -177,7 +177,7 @@ test.describe("hồ sơ Tìm việc", () => {
     await expect(cvBox(an)).toHaveValue(CV);
     fake.calls.length = 0;
     await an.getByRole("button", { name: "Lưu CV" }).click();
-    await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
+    await expect(an.getByText("Đã kể 0/3 chuyện, 2/12 lượt.")).toBeVisible();
     expect(fake.calls).toHaveLength(0); // CV y như cũ: không gửi lại cho AI
 
     await an.getByRole("button", { name: "Sửa CV" }).click();
@@ -189,7 +189,7 @@ test.describe("hồ sơ Tìm việc", () => {
     await expect(an.getByLabel("Chức danh muốn tìm")).toHaveValue("Backend Developer, QA Engineer");
     await an.getByLabel("Chức danh muốn tìm").fill(TITLES);
     await an.getByRole("button", { name: "Lưu và tiếp tục" }).click();
-    await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
+    await expect(an.getByText("Đã kể 0/3 chuyện, 2/12 lượt.")).toBeVisible();
     await expect(an.getByText(TITLES)).toBeVisible();
 
     // Đổi CV rồi quay lại giữa chừng: hồ sơ cũ còn nguyên.
@@ -204,7 +204,7 @@ test.describe("hồ sơ Tìm việc", () => {
   test("đổi máy: máy 2 vào bằng mã khôi phục, thấy đủ dữ liệu, token chỉ hiện 4 ký tự cuối", async ({ browser }) => {
     const second = await secondDevice(browser, anCode, "An Tìm Việc");
     await openJobs(second.page);
-    await expect(second.page.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
+    await expect(second.page.getByText("Đã kể 0/3 chuyện, 2/12 lượt.")).toBeVisible();
     await expect(second.page.getByText(TITLES)).toBeVisible();
     await expect(second.page.getByText(ANALYSIS.summary)).toBeVisible();
     await second.page.getByRole("button", { name: "Đổi AI" }).click();
@@ -314,7 +314,7 @@ test.describe("CV quá lớn và máy khác vừa đổi", () => {
     await one.getByRole("button", { name: "Thử lại" }).click();
     await expect(one.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
     await one.getByRole("button", { name: "Lưu và tiếp tục" }).click();
-    await expect(one.getByText("Đã trả lời 0/8 câu hỏi thêm.")).toBeVisible();
+    await expect(one.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
 
     await one.getByRole("button", { name: "Sửa hồ sơ" }).click();
     await expect(one.getByRole("heading", { name: "Sửa hồ sơ" })).toBeVisible();
@@ -508,7 +508,7 @@ test("AI luôn từ chối token: ở bước phân tích và bước hỏi vẫ
   await expect(page.getByRole("heading", { name: "Hỏi thêm" })).toBeVisible();
   await expect(page.getByText("Chưa lấy được câu hỏi.")).toBeVisible();
   await page.getByRole("button", { name: "Đủ rồi" }).click();
-  await expect(page.getByText("Đã trả lời 0/8 câu hỏi thêm.")).toBeVisible();
+  await expect(page.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
   await page.context().close();
 });
 

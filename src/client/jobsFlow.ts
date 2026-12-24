@@ -1,7 +1,7 @@
 // Logic thuần của màn Tìm việc: chọn bước, đọc file CV, đếm chữ, làm sạch câu trả lời.
 // Không import React hay gọi mạng, để test chạy được trong Node.
 import { MAX_JSON_BYTES } from "../crypto/jobs";
-import { MAX_CV, MAX_QUESTIONS, type Qa } from "../jobs/prompts";
+import { MAX_CV, MAX_TURNS, type Qa } from "../jobs/prompts";
 import { userError } from "./errors";
 import type { JobData } from "./jobs";
 
@@ -89,12 +89,11 @@ export function cleanAnswer(text: string): string | null {
   return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
 
-/** Thêm một lượt hỏi đáp. Đủ MAX_QUESTIONS thì xong; đã đủ rồi thì không thêm nữa. `done` đã bật thì giữ. */
+/** Thêm một lượt hỏi đáp. Đủ MAX_TURNS lượt thì không thêm nữa. `done` đã bật thì giữ. */
 export function withAnswer(answers: { qa: Qa[]; done: boolean } | undefined, q: string, a: string): { qa: Qa[]; done: boolean } {
   const qa = answers?.qa ?? [];
-  if (qa.length >= MAX_QUESTIONS) return { qa, done: true };
-  const next = [...qa, { q, a }];
-  return { qa: next, done: (answers?.done ?? false) || next.length >= MAX_QUESTIONS };
+  if (qa.filter((item) => !item.story).length >= MAX_TURNS) return { qa, done: true };
+  return { qa: [...qa, { q, a }], done: answers?.done ?? false };
 }
 
 // ---------- Ngân sách byte của ô answers ----------

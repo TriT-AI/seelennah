@@ -83,7 +83,7 @@ async function reopen(page: Page) {
   await page.reload();
   await expect(page.getByRole("heading", { name: `Chào ${NAME}` })).toBeVisible();
   await openJobs(page);
-  await expect(page.getByText("Đã trả lời 0/8 câu hỏi thêm.")).toBeVisible();
+  await expect(page.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
 }
 const autoButton = (page: Page) => page.getByRole("button", { name: /^Tự động/ });
 const inboxButton = (page: Page) => page.getByRole("button", { name: /^Việc mới/ });

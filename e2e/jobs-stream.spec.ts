@@ -175,25 +175,27 @@ test("soạn hồ sơ: đọc tin, chọn chuyện, thư và CV hiện cùng lú
   await answer(7, JSON.stringify({ question: "Kể một chuyện?", done: null }));
   await an.getByLabel("Câu trả lời của bạn").fill("Ở Nordpay tôi giữ hệ thống thanh toán cho 2 Mio. người dùng không sập.");
   await an.getByRole("button", { name: "Trả lời" }).click();
+  await call(8);
+  await answer(8, JSON.stringify({ question: null, done: true }));
   await heading("Tìm việc");
 
   await an.getByRole("button", { name: "Soạn hồ sơ ứng tuyển" }).click();
   await an.getByRole("button", { name: "Soạn cho một tin mới" }).click();
   await an.getByLabel("Tin tuyển dụng").fill("Backend-Entwickler (m/w/d) bei Beispiel GmbH. Sie betreuen unsere Zahlungsplattform im kleinen Team.");
   await an.getByRole("button", { name: "Đọc tin" }).click();
-  expect((await call(8)).format).toBe("ad_reading");
-  await send(8, '{"role":"Backend-Entwickler","company":"Beispiel GmbH","lang":"de","must":["TypeScript thật');
+  expect((await call(9)).format).toBe("ad_reading");
+  await send(9, '{"role":"Backend-Entwickler","company":"Beispiel GmbH","lang":"de","must":["TypeScript thật');
   await inert("TypeScript thật");
   await layout(an, testInfo, "wait-ad", "light");
-  await answer(8, '"],"culture":["kleines Team"],"hypotheses":["Họ cần người giữ hệ thống (đoán).","Họ cần tốc độ (đoán).","Họ đang mở rộng (đoán)."],"aiNotice":false}');
+  await answer(9, '"],"culture":["kleines Team"],"hypotheses":["Họ cần người giữ hệ thống (đoán).","Họ cần tốc độ (đoán).","Họ đang mở rộng (đoán)."],"aiNotice":false}');
   await heading("Họ cần gì?");
   await an.getByRole("region", { name: "Giả thuyết 1" }).getByRole("button", { name: "Đúng" }).click();
   await an.getByRole("button", { name: "Tiếp" }).click();
 
-  expect((await call(9)).format).toBe("story_pick");
-  await send(9, '{"answer":0,"reason":"Chuyện cụ thể');
+  expect((await call(10)).format).toBe("story_pick");
+  await send(10, '{"answer":0,"reason":"Chuyện cụ thể');
   await inert("Chuyện cụ thể");
-  await answer(9, ' nhất."}');
+  await answer(10, ' nhất."}');
   await expect(an.getByText("AI đề xuất vì: Chuyện cụ thể nhất.")).toBeVisible();
   await an.getByRole("button", { name: "Dùng chuyện này" }).click();
   await heading("Viết hồ sơ");
@@ -202,14 +204,14 @@ test("soạn hồ sơ: đọc tin, chọn chuyện, thư và CV hiện cùng lú
   const cvPart = waiting().getByRole("region", { name: "CV", exact: true });
   const before = await versions();
   await an.getByRole("button", { name: "Viết thư và CV" }).click();
-  expect([(await call(10)).format, (await call(11)).format]).toEqual(["planned_letter", "planned_cv"]);
+  expect([(await call(11)).format, (await call(12)).format]).toEqual(["planned_letter", "planned_cv"]);
   // AI đối chiếu yêu cầu trước khi viết: người dùng thấy bước đó, không phải nhìn màn chờ trống.
-  await send(10, '{"plan":{"matches":[{"need":"SQL từ tin","proof":"BIMATPROOF"}],"gaps":[],"angle":"x"},');
+  await send(11, '{"plan":{"matches":[{"need":"SQL từ tin","proof":"BIMATPROOF"}],"gaps":[],"angle":"x"},');
   await expect(waiting().getByRole("region", { name: "Yêu cầu bạn đáp ứng" }).getByText("SQL từ tin")).toBeVisible();
   await expect(letterPart.getByText("Chưa có chữ nào.")).toBeVisible();
   await an.waitForTimeout(150); // xem trước vẽ tối đa một lần mỗi 100 ms
-  await send(10, '"contactPerson":null,"paragraphs":[{"kind":"problem","text":"Thư đang viết');
-  await send(11, '{"headline":{"text":"CV đang viết');
+  await send(11, '"contactPerson":null,"paragraphs":[{"kind":"problem","text":"Thư đang viết');
+  await send(12, '{"headline":{"text":"CV đang viết');
   await expect(letterPart.getByText("Thư đang viết")).toBeVisible();
   await expect(cvPart.getByText("CV đang viết")).toBeVisible();
   await expect(letterPart.getByText("CV đang viết")).toHaveCount(0);
@@ -217,22 +219,22 @@ test("soạn hồ sơ: đọc tin, chọn chuyện, thư và CV hiện cùng lú
   await layout(an, testInfo, "wait-write", "dark");
   await an.emulateMedia({ colorScheme: "light" });
   await cancel();
-  await aborted(10);
   await aborted(11);
+  await aborted(12);
   await expect(an.getByText("Đã hủy.")).toBeVisible();
   await expect(an.getByRole("alert")).toHaveCount(0);
   expect(await versions()).toEqual(before);
 
   // Thư xong trước thì được lưu; hủy sau đó chỉ bỏ CV.
   await an.getByRole("button", { name: "Viết thư và CV" }).click();
-  await call(13);
-  await answer(12, LETTER);
+  await call(14);
+  await answer(13, LETTER);
   await expect(an.getByText("Thư đã có. Còn CV.")).toBeVisible();
   await cancel();
-  await aborted(13);
+  await aborted(14);
   await an.getByRole("button", { name: "Viết CV" }).click();
-  expect((await call(14)).format).toBe("planned_cv");
-  await answer(14, CV_JSON);
+  expect((await call(15)).format).toBe("planned_cv");
+  await answer(15, CV_JSON);
   await heading("Xem lại");
 });
 
@@ -240,11 +242,11 @@ test("viết lại thư: xem chữ đang tới, Hủy thì thư cũ còn nguyên
   const old = await an.getByLabel("Mở đầu").inputValue();
   const before = await versions();
   await an.getByRole("button", { name: "Trang trọng" }).click();
-  expect((await call(15)).format).toBe("planned_letter");
-  await send(15, `{"contactPerson":null,"paragraphs":[{"kind":"problem","text":"${HOSTILE}`);
+  expect((await call(16)).format).toBe("planned_letter");
+  await send(16, `{"contactPerson":null,"paragraphs":[{"kind":"problem","text":"${HOSTILE}`);
   await inert(HOSTILE);
   await cancel();
-  await aborted(15);
+  await aborted(16);
   await expect(an.getByText("Đã hủy.")).toBeVisible();
   await expect(an.getByText("Bản xem trước (")).toHaveCount(0);
   await expect(an.getByLabel("Mở đầu")).toHaveValue(old);

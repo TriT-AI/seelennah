@@ -18,12 +18,18 @@ const REPLIES = {
     summary: "Lập trình viên backend, quen hệ thống thanh toán, TypeScript và SQL.",
     profile: { titles: ["Backend Developer"], skills: ["TypeScript", "SQL"], regions: ["Berlin"], languages: { de: "B1", en: "C1" }, seniority: "mid", contract: ["vollzeit"], remote: "hybrid", salaryMin: 55000, workAuth: "yes" },
   }),
-  question_turn: (asked) => (asked < 1 ? { question: "Kể một lần bạn tự hào về việc mình làm: chuyện gì, bạn làm gì, kết quả ra sao?", done: null } : { question: null, done: true }),
+  // Một câu hỏi, rồi thẻ chuyện; thẻ đã lưu thì xong.
+  question_turn: (asked, messages) => {
+    if (asked < 1) return { reply: null, question: "Kể một lần bạn tự hào về việc mình làm: chuyện gì, bạn làm gì, kết quả ra sao?", story: null, done: null };
+    if (messages.some((m) => m.content.includes("[Story card saved"))) return { reply: null, question: null, story: null, done: true };
+    return { reply: null, question: null, story: { title: "Giữ hệ thống thanh toán", context: "Hệ thống thanh toán của công ty", action: "Giữ cho nó chạy ổn định", result: "Không bị sập" }, done: null };
+  },
   ad_reading: () => ({
     role: "Backend-Entwickler", company: "Beispiel GmbH", lang: "de", must: ["TypeScript und SQL", "Erfahrung mit Zahlungen"], culture: ["kleines Team"], aiNotice: false,
     hypotheses: ["Họ có thể vừa mất người giữ hệ thống thanh toán (đoán).", "Có thể họ cần ổn định trước khi mở rộng (đoán)."],
   }),
-  story_pick: () => ({ answer: 0, reason: "Chuyện này cụ thể nhất và có kết quả rõ." }),
+  // Trả đúng số [i] app đưa ra: số khác bị app từ chối.
+  story_pick: (_, messages) => ({ answer: Number(messages.map((m) => m.content).join("\n").match(/\[(\d+)\] Q:/)?.[1] ?? 0), reason: "Chuyện này cụ thể nhất và có kết quả rõ." }),
   planned_letter: () => ({ plan, contactPerson: null, paragraphs: letter }),
   planned_cv: () => ({
     plan, headline: { text: "Backend-Entwickler mit Schwerpunkt Zahlungen.", source: ai },
@@ -39,7 +45,7 @@ async function fakeAi(req, res) {
   const { format, messages, stream } = JSON.parse(raw);
   const make = REPLIES[format?.name];
   if (format && !make) console.error("AI giả chưa có câu trả lời cho khuôn", format.name);
-  const text = make ? JSON.stringify(make(messages.filter((m) => m.role === "assistant").length)) : "ok";
+  const text = make ? JSON.stringify(make(messages.filter((m) => m.role === "assistant").length, messages)) : "ok";
   if (!stream) return res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ text }));
   // Nhả từng mẩu như AI thật, để thấy màn chờ và chữ hiện dần.
   res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" });
