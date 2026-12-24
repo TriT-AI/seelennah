@@ -7,7 +7,7 @@ export const deck: Deck = {
   speech: "de-DE",
   articles: ["der", "die", "das"],
   lessons: parseLessons("de", ["der", "die", "das"], `
-# begruessung | Chào hỏi
+# begruessung | Begrüßung | Chào hỏi
 hallo | hallo |  | xin chào | Hallo Mai, schön dich zu sehen! | Chào Mai, vui được gặp bạn!
 guten-morgen | Guten Morgen |  | chào buổi sáng | Guten Morgen, mein Schatz. | Chào buổi sáng, anh/em yêu.
 guten-tag | Guten Tag |  | xin chào (ban ngày, lịch sự) | Guten Tag, ich möchte zu Frau Wolf. | Xin chào, tôi muốn gặp cô Wolf.
@@ -124,7 +124,7 @@ also | also |  | vậy thì, tức là | Also, ich fange an. | Vậy thì tôi b
 es | es |  | nó (giống trung); cái đó | Das Baby lacht. Es ist glücklich. | Em bé cười. Nó vui lắm.
 man | man |  | người ta | Wie sagt man das auf Deutsch? | Cái này tiếng Đức nói sao?
 welcher | welcher |  | nào | Welcher Tag ist heute? | Hôm nay là thứ mấy?
-# familie | Gia đình
+# familie | Familie | Gia đình
 familie | die Familie | Familien | gia đình | Meine Familie ist groß. | Gia đình tôi đông người.
 eltern | die Eltern | nur Plural | bố mẹ | Meine Eltern leben in Hue. | Bố mẹ tôi sống ở Huế.
 vater | der Vater | Väter | bố, cha | Mein Vater kocht sehr gut. | Bố tôi nấu ăn rất ngon.
@@ -254,7 +254,7 @@ super | super |  | tuyệt vời | Du siehst super aus! | Trông bạn tuyệt l
 so | so |  | như vậy, đến thế | Lauf nicht so schnell! | Đừng chạy nhanh thế!
 na-ja | na ja |  | thì cũng… | Wie war der Film? – Na ja. | Phim sao? – Thì cũng tạm.
 telefonnummer | die Telefonnummer | Telefonnummern | số điện thoại | Gibst du mir deine Telefonnummer? | Cho mình số điện thoại nhé?
-# einkaufen | Mua đồ
+# einkaufen | Einkaufen | Mua đồ
 lebensmittel | das Lebensmittel | Lebensmittel | thực phẩm | Lebensmittel sind hier teuer. | Thực phẩm ở đây đắt.
 brot | das Brot | Brote | bánh mì | Ich esse gern Brot mit Butter. | Tôi thích ăn bánh mì với bơ.
 broetchen | das Brötchen | Brötchen | bánh mì nhỏ | Die Brötchen sind noch warm. | Bánh mì còn nóng.
@@ -373,7 +373,7 @@ nichts | nichts |  | không gì cả | Im Kühlschrank ist nichts. | Tủ lạnh
 mehr | mehr |  | hơn, thêm | Wir brauchen mehr Eier. | Mình cần thêm trứng.
 genau | genau |  | chính xác, đúng rồi | Genau, das meine ich! | Đúng rồi, ý mình là vậy!
 da | da |  | đó, có mặt | Ist noch Brot da? | Còn bánh mì không?
-# wohnung | Nhà ở
+# wohnung | Wohnen | Nhà ở
 haus | das Haus | Häuser | ngôi nhà | Das Haus hat einen Garten. | Ngôi nhà có vườn.
 wohnung | die Wohnung | Wohnungen | căn hộ | Unsere Wohnung ist gemütlich. | Căn hộ của chúng tôi ấm cúng.
 zimmer | das Zimmer | Zimmer | phòng | Mein Zimmer ist klein. | Phòng tôi nhỏ.
@@ -493,7 +493,7 @@ hellblau | hellblau |  | xanh nhạt | Dein hellblaues Hemd gefällt mir. | Mìn
 dunkelrot | dunkelrot |  | đỏ sẫm | Die Rosen sind dunkelrot. | Hoa hồng màu đỏ sẫm.
 ab | ab |  | từ (lúc) | Ab Mai wohne ich in Köln. | Từ tháng Năm tôi ở Köln.
 von | von |  | của, từ | Das ist die Wohnung von Lan. | Đây là căn hộ của Lan.
-# tag | Một ngày
+# tag | Tagesablauf | Một ngày
 aufstehen | aufstehen | er steht auf, er ist aufgestanden | thức dậy | Ich stehe um sechs Uhr auf. | Tôi dậy lúc sáu giờ.
 fruehstuecken | frühstücken | er frühstückt, er hat gefrühstückt | ăn sáng | Am Sonntag frühstücken wir lange. | Chủ nhật chúng tôi ăn sáng rất lâu.
 arbeiten | arbeiten | er arbeitet, er hat gearbeitet | làm việc | Er arbeitet bei der Post. | Anh ấy làm ở bưu điện.
@@ -611,7 +611,7 @@ wieder | wieder |  | lại, lần nữa | Wann sehen wir uns wieder? | Bao giờ
 total | total |  | hoàn toàn, cực kỳ | Ich bin total müde. | Mình mệt cực kỳ.
 am | am |  | vào (ngày, buổi) | Am Sonntag schlafe ich lange. | Chủ nhật tôi ngủ lâu.
 nach-hause | nach Hause |  | về nhà | Kommst du bald nach Hause? | Bạn sắp về nhà chưa?
-# freizeit | Thời tiết và sở thích
+# freizeit | Wetter und Hobbys | Thời tiết và sở thích
 wetter | das Wetter |  | thời tiết | Wie ist das Wetter bei euch? | Thời tiết chỗ các bạn thế nào?
 sonne | die Sonne |  | mặt trời, nắng | Ich liebe die Sonne. | Tôi yêu nắng.
 regen | der Regen |  | mưa | Der Regen hört nicht auf. | Mưa mãi không tạnh.
@@ -738,7 +738,7 @@ plus | plus |  | cộng; dương | Draußen sind es plus zehn Grad. | Ngoài tr�
 minus | minus |  | trừ; âm | In Sapa sind es minus zwei Grad. | Ở Sa Pa âm hai độ.
 dumm | dumm |  | ngốc, dở | So ein dummer Fehler! | Lỗi ngớ ngẩn quá!
 macht-spass | Das macht Spaß |  | vui thật | Das macht Spaß mit dir! | Làm cái này với bạn vui thật!
-# schule | Trường học
+# schule | Schule | Trường học
 schule | die Schule | Schulen | trường học | Die Schule beginnt um acht. | Trường bắt đầu lúc tám giờ.
 lehrer | der Lehrer | Lehrer | thầy giáo | Der Lehrer erklärt gut. | Thầy giảng dễ hiểu.
 lehrerin | die Lehrerin | Lehrerinnen | cô giáo | Unsere Lehrerin ist streng. | Cô giáo chúng tôi nghiêm.

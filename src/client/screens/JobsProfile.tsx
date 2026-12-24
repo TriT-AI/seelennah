@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { analysisMessages, parseAnalysis, type Analysis } from "../../jobs/prompts";
 import { analysisSchema } from "../../jobs/schemas";
 import { AiWaiting, useAiWait } from "../AiWait";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import { formatCount } from "../jobsFlow";
+import { forgetKept, useKept } from "../kept";
 import { CONTRACT, LEVELS, MAX_SUMMARY, REMOTE, SENIORITY, WORK_AUTH, type ProfileForm, formToProfile, profileToForm } from "../profileForm";
 import type { Jobs } from "../useJobs";
 import { JobsProblem } from "./JobsProblem";
@@ -21,7 +22,7 @@ type Props = {
 
 /** Phân tích CV bằng AI (nếu chưa có hồ sơ), rồi cho sửa tóm tắt và hồ sơ gọn trước khi lưu. */
 export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv, onChangeAi }: Props) {
-  const [draft, setDraft] = useState<Analysis | null>(existing ?? null);
+  const [draft, setDraft] = useKept<Analysis | null>("jobs.analysis", existing ? JSON.stringify(existing) : cv, () => existing ?? null);
   const started = useRef(false);
   const wait = useAiWait();
 
@@ -55,12 +56,13 @@ export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv, 
 }
 
 function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: Analysis; editing: boolean; onBack?: () => void; onDone: () => void }) {
-  const [form, setForm] = useState<ProfileForm>(() => profileToForm(start));
+  const [form, setForm] = useKept<ProfileForm>("jobs.profile", JSON.stringify(start), () => profileToForm(start));
   const set = (patch: Partial<ProfileForm>) => setForm({ ...form, ...patch });
   const save = () => jobs.run(async () => {
     const result = formToProfile(form);
     if (!result.ok) throw userError(result.error);
     await jobs.save("profile", result.value);
+    forgetKept("jobs.analysis", "jobs.profile");
     onDone();
   });
   const toggle = (value: string) => set({ contract: form.contract.includes(value) ? form.contract.filter((c) => c !== value) : [...form.contract, value] });

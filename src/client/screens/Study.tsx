@@ -1,8 +1,9 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Run, covers, dayOf, lengthOf, runOf, sharedStreak } from "../../study/days";
 import { DECKS } from "../../study/decks";
 import { type FlameState, flameState } from "../../study/flame";
-import { type Item, pickWords } from "../../study/lesson";
+import { DEBT, type Item, dueCount, pickWords, spread } from "../../study/lesson";
+import { spoken } from "../../study/audio";
 import type { Card, Deck } from "../../study/types";
 import { Burst, Flame } from "../Flame";
 import { Icon } from "../Icon";
@@ -22,12 +23,14 @@ export type Couple = {
   /** Gửi tin được chưa. */
   ready: boolean;
   onPoke: () => void;
+  /** Gửi một từ vừa học cho người kia, như một tin nhắn thường. */
+  onShare: (text: string) => void;
 };
 
 type Props = { store: StudyStore; couple?: Couple; unread?: number; tabs?: React.ReactNode; onBack: () => void };
 
 const PICTURE: Record<string, string> = {
-  "Chào hỏi": "👋", "Gia đình": "💞", "Mua đồ": "🛍️", "Nhà ở": "🛋️", "Một ngày": "⏰", "Thời tiết và sở thích": "⛅", "Trường học": "🎒",
+  "de-begruessung": "👋", "de-familie": "💞", "de-einkaufen": "🛍️", "de-wohnen": "🛋️", "de-alltag": "⏰", "de-wetter": "⛅", "de-schule": "🎒",
 };
 const POKED = "poked";
 
@@ -70,24 +73,30 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
   const problem = store.unsaved && <p className="error" role="alert">Chưa lưu được (máy có thể đầy). Sẽ lưu lại ở thẻ sau.</p>;
   const news = unread > 0 && <button type="button" className="chip" aria-label={`${unread} tin mới, về chat`} onClick={() => pop(onBack)}>💬 {unread}</button>;
 
-  const start = (cards: Card[]) => {
+  // Không chọn chủ đề thì từ mới đi theo lộ trình, từ chủ đề đầu.
+  const start = (topic?: Card[]) => {
     const now = new Date();
+    const all = deck.lessons.flatMap((lesson) => lesson.cards);
+    const fresh = topic ? spread(topic) : deck.lessons.flatMap((lesson) => spread(lesson.cards));
     extra.current = doneToday(study, now);
-    push(() => setItems(pickWords(cards, study.cards, now, wordsLeft(study, now) || DAY_GOAL)));
+    push(() => setItems(pickWords(fresh, study.cards, now, wordsLeft(study, now) || DAY_GOAL, Math.random, all)));
   };
 
   if (items) {
     return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={() => pop(() => setItems(null))}
-      end={<End today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={() => pop(() => setItems(null))} />} />;
+      end={<End today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={() => pop(() => setItems(null))}
+        learned={deck.lessons.flatMap((lesson) => lesson.cards).filter((card) => items.some((item) => item.id === card.id))} />} />;
   }
   return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} /></Tabbed>;
 }
 
-type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (cards: Card[]) => void };
+type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void };
 
 function StudyHome({ deck, study, couple, problem, onStart }: HomeProps) {
   const today = todayFor(study, couple);
-  const all = deck.lessons.flatMap((lesson) => lesson.cards);
+  // Chủ đề đang học: chủ đề đầu tiên còn từ chưa gặp.
+  const current = deck.lessons.findIndex((lesson) => lesson.cards.some((card) => !study.cards[card.id]));
+  const behind = dueCount(study.cards, new Date()) > DEBT;
   const left = wordsLeft(study, new Date());
   const says = saying(today, couple?.partner);
   return (
@@ -100,30 +109,37 @@ function StudyHome({ deck, study, couple, problem, onStart }: HomeProps) {
         {today.action === "more"
           ? <div className="hero__more">
               {couple && !today.theirs && <Poke couple={couple} />}
-              <button type="button" className="secondary" onClick={() => onStart(all)}>Học thêm</button>
+              <button type="button" className="secondary" onClick={() => onStart()}>Học thêm</button>
             </div>
-          : <button type="button" className={`hero__start ${today.action === "rescue" ? "hero__start--rescue" : ""}`} onClick={() => onStart(all)}>
+          : <button type="button" className={`hero__start ${today.action === "rescue" ? "hero__start--rescue" : ""}`} onClick={() => onStart()}>
               {today.action === "rescue" ? `Cứu lửa: ${left} từ thôi` : left < DAY_GOAL ? `Học tiếp, còn ${left} từ` : `Học ${DAY_GOAL} từ hôm nay`}
             </button>}
       </section>
-      <ul className="lessons">
+      {behind && <p className="hint path__note">Đang ôn bù, tạm chưa thêm từ mới.</p>}
+      <ol className="path">
         {deck.lessons.map((lesson, i) => {
           const met = lesson.cards.filter((card) => study.cards[card.id]).length;
+          const total = lesson.cards.length;
+          const state = met === total ? "Đã gặp hết" : i === current ? `Đang học · ${met}/${total}` : met ? `${met}/${total}` : `${total} từ`;
           return (
-            <li key={lesson.id}>
-              <button type="button" className="lesson" onClick={() => onStart(lesson.cards)}>
-                <span className="ring" style={{ "--part": `${(met / lesson.cards.length) * 100}%` } as CSSProperties} aria-hidden="true">{PICTURE[lesson.title] ?? i + 1}</span>
-                <span>{lesson.title}<span className="visually-hidden"> {met} trên {lesson.cards.length} từ</span></span>
+            <li key={lesson.id} className={met === total ? "path__done" : i === current ? "path__now" : ""}>
+              <button type="button" className="lesson" aria-current={i === current ? "step" : undefined} onClick={() => onStart(lesson.cards)}>
+                <span className="path__dot" aria-hidden="true">{met === total ? "✓" : i + 1}</span>
+                <span className="path__name">
+                  <b lang={deck.speech}>{lesson.title}</b>
+                  <small>{lesson.subtitle} · {state}</small>
+                </span>
+                <span aria-hidden="true">{PICTURE[lesson.id]}</span>
               </button>
             </li>
           );
         })}
-      </ul>
+      </ol>
       <details className="card">
         <summary>Học thế nào?</summary>
-        <p>Chạm xem nghĩa. Vuốt phải: nhớ, trái: chưa. Danh từ chọn der/die/das trước.</p>
-        <p>Trả lời đúng thì từ lên bậc và ít bị hỏi lại.</p>
-        <p>Mỗi ngày {DAY_GOAL} từ.{couple && ` Cả hai học xong: lửa thêm một ngày.`}</p>
+        <p>Từ mới: xem trước, vài thẻ sau mới hỏi.</p>
+        <p>Nhớ càng chắc, câu hỏi càng khó: chọn nghĩa, nghe, rồi tự gõ tiếng Đức.</p>
+        <p>Mỗi ngày {DAY_GOAL} từ, kèm ôn từ cũ của mọi chủ đề.{couple && ` Cả hai học xong: lửa thêm một ngày.`}</p>
       </details>
     </main>
   );
@@ -181,7 +197,36 @@ function SoundSwitch() {
   );
 }
 
-function End({ today, couple, extra, left, onBack }: { today: Today; couple: Couple | undefined; extra: boolean; left: number; onBack: () => void }) {
+/** Đặt một câu với từ vừa học rồi gửi cho người kia: viết thật cho người thật. */
+function Share({ couple, words }: { couple: Couple; words: Card[] }) {
+  const [card, setCard] = useState<Card | null>(null);
+  const [sentence, setSentence] = useState("");
+  const [sent, setSent] = useState(false);
+  if (words.length === 0) return null;
+  if (sent) return <p className="hint share__done" role="status">Đã gửi cho {couple.partner} ✓</p>;
+  return (
+    <section className="card share" aria-labelledby="share-title">
+      <h3 id="share-title">Đố {couple.partner} một từ</h3>
+      <div className="share__words">
+        {words.map((word) => (
+          <button key={word.id} type="button" className="secondary" lang="de-DE" aria-pressed={card?.id === word.id} onClick={() => setCard(word)}>{spoken(word)}</button>
+        ))}
+      </div>
+      {card && (
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          couple.onShare(`📖 ${spoken(card)}: ${card.meaning}${sentence.trim() && `\n${sentence.trim()}`}`);
+          setSent(true);
+        }}>
+          <input value={sentence} onChange={(e) => setSentence(e.target.value)} maxLength={200} lang="de-DE" aria-label="Câu của bạn" placeholder="Đặt một câu (không bắt buộc)" autoComplete="off" />
+          <button type="submit" disabled={!couple.ready}>Gửi</button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function End({ today, couple, extra, left, learned, onBack }: { today: Today; couple: Couple | undefined; extra: boolean; left: number; learned: Card[]; onBack: () => void }) {
   return (
     <>
       <section className="hero hero--end" role="status">
@@ -189,6 +234,7 @@ function End({ today, couple, extra, left, onBack }: { today: Today; couple: Cou
         <h2>{extra ? "Học thêm luôn, đỉnh quá" : today.mine ? "Xong bài hôm nay" : `Còn ${left} từ nữa thôi`}</h2>
         {today.mine && couple && <p className="hint">{today.theirs ? "Hai bạn giữ được lửa rồi" : `Còn chờ ${couple.partner} nữa là lửa cháy`}</p>}
       </section>
+      {couple && <Share couple={couple} words={learned} />}
       <div className="actions">
         {today.mine && couple && !today.theirs && <Poke couple={couple} />}
         <button type="button" onClick={onBack}>Xong</button>

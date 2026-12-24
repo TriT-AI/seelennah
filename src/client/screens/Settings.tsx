@@ -8,6 +8,7 @@ import { Icon } from "../Icon";
 import { disablePush, enablePush, syncPush, turnOffPush } from "../push";
 import { useAction } from "../useAction";
 import { type Vault, clearVault } from "../vault";
+import { forgetKept } from "../kept";
 import { LocationConsent, type LocationSharing } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
 import { push } from "../nav";
@@ -123,7 +124,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
             title: "Đăng xuất?",
             text: `Xóa khóa trên máy này. Lần sau cần ${faceIdOn(me) ? "passkey hoặc mã khôi phục" : "mã khôi phục"} để đọc tin. Mất tiến độ học trên máy.`,
             action: "Đăng xuất",
-            run: async () => { await api("POST", "/auth/logout"); await disablePush().catch(() => undefined); await clearVault(); await reload(); },
+            run: async () => { await api("POST", "/auth/logout"); await disablePush().catch(() => undefined); await clearVault(); forgetKept(); await reload(); },
           })}><Icon name="leave" />Đăng xuất</button>
           <button type="button" className="row row--danger" onClick={() => setAsk({
             title: "Xóa tài khoản?",
@@ -133,6 +134,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
               await withFreshSignIn(() => api("DELETE", "/account"));
               await disablePush().catch(() => undefined);
               await clearVault();
+              forgetKept();
               await reload();
             },
           })}><Icon name="trash" />Xóa tài khoản</button>

@@ -4,7 +4,6 @@ import { type Page, expect, test } from "@playwright/test";
 import {
   ANALYSIS, ANSWERS, CV, type FakeAi, AI_URL, SECRETS, TITLES, TOKEN, connectAi, cvBox, layout, openJobs, phone, secondDevice, signUp, slotsOf,
 } from "./jobsSetup";
-import { sameRow } from "./layout";
 import { openApp, tab } from "./phone";
 
 // Hành trình hồ sơ Tìm việc, và những điều server không bao giờ được thấy.
@@ -101,7 +100,12 @@ test.describe("hồ sơ Tìm việc", () => {
     await an.setViewportSize({ width: 375, height: 667 });
     await an.locator(".page").evaluate((el) => el.scrollTo(0, 0));
     for (const name of ["Tìm việc hợp", "Soạn hồ sơ ứng tuyển"]) await expect(an.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
-    await sameRow(an, an.getByRole("button", { name: "Sửa hồ sơ" }), an.getByRole("button", { name: "Sửa CV" }));
+    // Danh sách gom nhóm: hàng sau nằm ngay dưới hàng trước, rộng bằng nhau, đủ to để bấm.
+    const box = async (name: string) => (await an.getByRole("button", { name }).boundingBox())!;
+    const first = await box("Sửa hồ sơ"), second = await box("Sửa CV");
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height - 1);
+    expect(second.width).toBe(first.width);
+    expect(first.height).toBeGreaterThanOrEqual(44);
     await an.setViewportSize({ width: 390, height: 844 });
   });
 
@@ -414,8 +418,17 @@ test("đầu màn chat đối xứng, thanh tab Chat/Học/Việc ở đáy", as
   await expect(cu.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
   await expect(tab(cu, "Việc")).toHaveAttribute("aria-current", "page");
   await expect(cu.getByRole("button", { name: "Quay lại" })).toHaveCount(0);
+  // Chữ đang gõ dở không mất khi đổi tab. Token chỉ ở bộ nhớ: tải lại trang là mất, và không nằm trong kho nào của trình duyệt.
+  await cu.getByRole("button", { name: "OpenRouter" }).click();
+  await expect(cu.getByLabel("Địa chỉ AI")).toHaveValue("https://openrouter.ai/api/v1");
+  await cu.getByLabel("Token").fill("sk-DANGGODO-FAKE");
   await tab(cu, "Chat").click();
   await expect(cu.getByRole("heading", { name })).toBeVisible();
+  await openApp(cu, "Tìm việc");
+  await expect(cu.getByLabel("Token")).toHaveValue("sk-DANGGODO-FAKE");
+  const stored = await cu.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+  expect(stored).not.toContain("DANGGODO");
+  await tab(cu, "Chat").click();
   await openApp(cu, "Học tiếng Đức");
   await expect(cu.getByRole("heading", { name: /^Học / })).toBeVisible();
   await tab(cu, "Chat").click();

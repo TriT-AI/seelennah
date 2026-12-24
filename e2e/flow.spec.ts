@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, type Response, expect, test } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
+import { cloze } from "../src/study/exercise";
 import { selectable, swipeBack } from "./gestures";
 import { faceId, haveAccount, keepCode, newPhone, openApp, tab } from "./phone";
 
@@ -349,7 +350,8 @@ test("server giấu một tin: cảnh báo, và giải thích được", async (
   await expect(an.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
 });
 
-const dictionary = new Map(deck.lessons.flatMap((lesson) => lesson.cards).map((card) => [card.word, card]));
+const cardsAll = deck.lessons.flatMap((lesson) => lesson.cards);
+const dictionary = new Map(cardsAll.map((card) => [card.word, card]));
 /** Nút bỏ qua cú chạm thừa ngay sau khi đổi màn, nên tua đồng hồ rồi mới bấm. */
 async function tap(page: Page, name: string | RegExp) {
   await page.clock.fastForward(350);
@@ -372,30 +374,54 @@ const bar = async (page: Page) => {
   const el = page.getByRole("progressbar");
   return Number(await el.getAttribute("aria-valuenow")) / Number(await el.getAttribute("aria-valuemax"));
 };
-/** Mở mặt sau của thẻ tự học, chọn đúng hết. */
+const isMeet = (page: Page) => page.getByText("Từ mới ✨").isVisible();
+const articles = (page: Page) => page.getByRole("group", { name: "Mạo từ nào?" });
+const meanings = (page: Page) => page.getByRole("group", { name: "Nghĩa là gì?" });
+/** Mở mặt sau của thẻ lật, chọn đúng hết. */
 async function reveal(page: Page) {
   const card = await cardOf(page);
   if (!card.article) return tap(page, "Lật thẻ");
   await tap(page, card.article);
   if (await page.getByText("Số nhiều là gì?").isVisible()) await tap(page, card.plural!);
 }
-/** Làm đúng một thẻ, dù là thẻ gì, rồi chờ sang thẻ sau. */
+/** Thẻ trước đã bay đi, thẻ sau đã hiện. */
+const settled = (page: Page) => expect(page.locator(".study__answer--right, .study__yes, .study__wrong")).toHaveCount(0);
+/** Làm đúng một thẻ, dù là dạng gì, rồi chờ sang thẻ sau. Riêng bài nghe thì có thể trượt: từ bị giấu. */
 async function doCard(page: Page) {
-  await expect(page.locator(".study__meaning")).toHaveCount(0); // thẻ trước đã bay đi
+  await settled(page);
   const before = await bar(page);
-  if (await isQuiz(page)) await tap(page, (await cardOf(page)).meaning);
-  else {
+  if (await isMeet(page)) await tap(page, "Tiếp");
+  else if (await page.getByLabel("Câu trả lời").isVisible()) {
+    const meaning = await page.locator(".study__prompt").innerText();
+    const first = (await page.locator(".study__card .hint").innerText()).match(/“(.)”/)![1];
+    const card = cardsAll.find((c) => c.meaning === meaning && c.word.startsWith(first!))!;
+    await page.getByLabel("Câu trả lời").fill(card.article ? `${card.article} ${card.word}` : card.word);
+    await tap(page, "Kiểm tra");
+  } else if (await page.locator(".study__gap").isVisible()) {
+    const hint = await page.locator(".study__card .hint").innerText();
+    const card = cardsAll.find((c) => c.exampleMeaning === hint && cloze(c))!;
+    await tap(page, cloze(card)!.answer);
+  } else if (await isQuiz(page)) {
+    if (!(await page.locator(".study__word").isVisible())) { // bài nghe
+      await page.clock.fastForward(350);
+      await meanings(page).getByRole("button").first().click();
+      if (await page.getByText("Nhớ lại nè").isVisible()) await tap(page, "Tiếp");
+    } else {
+      if (await articles(page).isVisible()) await tap(page, (await cardOf(page)).article!);
+      await tap(page, (await cardOf(page)).meaning);
+    }
+  } else {
     await reveal(page);
     await tap(page, /^Nhớ rồi/);
   }
   await page.clock.fastForward(1000); // khỏi chờ thẻ bay đi
   // Thẻ nào xong thanh cũng phải nhích lên.
   await expect.poll(() => bar(page)).toBeGreaterThan(before);
-  await expect(page.locator(".study__answer--right, .study__yes")).toHaveCount(0);
+  await settled(page);
 }
 async function finishLesson(page: Page) {
-  await expect(page.locator(".study__word")).toBeVisible(); // màn học đổi sau một khung hình (chuyển màn), chờ nó rồi mới đếm thẻ
-  for (let i = 0; i < 80 && (await page.locator(".study__word").isVisible()); i++) await doCard(page);
+  await expect(page.locator(".study__card")).toBeVisible(); // màn học đổi sau một khung hình (chuyển màn), chờ nó rồi mới đếm thẻ
+  for (let i = 0; i < 100 && (await page.locator(".study__card").isVisible()); i++) await doCard(page);
 }
 
 /** Ghi lại cao độ các tiếng app phát ra. */
@@ -409,52 +435,39 @@ const listen = (page: Page) => page.evaluate(() => {
 });
 const heard = (page: Page): Promise<number[]> => page.evaluate(() => (window as any).heard.splice(0));
 
-test("học thẻ: tự học, kiểm tra, xong 10 từ thì app thôi nhắc", async () => {
+test("học thẻ: từ mới xem trước, rồi kiểm tra; xong 10 từ thì app thôi nhắc", async () => {
   await openApp(an, "Học tiếng Đức");
   await expect(an.getByText("Cùng Bình Bí Danh nhóm lửa nhé")).toBeVisible();
   await expect(an.getByRole("button", { name: "Học 10 từ hôm nay" })).toBeVisible();
+  await expect(an.getByRole("button", { name: /Begrüßung/ })).toContainText("Đang học · 0/116");
   await shot(an, "1-home");
   expect(await an.locator(".page").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0); // không tràn ngang
 
-  // Chưa lật thì chưa thấy nghĩa, chưa chấm được.
+  // Từ mới: thấy luôn nghĩa, không bị đố, không bị chấm.
   await an.getByRole("button", { name: "Học 10 từ hôm nay" }).click();
   await expect(an.getByText("hallo", { exact: true })).toBeVisible();
-  await expect(an.getByText("xin chào", { exact: true })).toHaveCount(0);
-  await expect(an.getByRole("button", { name: /nhớ/i })).toHaveCount(0);
-  await shot(an, "2-front");
-  expect(await bar(an)).toBe(0);
-  await an.waitForTimeout(350);
-  await an.locator(".study__card").click(); // chạm đâu trên thẻ cũng lật
   await expect(an.getByText("xin chào", { exact: true })).toBeVisible();
-  await shot(an, "3-back");
+  await expect(an.getByRole("button", { name: /nhớ/i })).toHaveCount(0);
+  await expect(articles(an)).toHaveCount(0);
+  await shot(an, "2-meet");
+  expect(await bar(an)).toBe(0);
 
-  // Chưa nhớ cũng là xong một thẻ, nên thanh vẫn nhích. Lỡ tay thì hoàn tác.
+  // Thanh nhích lên thấy được. Lỡ tay thì hoàn tác.
   const length = async () => (await an.locator(".bar span").boundingBox())!.width;
   const short = await length();
-  await tap(an, /^Chưa nhớ/);
-  await expect(an.getByText("guten Morgen", { exact: false })).toBeVisible();
-  expect(await bar(an)).toBeGreaterThan(0);
-  await expect.poll(length).toBeGreaterThan(short + 5); // mắt phải thấy được
+  await tap(an, "Tiếp");
+  await expect(an.getByText("hallo", { exact: true })).toHaveCount(0);
+  await expect.poll(length).toBeGreaterThan(short + 5);
   await an.getByRole("button", { name: "Hoàn tác" }).click();
   await expect(an.getByText("hallo", { exact: true })).toBeVisible();
   expect(await bar(an)).toBe(0);
 
-  // Vuốt phải là nhớ rồi; vuốt hụt thì thẻ về chỗ cũ.
-  await tap(an, "Lật thẻ");
-  await an.waitForTimeout(450);
-  await swipe(60);
-  await expect(an.getByText("hallo", { exact: true })).toBeVisible();
-  await swipe(150);
-  await expect(an.getByText("hallo", { exact: true })).toHaveCount(0);
-  await expect(an.getByText("lát mình kiểm tra nha")).toBeVisible();
-  await shot(an, "4-next");
-
-  // Một lát sau thì bị kiểm tra. Trả lời sai thì thấy đáp án, và phải học lại.
-  while (!(await isQuiz(an))) await doCard(an);
+  // Vài thẻ sau thì bị kiểm tra. Trả lời sai thì thấy đáp án, và phải làm lại.
+  while (!(await meanings(an).isVisible())) await doCard(an);
   await shot(an, "5-quiz");
   await listen(an);
   const asked = await cardOf(an);
-  const choices = await an.getByRole("group", { name: "Nghĩa là gì?" }).getByRole("button").allInnerTexts();
+  const choices = await meanings(an).getByRole("button").allInnerTexts();
   expect(choices).toHaveLength(4);
   const before = await bar(an);
   await tap(an, choices.find((choice) => choice !== asked.meaning)!);
@@ -466,7 +479,7 @@ test("học thẻ: tự học, kiểm tra, xong 10 từ thì app thôi nhắc", 
   await tap(an, "Tiếp");
 
   // Sai thì tiếng trầm xuống; đúng thì tiếng cao lên, khác hẳn nhau.
-  while (!(await isQuiz(an))) await doCard(an);
+  while (!(await meanings(an).isVisible()) || (await articles(an).isVisible())) await doCard(an);
   await heard(an);
   await doCard(an);
   const right = await heard(an);
@@ -474,7 +487,7 @@ test("học thẻ: tự học, kiểm tra, xong 10 từ thì app thôi nhắc", 
   expect(Math.min(...right)).toBeGreaterThan(Math.min(...wrong));
 
   // Thoát giữa chừng rồi vào lại: còn đúng số từ chưa xong.
-  for (let i = 0; i < 5; i++) await doCard(an);
+  for (let i = 0; i < 12; i++) await doCard(an);
   await an.getByRole("button", { name: "Dừng học" }).click();
   const left = Number((await an.getByRole("button", { name: /^Học tiếp, còn/ }).innerText()).match(/\d+/)![0]);
   expect(left).toBeGreaterThan(0);
@@ -484,20 +497,22 @@ test("học thẻ: tự học, kiểm tra, xong 10 từ thì app thôi nhắc", 
 
   await expect(an.getByText("Xong bài hôm nay")).toBeVisible();
   await expect(an.getByText("Còn chờ Bình Bí Danh nữa")).toBeVisible();
+
+  // Đặt một câu với từ vừa học rồi gửi cho người kia, như tin nhắn thường.
+  const word = an.locator(".share__words button").first();
+  const chosen = await word.innerText();
+  await word.click();
+  await an.getByLabel("Câu của bạn").fill("Hallo, wie geht's?");
+  await an.getByRole("button", { name: "Gửi", exact: true }).click();
+  await expect(an.getByText("Đã gửi cho Bình Bí Danh")).toBeVisible();
+  await expect(binh.getByText(`📖 ${chosen}:`)).toBeVisible();
+  await expect(binh.getByText("Hallo, wie geht's?")).toBeVisible();
   await shot(an, "7-end");
   await an.getByRole("button", { name: "Xong", exact: true }).click();
   await expect(an.getByText("Bạn xong rồi, còn chờ Bình Bí Danh")).toBeVisible();
   await expect(an.getByRole("button", { name: /^(Học 10|Học tiếp|Cứu lửa)/ })).toHaveCount(0);
   await expect(an.getByRole("button", { name: "Học thêm" })).toBeVisible();
   await shot(an, "8-home-done");
-
-  async function swipe(by: number) {
-    const box = (await an.locator(".study__card").boundingBox())!;
-    await an.mouse.move(box.x + 120, box.y + 90);
-    await an.mouse.down();
-    await an.mouse.move(box.x + 120 + by, box.y + 95, { steps: 6 });
-    await an.mouse.up();
-  }
 });
 
 test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở cả hai máy", async () => {
@@ -523,18 +538,26 @@ test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở
   await shot(an, "11-home-both");
 });
 
-test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn thấy tin mới", async () => {
-  await an.getByRole("button", { name: /Gia đình/ }).click();
+test("học thêm: nhớ hơn thì lật thẻ, chọn sai mạo từ thì làm lại, đang học vẫn thấy tin mới", async () => {
+  // Cố định may rủi: từ quen mặt sẽ ra thẻ lật, từ thân quen sẽ phải gõ.
+  await an.evaluate(() => { Math.random = () => 0; });
+  await an.getByRole("button", { name: /Familie/ }).click();
   await expect(an.getByText("Familie", { exact: true })).toBeVisible();
-  await shot(an, "12-article");
-  await tap(an, "der");
-  await expect(an.getByText("Chưa đúng, là die Familie")).toBeVisible();
-  await expect(an.getByRole("button", { name: /nhớ/i })).toHaveCount(0);
-  await shot(an, "13-article-wrong");
-  await tap(an, "Học lại");
+  await expect(an.getByText("die Familien", { exact: true })).toBeVisible(); // từ mới: cho xem mạo từ và số nhiều
+  await shot(an, "12-meet-noun");
+  await tap(an, "Tiếp");
 
-  // Gặp lại thì đố thêm số nhiều.
-  while (!(await an.getByText("Familie", { exact: true }).isVisible())) await doCard(an);
+  // Gặp lại thì đố mạo từ trước, rồi mới tới nghĩa.
+  const familie = async () => an.getByText("Familie", { exact: true }).isVisible();
+  while (!((await isQuiz(an)) && (await familie()))) await doCard(an);
+  await tap(an, "der");
+  await expect(an.getByText("Nhớ lại nè")).toBeVisible();
+  await expect(an.getByText("die Familie", { exact: true })).toBeVisible();
+  await shot(an, "13-article-wrong");
+  await tap(an, "Tiếp");
+
+  // Trả lời đúng một lần thì lần sau là thẻ lật, đố cả số nhiều.
+  for (let i = 0; i < 40 && !((await familie()) && !(await isQuiz(an)) && !(await isMeet(an))); i++) { await doCard(an); }
   await tap(an, "die");
   await expect(an.getByText("Số nhiều là gì?")).toBeVisible();
   await shot(an, "14-plural");
@@ -546,8 +569,6 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
   // Vừa mọi cỡ iPhone, nút đủ to: mặt sau của thẻ, rồi thẻ kiểm tra.
   await fits();
   await tap(an, /^Nhớ rồi/);
-  while (!(await isQuiz(an))) await doCard(an);
-  await fits();
 
   // Đang học mà có tin thì phải thấy, vì app đang mở nên không có thông báo.
   await say(binh, "em đang học à");
@@ -560,7 +581,7 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
   // Mở lại app vẫn còn, và trên máy không nằm ở dạng đọc được.
   await an.reload();
   await openApp(an, "Học tiếng Đức");
-  await expect(an.getByRole("button", { name: /Gia đình/ })).toContainText(/\d+ trên 1\d\d từ/);
+  await expect(an.getByRole("button", { name: /Familie/ })).toContainText(/\d+\/1\d\d/);
   const saved = await an.evaluate(() => new Promise<object>((done) => {
     const open = indexedDB.open("seelennah");
     open.onsuccess = () => { const get = open.result.transaction("vault").objectStore("vault").get("study"); get.onsuccess = () => done(Object.keys(get.result)); };
@@ -574,6 +595,27 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
   await an.clock.fastForward(31_000);
   await expect(an.getByRole("button", { name: /^(Học 10 từ|Cứu lửa)/ })).toBeVisible();
   await expect(an.getByText("Chuỗi 1 ngày")).toBeVisible();
+
+  // Từ đã thân quen từ hôm qua thì hôm nay phải tự gõ hay điền, không còn chỉ chọn nghĩa.
+  await an.evaluate(() => { Math.random = () => 0; });
+  await an.getByRole("button", { name: /^(Học 10 từ|Cứu lửa)/ }).click();
+  await expect(an.locator(".study__card")).toBeVisible();
+  for (let i = 0; i < 40 && !(await an.getByLabel("Câu trả lời").isVisible()); i++) await doCard(an);
+  await expect(an.getByLabel("Câu trả lời")).toBeVisible();
+  await shot(an, "15b-write");
+  await fits();
+  // Bàn phím iPhone lấy mất nửa màn: ô gõ và nút Kiểm tra vẫn phải nằm trong phần còn thấy.
+  const size = an.viewportSize()!;
+  await an.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // app đo xong cỡ màn, thì thấp đi mới là bàn phím
+  await an.getByLabel("Câu trả lời").focus();
+  await an.setViewportSize({ width: size.width, height: 440 });
+  await expect(an.locator("html")).toHaveClass(/keyboard/);
+  await expect(an.getByLabel("Câu trả lời")).toBeInViewport({ ratio: 1 });
+  await expect(an.getByRole("button", { name: "Kiểm tra", exact: true })).toBeInViewport({ ratio: 1 });
+  await shot(an, "15c-write-keyboard");
+  await an.getByLabel("Câu trả lời").blur();
+  await an.setViewportSize(size);
+  await an.getByRole("button", { name: "Dừng học" }).click();
   await an.clock.setSystemTime(now);
   await an.clock.fastForward(31_000);
 
@@ -582,8 +624,8 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
   await an.reload();
   await openApp(an, "Học tiếng Đức");
   await listen(an);
-  await an.getByRole("button", { name: /Nhà ở/ }).click();
-  await reveal(an);
+  await an.getByRole("button", { name: /Wohnen/ }).click();
+  await doCard(an);
   expect(await heard(an)).toEqual([]);
   await an.getByRole("button", { name: "Dừng học" }).click();
   await an.getByRole("button", { name: "Bật âm thanh" }).click();
@@ -614,7 +656,6 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
   await openApp(an, "Học tiếng Đức");
   expect((await packed).ok()).toBe(true);
   await (await packed).finished();
-  await an.getByRole("button", { name: /Mua đồ/ }).click();
   await an.evaluate(() => {
     const play = HTMLMediaElement.prototype.play;
     (window as any).played = [];
@@ -625,12 +666,10 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
     };
   });
   asked.length = 0;
+  await an.getByRole("button", { name: /Einkaufen/ }).click(); // từ mới được đọc ngay khi thẻ hiện
   await an.clock.fastForward(350);
   const played = () => an.evaluate(() => (window as any).played);
-  await an.getByRole("button", { name: "Nghe từ" }).click();
   await expect.poll(played).toHaveLength(1); // bấm tiếp quá sớm là ngắt tiếng đang phát
-  await an.getByRole("button", { name: /^(die|Lật thẻ)$/ }).click();
-  await an.clock.fastForward(350);
   await an.getByRole("button", { name: "Nghe câu" }).click();
   await expect.poll(played).toEqual([["blob:", expect.any(Number)], ["blob:", expect.any(Number)]]);
   // Trình duyệt tự lấy icon app cho bảng điều khiển nhạc; lần nào cũng như nhau nên không lộ từ nào.

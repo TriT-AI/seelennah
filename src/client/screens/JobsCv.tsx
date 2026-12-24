@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { MAX_CV } from "../../jobs/prompts";
 import { cvState, formatCount, isTooBig, readCvFile } from "../jobsFlow";
 import { userError } from "../errors";
+import { forgetKept, useKept } from "../kept";
 import type { Jobs } from "../useJobs";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
@@ -11,7 +12,7 @@ type Props = { jobs: Jobs; initial?: string; onBack?: () => void; onDone: (chang
 
 /** Dán hoặc chọn file CV. Lưu rồi sang bước phân tích. */
 export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
-  const [text, setText] = useState(initial);
+  const [text, setText] = useKept("jobs.cv", initial, () => initial);
   const picker = useRef<HTMLInputElement>(null);
   const state = cvState(text);
 
@@ -22,6 +23,8 @@ export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
   const save = () => jobs.run(async () => {
     if (!state.canSave) throw userError(state.problem ?? "Dán CV vào ô trước nhé.");
     await jobs.save("cv", text);
+    // CV đổi thì bản phân tích và hồ sơ đang sửa dở không còn đúng.
+    forgetKept("jobs.cv", "jobs.analysis", "jobs.profile");
     onDone(text !== initial);
   });
 

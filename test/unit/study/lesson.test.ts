@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Lesson, answer, begin, levelAfter, pickWords, progress } from "../../../src/study/lesson";
+import { type Lesson, answer, begin, levelAfter, pickWords, progress, seen, spread } from "../../../src/study/lesson";
 import { type States, grade } from "../../../src/study/schedule";
 
 const now = new Date(2026, 11, 11, 10, 0);
@@ -9,16 +9,36 @@ const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, 
 const due = (list: { id: string }[]): States =>
   Object.fromEntries(list.map(({ id }) => [id, grade(grade(undefined, 3, daysAgo(30)), 3, daysAgo(29))]));
 
-test("người mới: 10 từ mới, từ nào cũng tự học trước", () => {
+test("người mới: 10 từ mới, từ nào cũng được xem trước, chưa bị đố", () => {
   const words = pickWords(ids(1, 50), {}, now, 10);
   expect(words.map((w) => w.id)).toEqual(ids(1, 10).map((w) => w.id));
-  expect(words.every((w) => w.kind === "learn" && w.fresh)).toBe(true);
+  expect(words.every((w) => w.kind === "meet" && w.fresh)).toBe(true);
 });
 
-test("nhiều từ tới hạn cũng không chiếm hết chỗ của từ mới", () => {
-  const words = pickWords(ids(1, 80), due(ids(1, 40)), now, 10);
+test("ôn chưa nhiều thì vẫn có từ mới", () => {
+  const words = pickWords(ids(1, 80), due(ids(1, 20)), now, 10);
   expect(words).toHaveLength(10);
   expect(words.filter((w) => w.fresh)).toHaveLength(3);
+});
+
+test("nợ ôn quá 20 thì ngừng từ mới, để nợ không dồn mãi", () => {
+  const words = pickWords(ids(1, 80), due(ids(1, 21)), now, 10);
+  expect(words).toHaveLength(10);
+  expect(words.filter((w) => w.fresh)).toEqual([]);
+});
+
+test("học chủ đề sau vẫn ôn từ tới hạn của chủ đề trước, từ mới thì lấy ở chủ đề đang học", () => {
+  const words = pickWords(ids(101, 130), due(ids(1, 5)), now, 10, Math.random, ids(1, 130));
+  expect(words.filter((w) => !w.fresh).map((w) => w.id).sort()).toEqual(ids(1, 5).map((w) => w.id).sort());
+  expect(words.filter((w) => w.fresh).map((w) => w.id)).toEqual(ids(101, 105).map((w) => w.id));
+});
+
+test("từ xếp cạnh nhau trong bộ thẻ không được đưa vào cùng một bài", () => {
+  const order = spread(ids(1, 40));
+  expect(order).toHaveLength(40);
+  expect(new Set(order.map((w) => w.id)).size).toBe(40);
+  const first = order.slice(0, 6).map((w) => Number(w.id.slice(1)));
+  for (const a of first) for (const b of first) if (a !== b) expect(Math.abs(a - b)).toBeGreaterThan(1);
 });
 
 test("hết từ mới thì ôn, hết từ ôn thì luyện", () => {
@@ -34,32 +54,25 @@ test("từ đang học dở trong hôm nay thì học tiếp trước, dù còn 
   expect(pickWords(ids(1, 80), states, now, 4)[0]!.id).toBe("w50");
 });
 
-test("từ cũ thì lúc tự học, lúc kiểm tra", () => {
-  const kinds = (random: () => number) => new Set(pickWords(ids(1, 20), due(ids(1, 20)), now, 10, random).map((w) => w.kind));
-  expect(kinds(() => 0.2)).toEqual(new Set(["learn"]));
-  expect(kinds(() => 0.8)).toEqual(new Set(["quiz"]));
-});
-
 const lesson = (count: number): Lesson => begin(pickWords(ids(1, count), {}, now, count));
 
-test("nhớ rồi mà còn phải gặp lại thì lần sau là kiểm tra; quên thì học lại", () => {
-  const knew = answer(lesson(1), true, true);
-  expect(knew.queue[0]).toMatchObject({ id: "w1", kind: "quiz" });
-  const forgot = answer(lesson(1), false, true);
-  expect(forgot.queue[0]).toMatchObject({ id: "w1", kind: "learn" });
+test("xem từ mới xong thì vài thẻ sau mới kiểm tra, chưa tính là xong từ nào", () => {
+  const after = seen(lesson(10));
+  const at = after.queue.findIndex((w) => w.id === "w1");
+  expect(at).toBeGreaterThanOrEqual(3);
+  expect(after.queue[at]!.kind).toBe("check");
+  expect(after.words).toBe(0);
 });
 
-test("đã quên trong lượt này thì tự bảo nhớ là chưa đủ, phải qua kiểm tra", () => {
-  let state: Lesson = begin([{ id: "cu", kind: "quiz", fresh: false, practice: false, retry: false }]);
-  state = answer(state, false, true);
-  state = answer(state, true, false); // lịch ôn thấy đủ rồi
-  expect(state.words).toBe(0);
-  expect(state.queue[0]!.kind).toBe("quiz");
-  expect(answer(state, true, false)).toMatchObject({ queue: [], words: 1 });
+test("trả lời sai, hay đúng mà lịch còn muốn hỏi lại, thì gặp lại trong bài", () => {
+  const start: Lesson = begin([{ id: "cu", kind: "check", fresh: false, practice: false }]);
+  expect(answer(start, false, true).queue).toHaveLength(1);
+  expect(answer(start, true, true).words).toBe(0);
+  expect(answer(start, true, false)).toMatchObject({ queue: [], words: 1 });
 });
 
 test("từ gặp lại thì chen vào sau vài từ khác, không hỏi ngay lập tức", () => {
-  const { queue } = answer(lesson(10), true, true);
+  const { queue } = answer(lesson(10), false, true);
   expect(queue.findIndex((w) => w.id === "w1")).toBeGreaterThanOrEqual(3);
 });
 
@@ -73,7 +86,7 @@ test("thanh tiến độ: thẻ nào xong cũng nhích lên, kể cả sai, và 
     for (let steps = 0; state.queue.length > 0 && steps < 400; steps++) {
       const head = state.queue[0]!;
       const remembered = random() < 0.7;
-      state = answer(state, remembered, !remembered || head.kind === "learn", random);
+      state = head.kind === "meet" ? seen(state, random) : answer(state, remembered, !remembered, random);
       const next = progress(state);
       expect(next.value / next.max).toBeGreaterThan(last.value / last.max);
       last = next;

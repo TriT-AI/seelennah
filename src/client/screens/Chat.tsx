@@ -137,7 +137,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
 
   if (tab === "study") {
     return <StudyScreen store={store} unread={unread} tabs={tabs} onBack={() => setTab("chat")}
-      couple={{ ...runs, me: vault.name, partner, tone, ready: state.ready, onPoke: () => void connection.sendText(POKE) }} />;
+      couple={{ ...runs, me: vault.name, partner, tone, ready: state.ready, onPoke: () => void connection.sendText(POKE), onShare: (text) => void connection.sendText(text) }} />;
   }
 
   if (askLocation) {

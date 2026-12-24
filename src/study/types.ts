@@ -11,7 +11,8 @@ export type Card = {
   example: string;
   exampleMeaning: string;
 };
-export type Lesson = { id: string; title: string; cards: Card[] };
+/** `title` bằng tiếng đang học, `subtitle` là nghĩa tiếng Việt. */
+export type Lesson = { id: string; title: string; subtitle: string; cards: Card[] };
 export type Deck = {
   title: string;
   /** Mã ngôn ngữ cho giọng đọc, ví dụ "de-DE". */

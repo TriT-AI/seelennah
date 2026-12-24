@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { forgetKept } from "../kept";
 import { faceIdOn } from "../FaceId";
 import { PasskeyHelp } from "../PasskeyHelp";
 import { freshVault, newRecoveryCode, unlock, unlockWithFaceId } from "../account";
@@ -54,7 +55,7 @@ export function UnlockScreen({ me, saved, onDone, onNewCode }: Props) {
       <button type="submit" disabled={busy || !code.trim()}>Mở khóa</button>
       {faceIdOn(me) && <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => { await unlockWithFaceId(); await onDone(); })}>Mở bằng passkey</button>}
       <button type="button" className="plain" onClick={() => push(() => setLost(true))}>Tôi không còn mã</button>
-      <button type="button" className="plain" disabled={busy} onClick={() => run(async () => { await api("POST", "/auth/logout"); await onDone(); })}>Đăng xuất</button>
+      <button type="button" className="plain" disabled={busy} onClick={() => run(async () => { await api("POST", "/auth/logout"); forgetKept(); await onDone(); })}>Đăng xuất</button>
     </Form>
   );
 }
