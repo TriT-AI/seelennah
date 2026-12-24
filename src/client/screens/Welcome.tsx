@@ -62,11 +62,11 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
         <label>Tên gọi
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="nickname webauthn" />
         </label>
-        {hasVault && <p className="warning">Máy này đang giữ khóa của một tài khoản. Tạo tài khoản mới sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục.</p>}
+        {hasVault && <p className="warning">Tạo mới sẽ xóa khóa tài khoản trên máy. Dùng lại cần mã khôi phục.</p>}
         {problem}
         {!missing && <PasskeyHelp error={cause} />}
         <button type="submit" disabled={busy || !name.trim()}><Icon name="face" />Tạo bằng passkey</button>
-        <p className="hint">Không cần mật khẩu. {systemOf(navigator) === "ios" ? "Xác nhận bằng Face ID." : "Xác nhận bằng khuôn mặt, vân tay hoặc mã PIN."}</p>
+        <p className="hint">Không cần mật khẩu. {systemOf(navigator) === "ios" ? "Xác nhận bằng Face ID." : "Dùng khuôn mặt, vân tay hoặc PIN."}</p>
         {/* Mở sẵn thì thẻ rất cao: để dưới nút, kẻo đẩy nút xuống dưới bàn phím. */}
         {missing && <PasskeyHelp missing />}
       </Form>
@@ -115,8 +115,8 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
             <p><b>Bạn đã bị đăng xuất.</b></p>
             <details>
               <summary>Không phải bạn?</summary>
-              <p>Có thể vì đã quá 30 ngày, hoặc tài khoản vừa đăng nhập ở máy khác.</p>
-              <p>Nếu máy khác đó không phải của bạn: vào lại ngay, rồi tạo mã khôi phục mới và đặt lại passkey trong Cài đặt.</p>
+              <p>Do quá 30 ngày, hoặc đã đăng nhập ở máy khác.</p>
+              <p>Máy đó không phải của bạn? Vào lại ngay, tạo mã khôi phục mới và đặt lại passkey.</p>
             </details>
           </div>
         )}

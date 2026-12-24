@@ -56,13 +56,13 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
       setMade({ file: await lib.buildFile(kind, format, doc, name), label });
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
-      if (code === "too_long") throw userError(kind === "letter" ? "Thư dài hơn một trang A4. Rút gọn rồi thử lại." : "CV dài hơn hai trang A4. Rút gọn rồi thử lại.");
+      if (code === "too_long") throw userError(kind === "letter" ? "Thư quá 1 trang A4. Rút gọn." : "CV quá 2 trang A4. Rút gọn.");
       if (code === "missing_chars") {
         const chars = (await lib.unprintable(doc)).join(" ");
-        throw userError(`Phông không có các chữ: ${chars}. Chúng nằm trong thông tin liên hệ hoặc trong bản soạn: sửa ở “Sửa thông tin liên hệ” hay “Xem lại bản soạn” bên dưới, hoặc xuất bản Word.`);
+        throw userError(`Phông không có các chữ: ${chars}. Sửa ở “Sửa thông tin liên hệ” hay “Xem lại bản soạn”, hoặc xuất Word.`);
       }
-      if (code === "line_too_long") throw userError("Địa chỉ hay tên công ty dài quá, không vừa khung đầu thư. Rút gọn ở Thông tin liên hệ rồi thử lại, hoặc xuất bản Word.");
-      if (code === "font_failed") throw userError("Không tải được phông chữ. Kiểm tra mạng rồi thử lại.");
+      if (code === "line_too_long") throw userError("Địa chỉ hay tên công ty quá dài cho đầu thư. Rút gọn hoặc xuất Word.");
+      if (code === "font_failed") throw userError("Chưa tải được phông. Thử lại.");
       throw userError("Không tạo được file. Thử lại nhé.");
     }
   });
@@ -95,7 +95,7 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
   if (companion && confirm) {
     return (
       <JobsShare title={`Gửi ${draftTitle(confirm).replace("Bản nháp ", "")} cho ${companion.partnerName}`} label={confirm.role ? `${draftTitle(confirm)} · ${confirm.role}` : draftTitle(confirm)} preview={confirm.body}
-        warning={`${companion.partnerName} sẽ đọc được toàn bộ nội dung dưới đây và có thể chép đi. Phần Thông tin liên hệ của bạn không được gửi kèm; nhưng nếu chính bản nháp có tên hay số điện thoại thì người ấy cũng thấy.`}
+        warning={`${companion.partnerName} đọc và chép được nội dung dưới đây. Không kèm Thông tin liên hệ, nhưng tên hay số điện thoại có trong bản nháp vẫn lộ.`}
         onSend={() => companion.send(draftIntro(confirm), { draft: confirm })} onClose={() => setConfirm(null)} />
     );
   }
@@ -106,7 +106,7 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
       <Header title="Xuất file" onBack={onBack} />
       <div className="stack">
         <p className="jobs__text"><strong>{draft.role}</strong>{draft.company ? `, ${draft.company}` : ""}</p>
-        <p className="hint">File được tạo ngay trên máy bạn. Seelennah không gửi nó đi đâu. Sau khi bạn chia sẻ, file nằm ngoài sự bảo vệ của app.</p>
+        <p className="hint">File tạo trên máy bạn. Chia sẻ rồi thì app không còn bảo vệ được.</p>
         {all.length > 0 && (
           <ul className="jobs__issues" role="alert" aria-label="Chưa xuất được">
             {all.map((text) => <li key={text} className="error">{text}</li>)}
@@ -130,7 +130,7 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
         {companion && kinds.length > 0 && (
           <section className="card stack" aria-label={`Gửi cho ${companion.partnerName} đọc`}>
             <p className="jobs__text"><strong>Gửi cho {companion.partnerName} đọc</strong></p>
-            <p className="hint">Chỉ gửi khi bạn bấm. Bạn sẽ thấy đúng nội dung trước khi gửi. Thông tin liên hệ không đi kèm.</p>
+            <p className="hint">Bạn xem trước khi gửi. Không kèm thông tin liên hệ.</p>
             <div className="actions">
               {kinds.map((kind) => (
                 <button key={kind} type="button" className="secondary" onClick={() => ask(kind)}>{kind === "letter" ? "Gửi thư" : "Gửi CV"} cho {companion.partnerName} đọc</button>

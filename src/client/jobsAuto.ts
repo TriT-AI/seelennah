@@ -31,32 +31,32 @@ export type AutoStatus = {
 
 export type InboxJob = { id: string; ad: JobAd; score: number; reasons: string[]; createdAt: number; full?: string };
 
-const FALLBACK = "Không làm được việc này. Kiểm tra mạng rồi thử lại.";
-const BAD_REPLY = "Server trả lời không đúng khuôn. Thử lại sau.";
+const FALLBACK = "Chưa làm được. Thử lại.";
+const BAD_REPLY = "Server trả lời lỗi. Thử lại sau.";
 
 /**
  * Mã lỗi (của API và của `last_error` trong trạng thái) -> câu tiếng Việt cố định. Mã lạ rơi về câu chung, không bao giờ hiện nguyên
  * văn mã hay thân lỗi.
  */
 export const AUTO_TEXT: Record<string, string> = {
-  invalid: "Thông tin chưa hợp lệ. Kiểm tra địa chỉ AI, token, model và hồ sơ rồi thử lại.",
-  auto_off: "Tính năng Tự động chưa được bật trên server này.",
+  invalid: "Thông tin chưa hợp lệ. Kiểm tra AI và hồ sơ.",
+  auto_off: "Server này chưa bật Tự động.",
   full: "Tự động đã đủ người dùng. Thử lại sau.",
   slow_down: "Bạn thao tác hơi nhanh. Chờ một chút.",
-  too_large: "Dữ liệu gửi đi quá lớn. Rút gọn hồ sơ rồi thử lại.",
+  too_large: "Hồ sơ quá dài. Rút gọn rồi thử lại.",
   // `last_error` do server đặt (luôn là một trong các mã này):
-  kek: "Server không mở được dữ liệu đã lưu. Tắt rồi bật lại Tự động.",
-  tampered: "Dữ liệu Tự động trên server không khớp. Tắt rồi bật lại Tự động.",
-  bad_secret: "Dữ liệu Tự động trên server không dùng được. Tắt rồi bật lại Tự động.",
-  ai_auth: "AI từ chối token này. Kiểm tra token rồi bật lại Tự động.",
-  invalid_url: "Địa chỉ AI chưa đúng. Kiểm tra rồi bật lại Tự động.",
-  ai_busy: "AI đang bận hoặc hết hạn mức. Server sẽ thử lại vào ngày mai.",
-  ai_failed: "AI trả lời không dùng được. Server sẽ thử lại vào ngày mai.",
-  ai_timeout: "AI trả lời quá lâu. Server sẽ thử lại vào ngày mai.",
-  ai_too_big: "AI trả lời không dùng được. Server sẽ thử lại vào ngày mai.",
-  ai_bad_reply: "AI trả lời không đúng khuôn. Server sẽ thử lại vào ngày mai.",
-  source_down: "Nguồn tin đang lỗi. Server sẽ thử lại vào ngày mai.",
-  internal: "Có lỗi bất ngờ khi chạy. Server sẽ thử lại vào ngày mai.",
+  kek: "Server không mở được dữ liệu. Tắt rồi bật lại.",
+  tampered: "Dữ liệu trên server không khớp. Tắt rồi bật lại.",
+  bad_secret: "Dữ liệu trên server bị hỏng. Tắt rồi bật lại.",
+  ai_auth: "AI từ chối token. Kiểm tra rồi bật lại.",
+  invalid_url: "Địa chỉ AI chưa đúng. Sửa rồi bật lại.",
+  ai_busy: "AI bận hoặc hết hạn mức. Mai thử lại.",
+  ai_failed: "AI trả lời lỗi. Mai thử lại.",
+  ai_timeout: "AI trả lời quá lâu. Mai thử lại.",
+  ai_too_big: "AI trả lời lỗi. Mai thử lại.",
+  ai_bad_reply: "AI trả lời sai dạng. Mai thử lại.",
+  source_down: "Nguồn tin đang lỗi. Mai thử lại.",
+  internal: "Lỗi bất ngờ. Mai thử lại.",
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -78,7 +78,7 @@ async function boxKeys() {
     return await jobBoxKeys(await ensureJobKey());
   } catch (error) {
     if (error instanceof Error && error.name === "UserError") throw error;
-    throw userError("Không lấy được khóa Tìm việc. Kiểm tra mạng rồi thử lại.");
+    throw userError("Chưa lấy được khóa Tìm việc. Thử lại.");
   }
 }
 
@@ -115,7 +115,7 @@ export async function getAutoStatus(): Promise<AutoStatus> {
  */
 export async function enableAuto(input: { ai: AiConfig; profile: LeanProfile; dailyCap: number }): Promise<void> {
   const profile = parseLeanProfile(input.profile);
-  if (!profile) throw userError("Hồ sơ chưa gọn đúng khuôn nên không gửi đi. Phân tích lại CV rồi thử lại.");
+  if (!profile) throw userError("Hồ sơ gọn chưa hợp lệ nên chưa gửi. Phân tích lại CV.");
   const { dailyCap } = input;
   if (typeof dailyCap !== "number" || !Number.isInteger(dailyCap) || dailyCap < 1 || dailyCap > 30) throw userError("Số tin mỗi ngày cần từ 1 đến 30.");
   const { url, token, model } = input.ai;

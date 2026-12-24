@@ -20,8 +20,8 @@ export function FaceIdScreen({ userId, onDone, fresh = false }: { userId: string
   return (
     <Form title="Đổi máy, vẫn đọc được tin" top={fresh ? <Steps at={3} /> : undefined} onSubmit={() => run(async () => { await enableFaceId(); await onDone(); })}>
       <Orbs big gap={0} />
-      <p className="hint">{apple ? "Passkey trên iCloud sẽ mở được tin nhắn ở máy mới." : "Passkey sẽ mở được tin nhắn ở máy mới."}</p>
-      <p className="warning">{apple ? "Nhớ bật xác thực hai yếu tố cho iCloud." : "Nhớ bật xác thực hai yếu tố cho tài khoản giữ passkey."}</p>
+      <p className="hint">{apple ? "Passkey iCloud mở được tin ở máy mới." : "Passkey sẽ mở được tin nhắn ở máy mới."}</p>
+      <p className="warning">{apple ? "Nhớ bật xác thực hai yếu tố cho iCloud." : "Nên bật xác thực hai yếu tố cho tài khoản đó."}</p>
       {error && <p className="error" role="alert">{error}</p>}
       <PasskeyHelp error={cause} />
       <button type="submit" disabled={busy}>Bật</button>

@@ -6,18 +6,18 @@ const UNUSABLE = "AI trả lời không dùng được.";
 
 /** Mã lỗi của server -> câu tiếng Việt. Câu cố định: không bao giờ ghép token, URL hay thân lỗi vào. */
 const TEXT: Record<string, string> = {
-  ai_auth: "AI từ chối token này. Kiểm tra token và quyền của nó.",
+  ai_auth: "AI từ chối token. Kiểm tra token và quyền.",
   ai_busy: "AI đang bận hoặc hết hạn mức. Thử lại sau.",
   ai_timeout: "AI trả lời quá lâu.",
   ai_too_big: UNUSABLE,
   ai_failed: UNUSABLE,
-  invalid_url: "Địa chỉ AI chưa đúng. Cần dạng https://… do nhà cung cấp cho. Chỉ dán địa chỉ gốc, ví dụ https://api.openai.com/v1.",
+  invalid_url: "Địa chỉ AI chưa đúng. Dán địa chỉ gốc, ví dụ https://api.openai.com/v1.",
   slow_down: "Bạn gọi AI hơi nhanh. Chờ một chút.",
-  too_large: "Nội dung gửi AI quá dài. Rút gọn CV hoặc câu trả lời rồi thử lại.",
+  too_large: "Nội dung gửi AI quá dài. Rút gọn CV hoặc câu trả lời.",
   invalid: "Yêu cầu tới AI không hợp lệ.",
 };
 
-const OFFLINE = "Không kết nối được. Kiểm tra mạng rồi thử lại.";
+const OFFLINE = "Mất kết nối. Thử lại.";
 const CANCELLED = "Đã hủy.";
 /** Trần chữ gộp (khớp trần của server) và trần một dòng SSE (JSON thoát ký tự làm dòng dài hơn chữ). */
 const MAX_TEXT = 256 * 1024;

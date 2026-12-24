@@ -14,7 +14,7 @@ import { Header } from "./Welcome";
 
 type Props = { jobs: Jobs; ai: AiConfig; cv: string; qa: Qa[]; profile: LeanProfile; draft: Draft; onBack: () => void };
 
-const WRITE_FAILED = "AI chưa viết được bản đạt yêu cầu. Bấm Thử lại, hoặc tự viết.";
+const WRITE_FAILED = "AI viết chưa đạt. Thử lại hoặc tự viết.";
 const stamp = (d: Draft, patch: Partial<Draft>): Draft => ({ ...d, ...patch, updatedAt: Date.now(), reviewedAt: null });
 
 /**
@@ -63,7 +63,7 @@ export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
         <JobsProblem jobs={jobs} />
         <button type="button" disabled={jobs.busy} onClick={() => void write()}>{jobs.busy ? "AI đang viết…" : `Viết ${what}`}</button>
         <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void byHand()}>Tự viết</button>
-        <p className="hint">“Tự viết” cho bạn khung trống để tự điền ở bước xem lại, không gọi AI.</p>
+        <p className="hint">“Tự viết”: khung trống, không gọi AI.</p>
       </div>
     </main>
   );

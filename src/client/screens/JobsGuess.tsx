@@ -24,7 +24,7 @@ export function JobsGuess({ jobs, draft, profile, onBack }: Props) {
       <main className="page jobs">
         <Header title="Họ cần gì?" onBack={onBack} />
         <div className="stack">
-          <p>Bản soạn này chưa đọc tin. Quay lại danh sách rồi soạn lại từ tin tuyển dụng nhé.</p>
+          <p>Bản này chưa đọc tin. Soạn lại từ tin tuyển dụng.</p>
           <button type="button" className="secondary" onClick={onBack}>Quay lại danh sách</button>
         </div>
       </main>
@@ -41,7 +41,7 @@ export function JobsGuess({ jobs, draft, profile, onBack }: Props) {
           {reading.must.length > 0 && <p className="jobs__text">Yêu cầu: {reading.must.join(" · ")}</p>}
         </section>
         <JobsFit ad={work.ad} profile={profile} />
-        {(reading.aiNotice || mentionsAi(work.ad)) && <p className="warning" role="status">Tin này hỏi về việc dùng AI. Hãy tự khai báo trung thực.</p>}
+        {(reading.aiNotice || mentionsAi(work.ad)) && <p className="warning" role="status">Tin hỏi việc dùng AI. Hãy khai trung thực.</p>}
 
         {work.hypotheses.map((h, i) => (
           <section key={i} className="card" aria-label={`Giả thuyết ${i + 1}`}>
@@ -59,7 +59,6 @@ export function JobsGuess({ jobs, draft, profile, onBack }: Props) {
             ) : (
               <>
                 <p className="jobs__text">{h.text}</p>
-                {!h.byUser && <p className="hint">Đúng không?</p>}
                 <p role="status" className="hint">{h.status === "confirmed" ? "Đã xác nhận" : h.status === "dropped" ? "Đã bỏ" : "Chưa xác nhận"}</p>
                 <div className="jobs__row">
                   <button type="button" className={h.status === "confirmed" ? "" : "secondary"} aria-pressed={h.status === "confirmed"} onClick={() => setWork(setHypothesis(work, i, { status: "confirmed" }))}>Đúng</button>

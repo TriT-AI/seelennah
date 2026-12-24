@@ -57,14 +57,14 @@ export function StudyScreen({ store, couple, unread = 0, onBack }: Props) {
     return (
       <main className="page">
         <Header title="Học" onBack={onBack} />
-        <p>Chưa tải được bộ thẻ. Kiểm tra mạng rồi thử lại nhé.</p>
+        <p>Chưa tải được bộ thẻ. Thử lại.</p>
         <button type="button" onClick={() => window.location.reload()}>Tải lại app</button>
       </main>
     );
   }
   if (!deck || !study) return <main className="page" aria-busy="true"><Header title="Học" onBack={onBack} /></main>;
 
-  const problem = store.unsaved && <p className="error" role="alert">Chưa lưu được tiến độ. Máy có thể đã hết chỗ trống; làm thẻ tiếp theo thì app sẽ lưu lại.</p>;
+  const problem = store.unsaved && <p className="error" role="alert">Chưa lưu được (máy có thể đầy). Sẽ lưu lại ở thẻ sau.</p>;
   const news = unread > 0 && <button type="button" className="chip" aria-label={`${unread} tin mới, về chat`} onClick={() => pop(onBack)}>💬 {unread}</button>;
 
   const start = (cards: Card[]) => {
@@ -118,9 +118,9 @@ function StudyHome({ deck, study, couple, news, problem, onBack, onStart }: Home
       </ul>
       <details className="card">
         <summary>Học thế nào?</summary>
-        <p>Chạm thẻ để xem nghĩa. Nhớ rồi thì vuốt phải, chưa nhớ thì vuốt trái. Danh từ thì chọn der, die hay das trước.</p>
-        <p>Thỉnh thoảng app kiểm tra lại. Trả lời đúng thì từ lên bậc, tới Thuộc lòng. Nhớ càng chắc, app càng ít hỏi lại.</p>
-        <p>Mỗi ngày {DAY_GOAL} từ.{couple && ` Hai bạn cùng xong thì lửa lớn thêm một ngày.`}</p>
+        <p>Chạm xem nghĩa. Vuốt phải: nhớ, trái: chưa. Danh từ chọn der/die/das trước.</p>
+        <p>Trả lời đúng thì từ lên bậc và ít bị hỏi lại.</p>
+        <p>Mỗi ngày {DAY_GOAL} từ.{couple && ` Cả hai học xong: lửa thêm một ngày.`}</p>
       </details>
     </main>
   );

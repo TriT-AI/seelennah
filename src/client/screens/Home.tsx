@@ -51,7 +51,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
     if (restorable.length === 0) return push(() => setScreen(next));
     push(() => setAsk({
       title: "Ghép cặp mới?",
-      text: `Khi đã có cặp mới, bạn không khôi phục được cặp cũ. Tin nhắn cũ bị xóa hẳn sau ${daysLeft(Math.min(...restorable.map((p) => p.deleteAt)))} ngày. Muốn quay lại với người cũ thì bấm Khôi phục.`,
+      text: `Ghép cặp mới sẽ không khôi phục được cặp cũ. Tin cũ xóa sau ${daysLeft(Math.min(...restorable.map((p) => p.deleteAt)))} ngày. Quay lại thì bấm Khôi phục.`,
       action: "Vẫn ghép mới",
       run: async () => push(() => { setAsk(null); setScreen(next); }),
     }));
@@ -89,10 +89,10 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
       <div className="stack">
         {me.room && (
           <div className="card">
-            <p>Máy này không có khóa của cặp hiện tại, nên không đọc được tin. Hủy ghép rồi ghép lại nhé.</p>
+            <p>Máy này thiếu khóa nên không đọc được tin. Hủy ghép rồi ghép lại.</p>
             <button type="button" className="danger" onClick={() => setAsk({
               title: "Hủy ghép cặp?",
-              text: "Cặp bị hủy ngay cho cả hai người. Máy này không có khóa nên bạn không tự khôi phục được.",
+              text: "Hủy ngay cho cả hai. Máy này thiếu khóa nên không tự khôi phục được.",
               action: "Hủy ghép cặp",
               run: async () => { await api("POST", "/pair/unpair"); await reload(); setAsk(null); },
             })}>Hủy ghép cặp</button>

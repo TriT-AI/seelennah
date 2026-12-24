@@ -43,7 +43,7 @@ export type FormResult = { ok: true; value: Analysis } | { ok: false; error: str
 export function formToProfile(form: ProfileForm): FormResult {
   const summary = form.summary.trim();
   if (summary === "") return { ok: false, error: "Phần tóm tắt đang trống." };
-  if (summary.length > MAX_SUMMARY) return { ok: false, error: `Phần tóm tắt dài quá ${formatCount(MAX_SUMMARY)} chữ.` };
+  if (summary.length > MAX_SUMMARY) return { ok: false, error: `Tóm tắt quá ${formatCount(MAX_SUMMARY)} chữ.` };
 
   const raw: Record<string, unknown> = {
     titles: list(form.titles), skills: list(form.skills), regions: list(form.regions),

@@ -31,7 +31,7 @@ export function UnlockScreen({ me, saved, onDone, onNewCode }: Props) {
         if (losesRoom) await api("POST", "/pair/unpair");
         onNewCode(result.vault, result.code);
       })}>
-        <p className="warning">{roomId !== null && !losesRoom ? "Máy này vẫn còn khóa của cặp hiện tại, nên bạn không mất tin nhắn." : `Bạn sẽ không đọc lại được tin nhắn cũ${losesRoom ? ", và phải ghép cặp lại" : ""}. Không ai khôi phục giúp được.`}</p>
+        <p className="warning">{roomId !== null && !losesRoom ? "Máy còn khóa cặp hiện tại nên không mất tin." : `Bạn sẽ không đọc lại được tin nhắn cũ${losesRoom ? ", và phải ghép cặp lại" : ""}. Không ai khôi phục được.`}</p>
         <label>Tên gọi
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
         </label>
@@ -47,7 +47,7 @@ export function UnlockScreen({ me, saved, onDone, onNewCode }: Props) {
       await onDone();
     })}>
       <p>Máy này chưa có khóa để đọc tin nhắn.</p>
-      {replaces && <p className="warning">Máy này đang giữ khóa của tài khoản khác. Mở khóa ở đây sẽ xóa khóa đó, muốn dùng lại thì cần mã khôi phục của nó.</p>}
+      {replaces && <p className="warning">Mở khóa ở đây sẽ xóa khóa tài khoản khác trên máy. Dùng lại cần mã khôi phục của nó.</p>}
       <CodeInput value={code} onChange={setCode} />
       {problem}
       <PasskeyHelp error={cause} />

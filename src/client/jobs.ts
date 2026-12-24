@@ -51,7 +51,7 @@ const known = new Map<string, Known>();
 // (không gọi mạng) cho tới khi `loadJobs` chạy xong. Chỉ `loadJobs` xóa dấu, không phải việc tải ngầm trong saveJob.
 const needsReload = new Map<string, Set<string>>();
 
-const STALE_TEXT = "Dữ liệu đã đổi ở máy khác. Đã tải lại, thử lại nhé.";
+const STALE_TEXT = "Máy khác vừa đổi dữ liệu. Đã tải lại, thử lại.";
 
 /**
  * Lỗi 409 `stale`: mang theo bản dữ liệu vừa tải lại. Người gọi PHẢI thay dữ liệu đang hiện bằng `store`
@@ -109,7 +109,7 @@ async function getKey() {
     return await ensureJobKey();
   } catch (error) {
     if (error instanceof Error && error.name === "UserError") throw error;
-    throw userError("Không lấy được khóa Tìm việc. Kiểm tra mạng rồi thử lại.");
+    throw userError("Chưa lấy được khóa Tìm việc. Thử lại.");
   }
 }
 
@@ -126,7 +126,7 @@ async function fetchStore(userId: string, key: Key, probe: string[] = []): Promi
   try {
     ({ slots } = await api<{ slots: Row[] }>("GET", "/jobs/slots"));
   } catch (error) {
-    throw failed(error, "Không tải được dữ liệu Tìm việc. Kiểm tra mạng rồi thử lại.");
+    throw failed(error, "Chưa tải được dữ liệu. Thử lại.");
   }
   const before = known.get(userId);
   const byId = new Map(slots.map((s) => [s.slot, s]));
@@ -211,7 +211,7 @@ export async function loadJobs(userId: string): Promise<JobStore> {
   return store;
 }
 
-const UNREADABLE_TEXT = "Ô này đang có dữ liệu mà máy không đọc được. Để tránh mất dữ liệu, Seelennah không ghi đè lên nó.";
+const UNREADABLE_TEXT = "Có dữ liệu máy này không đọc được nên không ghi đè.";
 
 async function stateOf(userId: string, key: Key): Promise<Known> {
   return known.get(userId) ?? (await fetchStore(userId, key), known.get(userId)!);
@@ -221,7 +221,7 @@ async function stateOf(userId: string, key: Key): Promise<Known> {
 function guard(userId: string, state: Known, name: string): void {
   if (needsReload.get(userId)?.has(name)) {
     if (!state.outdated) throw new StaleJobsError(copy(state.store));
-    throw userError("Dữ liệu đã đổi ở máy khác. Hãy tải lại rồi thử lại nhé.");
+    throw userError("Máy khác vừa đổi dữ liệu. Tải lại rồi thử.");
   }
   if (state.unreadable.includes(name)) throw userError(UNREADABLE_TEXT);
 }
@@ -253,7 +253,7 @@ async function writeSlot(userId: string, key: Key, name: JobSlotName, value: unk
   try {
     box = await sealJobSlot(key, userId, slot, value);
   } catch (error) {
-    if (error instanceof Error && error.message === "too_big") throw userError("Ô này quá lớn. Rút gọn nội dung rồi thử lại.");
+    if (error instanceof Error && error.message === "too_big") throw userError("Nội dung quá dài. Rút gọn rồi thử lại.");
     throw userError("Không lưu được. Thử lại nhé.");
   }
   try {
@@ -262,7 +262,7 @@ async function writeSlot(userId: string, key: Key, name: JobSlotName, value: unk
     state.highest[name] = version;
   } catch (error) {
     if (error instanceof ApiError && error.code === "stale") throw await staleError(userId, key, state, name);
-    if (error instanceof ApiError && error.code === "full") throw userError("Đã đầy chỗ lưu cho Tìm việc. Xóa bớt bản soạn cũ (hoặc dọn ô không dùng) trong Soạn hồ sơ.");
+    if (error instanceof ApiError && error.code === "full") throw userError("Hết chỗ lưu. Trong Soạn hồ sơ: xóa bản cũ hoặc dọn ô không dùng.");
     throw failed(error, "Không lưu được. Kiểm tra mạng rồi thử lại.");
   }
 }
@@ -289,7 +289,7 @@ const indexOf = (state: Known): DraftIndex => state.store.data.drafts ?? { v: 1,
 export async function saveDraft(userId: string, draft: Draft): Promise<JobStore> {
   // Bản mà parseDraft từ chối (quá trần byte của một phần, thiếu chữ...) sẽ mở lại thành "không đọc được" và không bao giờ
   // ghi đè được nữa. Nên không bao giờ ghi bản như vậy: báo ngay, không gọi mạng.
-  if (!parseDraft(JSON.parse(JSON.stringify(draft)))) throw userError("Bản soạn quá dài hoặc có chỗ chưa hợp lệ, nên chưa lưu được. Rút gọn rồi thử lại.");
+  if (!parseDraft(JSON.parse(JSON.stringify(draft)))) throw userError("Chưa lưu được: bản soạn quá dài hoặc chưa hợp lệ.");
   const key = await getKey();
   const state = await stateOf(userId, key);
   const name = draftName(draft.id);
@@ -320,7 +320,7 @@ export async function discardUnreadable(userId: string, name: "contact" | "draft
   if (!state.unreadable.includes(name)) throw userError("Chỉ xóa được ô đang không đọc được.");
   // Chỉ các ô phụ có lối ra này. CV, hồ sơ, AI... khóa cả màn, và lối ra của chúng là xóa hết.
   if (name !== "contact" && name !== "drafts" && name !== "tracker" && !name.startsWith("draft:")) throw userError("Chỉ xóa được ô đang không đọc được.");
-  if (needsReload.get(userId)?.has(name)) throw userError("Dữ liệu đã đổi ở máy khác. Hãy tải lại rồi thử lại nhé.");
+  if (needsReload.get(userId)?.has(name)) throw userError("Máy khác vừa đổi dữ liệu. Tải lại rồi thử.");
   const version = state.versions[name];
   if (version !== undefined) {
     try {
@@ -394,7 +394,7 @@ export async function deleteDraft(userId: string, id: string): Promise<JobStore>
       await api("DELETE", `/jobs/slots/${await jobSlot(key, name)}`, { version });
     } catch (error) {
       if (error instanceof ApiError && error.code === "stale") throw await staleError(userId, key, state, name);
-      throw failed(error, "Không xóa được bản soạn. Kiểm tra mạng rồi thử lại.");
+      throw failed(error, "Chưa xóa được bản soạn. Thử lại.");
     }
     delete state.versions[name];
     delete state.highest[name];
@@ -411,7 +411,7 @@ export async function wipeJobs(): Promise<void> {
   try {
     await api("DELETE", "/jobs/slots");
   } catch (error) {
-    throw failed(error, "Không xóa được dữ liệu Tìm việc. Kiểm tra mạng rồi thử lại.");
+    throw failed(error, "Chưa xóa được dữ liệu. Thử lại.");
   }
   known.clear();
   needsReload.clear();

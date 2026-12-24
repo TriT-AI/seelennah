@@ -246,7 +246,7 @@ test("Review Focus 2, thứ tự cố định: B nhận 409 sau khi A đã ghi t
 test("mã khôi phục đã đổi ở máy khác: báo lỗi, không tạo khóa", async () => {
   serve(await sealBackup({ name: "An", rooms: {} }, randomBytes(32)), 2);
   const { disk, ensureJobKey } = await device(baseVault());
-  await expect(ensureJobKey()).rejects.toMatchObject({ name: "UserError", message: expect.stringContaining("Mã khôi phục đã được đổi") });
+  await expect(ensureJobKey()).rejects.toMatchObject({ name: "UserError", message: expect.stringContaining("Mã đã đổi ở máy khác") });
   expect(disk.vault!.jobKey).toBeUndefined();
   expect(server.calls).not.toContain("PUT /api/backup");
 });

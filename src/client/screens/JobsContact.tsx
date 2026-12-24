@@ -15,7 +15,7 @@ export function JobsContact({ jobs, saved, onBack, onDone }: Props) {
   const save = () => jobs.run(async () => {
     const clean: Contact = { name: form.name.trim(), street: form.street.trim(), city: form.city.trim(), email: form.email.trim(), phone: form.phone.trim() };
     if (clean.name === "") throw userError("Điền họ tên nhé.");
-    if (!parseContact(clean)) throw userError("Kiểm tra lại email (cần có @) và số điện thoại (chỉ số, dấu +, khoảng trắng, ngoặc, gạch).");
+    if (!parseContact(clean)) throw userError("Email hoặc số điện thoại chưa đúng.");
     await jobs.save("contact", clean);
     onDone();
   });
@@ -24,7 +24,7 @@ export function JobsContact({ jobs, saved, onBack, onDone }: Props) {
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <Header title="Thông tin liên hệ" onBack={onBack} />
       <div className="stack">
-        <p className="hint">Chỉ nằm trong file bạn xuất. Lưu mã hóa, server không đọc được.</p>
+        <p className="hint">Lưu mã hóa, chỉ có trong file bạn xuất.</p>
         <label>Họ tên<input value={form.name} onChange={set("name")} autoComplete="name" maxLength={80} /></label>
         <label>Đường và số nhà<input value={form.street} onChange={set("street")} autoComplete="street-address" maxLength={80} placeholder="Musterstraße 1" /></label>
         <label>Mã bưu chính và thành phố<input value={form.city} onChange={set("city")} autoComplete="postal-code" maxLength={80} placeholder="10115 Berlin" /></label>

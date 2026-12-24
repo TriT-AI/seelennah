@@ -16,7 +16,7 @@ type Props = {
   /** Lối ra khi AI hỏng mãi: Thử lại không bao giờ được. */
   onChangeAi: () => void;
 };
-const NO_ROOM = "Chỗ lưu các câu trả lời đã gần đầy nên app dừng hỏi thêm.";
+const NO_ROOM = "Gần hết chỗ lưu nên dừng hỏi.";
 type Pending = { after: number; question?: string; reply?: string; story?: Story };
 const FIELDS: [keyof Story, string][] = [["title", "Tên chuyện"], ["context", "Bối cảnh"], ["action", "Việc mình làm"], ["result", "Kết quả"]];
 
@@ -48,7 +48,7 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
     if (closed) return;
     const summarize = state.phase === "summarize";
     const reply = parseTurn(await ask(ai, questionMessages(cv, profile.profile, qa, summarize), turnSchema));
-    if (!reply) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại.");
+    if (!reply) throw userError("AI trả lời lỗi. Bấm Thử lại.");
     setEdit(null);
     setEdited(false);
     // Đến lúc tóm mà AI cứ hỏi tiếp: dừng là dừng, app tự dựng thẻ.
@@ -128,7 +128,7 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
               <>
                 <strong>{story.title}</strong>
                 {FIELDS.slice(1).map(([key, label]) => <p key={key} className="jobs__text"><span className="hint">{label}</span><br />{story[key] || "Chưa có. Bấm Sửa để thêm."}</p>)}
-                {unknown.length > 0 && <p className="warning" role="alert">Số {unknown.join(", ")} không có trong CV hay lời bạn kể. Bấm Sửa để sửa cho đúng.</p>}
+                {unknown.length > 0 && <p className="warning" role="alert">Số {unknown.join(", ")} không có trong CV hay lời bạn kể. Bấm Sửa.</p>}
                 <div className="jobs__row">
                   <button type="button" disabled={jobs.busy || unknown.length > 0} onClick={() => void keep(storyEntry(story))}>Đúng</button>
                   <button type="button" className="secondary" disabled={jobs.busy} onClick={() => setEdit(story)}>Sửa</button>
@@ -141,7 +141,7 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
 
         {closed && (
           <>
-            <p>{crowded ? NO_ROOM : state.canAddMore ? `Đủ ${TARGET_STORIES} chuyện để viết thư rồi, cảm ơn bạn.` : "Đủ rồi, cảm ơn bạn."}</p>
+            <p>{crowded ? NO_ROOM : state.canAddMore ? `Đủ ${TARGET_STORIES} chuyện, đủ để viết thư.` : "Đủ rồi, cảm ơn bạn."}</p>
             <button type="button" disabled={jobs.busy} onClick={() => void jobs.run(finish)}>Xong</button>
             {!crowded && state.canAddMore && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => setMore(true)}>Kể thêm một chuyện</button>}
           </>
@@ -149,13 +149,13 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
 
         {question && (
           <>
-            {state.tired && <p className="hint">Bạn bỏ qua hai câu liền. Dừng ở đây cũng được.</p>}
+            {state.tired && <p className="hint">Đã bỏ qua 2 câu. Dừng cũng được.</p>}
             <label>
               <span className="visually-hidden">Câu trả lời của bạn</span>
               <textarea rows={3} readOnly={jobs.busy} maxLength={MAX_ANSWER_UI} value={text} onChange={(e) => setText(clipToBudget(answers, question, e.target.value))} placeholder="Trả lời ở đây" />
               {text.length > 0 && <span className="hint">{formatCount(text.length)}/{formatCount(MAX_ANSWER_UI)}. Còn chỗ cho ít nhất {formatCount(roomLeft(answers, question, text))} chữ.</span>}
             </label>
-            {qa.length === 0 && <p className="hint">Đừng nêu tên người khác hay chuyện bí mật của công ty.</p>}
+            {qa.length === 0 && <p className="hint">Đừng nêu tên người khác hay bí mật công ty.</p>}
           </>
         )}
         <JobsProblem jobs={jobs} />

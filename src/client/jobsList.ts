@@ -99,10 +99,10 @@ export function groupTracked(tracker: Tracker | undefined): Record<TrackStatus, 
 
 /** Mục bị bỏ khi đọc bảng (không còn hợp lệ) mất thật khi ghi lần sau: người dùng phải được biết. */
 export const droppedNote = (count: number | undefined): string | null =>
-  count !== undefined && count > 0 ? `${count} mục không còn đọc được đã được bỏ khỏi danh sách.` : null;
+  count !== undefined && count > 0 ? `${count} mục không đọc được đã bị bỏ.` : null;
 
 /** Cạnh nút "Chấm bằng AI": nói đúng số tin sẽ rời máy (tối đa `MAX_SCORED`). */
-export const scoreNotice = (shown: number): string => `Hồ sơ gọn và ${Math.min(shown, MAX_SCORED)} tin này sẽ được gửi tới AI bạn chọn.`;
+export const scoreNotice = (shown: number): string => `Hồ sơ gọn và ${Math.min(shown, MAX_SCORED)} tin này sẽ gửi tới AI của bạn.`;
 
 /** Một tin trong hộp "Việc mới" sau khi gộp: `ids` là MỌI hộp của tin đó (xóa hết cùng lúc). */
 export type InboxEntry = { ad: JobAd; score: number; reasons: string[]; createdAt: number; ids: string[]; full?: string };
@@ -136,10 +136,10 @@ export function seedFor(ad: { title: string; company: string; location: string; 
   const text = draftSeed(ad, full);
   const note = full
     ? text.endsWith("…") || full.endsWith("…")
-      ? "Mô tả dài quá nên bị cắt ở cuối. Mở tin gốc nếu cần phần còn lại."
-      : "Đã điền sẵn mô tả từ tin. Xem lại rồi bấm Đọc tin."
+      ? "Mô tả bị cắt cuối. Phần còn lại ở tin gốc."
+      : "Đã điền mô tả. Xem lại rồi bấm Đọc tin."
     : ad.text
-      ? "Đây chỉ là đoạn trích. Mở tin gốc, chép cả mô tả rồi dán thay vào để thư và CV khớp hơn."
-      : "Mới có tên việc và công ty. Mở tin gốc, chép mô tả rồi dán thêm vào dưới.";
+      ? "Đây là đoạn trích. Dán mô tả đầy đủ từ tin gốc để khớp hơn."
+      : "Chưa có mô tả. Dán từ tin gốc vào dưới.";
   return { ad: text, note, link: adLink(ad) };
 }

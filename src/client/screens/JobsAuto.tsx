@@ -26,7 +26,7 @@ const reasonText = (code: string | null | undefined): string | null =>
   code ? (Object.hasOwn(AUTO_TEXT, code) ? AUTO_TEXT[code]! : UNKNOWN_REASON) : null;
 
 function lastRun(status: AutoStatus): string {
-  if (status.lastRunAt == null) return "Chưa chạy lần nào. Lượt đầu tiên là sáng mai.";
+  if (status.lastRunAt == null) return "Chưa chạy. Lượt đầu: sáng mai.";
   const when = formatPosted(localDay(new Date(status.lastRunAt)), localDay(new Date()));
   return `Lần chạy cuối: ${when || "đã lâu"}, thêm ${status.lastCount ?? 0} tin vào hộp.`;
 }
@@ -62,7 +62,7 @@ export function JobsAuto({ ai, profile, status, onStatus, onBack }: Props) {
             <h2 id="auto-state">Trạng thái</h2>
             {!available && (
               <p className="warning" role="status">
-                Tính năng Tự động đang tắt trên server này, nên sẽ không chạy. Dữ liệu của bạn vẫn nằm trên server cho tới khi bạn bấm Tắt Tự động.
+                Server đang tắt Tự động. Dữ liệu còn trên server tới khi bạn bấm Tắt Tự động.
               </p>
             )}
             {available && (
@@ -80,14 +80,14 @@ export function JobsAuto({ ai, profile, status, onStatus, onBack }: Props) {
         {available && (
           <>
             <p className="jobs__text">
-              Bật Tự động thì mỗi ngày server tự tìm tin mới theo hồ sơ gọn của bạn, nhờ AI của bạn chấm điểm, rồi cất kết quả vào hộp "Việc mới". Chỉ máy bạn mở được hộp đó.
+              Mỗi ngày server tìm tin mới, AI của bạn chấm điểm, kết quả vào "Việc mới". Chỉ máy bạn mở được.
             </p>
             <section className="card" aria-labelledby="auto-keeps">
               <h2 id="auto-keeps">Server sẽ giữ gì</h2>
               <ul className="jobs__issues">
-                <li>Địa chỉ AI, token và tên model của bạn. Server giữ chúng ở dạng mã hóa bằng một khóa riêng của server, và phải mở chúng ra mỗi lần chạy để gọi AI thay bạn.</li>
-                <li>Hồ sơ gọn của bạn{canEnable ? ", đúng từng chữ như bên dưới" : ""}. CV, câu trả lời và phần tóm tắt không được gửi.</li>
-                <li>Kết quả chấm: server niêm phong bằng khóa công khai của bạn, nên nó ghi được vào hộp nhưng không đọc lại được.</li>
+                <li>Địa chỉ AI, token, model: mã hóa bằng khóa của server, server mở ra mỗi lần chạy.</li>
+                <li>Hồ sơ gọn của bạn{canEnable ? ", đúng từng chữ như bên dưới" : ""}. Không gửi CV, câu trả lời, tóm tắt.</li>
+                <li>Kết quả chấm: niêm phong bằng khóa của bạn, server không đọc lại được.</li>
               </ul>
               {canEnable && (
                 <dl className="jobs__lines">
@@ -102,11 +102,11 @@ export function JobsAuto({ ai, profile, status, onStatus, onBack }: Props) {
             </section>
             <section className="card" aria-labelledby="auto-when">
               <h2 id="auto-when">Chạy lúc nào</h2>
-              <p>Mỗi ngày một lần, khoảng 3 đến 7 giờ sáng giờ Đức. Lượt đầu tiên là ngày mai.</p>
+              <p>Mỗi ngày, 3–7 giờ sáng giờ Đức. Bắt đầu từ mai.</p>
             </section>
             <section className="card jobs__lean" aria-labelledby="auto-cost">
               <h2 id="auto-cost">Tốn tiền AI của bạn</h2>
-              <p>Mỗi ngày AI của bạn chấm tối đa số tin bạn chọn dưới đây, chia thành tối đa 3 lượt gọi AI (mỗi lượt 10 tin). Phần này tính vào tài khoản AI của bạn, không phải của app.</p>
+              <p>Tối đa 3 lượt gọi AI mỗi ngày, 10 tin một lượt. Tính vào tài khoản AI của bạn.</p>
               {canEnable && (
                 <label>
                   Số tin chấm tối đa mỗi ngày
@@ -118,11 +118,11 @@ export function JobsAuto({ ai, profile, status, onStatus, onBack }: Props) {
             </section>
             <section className="card" aria-labelledby="auto-off">
               <h2 id="auto-off">Tắt là xóa hết</h2>
-              <p>Khi bạn tắt, server xóa token, hồ sơ gọn và mọi hộp "Việc mới" ngay lập tức. Muốn dùng hồ sơ mới thì tắt rồi bật lại.</p>
+              <p>Server xóa ngay token, hồ sơ gọn, mọi hộp "Việc mới". Đổi hồ sơ: tắt rồi bật lại.</p>
             </section>
             <section className="card" aria-labelledby="auto-risk">
               <h2 id="auto-risk">Rủi ro còn lại</h2>
-              <p>Ai kiểm soát server có thể đọc token của bạn vào đúng lúc server chạy. Hãy dùng một token riêng cho việc này, đặt hạn mức chi tiêu thấp ở nhà cung cấp AI, và thu hồi token nếu nghi ngờ.</p>
+              <p>Người kiểm soát server có thể đọc token lúc đang chạy. Dùng token riêng, hạn mức thấp, thu hồi khi nghi ngờ.</p>
             </section>
           </>
         )}

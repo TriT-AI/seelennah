@@ -37,7 +37,7 @@ export function JobsAd({ jobs, ai, profile, count, seed, onBack, onCreated }: Pr
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void read(); }}>
       <Header title="Tin tuyển dụng" onBack={onBack} />
       <div className="stack">
-        <p className="hint">Chỉ chữ trong các ô bên dưới mới được gửi tới AI của bạn, khi bạn bấm Đọc tin. Seelennah không tự mở trang web của công ty.</p>
+        <p className="hint">Bấm Đọc tin thì chỉ chữ trong các ô dưới được gửi tới AI của bạn.</p>
         {seed && <p className="note" role="status">{seed.note}</p>}
         {seed?.link && <a className="jobs__open" href={seed.link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Mở tin gốc</a>}
         {full && <p className="warning" role="alert">Đã có {MAX_DRAFTS} bản soạn. Xóa bớt bản cũ nhé.</p>}
@@ -49,7 +49,7 @@ export function JobsAd({ jobs, ai, profile, count, seed, onBack, onCreated }: Pr
           {formatCount(state.bytes)}/{formatCount(9000)} byte{state.problem && ` · ${state.problem}`}
         </p>
         <JobsFit ad={ad} profile={profile} />
-        <p className="hint">Thấy tin trong app LinkedIn? Chụp màn hình, mở ảnh, giữ ngón tay lên chữ để chép (Live Text của iPhone), rồi dán vào đây.</p>
+        <p className="hint">LinkedIn: chụp màn hình, giữ tay lên chữ trong ảnh để chép.</p>
         <label>
           Giới thiệu công ty (không bắt buộc)
           <textarea rows={4} value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Đoạn “Über uns” hay tin tức bạn tìm được" spellCheck={false} />

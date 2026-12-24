@@ -254,7 +254,7 @@ describe("createFromAd (I3: không để bản mồ côi)", () => {
   test("AI đọc hỏng: không lưu gì", async () => {
     const pending = { id: null as string | null };
     const save = async () => { throw new Error("không được gọi"); };
-    await expect(createFromAd(pending, "tin", "", 1, async () => null, save)).rejects.toMatchObject({ message: "AI trả lời chưa đúng khuôn, bấm Thử lại." });
+    await expect(createFromAd(pending, "tin", "", 1, async () => null, save)).rejects.toMatchObject({ message: "AI trả lời lỗi. Bấm Thử lại." });
   });
 });
 

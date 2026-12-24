@@ -12,7 +12,7 @@ export function QrCode({ text }: { text: string }) {
 }
 
 export function cameraErrorText(name: string): string {
-  if (name === "NotAllowedError") return "Bạn chưa cho phép camera. Hãy dán mã bên dưới.";
+  if (name === "NotAllowedError") return "Chưa cho phép camera. Dán mã bên dưới.";
   if (name === "NotFoundError") return "Máy không có camera. Hãy dán mã bên dưới.";
   return "Không mở được camera. Hãy dán mã bên dưới.";
 }

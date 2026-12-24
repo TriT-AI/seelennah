@@ -34,7 +34,7 @@ export function JobsAi({ jobs, saved, onBack, onDone }: Props) {
       <Header title="Kết nối AI" onBack={onBack} />
       <div className="stack">
         <p className="warning">
-          Nội dung CV của bạn sẽ đi tới nhà cung cấp AI bạn chọn. Seelennah không đọc được và không lưu. Token chỉ được lưu dưới dạng mã hóa.
+          CV sẽ gửi tới nhà cung cấp AI bạn chọn. Seelennah không đọc, không lưu CV. Token được mã hóa.
         </p>
         <label>
           Địa chỉ AI

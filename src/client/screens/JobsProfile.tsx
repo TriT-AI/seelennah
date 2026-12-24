@@ -27,7 +27,7 @@ export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv, 
 
   const analyze = () => jobs.run(() => wait.run(async ({ ask }) => {
     const reply = parseAnalysis(await ask(ai, analysisMessages(cv), analysisSchema));
-    if (!reply) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại."); // không ghi gì
+    if (!reply) throw userError("AI trả lời lỗi. Bấm Thử lại."); // không ghi gì
     setDraft(reply);
   }));
   useEffect(() => {
@@ -69,7 +69,7 @@ function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: A
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <Header title={editing ? "Sửa hồ sơ" : "Hồ sơ của bạn"} onBack={onBack} />
       <div className="stack">
-        {!editing && <p className="hint">AI đã đọc CV và viết ra bản dưới đây. Đọc lại, sửa chỗ chưa đúng rồi lưu.</p>}
+        {!editing && <p className="hint">AI tóm từ CV. Sửa chỗ sai rồi lưu.</p>}
         <label>
           Tóm tắt về bạn
           <textarea rows={7} maxLength={MAX_SUMMARY} value={form.summary} onChange={(e) => set({ summary: e.target.value })} />
@@ -78,7 +78,7 @@ function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: A
 
         <section className="card jobs__lean">
           <h2>Hồ sơ gọn</h2>
-          <p className="hint">Đây là phần duy nhất có thể lên server, nếu sau này bạn bật tự động. Không có tên, liên lạc hay nơi làm cũ.</p>
+          <p className="hint">Chỉ phần này có thể lên server (khi bật Tự động). Không có tên, liên lạc, nơi làm cũ.</p>
           <label>
             Chức danh muốn tìm
             <input value={form.titles} onChange={(e) => set({ titles: e.target.value })} placeholder="ví dụ Backend Developer, QA Engineer" autoComplete="off" />
