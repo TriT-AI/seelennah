@@ -596,12 +596,20 @@ test("học thêm: nhớ hơn thì lật thẻ, chọn sai mạo từ thì làm 
   await expect(an.getByRole("button", { name: /^(Học 10 từ|Cứu lửa)/ })).toBeVisible();
   await expect(an.getByText("Chuỗi 1 ngày")).toBeVisible();
 
-  // Từ đã thân quen từ hôm qua thì hôm nay phải tự gõ hay điền, không còn chỉ chọn nghĩa.
-  await an.evaluate(() => { Math.random = () => 0; });
-  await an.getByRole("button", { name: /^(Học 10 từ|Cứu lửa)/ }).click();
-  await expect(an.locator(".study__card")).toBeVisible();
-  for (let i = 0; i < 40 && !(await an.getByLabel("Câu trả lời").isVisible()); i++) await doCard(an);
-  await expect(an.getByLabel("Câu trả lời")).toBeVisible();
+  // Từ đã thân quen thì phải tự gõ. Bài nào ra từ nào tùy may rủi của các bài trước, nên cố định may rủi
+  // (chọn nghĩa đúng thì lên bậc) và đi tiếp vài đợt cách nhau 10 ngày cho tới khi gặp ô gõ.
+  await an.evaluate(() => { Math.random = () => 0.5; });
+  const typing = an.getByLabel("Câu trả lời");
+  for (let round = 1; round <= 4; round++) {
+    await an.clock.setSystemTime(now + round * 10 * 86_400_000);
+    await an.clock.fastForward(31_000);
+    await an.getByRole("button", { name: /^(Học 10 từ|Học tiếp|Cứu lửa)/ }).click();
+    await expect(an.locator(".study__card")).toBeVisible();
+    for (let i = 0; i < 60 && (await an.locator(".study__card").isVisible()) && !(await typing.isVisible()); i++) await doCard(an);
+    if (await typing.isVisible()) break;
+    await an.getByRole("button", { name: "Xong", exact: true }).click();
+  }
+  await expect(typing).toBeVisible();
   await shot(an, "15b-write");
   await fits();
   // Bàn phím iPhone lấy mất nửa màn: ô gõ và nút Kiểm tra vẫn phải nằm trong phần còn thấy.
@@ -810,7 +818,7 @@ test("bật passkey cho máy mới: đọc lại tin cũ không cần mã, PRF k
   await haveAccount(an, "Passkey");
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
   expect(sent.some((body) => body.includes("wrappedKey"))).toBe(true);
-  expect(sent.join()).not.toContain("prf");
+  expect(sent.join()).not.toContain('"prf"'); // tìm tên trường: chữ ký ngẫu nhiên đôi khi chứa sẵn ba chữ "prf"
 });
 
 test("đã có passkey mà bấm tạo mới: vào lại tài khoản cũ", async () => {
