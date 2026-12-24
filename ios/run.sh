@@ -7,17 +7,18 @@ if ! xcrun --find simctl >/dev/null 2>&1; then
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
   [ -d "$DEVELOPER_DIR" ] || { echo "Chưa có Xcode: cài từ App Store trước."; exit 1; }
 fi
-for port in 4173 4174; do
+for port in 4173 4174 4175; do
   if lsof -nP -iTCP:$port -sTCP:LISTEN >/dev/null 2>&1; then echo "Cổng $port đang bận (npm run dev?): tắt nó rồi chạy lại."; exit 1; fi
 done
 
 SHOTS="$PWD/test-results/iphone"
 mkdir -p "$SHOTS"
-rm -f "${SHOTS:?}"/*.png "${SHOTS:?}"/*.txt "${SHOTS:?}"/*.log "${SHOTS:?}"/*.ips "${SHOTS:?}"/BAO-CAO.md
+rm -f "${SHOTS:?}"/*.png "${SHOTS:?}"/*.txt "${SHOTS:?}"/*.log "${SHOTS:?}"/*.ips "${SHOTS:?}"/BAO-CAO.md "${SHOTS:?}"/*.mp4
 STARTED="$SHOTS/started"; touch "$STARTED"
 PIDS=()
 # Chỉ dọn tiến trình do script này mở. Mỗi cái là một nhóm riêng (set -m) nên tắt được cả con của nó.
 clean() {
+  if [ -n "${VIDEO:-}" ]; then kill -INT "$VIDEO" 2>/dev/null; wait "$VIDEO" 2>/dev/null; fi
   # Bằng chứng khi trang web chết giữa chừng: báo cáo crash của WebKit và log nói vì sao tiến trình bị tắt. Chỉ lấy của lượt này.
   find "$HOME/Library/Logs/DiagnosticReports" -name "com.apple.WebKit*" -newer "$STARTED" -exec cp {} "$SHOTS/" \; 2>/dev/null
   if [ -n "${UDID:-}" ]; then
@@ -64,6 +65,7 @@ npm run build
 set -m
 E2E_PORT=4174 npm run preview:test -- --local-protocol https --https-key-path test-results/cert/site.key --https-cert-path test-results/cert/site.pem >"$SHOTS/server.log" 2>&1 & PIDS+=($!)
 E2E_PORT=4174 node ios/server.mjs >"$SHOTS/proxy.log" 2>&1 & PIDS+=($!)
+node ios/partner.mjs >"$SHOTS/partner.log" 2>&1 & PIDS+=($!)
 ok=""
 for _ in $(seq 60); do curl -sf --cacert test-results/cert/ca.pem https://localhost:4173/api/health >/dev/null && ok=1 && break; sleep 2; done
 [ -n "$ok" ] || { echo "Server không lên:"; tail -30 "$SHOTS"/*.log; exit 1; }
@@ -75,4 +77,6 @@ xcrun simctl openurl "$UDID" https://localhost:4173/ || true
 
 TEST=(-project ios/Seelennah.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath "$PWD/test-results/derived")
 xcodebuild build-for-testing -quiet "${TEST[@]}"
+# Quay cả lượt, để xem được chuyển động mà ảnh tĩnh không cho thấy. recordVideo chỉ đóng file đúng khi nhận SIGINT.
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$SHOTS/hanh-trinh.mp4" >/dev/null 2>&1 & VIDEO=$!
 TEST_RUNNER_SHOTS="$SHOTS" xcodebuild test-without-building "${TEST[@]}" 2>&1 | tee "$SHOTS/xcode.log" | grep -E "Test Case|error:|\*\* "
