@@ -606,7 +606,8 @@ test("học thêm: nhớ hơn thì lật thẻ, chọn sai mạo từ thì làm 
   await fits();
   // Bàn phím iPhone lấy mất nửa màn: ô gõ và nút Kiểm tra vẫn phải nằm trong phần còn thấy.
   const size = an.viewportSize()!;
-  await an.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // app đo xong cỡ màn, thì thấp đi mới là bàn phím
+  // Đợi app đo xong đúng cỡ này (vừa đổi bề ngang ở trên), rồi thấp đi mới được tính là bàn phím.
+  await expect.poll(() => an.evaluate(() => document.documentElement.style.getPropertyValue("--height"))).toBe(`${size.height}px`);
   await an.getByLabel("Câu trả lời").focus();
   await an.setViewportSize({ width: size.width, height: 440 });
   await expect(an.locator("html")).toHaveClass(/keyboard/);
