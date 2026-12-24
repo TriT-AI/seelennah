@@ -216,6 +216,13 @@ test.describe("soạn hồ sơ", () => {
 
   test("xác nhận một giả thuyết, bỏ một, để một chưa xác nhận; chọn chuyện", async ({}, testInfo) => {
     await expect(an.getByRole("button", { name: "Tiếp" })).toBeDisabled();
+    // Nút phụ trên thẻ phải nhìn ra là nút: trùng màu thẻ thì chỉ còn lại chữ.
+    for (const colorScheme of ["light", "dark"] as const) {
+      await an.emulateMedia({ colorScheme });
+      expect(await an.locator(".card button.secondary").evaluateAll((all) => all
+        .filter((b) => getComputedStyle(b).backgroundColor === getComputedStyle(b.closest(".card")!).backgroundColor).map((b) => b.textContent))).toEqual([]);
+    }
+    await an.emulateMedia({ colorScheme: null });
     await an.getByRole("region", { name: "Giả thuyết 1" }).getByRole("button", { name: "Đúng" }).click();
     await an.getByRole("region", { name: "Giả thuyết 2" }).getByRole("button", { name: "Bỏ" }).click();
     await expect(an.getByRole("region", { name: "Giả thuyết 3" }).getByText("Chưa xác nhận")).toBeVisible();

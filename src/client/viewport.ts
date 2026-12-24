@@ -23,7 +23,7 @@ export function watchViewport() {
   const root = document.documentElement;
   let seen: Seen = { tallest: 0, width: 0 };
   let frame = 0;
-  let wasKeyboard = false;
+  let shown: Element | null = null; // ô đã được cuộn cho thấy trong lần mở bàn phím này
   let height = 0;
 
   const fit = () => {
@@ -32,6 +32,7 @@ export function watchViewport() {
     if (!found) return;
     seen = found.next;
     const resized = found.height !== height;
+    const shrunk = found.height < height;
     height = found.height;
     root.style.setProperty("--height", `${height}px`);
     root.classList.toggle("keyboard", found.keyboard);
@@ -39,17 +40,19 @@ export function watchViewport() {
     // Kéo về sớm hơn, lúc bàn phím mới trượt lên mà app chưa thu, thì ô nhập bị che một nhịp.
     if ((resized || found.keyboard) && (window.scrollY !== 0 || window.scrollX !== 0)) window.scrollTo(0, 0);
     // Ô nhập nằm thấp trong một trang dài thì có thể vẫn bị bàn phím che: cuộn trong trang cho tới khi thấy.
+    // Làm lại khi chuyển sang ô khác hoặc bàn phím cao thêm (mỗi loại ô một bàn phím). Không làm mỗi lần đo, để người dùng còn tự cuộn được.
     const focused = document.activeElement;
-    if (found.keyboard && !wasKeyboard && typing(focused) && !focused.closest(".composer")) {
+    if (found.keyboard && (focused !== shown || shrunk) && typing(focused) && !focused.closest(".composer")) {
       focused.scrollIntoView({ block: "nearest" });
       window.scrollTo(0, 0);
     }
-    wasKeyboard = found.keyboard;
+    shown = found.keyboard ? focused : null;
   };
   // Gộp vào một khung hình: iPhone bắn resize và scroll liên tục trong lúc bàn phím trượt lên.
   const soon = () => { frame ||= requestAnimationFrame(fit); };
   view.addEventListener("resize", soon);
   view.addEventListener("scroll", soon);
   window.addEventListener("scroll", soon);
+  document.addEventListener("focusin", soon);
   fit();
 }

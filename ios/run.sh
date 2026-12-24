@@ -1,5 +1,5 @@
 #!/bin/bash
-# Chạy hành trình trên iPhone giả lập, giống nhau trên Mac cá nhân và GitHub Actions.
+# Chạy hành trình trên iPhone giả lập, trên máy Mac có Xcode. Không chạy trên GitHub (docs/tu-dong/iphone.md).
 # Dùng: npm run iphone. Ảnh, cây giao diện và log nằm ở test-results/iphone.
 set -euo pipefail
 cd "$(dirname "$0")/.."

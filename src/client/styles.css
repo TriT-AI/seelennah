@@ -68,6 +68,8 @@ button {
 button:active { transform: scale(0.96); }
 button:disabled { opacity: 0.45; }
 button.secondary { background: var(--surface); color: var(--text); }
+/* Thẻ đã trắng: nút phụ dùng màu nhạt để còn thấy nút. */
+.card button.secondary { background: var(--soft); }
 button.danger { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 button.plain { background: transparent; color: var(--muted); }
 button.icon { background: transparent; color: var(--text); width: 48px; min-height: 48px; padding: 0; flex: none; font-size: calc(var(--f) * 1.4); }
@@ -75,7 +77,8 @@ button.link { background: none; color: inherit; text-decoration: underline; padd
 .svg { width: 1.3em; height: 1.3em; flex: none; }
 
 input, textarea { font-size: max(16px, var(--f)); /* nhỏ hơn 16px là Safari tự phóng to */ }
-input, textarea { width: 100%; min-height: 54px; padding: 14px 18px; background: var(--surface); border: 1px solid transparent; resize: none; }
+input, textarea { width: 100%; min-height: 54px; padding: 14px 18px; background: var(--surface); border: 1px solid transparent; resize: none;
+  scroll-margin-block: 64px 16px; /* cuộn tới ô nhập thì chừa thanh tiêu đề ở trên và một khoảng với bàn phím ở dưới */ }
 label { display: grid; gap: 8px; font-weight: 700; }
 label input, label textarea { font-weight: 400; }
 .mono { font-family: ui-monospace, Menlo, monospace; }
