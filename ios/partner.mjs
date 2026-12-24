@@ -54,6 +54,8 @@ const ACTIONS = {
 };
 
 createServer(async (req, res) => {
+  // Một trang web bất kỳ mở trên Mac cũng POST được tới 127.0.0.1. Trình duyệt luôn gắn Origin vào POST, test trên iPhone thì không.
+  if (req.headers.origin) return res.writeHead(403).end();
   let raw = "";
   for await (const chunk of req) raw += chunk;
   try {

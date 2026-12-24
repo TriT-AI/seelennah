@@ -4,6 +4,7 @@ import { type Page, expect, test } from "@playwright/test";
 import {
   ANALYSIS, ANSWERS, CV, type FakeAi, AI_URL, SECRETS, TITLES, TOKEN, connectAi, cvBox, layout, openJobs, phone, secondDevice, signUp, slotsOf,
 } from "./jobsSetup";
+import { sameRow } from "./layout";
 import { openApp } from "./phone";
 
 // Hành trình hồ sơ Tìm việc, và những điều server không bao giờ được thấy.
@@ -96,6 +97,12 @@ test.describe("hồ sơ Tìm việc", () => {
     await expect(an.getByText("Đã trả lời 2/8 câu hỏi thêm.")).toBeVisible();
     await expect(an.getByText(TITLES)).toBeVisible();
     await layout(an, testInfo, "overview", "light");
+    // iPhone nhỏ: việc chính phải thấy ngay, không phải cuộn qua hồ sơ; các việc phụ xếp hai cột.
+    await an.setViewportSize({ width: 375, height: 667 });
+    await an.locator(".page").evaluate((el) => el.scrollTo(0, 0));
+    for (const name of ["Tìm việc hợp", "Soạn hồ sơ ứng tuyển"]) await expect(an.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    await sameRow(an, an.getByRole("button", { name: "Sửa hồ sơ" }), an.getByRole("button", { name: "Sửa CV" }));
+    await an.setViewportSize({ width: 390, height: 844 });
   });
 
   test("tải lại trang: hồ sơ, CV và câu trả lời còn nguyên", async () => {

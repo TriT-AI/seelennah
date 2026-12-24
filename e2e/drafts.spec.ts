@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { type Browser, type Download, type Page, type Request, expect, test } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
-import { layout } from "./layout";
+import { layout, sameRow } from "./layout";
 import { haveAccount, keepCode, newPhone, readyProfile } from "./phone";
 
 // Hành trình Soạn hồ sơ: dán tin, xác nhận giả thuyết, chọn chuyện, viết thư và CV, xem lại, xuất PDF và DOCX, và những điều
@@ -223,6 +223,8 @@ test.describe("soạn hồ sơ", () => {
         .filter((b) => getComputedStyle(b).backgroundColor === getComputedStyle(b.closest(".card")!).backgroundColor).map((b) => b.textContent))).toEqual([]);
     }
     await an.emulateMedia({ colorScheme: null });
+    const first = an.getByRole("region", { name: "Giả thuyết 1" });
+    await sameRow(an, ...["Đúng", "Sửa", "Bỏ"].map((name) => first.getByRole("button", { name })));
     await an.getByRole("region", { name: "Giả thuyết 1" }).getByRole("button", { name: "Đúng" }).click();
     await an.getByRole("region", { name: "Giả thuyết 2" }).getByRole("button", { name: "Bỏ" }).click();
     await expect(an.getByRole("region", { name: "Giả thuyết 3" }).getByText("Chưa xác nhận")).toBeVisible();
@@ -274,6 +276,7 @@ test.describe("soạn hồ sơ", () => {
     await expect(an.getByText("(und nur dort)")).toHaveCount(0);
     await expect(an.getByText("Số này không có trong CV hay câu trả lời của bạn.")).toBeVisible();
     await layout(an, testInfo, "review");
+    await sameRow(an, ...["Trang trọng", "Ấm áp", "Gần gũi"].map((name) => an.getByRole("button", { name })));
   });
 
   test("chưa bấm Đã xem xong thì không có nút xuất; sửa đoạn lỗi rồi lưu thì sang màn xuất", async ({}, testInfo) => {
@@ -285,6 +288,7 @@ test.describe("soạn hồ sơ", () => {
     await expect(an.getByRole("button", { name: "Thư (PDF)" })).toBeEnabled();
     await expect(an.getByRole("button", { name: "CV (Word)" })).toBeEnabled();
     await layout(an, testInfo, "export");
+    for (const kind of ["Thư", "CV"]) await sameRow(an, an.getByRole("button", { name: `${kind} (PDF)` }), an.getByRole("button", { name: `${kind} (Word)` }));
   });
 
   test("sửa sau khi đã xem: nút xuất biến mất cho tới khi xem lại", async () => {
