@@ -3,7 +3,7 @@ import type { Card, Lesson } from "./types";
 const ONLY_PLURAL = "nur Plural";
 
 /**
- * Đọc bộ thẻ viết dạng bảng. `# mã | tên` mở một bài, mỗi dòng sau là một thẻ:
+ * Đọc bộ thẻ viết dạng bảng. `# mã | tên tiếng Đức | tên tiếng Việt` mở một bài, mỗi dòng sau là một thẻ:
  * mã | từ | số nhiều (động từ: các dạng) | nghĩa | ví dụ | nghĩa ví dụ
  */
 export function parseLessons(lang: string, articles: string[], text: string): Lesson[] {
@@ -11,9 +11,9 @@ export function parseLessons(lang: string, articles: string[], text: string): Le
   for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
     const cells = line.replace(/^# /, "").split("|").map((cell) => cell.trim());
     if (line.startsWith("# ")) {
-      const [id, title] = cells;
-      if (!id || !title) throw new Error(`bài sai: ${line}`);
-      lessons.push({ id: `${lang}-${id}`, title, cards: [] });
+      const [id, title, subtitle] = cells;
+      if (!id || !title || !subtitle) throw new Error(`bài sai: ${line}`);
+      lessons.push({ id: `${lang}-${id}`, title, subtitle, cards: [] });
       continue;
     }
     const [id, word, plural, meaning, example, exampleMeaning] = cells;

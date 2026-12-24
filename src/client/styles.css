@@ -390,10 +390,21 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 .poke { padding-block: 8px; line-height: 1.25; overflow-wrap: anywhere; }
 .poke:disabled { background: var(--surface); color: var(--text); opacity: 1; }
 
-.lessons { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.lessons li:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.lesson { width: 100%; height: 100%; min-height: 80px; justify-content: flex-start; gap: 12px; padding: 12px 14px; border-radius: 28px; background: var(--surface); color: inherit; font-weight: 600; line-height: 1.2; text-align: left; }
-.ring { flex: none; width: 2.5em; height: 2.5em; font-size: calc(var(--f) * 1.3); display: grid; place-items: center; border-radius: 50%; background: radial-gradient(closest-side, var(--surface) 82%, transparent 84%), conic-gradient(var(--warm), var(--cool) var(--part), var(--soft) var(--part)); }
+.path { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.path li { position: relative; }
+.path li + li::before { content: ""; position: absolute; top: -8px; left: 33px; width: 2px; height: 8px; background: var(--soft); }
+.lesson { width: 100%; min-height: 68px; justify-content: flex-start; gap: 14px; padding: 10px 16px; border-radius: 26px; background: var(--surface); color: inherit; text-align: left; line-height: 1.25; }
+.path__dot { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); font-weight: 700; }
+.path__now .path__dot, .path__done .path__dot { background: linear-gradient(120deg, var(--warm), var(--cool)); color: var(--ink); }
+.path__now .lesson { box-shadow: inset 0 0 0 2px var(--mine); }
+.path__name { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.path__name small { color: var(--muted); font-weight: 500; }
+.path__note { text-align: center; }
+.share { display: grid; gap: 10px; }
+.share__words { display: flex; flex-wrap: wrap; gap: 6px; }
+.share__words button { min-height: 44px; padding: 0 14px; }
+.share__words button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--mine); }
+.share form { display: grid; gap: 8px; }
 
 .study { overflow-x: hidden; }
 .study__card { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 52px 16px 24px; border-radius: 36px; background: var(--surface); text-align: center; touch-action: pan-y; animation: deal 0.35s var(--spring); }
@@ -433,8 +444,21 @@ button.study__listen { font-size: calc(var(--f) * 1.12); color: var(--muted); }
 .study__right { color: var(--das); font-weight: 600; }
 .study__wrong { color: var(--die); font-weight: 600; }
 /* Câu khen nổi lên ở mép dưới thẻ, không chiếm chỗ và không che thẻ. */
-.flash { position: relative; z-index: 3; height: 0; margin-top: -20px; pointer-events: none; }
-.flash p { position: absolute; bottom: 12px; left: 50%; translate: -50% 0; width: max-content; max-width: 100%; padding: 9px 18px; border-radius: 22px; background: var(--accent); color: var(--on-accent); font-size: calc(var(--f) * 0.94); font-weight: 600; animation: pop 0.35s var(--spring); }
+.flash { min-height: 34px; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+.flash p { padding: 6px 16px; border-radius: 18px; background: var(--accent); color: var(--on-accent); font-size: calc(var(--f) * 0.88); font-weight: 600; animation: pop 0.35s var(--spring); }
+.study__prompt { font-weight: 700; }
+.study__gap { font-size: calc(var(--f) * 1.35); line-height: 1.5; }
+.study__gap span { color: var(--muted); }
+.study__replay { gap: 8px; padding: 0 22px; }
+.study__write { display: grid; gap: 10px; }
+.study__write input { text-align: center; }
+.study__letters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.study__letters button { min-height: 44px; }
+/* Đang gõ đáp án: bàn phím lấy nửa màn, nên thẻ chỉ còn câu hỏi, nút thấp lại. */
+.keyboard .study__card { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 10px 14px; gap: 4px; justify-content: safe center; }
+.keyboard .study__card :is(.level, .study__kind), .keyboard .study .flash { display: none; }
+.keyboard .study__write { gap: 6px; }
+.keyboard .study__write .study__actions button { min-height: 48px; }
 .study__ask { text-align: center; }
 .study__actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
 .study__actions--empty { min-height: 68px; }
@@ -468,3 +492,4 @@ button.study__listen { font-size: calc(var(--f) * 1.12); color: var(--muted); }
 .keyboard .tabbar { display: none; }
 .guard:not(.guard--locked) .tabbar { view-transition-name: tabbar; }
 .tabbar .svg { width: 24px; height: 24px; }
+.share__done { text-align: center; }

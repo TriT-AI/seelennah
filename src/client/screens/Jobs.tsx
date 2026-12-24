@@ -3,6 +3,7 @@ import { interview, TARGET_STORIES, MAX_TURNS } from "../../jobs/interview";
 import type { Analysis } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
 import type { Companion } from "../companion";
+import { forgetKept } from "../kept";
 import { KEY_ELSEWHERE } from "../jobKey";
 import { lockedBy, stepOf, WIPE_BLIND, WIPE_TEXT } from "../jobsFlow";
 import { type AutoStatus, disableAuto, getAutoStatus } from "../jobsAuto";
@@ -55,7 +56,7 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
   const askWipe = (text: string) => setAsk({
     title: "Xóa dữ liệu Tìm việc?", text, action: "Xóa dữ liệu Tìm việc",
     // Server xóa luôn hàng Tự động và hộp cùng các ô (DELETE /api/jobs/slots), nên chỉ cần hỏi lại trạng thái.
-    run: async () => { await jobs.wipe(); setMode(null); setResume(null); setAsk(null); setInboxCount(null); void refreshAuto(); },
+    run: async () => { await jobs.wipe(); forgetKept(); setMode(null); setResume(null); setAsk(null); setInboxCount(null); void refreshAuto(); },
   });
   if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
   return <Tabbed tabs={mode === null && seed === null ? tabs : null}>{screen()}</Tabbed>;
@@ -177,13 +178,19 @@ function Overview({ jobs, info, auto, autoError, onRetryAuto, onTurnOffAuto, inb
         <div className="jobs__menu">
           <button type="button" className="jobs__main" onClick={() => onMode("search")}>Tìm việc hợp</button>
           <button type="button" className="jobs__main" onClick={() => onMode("drafts")}>Soạn hồ sơ ứng tuyển</button>
-          {auto?.enabled && <button type="button" className="secondary" onClick={() => onMode("inbox")}>{inboxCount ? `Việc mới (${inboxCount})` : "Việc mới"}</button>}
-          <button type="button" className="secondary" onClick={() => onMode("tracker")}>Đang theo dõi ({tracked})</button>
-          {auto && (auto.available || auto.enabled) && <button type="button" className="secondary" onClick={() => onMode("auto")}>{autoLabel(auto)}</button>}
-          <button type="button" className="secondary" onClick={() => onMode("profile")}>Sửa hồ sơ</button>
-          <button type="button" className="secondary" onClick={() => onMode("cv")}>Sửa CV</button>
-          {talk.canAddMore && <button type="button" className="secondary" onClick={() => onMode("ask")}>Hỏi thêm</button>}
-          <button type="button" className="secondary" onClick={() => onMode("ai")}>Đổi AI</button>
+        </div>
+        <h2 className="jobs__group">Theo dõi</h2>
+        <div className="jobs__list">
+          {auto?.enabled && <button type="button" onClick={() => onMode("inbox")}>{inboxCount ? `Việc mới (${inboxCount})` : "Việc mới"}</button>}
+          <button type="button" onClick={() => onMode("tracker")}>Đang theo dõi ({tracked})</button>
+          {auto && (auto.available || auto.enabled) && <button type="button" onClick={() => onMode("auto")}>{autoLabel(auto)}</button>}
+        </div>
+        <h2 className="jobs__group">Của bạn</h2>
+        <div className="jobs__list">
+          <button type="button" onClick={() => onMode("profile")}>Sửa hồ sơ</button>
+          <button type="button" onClick={() => onMode("cv")}>Sửa CV</button>
+          {talk.canAddMore && <button type="button" onClick={() => onMode("ask")}>Hỏi thêm</button>}
+          <button type="button" onClick={() => onMode("ai")}>Đổi AI</button>
         </div>
         <p className="hint">Đã kể {talk.stories}/{TARGET_STORIES} chuyện, {talk.turns}/{MAX_TURNS} lượt.</p>
         <section className="card">

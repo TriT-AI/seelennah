@@ -58,6 +58,6 @@ test("từ chỉ có số nhiều thì không đố mạo từ", () =>
 test("danh từ viết hoa", () => expect(cards.filter((c) => c.article && !/^[A-ZÄÖÜ]/.test(c.word))).toEqual([]));
 
 test("dòng viết sai thì báo ngay lúc chạy test", () => {
-  expect(() => parseLessons("de", [], "# a | A\nid | từ | | nghĩa | ví dụ")).toThrow("thẻ sai");
-  expect(() => parseLessons("de", [], "# a | A\nid | từ | | | ví dụ | nghĩa")).toThrow("thẻ sai");
+  expect(() => parseLessons("de", [], "# a | A | a\nid | từ | | nghĩa | ví dụ")).toThrow("thẻ sai");
+  expect(() => parseLessons("de", [], "# a | A | a\nid | từ | | | ví dụ | nghĩa")).toThrow("thẻ sai");
 });

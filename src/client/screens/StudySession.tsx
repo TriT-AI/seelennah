@@ -1,6 +1,7 @@
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { spoken, spokenPlural } from "../../study/audio";
-import { type Answer, type Item, type Lesson, type Level, answer, begin, finishes, levelAfter, progress } from "../../study/lesson";
+import { type Exercise, cloze, clozeChoices, exerciseFor, judge } from "../../study/exercise";
+import { type Answer, type Item, type Lesson, type Level, answer, begin, finishes, levelAfter, progress, seen } from "../../study/lesson";
 import { pluralChoices } from "../../study/plural";
 import { quizChoices } from "../../study/quiz";
 import { grade, isSoon } from "../../study/schedule";
@@ -8,7 +9,7 @@ import type { Card, Deck } from "../../study/types";
 import { EDGE_PX, useEdgeBack } from "../edgeBack";
 import { Burst } from "../Flame";
 import { Icon } from "../Icon";
-import { play } from "../sounds";
+import { play, soundOn } from "../sounds";
 import type { Speech } from "../speech";
 import { type Study, levelOf, recorded } from "../study";
 
@@ -31,6 +32,8 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const [guess, setGuess] = useState<string | null>(null); // mạo từ đã chọn
   const [pluralGuess, setPluralGuess] = useState<string | null>(null);
   const [choice, setChoice] = useState<string | null>(null); // đáp án kiểm tra đã chọn
+  const [typed, setTyped] = useState("");
+  const [result, setResult] = useState<boolean | null>(null); // đã trả lời bài kiểm tra: đúng hay sai
   const [undo, setUndo] = useState<{ study: Study; lesson: Lesson } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const combo = useRef(0);
@@ -49,7 +52,20 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const item = lesson.queue[0];
   const card = item && cards.get(item.id);
   const turn = `${lesson.answered}-${item?.id}`;
-  const choices = useMemo(() => (card && item.kind === "quiz" ? quizChoices(card, pools.get(card.id)!) : []), [turn]);
+  // Dạng bài và các đáp án chọn một lần cho mỗi thẻ, không đổi khi vẽ lại.
+  const { exercise, choices, gap } = useMemo(() => {
+    if (!card || item.kind === "meet") return { exercise: null as Exercise | null, choices: [] as string[], gap: null };
+    const exercise = exerciseFor(card, levelOf(study, card.id), speech.can(card.word));
+    const gap = exercise === "cloze" ? cloze(card) : null;
+    const choices = gap ? clozeChoices(card, gap.answer, pools.get(card.id)!)
+      : exercise === "choice" || exercise === "listen" ? quizChoices(card, pools.get(card.id)!) : [];
+    return { exercise, choices, gap };
+  }, [turn]);
+  const say = (text: string) => { if (soundOn()) speech.say(text); };
+  // Từ mới và bài nghe thì đọc ngay khi thẻ hiện.
+  useEffect(() => {
+    if (card && (item.kind === "meet" || exercise === "listen")) say(spoken(card));
+  }, [turn]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
@@ -70,6 +86,8 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     setGuess(null);
     setPluralGuess(null);
     setChoice(null);
+    setTyped("");
+    setResult(null);
   };
   const advance = () => {
     const to = next.current;
@@ -86,7 +104,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     const state = item.practice ? undefined : grade(study.cards[item.id], remembered ? 3 : 1, now);
     const level = item.practice ? undefined : levelAfter(levelOf(study, item.id), how);
     const soon = state !== undefined && isSoon(state, now);
-    const finished = finishes(item, remembered, soon);
+    const finished = finishes(remembered, soon);
     combo.current = how === "right" ? combo.current + 1 : how === "wrong" ? 0 : combo.current;
     setUndo({ study, lesson });
     setFlash(flashText(how, finished, level, combo.current));
@@ -138,47 +156,90 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     if (correct !== null) combo.current = correct ? combo.current + 1 : 0;
     play(correct === null ? "flip" : correct ? "right" : "wrong", combo.current - 1);
     setFlipped(true);
+    say(spoken(card));
   };
+  /** Chấm một bài kiểm tra: đúng thì cho xem một chút rồi sang thẻ, sai thì dừng lại xem đáp án. */
+  const check = (correct: boolean) => {
+    changedAt.current = Date.now();
+    play(correct ? "right" : "wrong", combo.current);
+    setResult(correct);
+    say(spoken(card));
+    reply(correct ? "right" : "wrong", correct ? RIGHT_MS : null);
+  };
+  const meet = () => {
+    if (next.current) return;
+    play("flip");
+    setUndo({ study, lesson });
+    setFlash(null);
+    showCard(seen(lesson));
+  };
+  const recall = exercise === "recall";
+  // Chọn nghĩa mà là danh từ thì chọn mạo từ trước.
+  const articleFirst = exercise === "choice" && card.article !== undefined;
   const chooseArticle = (article: string) => {
     setGuess(article);
     changedAt.current = Date.now();
-    if (!asksPlural) flip(article === card.article);
+    if (articleFirst) {
+      if (article !== card.article) check(false);
+    } else if (!asksPlural) flip(article === card.article);
   };
   const choosePlural = (plural: string) => {
     setPluralGuess(plural);
     flip(guess === card.article && plural === card.plural);
   };
-  const chooseMeaning = (meaning: string) => {
-    if (choice !== null) return;
-    const correct = meaning === card.meaning;
-    changedAt.current = Date.now();
-    play(correct ? "right" : "wrong", combo.current);
-    setChoice(meaning);
-    reply(correct ? "right" : "wrong", correct ? RIGHT_MS : null);
+  const choose = (value: string) => {
+    if (result !== null) return;
+    setChoice(value);
+    check(value === (gap ? gap.answer : card.meaning));
   };
 
-  const quiz = item.kind === "quiz";
-  const wrongChoice = choice !== null && choice !== card.meaning;
-  const open = quiz ? wrongChoice : flipped; // đang cho xem nghĩa
-  const canFlip = !quiz && !flipped && !card.article;
+  const meeting = item.kind === "meet";
+  const tested = !meeting && !recall;
+  const wrong = result === false;
+  const open = meeting || wrong || (recall && flipped); // đang cho xem nghĩa
+  const answered = result !== null;
+  const canFlip = recall && !flipped && !card.article;
+  const needArticle = card.article !== undefined && ((articleFirst && guess === null && !answered) || (recall && !flipped && !choosing));
   const wrongText = [spoken(card), pluralGuess !== null && spokenPlural(card)].filter(Boolean).join(", ");
+  // Bài gõ và điền câu hỏi ngược từ tiếng Việt, nên giấu từ tới khi trả lời xong.
+  const hidden = !answered && (exercise === "write" || exercise === "cloze" || exercise === "listen");
+  const showArticle = card.article && (meeting || answered || (recall && (flipped || choosing)) || (tested && !articleFirst));
   return (
     <main className="page study">
       {bar}
+      <div className="flash" role="status">{flash && <p key={turn + flash}>{flash}</p>}</div>
       {problem}
-      <SwipeCard key={turn} cardRef={cardRef} className={`${quiz ? "study__card--quiz" : ""} ${!quiz && flipped ? "study__card--turn" : ""} ${wrongChoice ? "study__card--wrong" : ""}`}
-        enabled={!quiz && flipped && right} onSwipe={rate}>
+      <SwipeCard key={turn} cardRef={cardRef} className={`${tested ? "study__card--quiz" : ""} ${recall && flipped ? "study__card--turn" : ""} ${wrong ? "study__card--wrong" : ""}`}
+        enabled={recall && flipped && right} onSwipe={rate}>
         <p className="level"><span className="visually-hidden">Độ nhớ: </span>{([0, 1, 2, 3] as Level[]).map((step) => <i key={step} className={step <= level ? "level__on" : ""} />)}{LEVELS[level]}</p>
-        {quiz && <p className="study__kind">Kiểm tra nhanh ⚡</p>}
-        {choice !== null && !wrongChoice && <><Burst /><p className="visually-hidden">Đúng rồi</p></>}
-        {wrongChoice && <p className="study__wrong">Nhớ lại nè</p>}
-        {flipped && guess !== null && <p className={right ? "study__right" : "study__wrong"}>{right ? "Đúng rồi ✓" : `Chưa đúng, là ${wrongText}`}</p>}
-        <div className="study__line">
-          <p className="study__word" lang={deck.speech}>
-            {(quiz || flipped || choosing) && card.article && <span className={`article--${deck.articles.indexOf(card.article) + 1}`}>{card.article} </span>}{card.word}
-          </p>
-          <Listen label="Nghe từ" text={quiz || flipped ? spoken(card) : card.word} speech={speech} />
-        </div>
+        {meeting && <p className="study__kind">Từ mới ✨</p>}
+        {tested && <p className="study__kind">Kiểm tra nhanh ⚡</p>}
+        {result === true && <><Burst /><p className="visually-hidden">Đúng rồi</p></>}
+        {wrong && <p className="study__wrong">Nhớ lại nè</p>}
+        {recall && flipped && guess !== null && <p className={right ? "study__right" : "study__wrong"}>{right ? "Đúng rồi ✓" : `Chưa đúng, là ${wrongText}`}</p>}
+        {hidden && exercise === "write" && (
+          <>
+            <p className="study__meaning study__prompt">{card.meaning}</p>
+            <p className="hint">{card.article ? "Gõ tiếng Đức, kèm der/die/das" : "Gõ tiếng Đức"} · bắt đầu bằng “{card.word[0]}”</p>
+          </>
+        )}
+        {hidden && gap && (
+          <>
+            <p className="study__gap" lang={deck.speech}>{gap.before}<span>_____</span>{gap.after}</p>
+            <p className="hint">{card.exampleMeaning}</p>
+          </>
+        )}
+        {hidden && exercise === "listen" && (
+          <button type="button" className="secondary study__replay" onClick={() => speech.say(spoken(card))}><Icon name="sound" />Nghe lại</button>
+        )}
+        {!hidden && (
+          <div className="study__line">
+            <p className="study__word" lang={deck.speech}>
+              {showArticle && <span className={`article--${deck.articles.indexOf(card.article!) + 1}`}>{card.article} </span>}{card.word}
+            </p>
+            <Listen label="Nghe từ" text={showArticle ? spoken(card) : card.word} speech={speech} />
+          </div>
+        )}
         {open && card.plural && <Forms label="Nghe số nhiều" note="số nhiều: " text={spokenPlural(card)!} deck={deck} speech={speech} />}
         {open && card.forms && <Forms label="Nghe các dạng" text={card.forms} deck={deck} speech={speech} />}
         {open && <Meaning card={card} deck={deck} speech={speech} />}
@@ -189,27 +250,32 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
           </>
         )}
       </SwipeCard>
-      <div className="flash" role="status">{flash && <p key={turn + flash}>{flash}</p>}</div>
-      {!quiz && !flipped && card.article && <p className="hint study__ask">{choosing ? "Số nhiều là gì?" : "der, die hay das?"}</p>}
-      {quiz ? (
-        wrongChoice
-          ? <button type="button" onClick={tapped(advance)}>Tiếp</button>
-          : <div className="study__answers" role="group" aria-label="Nghĩa là gì?">
-              {choices.map((meaning) => (
-                <button key={meaning} type="button" className={`secondary ${choice === meaning ? "study__answer--right" : ""}`} disabled={choice !== null && choice !== meaning}
-                  onClick={tapped(() => chooseMeaning(meaning))}>{meaning}</button>
-              ))}
-            </div>
+      {needArticle && <p className="hint study__ask">der, die hay das?</p>}
+      {choosing && recall && <p className="hint study__ask">Số nhiều là gì?</p>}
+      {meeting ? (
+        <button type="button" onClick={tapped(meet)}>Tiếp</button>
+      ) : wrong ? (
+        <button type="button" onClick={tapped(advance)}>Tiếp</button>
+      ) : needArticle ? (
+        <div className="study__actions" role="group" aria-label="Mạo từ nào?">
+          {deck.articles.map((article, i) => (
+            <button key={article} type="button" className={`secondary article--${i + 1}`} lang={deck.speech} onClick={tapped(() => chooseArticle(article))}>{article}</button>
+          ))}
+        </div>
+      ) : exercise === "write" ? (
+        <Write value={typed} onChange={setTyped} disabled={answered} lang={deck.speech}
+          onCheck={tapped(() => check(judge(card, typed, [...cards.values()])))} onGiveUp={tapped(() => check(false))} />
+      ) : tested ? (
+        <div className="study__answers" role="group" aria-label={gap ? "Từ nào còn thiếu?" : "Nghĩa là gì?"}>
+          {choices.map((value) => (
+            <button key={value} type="button" className={`secondary ${choice === value ? "study__answer--right" : ""}`} disabled={answered && choice !== value}
+              lang={gap ? deck.speech : undefined} onClick={tapped(() => choose(value))}>{value}</button>
+          ))}
+        </div>
       ) : choosing ? (
         <div className="study__actions" role="group" aria-label="Số nhiều nào?">
           {pluralChoices(card.word, card.plural!).map((plural) => (
             <button key={plural} type="button" className="secondary study__plural" lang={deck.speech} onClick={tapped(() => choosePlural(plural))}>{plural}</button>
-          ))}
-        </div>
-      ) : !flipped && card.article ? (
-        <div className="study__actions" role="group" aria-label="Mạo từ nào?">
-          {deck.articles.map((article, i) => (
-            <button key={article} type="button" className={`secondary article--${i + 1}`} lang={deck.speech} onClick={tapped(() => chooseArticle(article))}>{article}</button>
           ))}
         </div>
       ) : !flipped ? (
@@ -226,10 +292,34 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   );
 }
 
+const SPECIAL = ["ä", "ö", "ü", "ß"];
+type WriteProps = { value: string; onChange: (value: string) => void; disabled: boolean; lang: string; onCheck: () => void; onGiveUp: () => void };
+
+/** Gõ câu trả lời. Có nút cho các chữ bàn phím thường không có. */
+function Write({ value, onChange, disabled, lang, onCheck, onGiveUp }: WriteProps) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <form className="study__write" onSubmit={(e) => { e.preventDefault(); if (value.trim()) onCheck(); }}>
+      <div className="study__letters">
+        {SPECIAL.map((letter) => (
+          <button key={letter} type="button" className="secondary" disabled={disabled}
+            onPointerDown={(e) => e.preventDefault()} onClick={() => { onChange(value + letter); input.current?.focus(); }}>{letter}</button>
+        ))}
+      </div>
+      <input ref={input} value={value} onChange={(e) => onChange(e.target.value)} readOnly={disabled} lang={lang} aria-label="Câu trả lời" placeholder="Gõ ở đây"
+        autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} maxLength={60} />
+      <div className="study__actions">
+        <button type="button" className="secondary" disabled={disabled} onClick={onGiveUp}>Không nhớ</button>
+        <button type="submit" disabled={disabled || !value.trim()}>Kiểm tra</button>
+      </div>
+    </form>
+  );
+}
+
 function flashText(how: Answer, finished: boolean, level: Level | undefined, combo: number): string | null {
   if (how === "wrong") return null; // thẻ đang hiện đáp án đúng rồi
   if (how === "forgot") return "Không sao, lát nữa gặp lại";
-  if (how === "knew") return finished ? "Ngon, nhớ tốt đó ✨" : "Oke, lát mình kiểm tra nha 👀";
+  if (how === "knew") return finished ? "Ngon, nhớ tốt đó ✨" : "Oke, lát hỏi lại nha";
   if (combo >= 3) return `${combo} câu liền 🔥`;
   return level === undefined ? "Chuẩn luôn ✨" : `${LEVELS[level]} rồi ✨`;
 }
