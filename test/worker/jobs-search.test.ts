@@ -18,7 +18,7 @@ const SENTINEL = "Zauberkoch-Q7x";
 const NOT_THERE = "Nichtda-Z9";
 const HOUR = 3_600_000;
 const JAN_2025 = 1_735_689_600;
-const URL1 = "https://www.arbeitnow.com/api/job-board-api?page=1";
+const URLS = [1, 2, 3].map((n) => `https://www.arbeitnow.com/api/job-board-api?page=${n}`);
 const JSON_TYPE = { "Content-Type": "application/json; charset=utf-8" };
 
 const rawAd = (n: number, over: Record<string, unknown> = {}) => ({
@@ -44,6 +44,9 @@ const search = (user: User | undefined, body: unknown = QUERY, opts: { env?: obj
 let fetchSpy: ReturnType<typeof spyFetch>;
 const spyFetch = (impl: (url: string) => Promise<Response> | Response = () => page()) =>
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => impl(typeof input === "string" ? input : (input as Request).url));
+
+/** Nguồn được gọi đúng một lần cho mỗi trang cố định, không hơn: đây là trần chống dội vào nguồn. */
+const onePerPage = () => expect(fetchSpy.mock.calls.map(([u]) => (typeof u === "string" ? u : (u as Request).url)).sort()).toEqual(URLS);
 
 beforeEach(async () => {
   await resetJobCache();
@@ -177,7 +180,7 @@ test("binding SEARCH_LIMIT có thật trong cấu hình (wrangler.jsonc), tách 
 
 // ---------- Đệm dùng chung: không rò giữa người ----------
 
-test("A và B tìm cùng truy vấn: một lần gọi nguồn, kết quả giống hệt, không dấu vết người nào trong đệm", async () => {
+test("A và B tìm cùng truy vấn: mỗi trang một lần gọi nguồn, kết quả giống hệt, không dấu vết người nào trong đệm", async () => {
   const [a, b] = [await newUser(), await newUser()];
   const resA = await search(a);
   const textA = await resA.text();
@@ -185,7 +188,7 @@ test("A và B tìm cùng truy vấn: một lần gọi nguồn, kết quả gi�
   const textB = await resB.text();
   expect(resA.status).toBe(200);
   expect(resB.status).toBe(200);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
   expect(textA).toBe(textB);
   const body = JSON.parse(textA) as SearchResult;
   expect(body.ads.map((ad) => ad.title)).toEqual([`${SENTINEL} (m/w/d)`]);
@@ -196,24 +199,24 @@ test("A và B tìm cùng truy vấn: một lần gọi nguồn, kết quả gi�
   for (const secret of [a.id, b.id, a.cookie.split("=")[1]!, b.cookie.split("=")[1]!, "203.0.113"]) expect(cache).not.toContain(secret);
 });
 
-test("hai người tìm hai truy vấn khác nhau: cùng một hàng đệm, không thêm lần gọi nguồn", async () => {
+test("hai người tìm hai truy vấn khác nhau: cùng các hàng đệm (mỗi trang một hàng), không thêm lần gọi nguồn", async () => {
   const [a, b] = [await newUser(), await newUser()];
   await search(a, { title: SENTINEL, region: "Berlin", remoteOnly: false });
   await search(b, { title: "Softwareentwickler", region: "München", remoteOnly: true });
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
-  expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM job_cache").first<{ n: number }>())!.n).toBe(1);
+  onePerPage();
+  expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM job_cache").first<{ n: number }>())!.n).toBe(URLS.length);
 });
 
-test("không khuếch đại: 20 truy vấn khác nhau của một người vẫn một lần gọi nguồn", async () => {
+test("không khuếch đại: 20 truy vấn khác nhau của một người vẫn mỗi trang một lần gọi nguồn", async () => {
   const user = await newUser();
   for (let i = 0; i < 20; i++) await search(user, { title: `Beruf${i}x`, region: `Ort${i}`, remoteOnly: i % 2 === 0 });
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
 });
 
-test("nguồn được gọi đúng một địa chỉ cố định", async () => {
+test("nguồn được gọi đúng ba địa chỉ cố định, mỗi địa chỉ một lần", async () => {
   const user = await newUser();
   await search(user);
-  expect(fetchSpy.mock.calls.map(([u]) => String(u))).toEqual([URL1]);
+  onePerPage();
 });
 
 // ---------- Truy vấn không được lưu ----------
@@ -280,7 +283,7 @@ test.each(failures)("không log, không lộ truy vấn khi %s", async (_name, i
 
 // ---------- Một lần gọi nguồn cho nhiều người ----------
 
-test("5 lượt tìm cùng lúc, đệm trống: đúng 1 lần gọi nguồn, ai cũng nhận tin", async () => {
+test("5 lượt tìm cùng lúc, đệm trống: mỗi trang đúng 1 lần gọi nguồn, ai cũng nhận tin", async () => {
   fetchSpy.mockRestore();
   fetchSpy = spyFetch(async () => {
     await new Promise((r) => setTimeout(r, 50));
@@ -288,7 +291,7 @@ test("5 lượt tìm cùng lúc, đệm trống: đúng 1 lần gọi nguồn, a
   });
   const users = await Promise.all(Array.from({ length: 5 }, () => newUser()));
   const results = await Promise.all(users.map((u) => search(u)));
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
   for (const res of results) {
     expect(res.status).toBe(200);
     const body = (await res.json()) as SearchResult;
@@ -297,7 +300,7 @@ test("5 lượt tìm cùng lúc, đệm trống: đúng 1 lần gọi nguồn, a
   }
 });
 
-test("5 lượt tìm cùng lúc, đệm hết hạn: đúng 1 lần gọi nguồn", async () => {
+test("5 lượt tìm cùng lúc, đệm hết hạn: mỗi trang đúng 1 lần gọi nguồn", async () => {
   await writeCache(env.DB, "arbeitnow:p1", [], Date.now() - 2 * HOUR);
   fetchSpy.mockRestore();
   fetchSpy = spyFetch(async () => {
@@ -306,11 +309,11 @@ test("5 lượt tìm cùng lúc, đệm hết hạn: đúng 1 lần gọi nguồ
   });
   const users = await Promise.all(Array.from({ length: 5 }, () => newUser()));
   const results = await Promise.all(users.map((u) => search(u)));
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
   expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
 });
 
-test("5 lượt tìm cùng lúc, nguồn sập: vẫn 1 lần gọi, rồi 5 phút không dội lại", async () => {
+test("5 lượt tìm cùng lúc, nguồn sập: vẫn 1 lần gọi mỗi trang, rồi 5 phút không dội lại", async () => {
   fetchSpy.mockRestore();
   fetchSpy = spyFetch(async () => {
     await new Promise((r) => setTimeout(r, 30));
@@ -319,9 +322,9 @@ test("5 lượt tìm cùng lúc, nguồn sập: vẫn 1 lần gọi, rồi 5 ph�
   const users = await Promise.all(Array.from({ length: 5 }, () => newUser()));
   const results = await Promise.all(users.map((u) => search(u)));
   expect(results.map((r) => r.status)).toEqual([502, 502, 502, 502, 502]);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
   await search(users[0]);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
 });
 
 // ---------- Giờ tìm của người này không được lộ cho người kia ----------
@@ -372,7 +375,7 @@ test.each([
 
 // Mối đe dọa: kẻ (hay một sự cố) làm D1 từ chối ghi. Nếu mất dấu "vừa tải" / "vừa lỗi" thì mỗi lượt tìm lại gọi nguồn,
 // và một tài khoản bấm liên tục biến thành bão vào Arbeitnow.
-test("D1 từ chối ghi sau lần tải tốt: 5 lượt tìm liên tiếp chỉ 1 lần gọi nguồn, không lượt nào 500", async () => {
+test("D1 từ chối ghi sau lần tải tốt: 5 lượt tìm liên tiếp chỉ 1 lần gọi mỗi trang, không lượt nào 500", async () => {
   const user = await newUser(); // newUser cũng ghi bằng batch: tạo trước khi D1 "hỏng"
   vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("D1_ERROR: Geheim-Titel-77"));
   const spies = spyLogs();
@@ -383,11 +386,11 @@ test("D1 từ chối ghi sau lần tải tốt: 5 lượt tìm liên tiếp ch�
     expect(body.ads.map((a) => a.title)).toEqual([`${SENTINEL} (m/w/d)`]);
     expect(body.sources[0]!.state).toBe("fresh");
   }
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
   expect(logged(spies)).not.toContain("Geheim-Titel-77"); // chỉ được log err.name, không log thông báo lỗi
 });
 
-test("nguồn sập và D1 từ chối ghi dấu lỗi: 5 lượt tìm chỉ 1 lần gọi nguồn (backoff nằm trong bộ nhớ)", async () => {
+test("nguồn sập và D1 từ chối ghi dấu lỗi: 5 lượt tìm chỉ 1 lần gọi mỗi trang (backoff nằm trong bộ nhớ)", async () => {
   const user = await newUser();
   vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("D1_ERROR"));
   fetchSpy.mockRestore();
@@ -395,10 +398,10 @@ test("nguồn sập và D1 từ chối ghi dấu lỗi: 5 lượt tìm chỉ 1 l
   const statuses: number[] = [];
   for (let i = 0; i < 5; i++) statuses.push((await search(user)).status);
   expect(statuses).toEqual([502, 502, 502, 502, 502]);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
 });
 
-test("nguồn sập, D1 không ghi được dấu lỗi, có tin cũ: vẫn trả tin cũ (stale) và chỉ gọi nguồn 1 lần", async () => {
+test("nguồn sập, D1 không ghi được dấu lỗi, có tin cũ: vẫn trả tin cũ (stale) và chỉ gọi mỗi trang 1 lần", async () => {
   const then = Date.now() - 2 * HOUR;
   await writeCache(env.DB, "arbeitnow:p1", [oldAd()], then);
   const user = await newUser();
@@ -412,7 +415,7 @@ test("nguồn sập, D1 không ghi được dấu lỗi, có tin cũ: vẫn tr�
     expect(body.ads.map((a) => a.id)).toEqual(["arbeitnow:cu-1"]);
     expect(body.sources[0]!.state).toBe("stale");
   }
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
 });
 
 test("đệm còn mới: nhiều lượt tìm không đọc lại và phân tích lại payload từ D1 (nhớ tin trong bộ nhớ)", async () => {
@@ -422,7 +425,7 @@ test("đệm còn mới: nhiều lượt tìm không đọc lại và phân tíc
   for (let i = 0; i < 3; i++) expect((await search(user)).status).toBe(200);
   const sqls = prepare.mock.calls.map(([sql]) => String(sql));
   expect(sqls.filter((sql) => sql.includes("payload") && sql.startsWith("SELECT"))).toEqual([]);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
 });
 
 // ---------- Nguồn sập: giữ đệm cũ ----------
@@ -443,12 +446,12 @@ test("đệm 2 giờ tuổi, nguồn 500: 200 với tin cũ, state stale; lượ
   const body = (await res.json()) as SearchResult;
   expect(body.ads.map((a) => a.id)).toEqual(["arbeitnow:cu-1"]);
   expect(body.sources).toEqual([{ source: "arbeitnow", state: "stale", fetchedAt: bucketOf(then) }]);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
 
   const again = await search(user);
   expect(again.status).toBe(200);
   expect(((await again.json()) as SearchResult).sources[0]!.state).toBe("stale");
-  expect(fetchSpy).toHaveBeenCalledTimes(1); // chưa tới 5 phút: không dội vào nguồn đang sập
+  onePerPage(); // chưa tới 5 phút: không dội vào nguồn đang sập
 
   // Tin cũ vẫn nằm đó, không bị ghi đè bằng rỗng.
   const kept = await env.DB.prepare("SELECT fetched_at, failed_at, payload FROM job_cache").first<{ fetched_at: number; failed_at: number; payload: string }>();
@@ -462,7 +465,7 @@ test("qua 15 phút (5 phút + 10 phút làm tròn) thì thử nguồn lại, và
   await env.DB.prepare("INSERT INTO job_cache VALUES (?,?,?,?)").bind("arbeitnow:p1", now - 2 * HOUR, now - 16 * 60_000, JSON.stringify([oldAd()])).run();
   const user = await newUser();
   const res = await search(user);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  onePerPage();
   const body = (await res.json()) as SearchResult;
   expect(body.sources[0]!.state).toBe("fresh");
   expect(body.ads.map((a) => a.title)).toEqual([`${SENTINEL} (m/w/d)`]);
@@ -491,7 +494,7 @@ test.each([
   ["data mất", () => page({ jobs: [] })],
   ["JSON hỏng", () => new Response("{", { status: 200, headers: JSON_TYPE })],
   ["chuyển hướng", () => new Response(null, { status: 302, headers: { Location: "https://169.254.169.254/" } })],
-  ["thân khổng lồ", () => new Response("x".repeat(5 * 1024 * 1024), { status: 200, headers: JSON_TYPE })],
+  ["thân khổng lồ", () => new Response("x".repeat(7 * 1024 * 1024), { status: 200, headers: JSON_TYPE })],
 ] as Array<[string, () => Response]>)("nguồn %s: như sập, đệm cũ vẫn được giữ", async (_name, impl) => {
   const then = Date.now() - 3 * HOUR;
   await writeCache(env.DB, "arbeitnow:p1", [oldAd()], then);
@@ -504,6 +507,16 @@ test.each([
   expect(body.ads).toHaveLength(1);
   const kept = await env.DB.prepare("SELECT fetched_at, payload FROM job_cache").first<{ fetched_at: number; payload: string }>();
   expect(kept).toEqual({ fetched_at: bucketOf(then), payload: expect.stringContaining("arbeitnow:cu-1") });
+});
+
+test("một trang hỏng: tin của hai trang kia vẫn trả, state stale để người dùng biết là thiếu", async () => {
+  fetchSpy.mockRestore();
+  fetchSpy = spyFetch((url) => (url.endsWith("page=3") ? new Response("boom", { status: 500 }) : page({ data: [rawAd(Number(url.at(-1)))], links: {}, meta: {} })));
+  const res = await search(await newUser(), { title: "Softwareentwickler", region: "Germany", remoteOnly: false });
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as SearchResult;
+  expect(body.ads.map((ad) => ad.id).sort()).toEqual(["arbeitnow:job-1", "arbeitnow:job-2"]);
+  expect(body.sources[0]!.state).toBe("stale");
 });
 
 test("truy vấn không khớp tin nào: 200 với danh sách rỗng, state fresh (không phải lỗi)", async () => {

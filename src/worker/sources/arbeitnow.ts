@@ -4,13 +4,16 @@ import { fetchSourceJson } from "./fetch";
 import type { Loaded, Source } from "./index";
 
 // Arbeitnow (https://www.arbeitnow.com/api/job-board-api): API công khai, không key. KHÔNG có tìm phía server: ta tải cả
-// trang (300 tin, khoảng 2,2 MB) rồi tự lọc, nên Arbeitnow không bao giờ thấy truy vấn của ai.
+// trang (300 tin, 2 đến 4 MB) rồi tự lọc, nên Arbeitnow không bao giờ thấy truy vấn của ai.
 // Điều khoản mục 11 bắt buộc có link về Arbeitnow.com: giao diện lo phần đó.
 
-/** Số trang Arbeitnow mỗi lần đệm. [Đề xuất] 1 trang = 300 tin mới nhất; mỗi trang thêm là thêm 2 MB và một subrequest. */
-export const ARBEITNOW_PAGES = 1;
+/**
+ * Số trang Arbeitnow mỗi lần đệm. Một trang có 300 tin nhưng chỉ khoảng 100 tin ở Đức (phần còn lại bị `AD_HOSTS` loại), chưa tới một ngày
+ * đăng. 3 trang là trần của `isAllowedSourceUrl`; mỗi trang thêm là thêm 2 đến 4 MB, một subrequest và khoảng 8 câu D1 (trần 50 mỗi lượt).
+ */
+export const ARBEITNOW_PAGES = 3;
 
-const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_BYTES = 6 * 1024 * 1024; // đo 24/12/2026: trang 3 nặng 3,8 MB
 const MAX_ADS = 500;
 const KEY = /^arbeitnow:p([1-3])$/;
 const SLUG = /^[A-Za-z0-9][\w.-]{0,119}$/;

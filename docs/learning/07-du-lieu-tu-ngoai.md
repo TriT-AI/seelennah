@@ -13,7 +13,7 @@ PR 1 lo chữ do **người dùng** và **AI** gửi tới. PR 3 (Tìm việc) t
   2. Kiểm nằm **trong** `fetchSourceJson`, ngay chỗ gọi ra ngoài, không chỉ ở route. Cùng lý do bài 1 của lesson 06: một nơi mới gọi thẳng hàm này (như cron của PR 4) cũng không đi vòng được.
   3. `redirect: "manual"`: mã 3xx là lỗi. Một địa chỉ hợp lệ vẫn có thể trả lời "chuyển sang `http://169.254.169.254/`".
   4. **Không bao giờ đi theo `links.next`** hay bất kỳ URL nào nằm trong trả lời. Ta chỉ gọi URL do ta tự dựng từ hằng số.
-  5. Hết giờ sau 10 giây (bao cả lúc đọc thân), thân tối đa 4 MB (Arbeitnow) hay 512 KB (Adzuna), và `Content-Type` phải là `application/json`.
+  5. Hết giờ sau 10 giây (bao cả lúc đọc thân), thân tối đa 6 MB (Arbeitnow) hay 512 KB (Adzuna), và `Content-Type` phải là `application/json`.
 - **Hỏng khi nào:** ai đó "cho tiện" thêm một nguồn mới bằng cách nới `isAllowedSourceUrl` thành `startsWith("https://")`; hoặc thêm một chỗ gọi `fetch` thẳng, không qua `fetchSourceJson`. Cả hai đều trông vô hại khi review. Và giới hạn cũ vẫn còn: tên miền thật mà DNS trỏ vào địa chỉ nội bộ sẽ không bị chặn bằng cách nhìn chữ. Với danh sách được phép thì giới hạn này hầu như biến mất, vì `www.arbeitnow.com` và `api.adzuna.com` không do kẻ tấn công kiểm soát DNS.
 - **Thử phá (đã thử), file `test/worker/sources.test.ts`:**
   - Xóa dòng `if (!isAllowedSourceUrl(url)) return { error: "source_bad" };` trong `fetchSourceJson`: test `fetchSourceJson với URL không được phép: source_bad và không gọi send` đỏ.
@@ -43,7 +43,7 @@ PR 1 lo chữ do **người dùng** và **AI** gửi tới. PR 3 (Tìm việc) t
 ## 3. Đệm dùng chung mà không rò
 
 - **Chặn ai:** một người dùng (hay kẻ đăng ký nhiều tài khoản) muốn biết **người khác** đã tìm gì, và lúc nào. Vì tin tuyển dụng công khai nên ta đệm một lần cho mọi người (bảng `job_cache` trong D1). Đệm dùng chung là chỗ hai người không quen biết nhìn vào cùng một thứ, nên mỗi chữ trong đó đều là thứ có thể rò.
-- **Vì sao Arbeitnow không thấy truy vấn mà Adzuna thấy:** Arbeitnow không có tìm phía server (chỉ có `?page=`). Server tải cả trang 300 tin rồi tự lọc, nên Arbeitnow chỉ thấy "có ai đó lấy trang 1". Adzuna có tìm phía server (`what`, `where`), nên **thấy chức danh và nơi** (từ IP của server, không biết ai hỏi). Vì thế Adzuna **tắt mặc định** (`JOBS_SOURCES` trong `wrangler.jsonc` chỉ có `arbeitnow`) và chỉ bật khi chủ dự án tự đăng ký key và đồng ý điều khoản.
+- **Vì sao Arbeitnow không thấy truy vấn mà Adzuna thấy:** Arbeitnow không có tìm phía server (chỉ có `?page=`). Server tải cả trang 300 tin rồi tự lọc, nên Arbeitnow chỉ thấy "có ai đó lấy trang 1 đến 3". Adzuna có tìm phía server (`what`, `where`), nên **thấy chức danh và nơi** (từ IP của server, không biết ai hỏi). Vì thế Adzuna **tắt mặc định** (`JOBS_SOURCES` trong `wrangler.jsonc` chỉ có `arbeitnow`) và chỉ bật khi chủ dự án tự đăng ký key và đồng ý điều khoản.
 - **Thế nào (`src/worker/jobCache.ts`, `JobSourceDO.ts`):**
   1. `job_cache` chỉ có bốn cột: `cache_key`, `fetched_at`, `failed_at`, `payload`. Không có cột nào chứa người dùng, phiên, IP. Test `không có người dùng: đúng bốn cột, không cột nào chỉ tới người`.
   2. Truy vấn không được lưu ở đâu cả: không trong D1 (ngoài chính các tin công khai khớp truy vấn), không trong storage của Durable Object, không trong log. Các test `truy vấn không nằm ở đâu trong D1 ngoài chính tin công khai`, `truy vấn không nằm trong storage của Durable Object`, `không log, không lộ truy vấn khi ...`.
@@ -66,7 +66,7 @@ PR 1 lo chữ do **người dùng** và **AI** gửi tới. PR 3 (Tìm việc) t
 
 ## 4. Bảo vệ một nguồn miễn phí
 
-- **Chặn ai:** chính người dùng của ta, vô tình hay cố ý. Arbeitnow cho dùng miễn phí và có thể rút quyền bất cứ lúc nào; mỗi lần ta tải là 2,2 MB. Nếu mỗi người bấm "Tìm" là một lần gọi, 50 người cùng lúc là 50 lần gọi cùng một trang, và ta sẽ bị chặn, rồi **cả app** mất tin.
+- **Chặn ai:** chính người dùng của ta, vô tình hay cố ý. Arbeitnow cho dùng miễn phí và có thể rút quyền bất cứ lúc nào; mỗi lần ta tải là 3 trang, tổng khoảng 9 MB. Nếu mỗi người bấm "Tìm" là một lần gọi, 50 người cùng lúc là 50 lần gọi cùng một trang, và ta sẽ bị chặn, rồi **cả app** mất tin.
 - **Thế nào:**
   1. **Một lần gọi cho nhiều người.** `JobSourceDO` xếp hàng mọi lượt cùng một khóa (`exclusive`): lượt đầu gọi nguồn và ghi đệm, các lượt sau thấy đệm còn mới. Test `5 lượt tìm cùng lúc, đệm trống: đúng 1 lần gọi nguồn, ai cũng nhận tin`, và `... đệm hết hạn: đúng 1 lần gọi nguồn`.
   2. **Nghỉ khi nguồn sập.** Nguồn lỗi thì không thử lại trong 5 phút, và trả bản cũ (tối đa 14 ngày) kèm nhãn "có thể đã cũ". Test `5 lượt tìm cùng lúc, nguồn sập: vẫn 1 lần gọi, rồi 5 phút không dội lại`.
@@ -113,7 +113,7 @@ PR 1 lo chữ do **người dùng** và **AI** gửi tới. PR 3 (Tìm việc) t
 
 ## Số đo CPU
 
-Gói miễn phí của Cloudflare Workers cho 10 ms CPU mỗi request; Durable Object có 30 giây (theo `docs/protocol.md`). Đó là lý do việc tải và lọc trang 2,2 MB nằm trong `JobSourceDO`, không nằm trong Worker. Con số lô B đo (báo cáo `.superpowers/pr3/batch-b-report.md`, đo bằng **Node**, 300 tin × khoảng 7 KB, thân 2,13 MB, 20 lần, lấy trung vị):
+Gói miễn phí của Cloudflare Workers cho 10 ms CPU mỗi request; Durable Object có 30 giây (theo `docs/protocol.md`). Đó là lý do việc tải và lọc các trang 2 đến 4 MB nằm trong `JobSourceDO`, không nằm trong Worker. Con số lô B đo (báo cáo `.superpowers/pr3/batch-b-report.md`, đo bằng **Node**, 300 tin × khoảng 7 KB, thân 2,13 MB, 20 lần, lấy trung vị):
 
 - `arbeitnow.load` (đọc luồng, `JSON.parse`, làm sạch 300 mô tả): **43 ms** (báo cáo ghi 42,9).
 - `matchAds` trên 300 tin: **0,47 ms**.
@@ -144,4 +144,4 @@ Không chặn PR.
 - Mở lại điều khoản Arbeitnow (và Adzuna nếu bật) xem có đổi không.
 - Chạy kiểm D1 thật như phần "Chưa kiểm trên D1 thật" ở trên.
 - Deploy, tìm vài lượt, rồi xem **Workers & Pages → seelennah → Metrics → CPU time** (trung vị và P99), cho cả Worker và `JobSourceDO`.
-- Worker P99 vượt 10 ms, hay có lỗi 1102, thì báo lại. Cách xử lý: giảm việc trong Worker, giữ `ARBEITNOW_PAGES = 1`.
+- Worker P99 vượt 10 ms, hay có lỗi 1102, thì báo lại. Cách xử lý: giảm việc trong Worker, giảm `ARBEITNOW_PAGES` (đang là 3).

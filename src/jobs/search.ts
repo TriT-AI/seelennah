@@ -110,22 +110,39 @@ const tokens = (text: string): string[] =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => length(word) >= 2);
 
+// Tên cả nước Đức, viết trên chữ đã `normalise` ("Germany" đã thành "deutschland", "Đức" thành "duc"). Mọi nguồn chỉ có tin ở Đức
+// (`AD_HOSTS`, Adzuna `/de/`), mà phần lớn tin chỉ ghi thành phố: so chữ "Germany" với "Berlin" thì loại gần hết tin đúng.
+const COUNTRY = /(?<![\p{L}\p{N}])(?:nuoc duc|duc|deutschland|german|bundesweit)(?![\p{L}\p{N}])/gu;
+
+/** Nơi cần lọc, đã chuẩn hóa và bỏ tên nước. Rỗng nghĩa là cả nước. Không có tên nước thì y như `normalise`. */
+export const placeOf = (region: string): string => {
+  const place = normalise(region);
+  const rest = place.replace(COUNTRY, " ");
+  return rest === place ? place : tokens(rest).join(" ");
+};
+
 const matchesRegion = (location: string, region: string): boolean => {
-  const wanted = tokens(region).join(" ");
-  if (wanted === "") return true; // nơi rỗng (hay toàn emoji) thì không lọc nơi
+  const wanted = tokens(placeOf(region)).join(" ");
+  if (wanted === "") return true; // nơi rỗng, cả nước (hay toàn emoji) thì không lọc nơi
   const where = tokens(location).join(" ");
   // Khớp từ đầu từ, để "Essen" không khớp "Wessel" nhưng "Berlin" vẫn khớp "Berlin-Mitte".
   return (` ${where}`).includes(` ${wanted}`);
 };
 
+// Hai cách viết của cùng một nghề: tin Đức viết "KI", hồ sơ viết "AI"; "engineer" là chuỗi con của "engineering" nên khớp cả hai.
+const SAME_WORD = new Map([["ki", "ai"], ["engineering", "engineer"]]);
+const titleWords = (text: string): string[] => tokens(text).map((word) => SAME_WORD.get(word) ?? word);
+
 export const matchAds = (ads: JobAd[], query: SearchQuery): JobAd[] => {
-  const words = tokens(query.title);
+  const words = titleWords(query.title);
   if (words.length === 0) return [];
   const hits = ads.filter((ad) => {
     if (query.remoteOnly && ad.remote !== true) return false;
     // Chuỗi con (không phải từ nguyên) để từ ghép tiếng Đức vẫn khớp: "Entwickler" trong "Softwareentwickler".
-    const haystack = normalise(`${ad.title} ${ad.tags.join(" ")}`);
-    if (!words.every((word) => haystack.includes(word))) return false;
+    // Riêng từ 2 chữ phải khớp nguyên từ: "ai" nằm trong "Supply Chain", "it" nằm trong "Digital".
+    const have = titleWords(`${ad.title} ${ad.tags.join(" ")}`);
+    const haystack = have.join(" ");
+    if (!words.every((word) => (length(word) === 2 ? have.includes(word) : haystack.includes(word)))) return false;
     if (query.remoteOnly || ad.remote === true) return true;
     return matchesRegion(ad.location, query.region);
   });

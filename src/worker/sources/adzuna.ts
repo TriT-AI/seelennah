@@ -1,5 +1,5 @@
 import { AD_LIMITS, cleanLine, cleanText, parseJobAd, type JobAd } from "../../jobs/ads";
-import { normalise, type SearchQuery } from "../../jobs/search";
+import { normalise, placeOf, type SearchQuery } from "../../jobs/search";
 import { fetchSourceJson, MAX_URL } from "./fetch";
 import type { Loaded, Source } from "./index";
 
@@ -32,7 +32,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 // Chuỗi gửi đi và chuỗi băm là CÙNG MỘT chuỗi: `normalise` của chức danh và của nơi. Nhờ vậy nội dung đệm là hàm thuần của
 // khóa. Nếu gửi chuỗi thô ("E̷n̷t̷w̷i̷c̷k̷l̷e̷r̷", "Ｅｎｔｗｉｃｋｌｅｒ") mà băm chuỗi chuẩn hóa ("entwickler"), một người có thể làm
 // Adzuna trả 0 tin rồi ghi đệm rỗng vào khóa của người tìm "Entwickler" thật (đầu độc đệm dùng chung).
-const normalised = (query: SearchQuery) => ({ what: normalise(query.title), where: normalise(query.region) });
+const normalised = (query: SearchQuery) => ({ what: normalise(query.title), where: placeOf(query.region) });
 
 /**
  * Khóa đệm: 32 ký tự hex đầu của HMAC-SHA256, khóa HMAC là `app_key` của chủ dự án (đã là secret của Worker, không cần

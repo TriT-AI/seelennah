@@ -138,11 +138,11 @@ test("không đi theo links.next trong trả lời", async () => {
 
 // ---------- Trả lời độc ----------
 
-test("4 MB + 1 byte: source_too_big; đúng 4 MB thì nhận", async () => {
+test("6 MB + 1 byte: source_too_big; đúng 6 MB thì nhận", async () => {
   const pad = (size: number) => new Response(`{"data":[]}${" ".repeat(size - 11)}`, { status: 200, headers: JSON_TYPE });
-  const send = vi.fn(async () => pad(4 * MB + 1));
+  const send = vi.fn(async () => pad(6 * MB + 1));
   expect(await arbeitnow.load("arbeitnow:p1", null, send as never)).toEqual({ error: "source_too_big" });
-  const sendOk = vi.fn(async () => pad(4 * MB));
+  const sendOk = vi.fn(async () => pad(6 * MB));
   expect(await arbeitnow.load("arbeitnow:p1", null, sendOk as never)).toEqual([]);
 });
 
@@ -226,10 +226,10 @@ test("lỗi không chép gì: không thân trả lời, không URL, không log",
 // ---------- Adapter Arbeitnow ----------
 
 test("khóa đệm không phụ thuộc truy vấn", async () => {
-  expect(ARBEITNOW_PAGES).toBe(1);
+  expect(ARBEITNOW_PAGES).toBe(3);
   const a = await arbeitnow.keys({ title: "Koch", region: "Berlin", remoteOnly: false });
   const b = await arbeitnow.keys({ title: "Pflege", region: "", remoteOnly: true });
-  expect(a).toEqual(["arbeitnow:p1"]);
+  expect(a).toEqual(["arbeitnow:p1", "arbeitnow:p2", "arbeitnow:p3"]);
   expect(b).toEqual(a);
   expect(arbeitnow.name).toBe("arbeitnow");
 });

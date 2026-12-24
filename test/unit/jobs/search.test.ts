@@ -194,4 +194,33 @@ describe("matchAds", () => {
     expect(matchAds([ad()], q({ title: "a" }))).toEqual([]);
     expect(matchAds([ad()], q({ title: "!!!" }))).toEqual([]);
   });
+
+  // Lỗi thật (24/12/2026): hồ sơ ghi nơi là "German", tin chỉ ghi "Berlin" hay "Munich", nên mọi lượt tìm ra 0 tin.
+  it.each(["German", "Germany", "Deutschland", "Đức", "nước Đức", "bundesweit"])("nơi là cả nước Đức (%s) thì không lọc nơi", (region) => {
+    const ads = [ad({ location: "Berlin" }), ad({ id: "arbeitnow:a2", location: "Parsdorf, Bavaria" }), ad({ id: "arbeitnow:a3", location: "" })];
+    expect(matchAds(ads, q({ region }))).toHaveLength(3);
+  });
+
+  it.each(["Berlin, Germany", "Berlin, Deutschland", "Berlin (Đức)"])("thành phố kèm tên nước (%s) vẫn chỉ lọc theo thành phố", (region) => {
+    const ads = [ad({ location: "Berlin" }), ad({ id: "arbeitnow:a2", location: "Munich, Germany" })];
+    expect(matchAds(ads, q({ region })).map((a) => a.id)).toEqual(["arbeitnow:a1"]);
+  });
+
+  it("từ 2 chữ phải khớp nguyên từ: AI không khớp Supply Chain hay Aircraft", () => {
+    const titles = ["AI Engineer", "Engineer, AI/ML", "Supply Chain Engineer", "Aircraft Engineer"];
+    const ads = titles.map((title, i) => ad({ id: `arbeitnow:a${i}`, title }));
+    expect(matchAds(ads, q({ title: "AI Engineer" })).map((a) => a.title)).toEqual(titles.slice(0, 2));
+  });
+
+  it("AI và KI là một, cả hai chiều", () => {
+    const ads = [ad({ title: "KI-Engineer (m/w/d)" }), ad({ id: "arbeitnow:a2", title: "AI Engineer" })];
+    expect(matchAds(ads, q({ title: "AI Engineer" }))).toHaveLength(2);
+    expect(matchAds(ads, q({ title: "KI Engineer" }))).toHaveLength(2);
+  });
+
+  it("Engineering và Engineer là một, cả hai chiều", () => {
+    const ads = [ad({ title: "AI Engineer" }), ad({ id: "arbeitnow:a2", title: "Head of AI Engineering" })];
+    expect(matchAds(ads, q({ title: "AI Engineering" }))).toHaveLength(2);
+    expect(matchAds(ads, q({ title: "AI Engineer" }))).toHaveLength(2);
+  });
 });
