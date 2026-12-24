@@ -28,7 +28,8 @@ const REPLIES = {
     role: "Backend-Entwickler", company: "Beispiel GmbH", lang: "de", must: ["TypeScript und SQL", "Erfahrung mit Zahlungen"], culture: ["kleines Team"], aiNotice: false,
     hypotheses: ["Họ có thể vừa mất người giữ hệ thống thanh toán (đoán).", "Có thể họ cần ổn định trước khi mở rộng (đoán)."],
   }),
-  story_pick: () => ({ answer: 0, reason: "Chuyện này cụ thể nhất và có kết quả rõ." }),
+  // Trả đúng số [i] app đưa ra: số khác bị app từ chối.
+  story_pick: (_, messages) => ({ answer: Number(messages.map((m) => m.content).join("\n").match(/\[(\d+)\] Q:/)?.[1] ?? 0), reason: "Chuyện này cụ thể nhất và có kết quả rõ." }),
   planned_letter: () => ({ plan, contactPerson: null, paragraphs: letter }),
   planned_cv: () => ({
     plan, headline: { text: "Backend-Entwickler mit Schwerpunkt Zahlungen.", source: ai },
