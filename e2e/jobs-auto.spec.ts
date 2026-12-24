@@ -137,7 +137,7 @@ test("hỏi trạng thái Tự động lỗi (lệch khuôn hay mất mạng): d
   const deleted = an.waitForRequest((r) => r.method() === "DELETE" && new URL(r.url()).pathname === "/api/jobs/auto");
   await block.getByRole("button", { name: "Tắt Tự động" }).click();
   await deleted;
-  await expect(an.getByText("Đã tắt Tự động. Token và hộp trên server đã bị xóa.")).toBeVisible();
+  await expect(an.getByText("Đã tắt Tự động và xóa token, hộp trên server.")).toBeVisible();
   await an.unroute(AUTO);
 });
 
@@ -147,15 +147,15 @@ test("màn Tự động nói rõ server giữ gì, đúng từng chữ hồ sơ 
   const overviewLines = await an.locator(".jobs__lines").innerText();
   await openAuto(an);
   const page = an.locator("main");
-  await expect(page.getByText("Bật Tự động thì mỗi ngày server tự tìm tin mới theo hồ sơ gọn của bạn, nhờ AI của bạn chấm điểm", { exact: false })).toBeVisible();
-  await expect(page.getByText("Địa chỉ AI, token và tên model của bạn.", { exact: false })).toBeVisible();
-  await expect(page.getByText("CV, câu trả lời và phần tóm tắt không được gửi.", { exact: false })).toBeVisible();
-  await expect(page.getByText("nó ghi được vào hộp nhưng không đọc lại được", { exact: false })).toBeVisible();
-  await expect(page.getByText("khoảng 3 đến 7 giờ sáng giờ Đức", { exact: false })).toBeVisible();
-  await expect(page.getByText("tối đa 3 lượt gọi AI", { exact: false })).toBeVisible();
-  await expect(page.getByText("tính vào tài khoản AI của bạn, không phải của app", { exact: false })).toBeVisible();
-  await expect(page.getByText("server xóa token, hồ sơ gọn và mọi hộp \"Việc mới\" ngay lập tức", { exact: false })).toBeVisible();
-  await expect(page.getByText("Ai kiểm soát server có thể đọc token của bạn vào đúng lúc server chạy", { exact: false })).toBeVisible();
+  await expect(page.getByText("Mỗi ngày server tìm tin mới, AI của bạn chấm điểm", { exact: false })).toBeVisible();
+  await expect(page.getByText("Địa chỉ AI, token, model:", { exact: false })).toBeVisible();
+  await expect(page.getByText("Không gửi CV, câu trả lời, tóm tắt.", { exact: false })).toBeVisible();
+  await expect(page.getByText("server không đọc lại được", { exact: false })).toBeVisible();
+  await expect(page.getByText("3–7 giờ sáng giờ Đức", { exact: false })).toBeVisible();
+  await expect(page.getByText("Tối đa 3 lượt gọi AI", { exact: false })).toBeVisible();
+  await expect(page.getByText("Tính vào tài khoản AI của bạn", { exact: false })).toBeVisible();
+  await expect(page.getByText("Server xóa ngay token, hồ sơ gọn, mọi hộp \"Việc mới\"", { exact: false })).toBeVisible();
+  await expect(page.getByText("Người kiểm soát server có thể đọc token lúc đang chạy", { exact: false })).toBeVisible();
 
   // Hồ sơ gọn đúng từng chữ: cùng các dòng với màn tổng quan, và đúng nội dung của ANALYSIS.profile.
   const lines = await an.locator(".jobs__lines").innerText();
@@ -333,13 +333,13 @@ test("hộp Việc mới: xếp theo điểm, gộp tin trùng, chữ trơ, hộ
 test("hộp trống thì nói rõ; lỗi tải hộp là câu cố định, không lộ thân lỗi", async () => {
   await an.route(INBOX, (route) => route.fulfill({ json: { boxes: [] } }));
   await inboxButton(an).click();
-  await expect(an.getByText("Chưa có tin mới. Server chạy mỗi ngày một lần, vào sáng sớm giờ Đức.")).toBeVisible();
+  await expect(an.getByText("Chưa có tin mới. Cập nhật mỗi sáng giờ Đức.")).toBeVisible();
   await back(an);
   await an.unroute(INBOX);
 
   await an.route(INBOX, (route) => route.fulfill({ status: 500, json: { error: "BIMATLOIBIMAT sk-test-SEELENNAH-FAKE-1234" } }));
   await inboxButton(an).click();
-  await expect(an.getByRole("alert")).toHaveText("Không làm được việc này. Kiểm tra mạng rồi thử lại.");
+  await expect(an.getByRole("alert")).toHaveText("Chưa làm được. Thử lại.");
   await expect(an.getByText("BIMATLOIBIMAT")).toHaveCount(0);
   await back(an);
   await an.unroute(INBOX);
@@ -351,7 +351,7 @@ test("tạm dừng: nói lý do bằng câu cố định, có nút bật lại v
   await expect(an.getByRole("button", { name: "Tự động (tạm dừng)" })).toBeVisible();
   await openAuto(an);
   await expect(an.getByText("Tạm dừng")).toBeVisible();
-  await expect(an.getByText("AI từ chối token này. Kiểm tra token rồi bật lại Tự động.")).toBeVisible();
+  await expect(an.getByText("AI từ chối token. Kiểm tra rồi bật lại.")).toBeVisible();
   await expect(an.getByLabel("Số tin chấm tối đa mỗi ngày")).toHaveValue("12");
   await expect(an.getByRole("button", { name: "Tắt Tự động" })).toBeVisible();
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "auto-paused", scheme);
@@ -415,7 +415,7 @@ test("công tắc server tắt nhưng người này còn dữ liệu: vẫn có 
   await reopen(an);
   await expect(autoButton(an)).toBeVisible();
   await openAuto(an);
-  await expect(an.getByText("Tính năng Tự động đang tắt trên server này", { exact: false })).toBeVisible();
+  await expect(an.getByText("Server đang tắt Tự động", { exact: false })).toBeVisible();
   await expect(an.getByRole("button", { name: "Bật Tự động" })).toHaveCount(0);
   await expect(an.getByRole("button", { name: "Bật lại" })).toHaveCount(0);
   await an.getByRole("button", { name: "Tắt Tự động" }).click();

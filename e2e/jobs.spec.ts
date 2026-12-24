@@ -59,10 +59,10 @@ test.describe("hồ sơ Tìm việc", () => {
     fake.broken = true;
     await an.getByRole("button", { name: "Lưu CV" }).click();
     await expect(an.getByRole("heading", { name: "Phân tích CV" })).toBeVisible();
-    await expect(an.getByRole("alert")).toHaveText("AI trả lời chưa đúng khuôn, bấm Thử lại.");
+    await expect(an.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại.");
     expect((await slotsOf(an)).count).toBe(before + 1); // thêm đúng ô CV
     await an.getByRole("button", { name: "Thử lại" }).click();
-    await expect(an.getByRole("alert")).toHaveText("AI trả lời chưa đúng khuôn, bấm Thử lại.");
+    await expect(an.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại.");
     await expect(an.getByRole("heading", { name: "Phân tích CV" })).toBeVisible();
     // Lần đầu và lần thử lại đều hỏng: server vẫn chỉ có ô AI và ô CV, không có ô hồ sơ.
     expect((await slotsOf(an)).count).toBe(before + 1);
@@ -245,7 +245,7 @@ test.describe("CV quá lớn và máy khác vừa đổi", () => {
     await connectAi(one);
     await cvBox(one).fill("CV ban đầu của Lan");
     await one.getByRole("button", { name: "Lưu CV" }).click();
-    await expect(one.getByRole("alert")).toHaveText("AI trả lời chưa đúng khuôn, bấm Thử lại.");
+    await expect(one.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại.");
     await one.getByRole("button", { name: "Sửa CV" }).click();
     await expect(one.getByRole("heading", { name: "CV của bạn" })).toBeVisible();
 
@@ -255,8 +255,8 @@ test.describe("CV quá lớn và máy khác vừa đổi", () => {
     const save = one.getByRole("button", { name: "Lưu CV" });
     await expect(save).toBeEnabled();
     await save.click();
-    await expect(one.getByRole("alert")).toContainText("quá lớn");
-    await expect(one.getByText("chữ có dấu chiếm nhiều chỗ hơn")).toBeVisible();
+    await expect(one.getByRole("alert")).toContainText("quá dài");
+    await expect(one.getByText("Chữ có dấu tốn chỗ hơn")).toBeVisible();
     await expect(save).toBeEnabled(); // không kẹt ở trạng thái đang lưu
     await layout(one, testInfo, "cv-too-big", "light");
     await layout(one, testInfo, "cv-too-big", "dark");
@@ -268,7 +268,7 @@ test.describe("CV quá lớn và máy khác vừa đổi", () => {
     await expect(one.getByRole("heading", { name: "Phân tích CV" })).toBeVisible();
     await one.getByRole("button", { name: "Sửa CV" }).click();
     await expect(cvBox(one)).toHaveValue("CV ban đầu của Lan");
-    await expect(one.getByText("quá lớn")).toHaveCount(0);
+    await expect(one.getByText("quá dài")).toHaveCount(0);
   });
 
   test("máy khác đổi CV: máy 1 thấy bản của máy 2 chứ không ghi đè, rồi lưu tiếp được", async ({ browser }) => {
@@ -278,7 +278,7 @@ test.describe("CV quá lớn và máy khác vừa đổi", () => {
     await one.context().addCookies(await two.page.context().cookies());
     two.fake.broken = true;
     await openJobs(two.page);
-    await expect(two.page.getByRole("alert")).toHaveText("AI trả lời chưa đúng khuôn, bấm Thử lại.");
+    await expect(two.page.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại.");
     await two.page.getByRole("button", { name: "Sửa CV" }).click();
     await expect(cvBox(two.page)).toHaveValue("CV ban đầu của Lan");
     await cvBox(two.page).fill("CV mới từ máy 2");
@@ -289,16 +289,16 @@ test.describe("CV quá lớn và máy khác vừa đổi", () => {
     await expect(cvBox(one)).toHaveValue("CV ban đầu của Lan");
     await cvBox(one).fill("CV Lan sửa ở máy 1");
     await one.getByRole("button", { name: "Lưu CV" }).click();
-    await expect(one.getByRole("alert")).toContainText("Máy khác vừa đổi phần này");
+    await expect(one.getByRole("alert")).toContainText("Máy khác vừa đổi. Đây là bản mới nhất");
     await expect(cvBox(one)).toHaveValue("CV mới từ máy 2"); // bản của máy 2, không phải chữ vừa gõ ở máy 1
-    await expect(one.getByText("Dữ liệu đã đổi ở máy khác")).toHaveCount(0);
+    await expect(one.getByText("Máy khác vừa đổi dữ liệu")).toHaveCount(0);
     await expect(one.getByRole("heading", { name: "CV của bạn" })).toBeVisible();
 
     // Sửa trên bản của máy 2 rồi lưu: thành công, lời báo biến mất.
     await cvBox(one).fill("CV mới từ máy 2, thêm ở máy 1");
     await one.getByRole("button", { name: "Lưu CV" }).click();
     await expect(one.getByRole("heading", { name: "Phân tích CV" })).toBeVisible();
-    await expect(one.getByText("Máy khác vừa đổi phần này")).toHaveCount(0);
+    await expect(one.getByText("Máy khác vừa đổi. Đây là bản mới nhất")).toHaveCount(0);
 
     // Server giữ bản dựng trên CV của máy 2: máy 2 tải lại trang rồi đọc từ server. (Máy 1 mất passkey khi máy 2 khôi phục
     // bằng mã, nên không tải lại được nếu không nhập mã; việc đó đã có ở flow.spec.ts.)
@@ -328,7 +328,7 @@ test.describe("CV quá lớn và máy khác vừa đổi", () => {
 
     await one.getByLabel("Chức danh muốn tìm").fill("Chức danh máy 1");
     await one.getByRole("button", { name: "Lưu hồ sơ" }).click();
-    await expect(one.getByRole("alert")).toContainText("Máy khác vừa đổi phần này");
+    await expect(one.getByRole("alert")).toContainText("Máy khác vừa đổi. Đây là bản mới nhất");
     await expect(one.getByLabel("Chức danh muốn tìm")).toHaveValue("Chức danh máy 2");
     await one.getByLabel("Kỹ năng").fill("Rust");
     await one.getByRole("button", { name: "Lưu hồ sơ" }).click();
@@ -470,7 +470,7 @@ test("AI luôn từ chối token: ở bước phân tích và bước hỏi vẫ
   await signUp(page, "Minh AI Hỏng");
   await openJobs(page);
   await connectAi(page);
-  const denied = "AI từ chối token này. Kiểm tra token và quyền của nó.";
+  const denied = "AI từ chối token. Kiểm tra token và quyền.";
 
   // Bước phân tích: Thử lại không bao giờ được, nên phải có Đổi AI.
   fake.denied = true;
@@ -533,16 +533,16 @@ test("máy không đọc được dữ liệu: không ghi gì, nhưng xóa đư�
   await page.reload();
   await expect(page.getByRole("heading", { name: "Chào Hà Ô Hỏng" })).toBeVisible();
   await openJobs(page);
-  await expect(page.getByRole("alert")).toHaveText("Không đọc được dữ liệu Tìm việc trên máy này. Dữ liệu trên server vẫn nguyên.");
+  await expect(page.getByRole("alert")).toHaveText("Máy này không đọc được dữ liệu. Server vẫn giữ nguyên.");
   await layout(page, testInfo, "unreadable", "light");
 
   // Hỏi lại trước khi xóa, và nói rõ là không khôi phục được. Bấm Không thì chưa mất gì.
   await page.getByRole("button", { name: "Xóa dữ liệu Tìm việc" }).click();
   await expect(page.getByRole("heading", { name: "Xóa dữ liệu Tìm việc?" })).toBeVisible();
   await expect(page.getByText("Không khôi phục được.", { exact: false })).toBeVisible();
-  await expect(page.getByText("không cho bạn xem lại trước khi xóa", { exact: false })).toBeVisible();
+  await expect(page.getByText("không xem lại được", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Không" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Không đọc được dữ liệu Tìm việc trên máy này. Dữ liệu trên server vẫn nguyên.");
+  await expect(page.getByRole("alert")).toHaveText("Máy này không đọc được dữ liệu. Server vẫn giữ nguyên.");
   expect((await slotsOf(page)).count).toBe(2);
 
   await page.getByRole("button", { name: "Xóa dữ liệu Tìm việc" }).click();

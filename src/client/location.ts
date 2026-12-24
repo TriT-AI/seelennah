@@ -1,5 +1,5 @@
 export function geoErrorText(code: number): string {
-  if (code === 1) return "Bạn chưa cho phép vị trí. Mở Cài đặt → Quyền riêng tư → Dịch vụ định vị → Safari.";
+  if (code === 1) return "Chưa cho phép vị trí. Cài đặt → Quyền riêng tư → Dịch vụ định vị → Safari.";
   if (code === 3) return "Tìm vị trí quá lâu. Thử lại nhé.";
   return "Không xác định được vị trí. Thử lại sau nhé.";
 }

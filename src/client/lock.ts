@@ -49,7 +49,7 @@ export function watchLock() {
 export async function verifyOwner(): Promise<void> {
   const allowed = owners;
   // Danh sách rỗng thì trình duyệt hiểu là nhận passkey nào cũng được.
-  if (allowed.length === 0) throw userError("Chưa tải được thông tin tài khoản. Dùng mã khôi phục nhé.");
+  if (allowed.length === 0) throw userError("Chưa tải được tài khoản. Dùng mã khôi phục.");
   scanning = true;
   const found = await navigator.credentials.get({
     publicKey: {

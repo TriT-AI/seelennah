@@ -70,7 +70,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
     const ask: Ask = (messages, format) => call.ask(ai, messages, format);
     const out = await writeLetter(ask, input({ ...work, warmth }), warmth);
     call.signal.throwIfAborted(); // hủy giữa lượt viết lại: writeLetter trả bản trước đó, không dùng nó
-    if (!out) throw userError("AI chưa viết được bản đạt yêu cầu. Thử lại nhé.");
+    if (!out) throw userError("AI viết chưa đạt. Thử lại.");
     setPreview({ warmth, letter: out.letter }); // chỉ xem trước: chưa đè lên thư đang có
   }));
   const adopt = () => {
@@ -101,12 +101,12 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); saveAndFinish(); }}>
       <Header title="Xem lại" onBack={onBack} />
       <div className="stack">
-        <p className="hint">Chữ được tô vàng bị app đánh dấu. Sửa tay thì chỗ đó thành chữ của bạn và bạn chịu trách nhiệm về nó.</p>
+        <p className="hint">Chữ tô vàng cần kiểm tra. Bạn sửa thì bạn chịu trách nhiệm.</p>
 
         <label>
           Tên vị trí ứng tuyển
           <input value={work.role} maxLength={80} onChange={(e) => setWork(setRole(work, e.target.value))} />
-          {work.role.trim() === "" && <span className="error" role="alert">Điền tên vị trí. Không có thì chưa xuất được.</span>}
+          {work.role.trim() === "" && <span className="error" role="alert">Điền tên vị trí để xuất file.</span>}
         </label>
 
         {letter && work.letter && (
@@ -211,7 +211,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
             {!redo && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => setRedo(true)}>Viết lại CV</button>}
             {redo && (
               <div className="card stack" role="group" aria-label="Xác nhận viết lại CV">
-                <p className="hint">CV hiện có bị bỏ (kể cả chỗ bạn đã sửa, đã lưu hay chưa). Thư giữ nguyên. AI viết lại CV từ CV gốc của bạn.</p>
+                <p className="hint">AI viết lại từ CV gốc. Mọi chỗ đã sửa trong CV bị bỏ; thư giữ nguyên.</p>
                 <div className="actions">
                   <button type="button" disabled={jobs.busy} onClick={() => void rewriteCv()}>Bỏ CV và viết lại</button>
                   <button type="button" className="plain" onClick={() => setRedo(false)}>Không</button>
@@ -237,9 +237,9 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
         </section>
         <JobsProblem jobs={jobs} />
         <button type="submit" disabled={jobs.busy || preview !== null || !canSave}>Đã xem xong, lưu</button>
-        {reason === "title" && <p className="error" role="alert">Có mục CV chưa có chức danh hay bằng cấp, nên chưa lưu được.</p>}
+        {reason === "title" && <p className="error" role="alert">Chưa lưu được: có mục thiếu chức danh hay bằng cấp.</p>}
         {reason === "size" && <p className="error" role="alert">CV dài quá ({cvBytes(work)}/{MAX_CV_BYTES} byte), nên chưa lưu được. Xóa bớt mục hay rút gọn ý.</p>}
-        {reason === "invalid" && <p className="error" role="alert">Có chỗ chưa hợp lệ trong bản soạn, nên chưa lưu được. Thử viết lại CV hoặc thư.</p>}
+        {reason === "invalid" && <p className="error" role="alert">Chưa lưu được: bản soạn chưa hợp lệ. Thử viết lại.</p>}
         {work.cv && <p className="hint">CV: {cvBytes(work)}/{MAX_CV_BYTES} byte.</p>}
         {preview && <p className="hint">Dùng hoặc bỏ bản xem trước trước khi lưu.</p>}
         {dirty && <p className="hint">Bạn có chỗ sửa chưa lưu.</p>}

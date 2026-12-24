@@ -45,7 +45,7 @@ export function JobsScreen({ userId, onBack, companion }: Props) {
   useEffect(() => { void refreshAuto(); }, [refreshAuto]);
   // Tắt khi không hỏi được trạng thái: DELETE chạy được cả khi GET lệch khuôn, và gọi khi chưa bật vẫn 200.
   const turnOffAuto = () => disableAuto().then(
-    () => { setInboxCount(null); setInfo("Đã tắt Tự động. Token và hộp trên server đã bị xóa."); return refreshAuto(); },
+    () => { setInboxCount(null); setInfo("Đã tắt Tự động và xóa token, hộp trên server."); return refreshAuto(); },
     (error: unknown) => setInfo(error instanceof Error ? error.message : "Không tắt được Tự động. Thử lại sau."),
   );
   const { store } = jobs;
@@ -79,8 +79,8 @@ export function JobsScreen({ userId, onBack, companion }: Props) {
       <main className="page jobs">
         <Header title="Tìm việc" onBack={onBack} />
         <div className="stack">
-          <p className="warning" role="alert">Không đọc được dữ liệu Tìm việc trên máy này. Dữ liệu trên server vẫn nguyên.</p>
-          <p className="hint">Nếu máy khác của bạn còn mở được Tìm việc, hãy dùng máy đó.</p>
+          <p className="warning" role="alert">Máy này không đọc được dữ liệu. Server vẫn giữ nguyên.</p>
+          <p className="hint">Hãy dùng máy còn mở được.</p>
           <button type="button" className="secondary" onClick={onBack}>Quay lại</button>
           <WipeExit onWipe={() => askWipe(WIPE_BLIND)} />
         </div>
@@ -112,7 +112,7 @@ export function JobsScreen({ userId, onBack, companion }: Props) {
   if ((view === "search" || view === "tracker" || view === "inbox") && store.unreadable.includes("tracker")) {
     return (
       <JobsUnreadable what="bảng theo dõi" onBack={back}
-        onDiscard={() => setAsk({ title: "Xóa bảng theo dõi cũ?", text: "Bảng theo dõi trên server bị xóa, bạn bắt đầu lại. Không khôi phục được.", action: "Xóa bảng theo dõi", run: async () => { await jobs.discard("tracker"); setAsk(null); } })} />
+        onDiscard={() => setAsk({ title: "Xóa bảng theo dõi cũ?", text: "Xóa bảng theo dõi trên server. Không khôi phục được.", action: "Xóa bảng theo dõi", run: async () => { await jobs.discard("tracker"); setAsk(null); } })} />
     );
   }
   // Màn nguồn chỉ bị ẩn, không bị tháo, trong lúc soạn: quay lại vẫn còn kết quả tìm, điểm AI và hộp đã mở.
@@ -139,7 +139,7 @@ export function JobsScreen({ userId, onBack, companion }: Props) {
 function WipeExit({ onWipe }: { onWipe: () => void }) {
   return (
     <>
-      <p className="hint">Không còn máy nào đọc được? Xóa dữ liệu Tìm việc để bắt đầu lại từ đầu.</p>
+      <p className="hint">Không máy nào đọc được? Xóa dữ liệu để làm lại.</p>
       <button type="button" className="danger" onClick={onWipe}>Xóa dữ liệu Tìm việc</button>
     </>
   );

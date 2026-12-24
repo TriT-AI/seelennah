@@ -7,7 +7,7 @@ export function JobsUnreadable({ what, onDiscard, onBack }: { what: string; onDi
       <Header title="Không đọc được" onBack={onBack} />
       <div className="stack">
         <p className="warning" role="alert">Máy này không đọc được {what} đã lưu. Dữ liệu trên server vẫn nguyên.</p>
-        <p className="hint">Nếu máy khác còn mở được, dùng máy đó. Hoặc xóa bản cũ rồi bắt đầu lại.</p>
+        <p className="hint">Dùng máy còn mở được, hoặc xóa để làm lại.</p>
         <button type="button" className="danger" onClick={onDiscard}>Xóa {what} cũ</button>
         <button type="button" className="secondary" onClick={onBack}>Quay lại</button>
       </div>

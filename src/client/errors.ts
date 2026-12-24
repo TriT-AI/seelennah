@@ -7,8 +7,8 @@ export class ApiError extends Error {
 
 const CODES: Record<string, string> = {
   signup_closed: "Hiện chưa nhận người dùng mới.",
-  signup_full: "Hôm nay đã hết lượt đăng ký. Mai thử lại nhé.",
-  slow_down: "Bạn thao tác hơi nhanh. Chờ một phút rồi thử lại.",
+  signup_full: "Hôm nay hết lượt đăng ký. Mai thử lại.",
+  slow_down: "Thao tác quá nhanh. Thử lại sau 1 phút.",
   already_paired: "Một trong hai người đang có cặp rồi.",
   not_found: "Lời mời không tồn tại hoặc đã hết hạn.",
   conflict: "Lời mời này đã có người dùng.",
@@ -21,7 +21,7 @@ export function errorText(error: unknown): string {
   if (error instanceof ApiError) return CODES[error.code] ?? "Có lỗi xảy ra. Thử lại nhé.";
   if (error instanceof Error) {
     if (error.name === "NotAllowedError" || error.name === "AbortError") return "Chưa xác nhận được. Thử lại nhé."; // không chắc là hủy: máy chưa bật passkey cũng báo y vậy
-    if (error.name === "TypeError") return "Không kết nối được. Kiểm tra mạng rồi thử lại.";
+    if (error.name === "TypeError") return "Mất kết nối. Thử lại.";
     if (error.name === "UserError") return error.message;
   }
   return "Có lỗi xảy ra. Thử lại nhé.";

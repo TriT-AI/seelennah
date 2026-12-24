@@ -31,7 +31,7 @@ test.each([
   ["mất hết", [], { a: 2 }],
 ] as const)("server gian lận: %s", (_n, list, seen) => expect(hasGap([...list], seen)).toBe(true));
 
-test.each([["NotAllowedError", "Chưa xác nhận được. Thử lại nhé."], ["TypeError", "Không kết nối được. Kiểm tra mạng rồi thử lại."]])(
+test.each([["NotAllowedError", "Chưa xác nhận được. Thử lại nhé."], ["TypeError", "Mất kết nối. Thử lại."]])(
   "lỗi %s", (name, text) => expect(errorText(Object.assign(new Error(), { name }))).toBe(text));
 
 test("từ chối vị trí thì có hướng dẫn", () => expect(geoErrorText(1)).toContain("Cài đặt"));

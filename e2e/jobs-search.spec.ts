@@ -87,7 +87,7 @@ test("nút chọn đúng chức danh của hồ sơ; thân gửi đi chỉ có c
   await expect(an.getByRole("radio", { name: "Cả nước" })).toBeVisible();
   await an.getByRole("radio", { name: "QA Engineer" }).check();
   await expect(an.getByLabel("Chức danh muốn tìm")).toHaveValue("QA Engineer");
-  await expect(an.getByText("Chỉ chức danh, nơi và lựa chọn từ xa được gửi tới server để lọc tin, không được lưu. Arbeitnow không biết bạn tìm gì.")).toBeVisible();
+  await expect(an.getByText("Server chỉ nhận chức danh, nơi, từ xa để lọc, không lưu.")).toBeVisible();
   await searchButton(an).click();
   await expect(card(an, PLAIN.title as string)).toBeVisible();
   const body = search.bodies.at(-1) as Record<string, unknown>;
@@ -158,7 +158,7 @@ test("Quan tâm một tin, Bỏ qua tin khác; tải lại vẫn còn, tin bỏ 
   await an.getByRole("button", { name: /^Đang theo dõi/ }).click();
   await expect(an.getByRole("heading", { name: "Quan tâm (1)" })).toBeVisible();
   await expect(an.getByRole("heading", { name: "Bỏ qua (1)" })).toBeVisible();
-  await expect(an.getByText("Danh sách này mã hóa, chỉ máy của bạn đọc được.")).toBeVisible();
+  await expect(an.getByText("Chỉ máy bạn đọc được.")).toBeVisible();
   await expect(card(an, "BIMATTINBOQUA Tester").getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", `${BASE}/skipped`);
   await an.getByRole("button", { name: "Quay lại" }).click();
 });
@@ -181,14 +181,14 @@ test("nguồn lỗi: tin cũ thì nói rõ có thể đã cũ; nguồn sập th�
   await expect(an.getByRole("alert")).toHaveText("Nguồn tin đang lỗi. Thử lại sau.");
   search.reply = ok([], []);
   await searchButton(an).click();
-  await expect(an.getByText("Chưa thấy tin hợp. Thử chức danh ngắn hơn hoặc bỏ chọn nơi.")).toBeVisible();
+  await expect(an.getByText("Chưa có tin hợp. Thử chức danh ngắn hơn hoặc bỏ nơi.")).toBeVisible();
 });
 
 test("chấm bằng AI: chỉ hồ sơ gọn và tin đi, điểm là chữ trơ, lỗi thì có Thử lại và Đổi AI", async () => {
   search.reply = ok(MAIN);
   await searchButton(an).click();
   await expect(card(an, PLAIN.title as string)).toBeVisible();
-  await expect(an.getByText("Hồ sơ gọn và 2 tin này sẽ được gửi tới AI bạn chọn.")).toBeVisible();
+  await expect(an.getByText("Hồ sơ gọn và 2 tin này sẽ gửi tới AI của bạn.")).toBeVisible();
 
   const prompts: string[] = [];
   let reply = "Tôi không biết";
@@ -200,7 +200,7 @@ test("chấm bằng AI: chỉ hồ sơ gọn và tin đi, điểm là chữ trơ
   });
 
   await an.getByRole("button", { name: "Chấm bằng AI" }).click();
-  await expect(an.getByRole("alert")).toHaveText("AI trả lời chưa đúng khuôn, bấm Thử lại.");
+  await expect(an.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại.");
   await expect(an.getByRole("button", { name: "Đổi AI" })).toBeVisible();
 
   // Tin theo thứ tự trong danh sách: SKIPPED đã bị ẩn nên a1 là LIKED, a2 là PLAIN.
@@ -244,7 +244,7 @@ test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đ
   await card(an, PLAIN.title as string).getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
   await expect(an.getByRole("heading", { name: "Tin tuyển dụng" })).toBeVisible();
   await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue(`${PLAIN.title}\nHaus GmbH · Berlin\n\n${full}`);
-  await expect(an.getByText("Đã điền sẵn mô tả từ tin. Xem lại rồi bấm Đọc tin.")).toBeVisible();
+  await expect(an.getByText("Đã điền mô tả. Xem lại rồi bấm Đọc tin.")).toBeVisible();
   await expect(an.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", `${BASE}/plain`);
   await expect(an.getByRole("button", { name: "Đọc tin" })).toBeEnabled();
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "compose", scheme);
@@ -259,14 +259,14 @@ test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đ
   await expect.poll(() => an.locator("form.page").evaluate((el) => el.scrollTop)).toBe(scrolled);
   // Tin không có mô tả đầy đủ: nói rõ đây chỉ là đoạn trích.
   await card(an, "BIMATTINQUANTAM Entwickler").getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
-  await expect(an.getByText("Đây chỉ là đoạn trích.", { exact: false })).toBeVisible();
+  await expect(an.getByText("Đây là đoạn trích.", { exact: false })).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
   // Bảng theo dõi không giữ mô tả: chỉ điền tên việc và công ty, và nói rõ.
   await backToOverview(an);
   await an.getByRole("button", { name: /^Đang theo dõi/ }).click();
   await card(an, "BIMATTINQUANTAM Entwickler").getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
   await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue("BIMATTINQUANTAM Entwickler\nBIMATCONGTYA · Berlin");
-  await expect(an.getByText("Mới có tên việc và công ty.", { exact: false })).toBeVisible();
+  await expect(an.getByText("Chưa có mô tả.", { exact: false })).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
   await expect(an.getByRole("heading", { name: "Đang theo dõi" })).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();

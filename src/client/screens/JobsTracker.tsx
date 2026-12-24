@@ -34,7 +34,7 @@ export function JobsTracker({ jobs, tracker, dropped, onBack, onCompose, compani
   if (companion && win && confirm) {
     return (
       <JobsShare title={`Báo tin vui cho ${companion.partnerName}`} preview={winText(win, today)}
-        warning={`${companion.partnerName} sẽ thấy đúng câu dưới đây. Tin này không có tên công ty, vị trí hay đường dẫn.`}
+        warning={`${companion.partnerName} chỉ thấy câu dưới đây, không có công ty, vị trí hay đường dẫn.`}
         onSend={() => companion.send(winText(win, today), { win })} onClose={() => setConfirm(false)} />
     );
   }
@@ -43,11 +43,11 @@ export function JobsTracker({ jobs, tracker, dropped, onBack, onCompose, compani
     <main className="page jobs">
       <Header title="Đang theo dõi" onBack={onBack} />
       <div className="stack">
-        <p className="hint">Danh sách này mã hóa, chỉ máy của bạn đọc được.</p>
+        <p className="hint">Chỉ máy bạn đọc được.</p>
         {note && <p className="warning" role="status">{note}</p>}
         <JobsProblem jobs={jobs} />
         {companion && win && <button type="button" onClick={() => setConfirm(true)}>Báo tin vui cho {companion.partnerName}</button>}
-        {empty && <p role="status">Chưa có tin nào. Tìm việc rồi bấm Quan tâm hoặc Đã nộp.</p>}
+        {empty && <p role="status">Chưa có tin. Bấm Quan tâm hoặc Đã nộp khi tìm việc.</p>}
         {GROUPS.map((status) => groups[status].length > 0 && (
           <section key={status} className="stack" aria-labelledby={`jobs-group-${status}`}>
             <h2 id={`jobs-group-${status}`}>{STATUS_LABEL[status]} ({groups[status].length})</h2>

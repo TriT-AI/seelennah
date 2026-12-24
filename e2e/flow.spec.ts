@@ -339,7 +339,7 @@ test("server giấu một tin: cảnh báo, và giải thích được", async (
   await an.reload();
   await expect(an.getByText("Có thể thiếu tin nhắn")).toBeVisible();
   await an.getByRole("button", { name: "Nghĩa là gì?" }).click();
-  await expect(an.getByRole("dialog")).toContainText("số thứ tự");
+  await expect(an.getByRole("dialog")).toContainText("tin bị thiếu");
   await an.getByRole("button", { name: "Đóng" }).click();
   await expect(an.getByText("Có thể thiếu tin nhắn")).toBeVisible();
   await an.routeWebSocket(/room\/ws/, (ws) => void ws.connectToServer());

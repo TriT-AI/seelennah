@@ -24,7 +24,7 @@ export function JobsFit({ ad, profile }: { ad: string; profile: LeanProfile }) {
           <p className="hint">Trong tin: “{g.quote}”</p>
         </div>
       ))}
-      <p className="hint">App tự dò chữ nên có thể sai. Bạn vẫn soạn được nếu muốn.</p>
+      <p className="hint">App dò chữ, có thể sai. Vẫn soạn được.</p>
     </section>
   );
 }

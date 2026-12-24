@@ -53,7 +53,7 @@ export async function createFromAd(
 ): Promise<Draft> {
   const draft = newDraft(ad, extra, now, pending.id ?? undefined);
   const reading = await read(draft);
-  if (!reading) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại.");
+  if (!reading) throw userError("AI trả lời lỗi. Bấm Thử lại.");
   const made = withReading(draft, reading, now);
   pending.id = made.id; // nhớ TRƯỚC khi ghi: ghi hỏng thì lần bấm sau dùng lại
   await save(made);
@@ -102,7 +102,7 @@ export function adState(ad: string): { bytes: number; canRead: boolean; problem:
   const text = tidy(ad).trim();
   const bytes = textBytes(text);
   const tooLong = bytes > MAX_AD_BYTES;
-  return { bytes, canRead: text !== "" && !tooLong, problem: tooLong ? "Tin dài quá. Chỉ dán phần mô tả công việc và yêu cầu." : null };
+  return { bytes, canRead: text !== "" && !tooLong, problem: tooLong ? "Tin quá dài. Chỉ dán mô tả và yêu cầu." : null };
 }
 
 // ---------- Viết và xem lại ----------
@@ -113,8 +113,8 @@ export const SOURCE_LABEL: Record<SourceKind, string> = {
 
 /** Một câu tiếng Việt cho mỗi luật, hiện dưới ô sửa. */
 export const RULE_TEXT: Record<RuleId, string> = {
-  dash: "Có gạch ngang. Dùng dấu phẩy, hoặc tách thành hai câu.",
-  bullet: "Có gạch đầu dòng hoặc đánh số. Thư và câu thành tích viết liền thành câu.",
+  dash: "Có gạch ngang. Đổi thành dấu phẩy hoặc tách câu.",
+  bullet: "Có gạch đầu dòng. Viết thành câu.",
   emoji: "Có biểu tượng cảm xúc.",
   markup: "Có chữ đậm, nghiêng hoặc đề mục.",
   paren: "Có ngoặc đơn xen ngang. Nói thẳng trong câu.",
@@ -122,14 +122,14 @@ export const RULE_TEXT: Record<RuleId, string> = {
   not_only: "Có kiểu \"không chỉ … mà còn …\", nghe như văn mẫu.",
   tricolon: "Câu liệt kê ba ý này lặp lại ở câu khác.",
   cliche: "Cụm sáo rỗng, nghe như văn mẫu.",
-  same_length: "Bốn câu liền nhau dài gần bằng nhau. Đổi nhịp một câu.",
-  length: "Thư ngắn hoặc dài hơn mức nên có (khoảng 250 đến 330 chữ).",
+  same_length: "Bốn câu dài bằng nhau. Đổi nhịp một câu.",
+  length: "Thư nên dài 250–330 chữ.",
   cv_item_long: "Câu thành tích dài hơn 30 chữ. Rút gọn.",
-  unknown_number: "Số này không có trong CV hay câu trả lời của bạn.",
-  unknown_year: "Năm này không có trong CV hay câu trả lời của bạn.",
+  unknown_number: "Số này không có trong CV hay câu trả lời.",
+  unknown_year: "Năm này không có trong CV hay câu trả lời.",
   unknown_org: "Nơi này không có trong CV của bạn.",
-  unknown_contact: "Tên người nhận không có trong tin tuyển dụng, nên thư dùng lời chào chung.",
-  unsourced: "AI viết thêm, không truy được về CV hay câu trả lời của bạn.",
+  unknown_contact: "Tin không nêu người nhận nên dùng lời chào chung.",
+  unsourced: "AI viết thêm, không có nguồn.",
 };
 
 /**

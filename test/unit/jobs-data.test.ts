@@ -269,7 +269,7 @@ test("version: ô mới ghi với 0, ghi lại gửi version vừa nhận (khôn
   expect(await openJobSlot(fake.jobKey!, "u1", await jobSlot(fake.jobKey!, "cv"), rowOf(await jobSlot(fake.jobKey!, "cv")).box)).toBe("3");
 });
 
-const STALE = "Dữ liệu đã đổi ở máy khác. Đã tải lại, thử lại nhé.";
+const STALE = "Máy khác vừa đổi dữ liệu. Đã tải lại, thử lại.";
 
 /**
  * Hai "máy" dùng chung server giả. `a` mở sau cùng (fake ném ApiError của lần mở gần nhất, nên máy bị 409 phải là lần mở sau cùng):
@@ -383,7 +383,7 @@ test("sau 409 stale, ô vừa bị máy kia làm hỏng được ghi nhận là 
   const slot = await jobSlot(fake.jobKey!, "cv");
   rowOf(slot).box = await sealJobSlot(fake.jobKey!, "u2", slot, "lạ");
   rowOf(slot).version++;
-  await expect(b.saveJob("u1", "cv", "B")).rejects.toThrow("Dữ liệu đã đổi ở máy khác");
+  await expect(b.saveJob("u1", "cv", "B")).rejects.toThrow("Máy khác vừa đổi dữ liệu");
   fake.calls.length = 0;
   await expect(b.saveJob("u1", "cv", "B")).rejects.toMatchObject({ name: "UserError" });
   expect(puts()).toEqual([]);
@@ -392,14 +392,14 @@ test("sau 409 stale, ô vừa bị máy kia làm hỏng được ghi nhận là 
 test("saveJob gặp 409 full: lời tiếng Việt", async () => {
   const { saveJob } = await openApp();
   fake.rows.set("u1", Array.from({ length: 200 }, (_, i) => ({ slot: `s${i}`, box: "x".repeat(60), version: 1 })));
-  await expect(saveJob("u1", "cv", "x")).rejects.toThrow(/Đã đầy chỗ lưu cho Tìm việc/);
+  await expect(saveJob("u1", "cv", "x")).rejects.toThrow(/Hết chỗ lưu/);
 });
 
 test("giá trị > 32.000 byte: 'Ô này quá lớn', không gọi PUT", async () => {
   const { loadJobs, saveJob } = await openApp();
   await loadJobs("u1");
   fake.calls.length = 0;
-  await expect(saveJob("u1", "cv", "a".repeat(32_001))).rejects.toThrow("Ô này quá lớn. Rút gọn nội dung rồi thử lại.");
+  await expect(saveJob("u1", "cv", "a".repeat(32_001))).rejects.toThrow("Nội dung quá dài. Rút gọn rồi thử lại.");
   expect(fake.calls).toEqual([]);
 });
 

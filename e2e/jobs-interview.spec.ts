@@ -90,7 +90,7 @@ test("đủ 3 chuyện thì dừng, không gọi AI nữa; muốn kể thêm th�
   await card().getByRole("button", { name: "Đúng" }).click();
   await expect(card()).toContainText("Chuyện ba");
   await card().getByRole("button", { name: "Đúng" }).click();
-  await expect(an.getByText("Đủ 3 chuyện để viết thư rồi, cảm ơn bạn.")).toBeVisible();
+  await expect(an.getByText("Đủ 3 chuyện, đủ để viết thư.")).toBeVisible();
   const before = calls;
   await an.waitForTimeout(500);
   expect(calls).toBe(before);

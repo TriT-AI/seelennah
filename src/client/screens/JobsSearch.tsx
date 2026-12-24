@@ -61,7 +61,7 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onC
     setScoreFailed(false);
     try {
       const parsed = parseScores(await ask(ai, scoreMessages(profile.profile, sent), scoresSchema), sent.length);
-      if (!parsed || parsed.size === 0) throw userError("AI trả lời chưa đúng khuôn, bấm Thử lại.");
+      if (!parsed || parsed.size === 0) throw userError("AI trả lời lỗi. Bấm Thử lại.");
       setScores(new Map([...parsed].map(([position, s]) => [sent[position]!.id, s] as const)));
     } catch (error) {
       setScoreFailed(!signal.aborted);
@@ -116,12 +116,12 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onC
             <span>Chỉ việc từ xa</span>
           </label>
         </section>
-        <p className="hint">Chỉ chức danh, nơi và lựa chọn từ xa được gửi tới server để lọc tin, không được lưu. Arbeitnow không biết bạn tìm gì.</p>{/* TODO: khi bật Adzuna (PR 4), câu này phải nêu Adzuna là bên nhận chức danh và nơi. */}
+        <p className="hint">Server chỉ nhận chức danh, nơi, từ xa để lọc, không lưu.</p>{/* TODO: khi bật Adzuna (PR 4), câu này phải nêu Adzuna là bên nhận chức danh và nơi. */}
         <button type="submit" disabled={jobs.busy || !query}>{jobs.busy && !result ? "Đang tìm…" : "Tìm"}</button>
         <JobsProblem jobs={jobs} />
 
         {notes.map((note) => <p key={note} className="warning" role="status">{note}</p>)}
-        {result && view.ads.length === 0 && <p role="status">Chưa thấy tin hợp. Thử chức danh ngắn hơn hoặc bỏ chọn nơi.</p>}
+        {result && view.ads.length === 0 && <p role="status">Chưa có tin hợp. Thử chức danh ngắn hơn hoặc bỏ nơi.</p>}
         {view.hidden > 0 && <p className="hint" role="status">Đã ẩn {view.hidden} tin bạn bỏ qua</p>}
         {toScore.length > 0 && (
           <div className="jobs__ai">

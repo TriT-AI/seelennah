@@ -14,7 +14,7 @@ export type Companion = {
 /** `sendText` ném mã lỗi ngắn khi thứ định gửi hỏng khuôn. Người dùng chỉ thấy câu tiếng Việt, không thấy mã. */
 export function shareFailText(error: unknown): string {
   if (error instanceof Error && error.message === "not_ready") return "Chưa kết nối xong. Đợi một chút rồi gửi lại.";
-  return "Không gửi được. Nội dung này không hợp lệ để gửi, hãy thử lại sau khi sửa.";
+  return "Nội dung không hợp lệ. Sửa rồi gửi lại.";
 }
 
 /**

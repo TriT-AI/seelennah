@@ -19,7 +19,7 @@ type Props = { mode: "invite" | "join"; onDone: () => Promise<void>; onBack: () 
 
 const POLL_MS = 2000;
 const LIFETIME_MS = 10 * 60_000; // khớp với InviteDO; tính theo giờ máy này, phòng khi lệch giờ server
-const TAMPERED = "Mã mời có dấu hiệu bị can thiệp. Hãy tạo mã mới.";
+const TAMPERED = "Mã mời có thể bị can thiệp. Tạo mã mới.";
 
 function Countdown({ endsAt }: { endsAt: number }) {
   const [now, setNow] = useState(Date.now);
@@ -136,7 +136,7 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
         <Header title="Mời người ấy" onBack={onBack} />
         <div className="stack">
           <Orbs big gap={0.5} right={{ tone: "cool", name: "?", state: "empty" }} />
-          <p>Người ấy có tài khoản rồi hãy tạo mã, vì mã chỉ sống 10 phút.</p>
+          <p>Mã sống 10 phút: tạo khi người ấy đã có tài khoản.</p>
           {error && <p className="error" role="alert">{error}</p>}
           <button type="button" disabled={busy} onClick={invite}><Icon name="qr" />Tạo mã mời</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => setLinkCopied(await shareAppLink()))}>

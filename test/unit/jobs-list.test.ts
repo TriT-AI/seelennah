@@ -148,12 +148,12 @@ describe("lời báo", () => {
   test("droppedNote chỉ hiện khi có mục bị bỏ", () => {
     expect(droppedNote(undefined)).toBeNull();
     expect(droppedNote(0)).toBeNull();
-    expect(droppedNote(2)).toBe("2 mục không còn đọc được đã được bỏ khỏi danh sách.");
+    expect(droppedNote(2)).toBe("2 mục không đọc được đã bị bỏ.");
   });
   test("scoreNotice nói đúng số tin sẽ gửi, tối đa 10", () => {
-    expect(scoreNotice(10)).toBe("Hồ sơ gọn và 10 tin này sẽ được gửi tới AI bạn chọn.");
-    expect(scoreNotice(25)).toBe("Hồ sơ gọn và 10 tin này sẽ được gửi tới AI bạn chọn.");
-    expect(scoreNotice(3)).toBe("Hồ sơ gọn và 3 tin này sẽ được gửi tới AI bạn chọn.");
+    expect(scoreNotice(10)).toBe("Hồ sơ gọn và 10 tin này sẽ gửi tới AI của bạn.");
+    expect(scoreNotice(25)).toBe("Hồ sơ gọn và 10 tin này sẽ gửi tới AI của bạn.");
+    expect(scoreNotice(3)).toBe("Hồ sơ gọn và 3 tin này sẽ gửi tới AI của bạn.");
   });
 });
 
@@ -191,14 +191,14 @@ describe("seedFor: chữ điền sẵn vào màn dán tin", () => {
   test("có mô tả đầy đủ thì điền nó, kèm link tin gốc", () => {
     const seed = seedFor(base, "Deine Aufgaben: kochen.");
     expect(seed.ad).toBe("Koch (m/w/d)\nHaus GmbH · Berlin\n\nDeine Aufgaben: kochen.");
-    expect(seed.note).toBe("Đã điền sẵn mô tả từ tin. Xem lại rồi bấm Đọc tin.");
+    expect(seed.note).toBe("Đã điền mô tả. Xem lại rồi bấm Đọc tin.");
     expect(seed.link).toBe(base.url);
   });
 
   test("bị cắt, chỉ có đoạn trích, hay chỉ có tên: nói thật", () => {
-    expect(seedFor(base, "a".repeat(9000)).note).toBe("Mô tả dài quá nên bị cắt ở cuối. Mở tin gốc nếu cần phần còn lại.");
-    expect(seedFor(base).note).toBe("Đây chỉ là đoạn trích. Mở tin gốc, chép cả mô tả rồi dán thay vào để thư và CV khớp hơn.");
-    expect(seedFor({ ...base, text: "" }).note).toBe("Mới có tên việc và công ty. Mở tin gốc, chép mô tả rồi dán thêm vào dưới.");
+    expect(seedFor(base, "a".repeat(9000)).note).toBe("Mô tả bị cắt cuối. Phần còn lại ở tin gốc.");
+    expect(seedFor(base).note).toBe("Đây là đoạn trích. Dán mô tả đầy đủ từ tin gốc để khớp hơn.");
+    expect(seedFor({ ...base, text: "" }).note).toBe("Chưa có mô tả. Dán từ tin gốc vào dưới.");
   });
 
   test("link lạ thì không đưa ra", () => {

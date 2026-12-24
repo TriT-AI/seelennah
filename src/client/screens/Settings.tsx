@@ -94,7 +94,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
             <button type="button" className="row" aria-label="Đổi lời nhớ" onClick={pair.changeMiss}><Icon name="heart" />Lời nhớ<Icon name="next" /></button>
             <button type="button" className="row row--danger" onClick={() => setAsk({
               title: "Hủy ghép cặp?",
-              text: "Chat khóa và vị trí ngừng chia sẻ ngay cho cả hai. Trong 30 ngày, hai bạn cùng đồng ý thì khôi phục được. Sau đó tin nhắn bị xóa hẳn.",
+              text: "Khóa chat và tắt vị trí ngay cho cả hai. Cả hai đồng ý thì khôi phục được trong 30 ngày, sau đó xóa hẳn.",
               action: "Hủy ghép cặp",
               run: async () => { pair.location.set(false); await api("POST", "/pair/unpair"); await reload(); },
             })}><Icon name="unlink" />Hủy ghép cặp</button>
@@ -108,7 +108,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
             : <button type="button" className="row" aria-label="Bật thông báo" disabled={busy} onClick={() => run(async () => { await enablePush(); setPushOn(true); })}><Icon name="bell" />Thông báo<span className="switch" /></button>}
           <button type="button" className="row" onClick={() => setAsk({
             title: "Tạo mã khôi phục mới?",
-            text: "Mã cũ hết hiệu lực ngay. Chỉ nên đổi khi bạn làm mất mã, hoặc nghi có người khác biết.",
+            text: "Mã cũ hết hiệu lực ngay.",
             action: "Tạo mã mới",
             run: async () => {
               const result = await newRecoveryCode();
@@ -121,13 +121,13 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           <button type="button" className="row" onClick={() => push(() => setFaceId("code"))}><Icon name="face" />Đặt lại passkey</button>
           <button type="button" className="row" onClick={() => setAsk({
             title: "Đăng xuất?",
-            text: `Khóa giải mã trên máy này sẽ bị xóa. Lần sau, bạn cần ${faceIdOn(me) ? "passkey hoặc mã khôi phục" : "mã khôi phục"} để đọc lại tin nhắn. Tiến độ học trên máy này cũng mất.`,
+            text: `Xóa khóa trên máy này. Lần sau cần ${faceIdOn(me) ? "passkey hoặc mã khôi phục" : "mã khôi phục"} để đọc tin. Mất tiến độ học trên máy.`,
             action: "Đăng xuất",
             run: async () => { await api("POST", "/auth/logout"); await disablePush().catch(() => undefined); await clearVault(); await reload(); },
           })}><Icon name="leave" />Đăng xuất</button>
           <button type="button" className="row row--danger" onClick={() => setAsk({
             title: "Xóa tài khoản?",
-            text: "Tài khoản và toàn bộ tin nhắn bị xóa ngay, cho cả hai người. Không khôi phục được.",
+            text: "Xóa ngay tài khoản và mọi tin nhắn của cả hai. Không khôi phục được.",
             action: "Xóa vĩnh viễn",
             run: async () => {
               await withFreshSignIn(() => api("DELETE", "/account"));
@@ -139,9 +139,9 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
         </section>
         <details className="card">
           <summary><Icon name="shield" />Quyền riêng tư</summary>
-          <p>Tin nhắn, tên và vị trí được mã hóa trên máy bạn. Máy chủ chỉ biết: ai ghép với ai, lúc nào nhắn và tin dài khoảng bao nhiêu.</p>
-          <p>Khi dữ liệu bị xóa, nhà cung cấp máy chủ có thể còn giữ bản sao đã mã hóa thêm một thời gian ngắn.</p>
-          <p>Người vận hành không đọc được tin, nhưng về lý thuyết có thể phát hành bản app đã bị sửa. Mã nguồn công khai để ai cũng kiểm tra được.</p>
+          <p>Tin nhắn, tên, vị trí mã hóa trên máy bạn. Máy chủ chỉ biết ai ghép ai, giờ nhắn, độ dài tin.</p>
+          <p>Sau khi xóa, nhà cung cấp máy chủ có thể còn giữ bản mã hóa một thời gian ngắn.</p>
+          <p>Người vận hành không đọc được tin, nhưng về lý thuyết có thể phát hành app bị sửa. Mã nguồn công khai để kiểm tra.</p>
         </details>
       </div>
     </main>

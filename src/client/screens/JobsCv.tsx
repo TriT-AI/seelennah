@@ -29,7 +29,7 @@ export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <Header title="CV của bạn" onBack={onBack} />
       <div className="stack">
-        <p>Dán chữ CV vào ô, hoặc chọn file .txt hoặc .md. Chưa đọc được PDF và Word.</p>
+        <p>Dán CV hoặc chọn file .txt, .md.</p>
         <label>
           <span className="visually-hidden">Nội dung CV</span>
           <textarea className="jobs__cv" rows={12} value={text} onChange={(e) => setText(e.target.value)} placeholder="Dán CV ở đây" spellCheck={false} />
@@ -41,7 +41,7 @@ export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
           onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void pick(file); }} />
         <button type="button" className="secondary" disabled={jobs.busy} onClick={() => picker.current?.click()}>Chọn file .txt hoặc .md</button>
         <JobsProblem jobs={jobs} />
-        {isTooBig(jobs.error) && <p className="hint">Chữ có dấu chiếm nhiều chỗ hơn chữ không dấu, nên CV dài có thể vẫn quá lớn. Hãy rút ngắn CV rồi lưu lại.</p>}
+        {isTooBig(jobs.error) && <p className="hint">Chữ có dấu tốn chỗ hơn. Rút ngắn CV rồi lưu lại.</p>}
         <button type="submit" disabled={jobs.busy || !state.canSave}>Lưu CV</button>
       </div>
     </form>

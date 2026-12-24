@@ -176,7 +176,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))} />} />
       {location.error && <p className="banner" role="alert">{location.error}</p>}
       {state.limited && <p className="banner" role="alert">Đã chạm giới hạn gửi trong ngày. Tin chưa gửi vẫn được giữ, thử lại sau {quotaReset()} nhé.</p>}
-      {tooBig && <p className="banner" role="alert">Tin này dài quá để gửi. Rút gọn rồi gửi lại nhé. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
+      {tooBig && <p className="banner" role="alert">Tin quá dài. Rút gọn rồi gửi lại. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
       <MessageList reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
         onFeedback={feedback} onCheer={setCheering} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
       {missTip && (
@@ -186,8 +186,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         missPaused={missPaused} onMiss={() => { const miss = savedMiss(phrase); if (miss) sendMiss(miss); else setSheet("miss"); }} onHoldMiss={changeMiss} />
       {sheet === "tampered" && (
         <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>
-          <p>Mỗi tin có một số thứ tự được mã hóa. Máy bạn thấy số bị thiếu, bị lặp, hoặc có tin không giải mã được.</p>
-          <p>Có thể máy chủ gặp lỗi, hoặc có người cố giấu hay sửa tin. Nội dung các tin khác vẫn an toàn.</p>
+          <p>Máy bạn thấy tin bị thiếu, lặp hoặc không giải mã được.</p>
+          <p>Do máy chủ lỗi, hoặc có người giấu, sửa tin. Tin khác vẫn an toàn.</p>
           <p>Hãy tắt app rồi mở lại. Nếu vẫn còn cảnh báo, hỏi {partner} xem tin có khớp không, và đừng nhắn chuyện quan trọng cho tới khi rõ.</p>
         </Sheet>
       )}
@@ -414,7 +414,7 @@ function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing,
       {children}
       <button type="button" className="stage__label" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}
         aria-label={sharing ? undefined : "Bật khoảng cách"}>
-        {!sharing ? <><Icon name="pin" />? km</>
+        {!sharing ? <><Icon name="pin" />Khoảng cách</>
           // Chưa tải xong thì chưa biết, đừng nói là người ấy chưa bật.
           : !ready ? <><span className="stage__dots" aria-hidden="true">•••</span><span className="visually-hidden">Đang tải…</span></>
           : !theirs ? <><Icon name="pin" /><span className="visually-hidden">Bạn đang chia sẻ</span><small>Người ấy chưa bật</small></>

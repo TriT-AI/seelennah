@@ -26,7 +26,7 @@ export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
     const confirmed = draft.hypotheses.filter((h) => h.status === "confirmed").map((h) => h.text);
     if (!draft.reading || usable.length === 0) return;
     const answer = parseStoryPick(await ask(ai, storyMessages(draft.reading, confirmed, qa), storySchema), qa);
-    if (!answer) throw userError("AI chưa chọn được chuyện nào. Bạn chọn tay ở dưới nhé.");
+    if (!answer) throw userError("AI chưa chọn được. Bạn tự chọn bên dưới.");
     setPick(answer.answer);
     setReason(answer.reason);
   }));
@@ -42,7 +42,7 @@ export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
       <main className="page jobs">
         <Header title="Chọn chuyện" onBack={onBack} />
         <div className="stack">
-          <p>Bạn chưa trả lời câu hỏi nào có chuyện thật để làm bằng chứng. Vào “Hỏi thêm” ở màn Tìm việc trước nhé.</p>
+          <p>Chưa có chuyện nào. Vào “Hỏi thêm” ở Tìm việc trước.</p>
           <button type="button" className="secondary" onClick={onBack}>Quay lại</button>
         </div>
       </main>

@@ -23,14 +23,14 @@ export function stepOf(data: JobData): Step {
 export const lockedBy = (unreadable: readonly string[]): boolean => unreadable.some((name) => name !== "contact" && name !== "drafts" && name !== "tracker");
 
 /** Câu hỏi lại trước khi xóa hết: phải liệt kê đủ, vì xóa là mất luôn. */
-export const WIPE_TEXT = "AI, token, CV, hồ sơ, các câu trả lời, bảng theo dõi, mọi bản soạn và thông tin liên hệ bị xóa khỏi server và khỏi máy này. Không khôi phục được.";
+export const WIPE_TEXT = "Xóa AI, token, CV, hồ sơ, câu trả lời, bảng theo dõi, bản soạn, thông tin liên hệ ở server và máy này. Không khôi phục được.";
 // Máy không đọc được dữ liệu: người dùng xóa mà không xem lại được. Nói thẳng, vì xóa là mất luôn bản trên máy cũ.
-export const WIPE_BLIND = "Máy này không đọc được dữ liệu Tìm việc nên không cho bạn xem lại trước khi xóa. AI, token, CV, hồ sơ, các câu trả lời, bảng theo dõi, mọi bản soạn và thông tin liên hệ bị xóa khỏi server, kể cả bản mà máy cũ còn đọc được. Không khôi phục được.";
+export const WIPE_BLIND = "Máy này không đọc được nên không xem lại được. Xóa AI, token, CV, hồ sơ, câu trả lời, bảng theo dõi, bản soạn, thông tin liên hệ trên server, kể cả bản máy cũ còn đọc được. Không khôi phục được.";
 
 // ---------- File CV ----------
 
 export const MAX_FILE = 200 * 1024;
-const PDF_WORD = "Chưa đọc được PDF và Word. Dán chữ vào ô nhé.";
+const PDF_WORD = "Chưa đọc được PDF, Word. Hãy dán chữ.";
 const DOCUMENT = /\.(pdf|docx?|odt|rtf)$/i;
 const DOCUMENT_TYPE = /pdf|msword|officedocument|opendocument|rtf/i;
 const TEXT_NAME = /\.(txt|md)$/i;
@@ -43,16 +43,16 @@ const TEXT_TYPES = ["text/plain", "text/markdown"];
  */
 export async function readCvFile(file: File): Promise<string> {
   if (DOCUMENT.test(file.name) || DOCUMENT_TYPE.test(file.type)) throw userError(PDF_WORD);
-  if (!TEXT_NAME.test(file.name) && !TEXT_TYPES.includes(file.type)) throw userError("Chỉ đọc được file .txt hoặc .md. Dán chữ vào ô nhé.");
-  if (file.size > MAX_FILE) throw userError("File lớn quá, tối đa 200 KB. Dán phần chính vào ô nhé.");
+  if (!TEXT_NAME.test(file.name) && !TEXT_TYPES.includes(file.type)) throw userError("Chỉ đọc .txt, .md. Hãy dán chữ.");
+  if (file.size > MAX_FILE) throw userError("File quá 200 KB. Dán phần chính.");
   if (file.size === 0) throw userError("File rỗng.");
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()); // BOM đầu file tự bị bỏ
   } catch {
-    throw userError("Không đọc được file này như chữ. Lưu lại dạng UTF-8 hoặc dán chữ vào ô nhé.");
+    throw userError("Không đọc được file. Lưu dạng UTF-8 hoặc dán chữ.");
   }
-  if (text.includes("\u0000")) throw userError("Không đọc được file này như chữ. Dán chữ vào ô nhé.");
+  if (text.includes("\u0000")) throw userError("Không đọc được file. Hãy dán chữ.");
   if (text.trim() === "") throw userError("File rỗng.");
   return text;
 }
@@ -134,10 +134,10 @@ export function roomLeft(answers: { qa: Qa[] } | undefined, question: string, te
 export const hasRoom = (answers: { qa: Qa[] } | undefined): boolean => roomLeft(answers, "ệ".repeat(MAX_QUESTION_CHARS), "") >= MIN_ROOM_CHARS;
 
 /** Câu báo "quá lớn" của lớp lưu (jobs.ts). */
-export const isTooBig = (message: string | null): boolean => message?.startsWith("Ô này quá lớn") ?? false;
+export const isTooBig = (message: string | null): boolean => message?.startsWith("Nội dung quá dài") ?? false;
 
 /** Hiện sau khi máy khác vừa ghi đè phần đang sửa: nói rõ màn hình đã đổi sang bản của máy kia. */
-export const STALE_NOTE = "Máy khác vừa đổi phần này. Màn hình đang hiện bản mới nhất từ máy đó. Xem lại, sửa trên bản này rồi bấm lưu.";
+export const STALE_NOTE = "Máy khác vừa đổi. Đây là bản mới nhất: xem, sửa rồi lưu.";
 
 // ---------- Token ----------
 

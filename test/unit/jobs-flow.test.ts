@@ -74,7 +74,7 @@ test("readCvFile: dấu BOM đầu file bị bỏ", async () => {
 });
 
 test("readCvFile: PDF và Word nhận câu báo riêng", async () => {
-  const text = "Chưa đọc được PDF và Word. Dán chữ vào ô nhé.";
+  const text = "Chưa đọc được PDF, Word. Hãy dán chữ.";
   expect(await rejects(file(["%PDF-1.4"], "cv.pdf", "application/pdf"))).toBe(text);
   expect(await rejects(file(["x"], "cv.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))).toBe(text);
   expect(await rejects(file(["x"], "cv.doc", "application/msword"))).toBe(text);
@@ -108,7 +108,7 @@ test("CV đúng MAX_CV chữ ệ: màn CV vẫn cho bấm lưu; saveJob ném 'qu
   const { saveJob } = await import("../../src/client/jobs");
   const error = await saveJob("u1", "cv", cv).then(() => null, (e: unknown) => e);
   expect((error as Error).name).toBe("UserError");
-  expect(errorText(error)).toBe("Ô này quá lớn. Rút gọn nội dung rồi thử lại.");
+  expect(errorText(error)).toBe("Nội dung quá dài. Rút gọn rồi thử lại.");
   expect(fake.puts).toBe(0);
 });
 
@@ -225,7 +225,7 @@ test("roomLeft và hasRoom: báo chỗ còn lại (cận dưới, theo chữ có
 });
 
 test("isTooBig nhận câu báo quá lớn của lớp lưu", () => {
-  expect(isTooBig("Ô này quá lớn. Rút gọn nội dung rồi thử lại.")).toBe(true);
+  expect(isTooBig("Nội dung quá dài. Rút gọn rồi thử lại.")).toBe(true);
   expect(isTooBig("Đã đầy chỗ lưu cho Tìm việc.")).toBe(false);
   expect(isTooBig(null)).toBe(false);
 });

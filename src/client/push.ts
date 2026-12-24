@@ -27,19 +27,19 @@ async function subscribe(): Promise<void> {
 }
 
 // Brave nhận thông báo qua máy chủ Google, nhưng mặc định tắt đường đó. Trang web không tự bật hay mở giúp được.
-const BRAVE_BLOCKS = "Brave đang tắt dịch vụ thông báo. Mở brave://settings/privacy, bật “Use Google services for push messaging”, mở lại Brave rồi thử nhé.";
+const BRAVE_BLOCKS = "Brave đang chặn. Mở brave://settings/privacy, bật “Use Google services for push messaging” rồi mở lại.";
 
 /** Phải gọi ngay trong lúc bấm nút thì iPhone mới hỏi quyền. */
 export async function enablePush(): Promise<void> {
-  if (isIPhone() && !isStandalone(window)) throw userError("Hãy thêm app vào màn hình chính rồi mở lại từ đó.");
+  if (isIPhone() && !isStandalone(window)) throw userError("Thêm app vào màn hình chính rồi mở từ đó.");
   if (!pushSupported()) throw userError("Máy này không hỗ trợ thông báo.");
   if ((await Notification.requestPermission()) !== "granted") {
-    throw userError("Bạn chưa cho phép thông báo. Mở Cài đặt → Thông báo → Seelennah.");
+    throw userError("Chưa cho phép thông báo. Cài đặt → Thông báo → Seelennah.");
   }
   await subscribe().catch((e) => {
     if (e instanceof ApiError || e?.name === "UserError") throw e;
     if (e?.name === "AbortError" && "brave" in navigator) throw userError(BRAVE_BLOCKS);
-    throw userError(`Chưa bật được thông báo (${e?.name ?? "lỗi lạ"}). Tắt hẳn app, mở lại rồi thử nhé.`);
+    throw userError(`Chưa bật được thông báo (${e?.name ?? "lỗi lạ"}). Mở lại app rồi thử.`);
   });
   localStorage.removeItem(OFF);
 }

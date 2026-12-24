@@ -173,9 +173,9 @@ test("mã lỗi lạ (kể cả chứa token) và lỗi không phải ApiError: 
 test("lỗi khi lấy khóa Tìm việc cũng thành câu cố định; câu của app (UserError) được giữ", async () => {
   fake.keyError = new Error(`hỏng ${TOKEN}`);
   const a = await enableAuto({ ai: AI, profile: LEAN, dailyCap: 5 }).then(() => null, (e: Error) => e);
-  expect(a).toMatchObject({ name: "UserError", message: "Không lấy được khóa Tìm việc. Kiểm tra mạng rồi thử lại." });
+  expect(a).toMatchObject({ name: "UserError", message: "Chưa lấy được khóa Tìm việc. Thử lại." });
   const b = await loadInbox(USER).then(() => null, (e: Error) => e);
-  expect(b!.message).toBe("Không lấy được khóa Tìm việc. Kiểm tra mạng rồi thử lại.");
+  expect(b!.message).toBe("Chưa lấy được khóa Tìm việc. Thử lại.");
   fake.keyError = Object.assign(new Error("Khóa Tìm việc đang ở máy khác."), { name: "UserError" });
   await expect(loadInbox(USER)).rejects.toMatchObject({ message: "Khóa Tìm việc đang ở máy khác." });
   expect(fake.calls).toEqual([]); // không có khóa thì không gọi server
@@ -220,7 +220,7 @@ test("getAutoStatus: tính năng tắt mà người này còn hàng thì enabled
 test.each([[{ available: false, enabled: "yes" }], [{ available: false, enabled: 1 }], [{ available: false, enabled: null }]])(
   "getAutoStatus: enabled sai kiểu khi tính năng tắt (%j) thì báo lỗi, không đoán", async (reply) => {
     fake.handler = () => reply;
-    await expect(getAutoStatus()).rejects.toMatchObject({ name: "UserError", message: "Server trả lời không đúng khuôn. Thử lại sau." });
+    await expect(getAutoStatus()).rejects.toMatchObject({ name: "UserError", message: "Server trả lời lỗi. Thử lại sau." });
   },
 );
 
@@ -241,7 +241,7 @@ test.each([
   [{ available: true, enabled: true, status: "on", dailyCap: 10, lastRunAt: null, lastCount: 0, lastError: 5 }],
 ])("getAutoStatus: trả lời sai khuôn %# thì báo lỗi cố định", async (reply) => {
   fake.handler = () => reply;
-  await expect(getAutoStatus()).rejects.toMatchObject({ name: "UserError", message: "Server trả lời không đúng khuôn. Thử lại sau." });
+  await expect(getAutoStatus()).rejects.toMatchObject({ name: "UserError", message: "Server trả lời lỗi. Thử lại sau." });
 });
 
 // ---------- loadInbox ----------
@@ -369,7 +369,7 @@ test("hàng của server sai khuôn (id xấu, box không phải chuỗi, box qu
 test("trả lời không có mảng boxes thì báo lỗi cố định (không giả làm 'hộp trống')", async () => {
   for (const reply of [null, "x", {}, { boxes: "x" }, []]) {
     fake.handler = () => reply;
-    await expect(loadInbox(USER)).rejects.toMatchObject({ name: "UserError", message: "Server trả lời không đúng khuôn. Thử lại sau." });
+    await expect(loadInbox(USER)).rejects.toMatchObject({ name: "UserError", message: "Server trả lời lỗi. Thử lại sau." });
   }
 });
 

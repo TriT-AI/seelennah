@@ -89,14 +89,14 @@ async function openWithPasskey({ prf, wrappedKey, userId, id }: Scan, replace: b
 /** Đã đăng nhập nhưng máy chưa có khóa: quét Face ID để mở. */
 export async function unlockWithFaceId(): Promise<void> {
   const opened = await openWithPasskey(await confirmIdentity(), true).catch(() => false);
-  if (!opened) throw userError("Passkey chưa mở được tin nhắn trên máy này. Nhập mã khôi phục nhé.");
+  if (!opened) throw userError("Passkey chưa dùng được ở máy này. Nhập mã khôi phục.");
 }
 
 /** Cất khóa mở bản sao lên server, khóa bằng passkey, để máy mới chỉ cần Face ID. */
 export async function enableFaceId(): Promise<void> {
   const { prf, id } = await confirmIdentity();
   try {
-    if (!prf) throw userError("Máy này chưa hỗ trợ. Bạn vẫn dùng mã khôi phục như cũ.");
+    if (!prf) throw userError("Máy này chưa hỗ trợ. Vẫn dùng mã khôi phục.");
     const me = await api<Me>("GET", "/me");
     const saved = await loadVault();
     const synced = saved && (await syncWithBackup(saved, me));
@@ -126,7 +126,7 @@ export async function suggestAccount(stop: AbortSignal): Promise<boolean> {
   } catch (error) {
     if (!picked) return false;
     if (!(error instanceof ApiError)) throw error;
-    throw userError("Chưa vào được bằng passkey này. Quay lại, bấm “Tôi đã có tài khoản”, hoặc cứ tạo tài khoản mới.");
+    throw userError("Passkey này chưa vào được. Quay lại, chọn “Tôi đã có tài khoản” hoặc tạo mới.");
   } finally {
     stop.removeEventListener("abort", stopScan);
   }
@@ -155,7 +155,7 @@ async function keysFrom(code: string) {
   try {
     return await deriveRecovery(await parseRecoveryCode(code));
   } catch {
-    throw userError("Mã khôi phục chưa đúng. Kiểm tra lại từng nhóm nhé.");
+    throw userError("Mã khôi phục chưa đúng.");
   }
 }
 
@@ -244,7 +244,7 @@ export async function newRecoveryCode(fresh?: Vault): Promise<{ vault: Vault; co
   return { vault, code };
 }
 
-export const staleVault = () => userError("Mã khôi phục đã được đổi ở máy khác. Tắt app, mở lại rồi nhập mã mới nhé.");
+export const staleVault = () => userError("Mã đã đổi ở máy khác. Mở lại app, nhập mã mới.");
 
 /**
  * Gộp bản sao trên server vào máy này. Trả về null nếu không mở được, nghĩa là

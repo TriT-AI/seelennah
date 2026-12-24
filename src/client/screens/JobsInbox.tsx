@@ -60,7 +60,7 @@ export function JobsInbox({ jobs, userId, tracker, onCount, onBack, onCompose }:
     <main className="page jobs">
       <Header title="Việc mới" onBack={onBack} />
       <div className="stack">
-        <p className="hint">Hộp này mã hóa, chỉ máy của bạn mở được. Tin bạn bấm Quan tâm hay Bỏ qua sẽ rời khỏi hộp.</p>
+        <p className="hint">Chỉ máy bạn mở được hộp này.</p>
         <JobsProblem jobs={jobs} />
         {state.k === "loading" && <p role="status" aria-busy="true">Đang mở hộp…</p>}
         {state.k === "error" && (
@@ -72,7 +72,7 @@ export function JobsInbox({ jobs, userId, tracker, onCount, onBack, onCompose }:
         {state.k === "ok" && (
           <>
             {state.dropped > 0 && <p className="warning" role="status">{state.dropped} hộp không mở được hoặc không đúng khuôn nên đã bị bỏ qua.</p>}
-            {state.entries.length === 0 && <p role="status">Chưa có tin mới. Server chạy mỗi ngày một lần, vào sáng sớm giờ Đức.</p>}
+            {state.entries.length === 0 && <p role="status">Chưa có tin mới. Cập nhật mỗi sáng giờ Đức.</p>}
             {state.entries.map((entry) => {
               const { ad } = entry;
               const link = adLink(ad);

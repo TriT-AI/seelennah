@@ -159,7 +159,7 @@ test.describe("soạn hồ sơ", () => {
     await readyProfile(an, { aiUrl: AI_URL, token: TOKEN, model: "model-gia", cv: CV, answers: ANSWERS });
     await an.getByRole("button", { name: "Soạn hồ sơ ứng tuyển" }).click();
     await heading(an, "Soạn hồ sơ");
-    await expect(an.getByText("Chưa có thông tin liên hệ.")).toBeVisible();
+    await expect(an.getByText("Điền thông tin liên hệ trước khi xuất file.")).toBeVisible();
     await layout(an, testInfo, "list-empty");
     await an.getByRole("button", { name: "Thông tin liên hệ" }).click();
     await heading(an, "Thông tin liên hệ");
@@ -171,7 +171,7 @@ test.describe("soạn hồ sơ", () => {
     await an.getByLabel("Điện thoại").fill("+49 30 1234567");
     await an.getByRole("button", { name: "Lưu" }).click();
     await heading(an, "Soạn hồ sơ");
-    await expect(an.getByText("Chưa có thông tin liên hệ.")).toHaveCount(0);
+    await expect(an.getByText("Điền thông tin liên hệ trước khi xuất file.")).toHaveCount(0);
   });
 
   test("AI đọc tin trả JSON hỏng: báo lỗi, server không có ô mới", async ({}, testInfo) => {
@@ -193,7 +193,7 @@ test.describe("soạn hồ sơ", () => {
     const before = (await slotsOf(an)).ids;
     fake.queue.read = [`{"role": "Backend-Entw`];
     await an.getByRole("button", { name: "Đọc tin" }).click();
-    await expect(an.getByRole("alert").filter({ hasText: "AI trả lời chưa đúng khuôn, bấm Thử lại." })).toBeVisible();
+    await expect(an.getByRole("alert").filter({ hasText: "AI trả lời lỗi. Bấm Thử lại." })).toBeVisible();
     expect((await slotsOf(an)).ids).toEqual(before); // đọc hỏng thì không tạo bản soạn
     await expect(an.getByRole("heading", { name: "Tin tuyển dụng" })).toBeVisible();
   });
@@ -244,7 +244,7 @@ test.describe("soạn hồ sơ", () => {
     fake.queue.letter = ["hỏng một", "hỏng hai", "hỏng ba", "hỏng bốn"];
     fake.queue.cv = ["hỏng một", "hỏng hai", "hỏng ba", "hỏng bốn"];
     await an.getByRole("button", { name: "Viết thư và CV" }).click();
-    await expect(an.getByRole("alert").filter({ hasText: "AI chưa viết được bản đạt yêu cầu." })).toBeVisible();
+    await expect(an.getByRole("alert").filter({ hasText: "AI viết chưa đạt." })).toBeVisible();
     // Chưa có bản hợp khuôn nào thì hỏi lại đúng lời nhắn đầu, nhưng tối đa 1 + 2 lượt: không vòng lặp đốt tiền AI của người dùng.
     expect(fake.count("letter")).toBe(3);
     expect(fake.count("cv")).toBe(3);
@@ -274,7 +274,7 @@ test.describe("soạn hồ sơ", () => {
     expect(first).toContain("BIMATTRALOI một"); // chuyện đã chọn có trong lời nhắn
     expect(first).toContain("vừa mất người giữ hệ thống thanh toán"); // giả thuyết đã xác nhận
     await expect(an.getByText("(und nur dort)")).toHaveCount(0);
-    await expect(an.getByText("Số này không có trong CV hay câu trả lời của bạn.")).toBeVisible();
+    await expect(an.getByText("Số này không có trong CV hay câu trả lời.")).toBeVisible();
     await layout(an, testInfo, "review");
     await sameRow(an, ...["Trang trọng", "Ấm áp", "Gần gũi"].map((name) => an.getByRole("button", { name })));
   });
@@ -282,7 +282,7 @@ test.describe("soạn hồ sơ", () => {
   test("chưa bấm Đã xem xong thì không có nút xuất; sửa đoạn lỗi rồi lưu thì sang màn xuất", async ({}, testInfo) => {
     await expect(an.getByRole("button", { name: /^Thư \(PDF\)/ })).toHaveCount(0);
     await an.getByLabel("Ý 1").fill("Zahlungssystem für 2 Mio. Nutzer betrieben.");
-    await expect(an.getByText("Số này không có trong CV hay câu trả lời của bạn.")).toHaveCount(0);
+    await expect(an.getByText("Số này không có trong CV hay câu trả lời.")).toHaveCount(0);
     await an.getByRole("button", { name: "Đã xem xong, lưu" }).click();
     await heading(an, "Xuất file");
     await expect(an.getByRole("button", { name: "Thư (PDF)" })).toBeEnabled();

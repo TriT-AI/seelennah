@@ -37,8 +37,8 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
   const discard = (name: "contact" | "drafts") => setAsk({
     title: name === "drafts" ? "Xóa danh sách bản soạn?" : "Xóa thông tin liên hệ cũ?",
     text: name === "drafts"
-      ? "Danh sách bản soạn trên server bị xóa, các bản soạn cũ không còn mở được. Muốn dọn hẳn chỗ chúng chiếm, dùng “Xóa dữ liệu Tìm việc”. Không khôi phục được."
-      : "Thông tin liên hệ cũ bị xóa khỏi server, bạn nhập lại sau. Không khôi phục được.",
+      ? "Xóa danh sách, bản cũ không mở lại được. Giải phóng chỗ: “Xóa dữ liệu Tìm việc”. Không khôi phục được."
+      : "Xóa liên hệ trên server, nhập lại sau. Không khôi phục được.",
     action: name === "drafts" ? "Xóa danh sách" : "Xóa thông tin liên hệ",
     run: async () => { await jobs.discard(name); setAsk(null); },
   });
@@ -66,18 +66,18 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
   }
 
   const discardDraft = (id: string, label: string) => setAsk({
-    title: "Xóa bản không đọc được?", text: `Bản “${label}” bị xóa khỏi server và khỏi danh sách. Không khôi phục được.`, action: "Xóa bản soạn",
+    title: "Xóa bản không đọc được?", text: `Bản “${label}” bị xóa hẳn. Không khôi phục được.`, action: "Xóa bản soạn",
     run: async () => { await jobs.discard(`draft:${id}`); setAsk(null); },
   });
 
   const sweep = () => setAsk({
     title: `Dọn ${store.orphans} ô không còn dùng?`,
-    text: "Đây là các bản soạn dở (lưu được nhưng chưa vào danh sách) hay bản của danh sách đã xóa. Chúng không mở lại được và đang chiếm chỗ lưu. Nếu máy khác của bạn đang lưu dở một bản đúng lúc này, bản đó có thể mất. Không khôi phục được.",
+    text: "Bản lưu dở hoặc thuộc danh sách đã xóa, không mở lại được. Bản máy khác đang lưu dở có thể mất. Không khôi phục được.",
     action: "Dọn", run: async () => { await jobs.sweep(); setAsk(null); },
   });
 
   const remove = (id: string, label: string) => setAsk({
-    title: "Xóa bản soạn?", text: `Bản soạn “${label}” bị xóa khỏi server và máy này. Không khôi phục được.`, action: "Xóa bản soạn",
+    title: "Xóa bản soạn?", text: `Bản soạn “${label}” bị xóa ở server và máy này. Không khôi phục được.`, action: "Xóa bản soạn",
     run: async () => { await jobs.deleteDraft(id); setAsk(null); },
   });
 
@@ -87,8 +87,8 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
       <div className="stack">
         {indexBad && (
           <>
-            <p className="warning" role="alert">Máy này không đọc được danh sách bản soạn. Dữ liệu trên server vẫn nguyên, và CV với hồ sơ của bạn không bị ảnh hưởng.</p>
-            <p className="hint">Nếu máy khác còn mở được, dùng máy đó. Không còn máy nào thì xóa danh sách để soạn lại từ đầu.</p>
+            <p className="warning" role="alert">Máy này không đọc được danh sách bản soạn. CV, hồ sơ, server vẫn nguyên.</p>
+            <p className="hint">Dùng máy còn mở được, hoặc xóa danh sách để soạn lại.</p>
             <button type="button" className="danger" onClick={() => discard("drafts")}>Xóa danh sách bản soạn</button>
           </>
         )}
@@ -98,14 +98,14 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
             <button type="button" className="secondary" disabled={jobs.busy} onClick={sweep}>Dọn {store.orphans} ô không còn dùng</button>
           </>
         )}
-        {contactBad && <p className="warning" role="alert">Máy này không đọc được thông tin liên hệ đã lưu. Mở “Thông tin liên hệ” để xóa và nhập lại.</p>}
-        {!store.data.contact && !contactBad && <p className="warning" role="status">Chưa có thông tin liên hệ. Điền trước khi xuất file.</p>}
+        {contactBad && <p className="warning" role="alert">Không đọc được liên hệ. Mở “Thông tin liên hệ” để nhập lại.</p>}
+        {!store.data.contact && !contactBad && <p className="warning" role="status">Điền thông tin liên hệ trước khi xuất file.</p>}
         <div className="actions">
           <button type="button" disabled={indexBad || items.length >= MAX_DRAFTS} onClick={() => setView({ k: "ad" })}>Soạn cho một tin mới</button>
           <button type="button" className="secondary" onClick={() => setView({ k: "contact" })}>Thông tin liên hệ</button>
         </div>
         {items.length >= MAX_DRAFTS && <p className="hint">Đã có {MAX_DRAFTS} bản soạn. Xóa bớt bản cũ để soạn thêm.</p>}
-        {items.length === 0 && <p className="hint">Dán một tin tuyển dụng, AI của bạn giúp viết thư và CV khớp với tin đó. File PDF và Word được tạo ngay trên máy bạn.</p>}
+        {items.length === 0 && <p className="hint">Dán tin tuyển dụng, AI viết thư và CV khớp tin.</p>}
         <JobsProblem jobs={jobs} />
         <ul className="jobs__list">
           {items.map((item) => {
@@ -116,7 +116,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
               <li key={item.id} className="card">
                 <p className="jobs__text"><strong>{label}</strong></p>
                 <p className="jobs__text">{item.company} · {dateOf(item.updatedAt)}</p>
-                {broken && <p className="warning" role="status">Máy này không đọc được bản này. Dữ liệu trên server vẫn nguyên. Nếu máy khác còn mở được, dùng máy đó.</p>}
+                {broken && <p className="warning" role="status">Máy này không đọc được bản này. Dùng máy còn mở được.</p>}
                 {missing && <p className="warning" role="status">Bản này không còn trên server.</p>}
                 <div className="jobs__row">
                   {!broken && !missing && <button type="button" onClick={() => setView({ k: "edit", id: item.id })}>Mở</button>}

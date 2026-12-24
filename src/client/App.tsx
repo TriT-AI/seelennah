@@ -136,7 +136,7 @@ function MakeCode({ onDone }: { onDone: (vault: Vault, code: string) => void }) 
   return (
     <main className="page page--center">
       <h1>Còn một bước nữa</h1>
-      <p>Chưa cất mã khôi phục. Không có mã, mất máy là mất hết tin nhắn.</p>
+      <p>Chưa cất mã khôi phục. Mất máy là mất tin nhắn.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <button type="button" disabled={busy} onClick={() => run(async () => {
         const result = await newRecoveryCode();

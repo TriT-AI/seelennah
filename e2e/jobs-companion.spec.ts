@@ -256,7 +256,7 @@ test("T3: mở Soạn hồ sơ, Xuất, Theo dõi mà không bấm gửi: không
 test("màn xác nhận hiện nguyên chữ sẽ gửi; bấm Không gửi thì vẫn không có khung nào", async ({}, testInfo) => {
   await an.getByRole("button", { name: `Gửi thư cho ${BINH} đọc` }).click();
   await heading(an, `Gửi thư cho ${BINH}`);
-  await expect(an.getByText(`${BINH} sẽ đọc được toàn bộ nội dung dưới đây và có thể chép đi.`)).toBeVisible();
+  await expect(an.getByText(`${BINH} đọc và chép được nội dung dưới đây.`)).toBeVisible();
   const preview = an.getByTestId("share-preview");
   await expect(preview).toContainText(LETTER_FIRST_WORDS);
   await expect(an.getByTestId("share-label")).toHaveText("Bản nháp thư · Backend-Entwickler");

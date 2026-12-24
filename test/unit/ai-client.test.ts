@@ -126,7 +126,7 @@ test("dòng data rác là lỗi; mạng đứt giữa chừng là lỗi mạng",
     expect(await fail()).toBe(BROKEN);
   }
   reply = sse(events({ t: "a" }), "error");
-  expect(await fail()).toBe("Không kết nối được. Kiểm tra mạng rồi thử lại.");
+  expect(await fail()).toBe("Mất kết nối. Thử lại.");
 });
 
 test("chữ gộp và một dòng không xuống dòng đều có trần", async () => {
@@ -151,14 +151,14 @@ test("hủy trước khi gọi và giữa chừng đều ra 'Đã hủy.'", asyn
 });
 
 test.each([
-  [502, "ai_auth", "AI từ chối token này. Kiểm tra token và quyền của nó."],
+  [502, "ai_auth", "AI từ chối token. Kiểm tra token và quyền."],
   [502, "ai_busy", "AI đang bận hoặc hết hạn mức. Thử lại sau."],
   [504, "ai_timeout", "AI trả lời quá lâu."],
   [502, "ai_too_big", BROKEN],
   [502, "ai_failed", BROKEN],
-  [400, "invalid_url", "Địa chỉ AI chưa đúng. Cần dạng https://… do nhà cung cấp cho. Chỉ dán địa chỉ gốc, ví dụ https://api.openai.com/v1."],
+  [400, "invalid_url", "Địa chỉ AI chưa đúng. Dán địa chỉ gốc, ví dụ https://api.openai.com/v1."],
   [429, "slow_down", "Bạn gọi AI hơi nhanh. Chờ một chút."],
-  [413, "too_large", "Nội dung gửi AI quá dài. Rút gọn CV hoặc câu trả lời rồi thử lại."],
+  [413, "too_large", "Nội dung gửi AI quá dài. Rút gọn CV hoặc câu trả lời."],
   [400, "invalid", "Yêu cầu tới AI không hợp lệ."],
   [500, "provider_said sk-test-abc123", "Không gọi được AI. Thử lại nhé."],
   [500, "toString", "Không gọi được AI. Thử lại nhé."],
@@ -171,7 +171,7 @@ test("lỗi không phải JSON, lỗi mạng, và 200 không có text", async ()
   reply = () => new Response(`provider_said ${TOKEN}`, { status: 502 });
   expect(await fail()).toBe("Không gọi được AI. Thử lại nhé.");
   reply = () => { throw new TypeError(`Failed to fetch ${URL_} ${TOKEN}`); };
-  expect(await fail()).toBe("Không kết nối được. Kiểm tra mạng rồi thử lại.");
+  expect(await fail()).toBe("Mất kết nối. Thử lại.");
   for (const body of [{}, { text: 5 }, null, "x"]) {
     reply = json(body);
     expect(await fail()).toBe(BROKEN);
