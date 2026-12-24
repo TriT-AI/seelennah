@@ -13,6 +13,7 @@ import { DAY_GOAL, type Study, type StudyStore, doneToday, wordsLeft } from "../
 import { StudySession } from "./StudySession";
 import { Header } from "./Welcome";
 import { pop, push } from "../nav";
+import { Tabbed } from "../TabBar";
 
 /** Hai người cùng giữ lửa. Chưa ghép cặp thì không có. */
 export type Couple = {
@@ -23,7 +24,7 @@ export type Couple = {
   onPoke: () => void;
 };
 
-type Props = { store: StudyStore; couple?: Couple; unread?: number; onBack: () => void };
+type Props = { store: StudyStore; couple?: Couple; unread?: number; tabs?: React.ReactNode; onBack: () => void };
 
 const PICTURE: Record<string, string> = {
   "Chào hỏi": "👋", "Gia đình": "💞", "Mua đồ": "🛍️", "Nhà ở": "🛋️", "Một ngày": "⏰", "Thời tiết và sở thích": "⛅", "Trường học": "🎒",
@@ -41,7 +42,7 @@ export function todayFor(study: Study, couple: Pick<Couple, "myRun" | "partnerRu
   return { mine, theirs, streak, ...flameState({ mine, theirs, streak, hour: now.getHours() }) };
 }
 
-export function StudyScreen({ store, couple, unread = 0, onBack }: Props) {
+export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
   const [broken, setBroken] = useState(false);
@@ -55,14 +56,16 @@ export function StudyScreen({ store, couple, unread = 0, onBack }: Props) {
 
   if (broken || store.broken) {
     return (
-      <main className="page">
-        <Header title="Học" onBack={onBack} />
-        <p>Chưa tải được bộ thẻ. Thử lại.</p>
-        <button type="button" onClick={() => window.location.reload()}>Tải lại app</button>
-      </main>
+      <Tabbed tabs={tabs}>
+        <main className="page">
+          <Header title="Học" />
+          <p>Chưa tải được bộ thẻ. Thử lại.</p>
+          <button type="button" onClick={() => window.location.reload()}>Tải lại app</button>
+        </main>
+      </Tabbed>
     );
   }
-  if (!deck || !study) return <main className="page" aria-busy="true"><Header title="Học" onBack={onBack} /></main>;
+  if (!deck || !study) return <Tabbed tabs={tabs}><main className="page" aria-busy="true"><Header title="Học" /></main></Tabbed>;
 
   const problem = store.unsaved && <p className="error" role="alert">Chưa lưu được (máy có thể đầy). Sẽ lưu lại ở thẻ sau.</p>;
   const news = unread > 0 && <button type="button" className="chip" aria-label={`${unread} tin mới, về chat`} onClick={() => pop(onBack)}>💬 {unread}</button>;
@@ -77,19 +80,19 @@ export function StudyScreen({ store, couple, unread = 0, onBack }: Props) {
     return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={() => pop(() => setItems(null))}
       end={<End today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={() => pop(() => setItems(null))} />} />;
   }
-  return <StudyHome deck={deck} study={study} couple={couple} news={news} problem={problem} onBack={onBack} onStart={start} />;
+  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} /></Tabbed>;
 }
 
-type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; news: React.ReactNode; problem: React.ReactNode; onBack: () => void; onStart: (cards: Card[]) => void };
+type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (cards: Card[]) => void };
 
-function StudyHome({ deck, study, couple, news, problem, onBack, onStart }: HomeProps) {
+function StudyHome({ deck, study, couple, problem, onStart }: HomeProps) {
   const today = todayFor(study, couple);
   const all = deck.lessons.flatMap((lesson) => lesson.cards);
   const left = wordsLeft(study, new Date());
   const says = saying(today, couple?.partner);
   return (
     <main className="page">
-      <Header title={`Học ${deck.title}`} onBack={onBack}>{news}<SoundSwitch /></Header>
+      <Header title={`Học ${deck.title}`}><SoundSwitch /></Header>
       {problem}
       <section className="hero">
         <Fire today={today} couple={couple} />

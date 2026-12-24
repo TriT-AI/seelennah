@@ -334,14 +334,6 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 .sheet__head { display: flex; align-items: center; justify-content: space-between; }
 .sheet__head h2 { font-size: calc(var(--f) * 1.4); letter-spacing: -0.02em; }
 .sheet__head .icon { margin-right: -12px; }
-/* Bảng Ứng dụng: mỗi lựa chọn là một hàng lớn, icon bên trái, chữ bên phải. */
-button.app-choice { justify-content: flex-start; gap: 14px; min-height: 68px; padding: 10px 16px; border-radius: 24px; background: var(--surface); color: var(--text); text-align: left; font-weight: 400; }
-.app-choice__icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 16px; color: var(--ink); }
-.app-choice__icon--warm { background: var(--warm); }
-.app-choice__icon--cool { background: var(--cool); }
-.app-choice__text { display: grid; gap: 2px; min-width: 0; }
-.app-choice__text > b { font-size: calc(var(--f) * 1.06); }
-.app-choice__text > span { color: var(--muted); font-size: calc(var(--f) * 0.88); }
 .sheet::backdrop { background: rgb(10 8 22 / 0.6); }
 .seen { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 22px; background: var(--surface); }
 .seen i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--dot); }
@@ -397,9 +389,6 @@ button.app-choice { justify-content: flex-start; gap: 14px; min-height: 68px; pa
 .hero__start--rescue, .poke { background: linear-gradient(100deg, var(--warm), var(--cool)); color: var(--ink); }
 .poke { padding-block: 8px; line-height: 1.25; overflow-wrap: anywhere; }
 .poke:disabled { background: var(--surface); color: var(--text); opacity: 1; }
-.apps-btn { position: relative; }
-/* Chuỗi ngày học nằm ở góc icon Ứng dụng, để lời nhắc giữ lửa không mất khi gộp nút Học vào đây. */
-.apps-btn__badge { position: absolute; top: 6px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 9px; background: var(--warm); color: var(--ink); font-size: 11px; font-weight: 800; line-height: 1; }
 
 .lessons { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .lessons li:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -464,3 +453,18 @@ button.study__listen { font-size: calc(var(--f) * 1.12); color: var(--muted); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* Thanh tab ở đáy (TabBar.tsx). Nó chừa vùng vuốt của iPhone, nên màn bên trên không chừa nữa. */
+.untabbed { display: contents; }
+.tabbed { height: var(--height); display: flex; flex-direction: column; background: var(--bg); }
+.tabbed > .page, .tabbed > .chat { flex: 1; min-height: 0; height: auto; }
+.tabbed > .page { padding-bottom: 16px; }
+.tabbed .composer { padding-bottom: 8px; }
+.tabbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: none; padding: 2px 8px env(safe-area-inset-bottom); background: var(--top); box-shadow: 0 -0.5px 0 var(--line); }
+.tabbar button { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 50px; padding: 4px; border-radius: 16px; background: none; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 1.1; }
+.tabbar button[aria-current="page"] { color: var(--text); }
+.tabbar button[aria-current="page"] > .svg { background: color-mix(in srgb, var(--warm) 34%, transparent); border-radius: 14px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--warm) 34%, transparent); }
+.tabbar__badge { position: absolute; top: 2px; left: calc(50% + 8px); min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 9px; background: var(--warm); color: var(--ink); font-size: 11px; font-weight: 800; line-height: 1; }
+.keyboard .tabbar { display: none; }
+.guard:not(.guard--locked) .tabbar { view-transition-name: tabbar; }
+.tabbar .svg { width: 24px; height: 24px; }

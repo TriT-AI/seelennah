@@ -14,7 +14,7 @@ type Props = {
   jobs: Jobs; ai: AiConfig; cv: string;
   /** Có sẵn hồ sơ: chỉ sửa, không gọi AI. */
   existing?: Analysis;
-  onBack: () => void; onDone: () => void; onEditCv?: () => void;
+  onBack?: () => void; onDone: () => void; onEditCv?: () => void;
   /** Lối ra khi AI hỏng mãi (token bị thu hồi, hết hạn mức, model quá nhỏ...): Thử lại không bao giờ được. */
   onChangeAi?: () => void;
 };
@@ -54,7 +54,7 @@ export function JobsProfile({ jobs, ai, cv, existing, onBack, onDone, onEditCv, 
   return <Editor key={jobs.revision} jobs={jobs} start={existing ?? draft} editing={existing !== undefined} onBack={onBack} onDone={onDone} />;
 }
 
-function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: Analysis; editing: boolean; onBack: () => void; onDone: () => void }) {
+function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: Analysis; editing: boolean; onBack?: () => void; onDone: () => void }) {
   const [form, setForm] = useState<ProfileForm>(() => profileToForm(start));
   const set = (patch: Partial<ProfileForm>) => setForm({ ...form, ...patch });
   const save = () => jobs.run(async () => {

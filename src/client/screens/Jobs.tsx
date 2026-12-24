@@ -21,12 +21,13 @@ import { JobsSearch } from "./JobsSearch";
 import { JobsTracker } from "./JobsTracker";
 import { JobsUnreadable } from "./JobsUnreadable";
 import { Header } from "./Welcome";
+import { Tabbed } from "../TabBar";
 
 type Mode = "ai" | "cv" | "analyze" | "profile" | "ask" | "drafts" | "search" | "tracker" | "auto" | "inbox";
-type Props = { userId: string; onBack: () => void; companion?: Companion | null };
+type Props = { userId: string; tabs: React.ReactNode; companion?: Companion | null };
 
 /** Tìm việc: nối AI, dán CV, hồ sơ, hỏi thêm. Bước kế tiếp suy ra từ dữ liệu đang có (stepOf). */
-export function JobsScreen({ userId, onBack, companion }: Props) {
+export function JobsScreen({ userId, tabs, companion }: Props) {
   const jobs = useJobs(userId);
   const [mode, setMode] = useState<Mode | null>(null); // người dùng tự mở lại một bước từ màn tổng quan
   const [resume, setResume] = useState<Mode | null>(null); // mở "Đổi AI" từ một bước khác: xong thì quay lại đúng bước đó
@@ -57,82 +58,86 @@ export function JobsScreen({ userId, onBack, companion }: Props) {
     run: async () => { await jobs.wipe(); setMode(null); setResume(null); setAsk(null); setInboxCount(null); void refreshAuto(); },
   });
   if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
+  return <Tabbed tabs={mode === null && seed === null ? tabs : null}>{screen()}</Tabbed>;
 
-  if (jobs.loadError) {
-    return (
-      <main className="page jobs">
-        <Header title="Tìm việc" onBack={onBack} />
-        <div className="stack">
-          <p className="error" role="alert">{jobs.loadError}</p>
-          <button type="button" onClick={jobs.reload}>Thử lại</button>
-          {jobs.loadError === KEY_ELSEWHERE && <WipeExit onWipe={() => askWipe(WIPE_BLIND)} />}
-        </div>
-      </main>
-    );
-  }
-  if (!store) return <main className="page jobs" aria-busy="true"><Header title="Tìm việc" onBack={onBack} /></main>;
-  // Có ô máy này không đọc được thì chỉ cho xem thông báo: mọi nút ghi đều bị bỏ, để không đè lên dữ liệu thật trên server.
-  // Lối ra duy nhất là xóa hẳn (xóa không phải ghi đè: không có gì giả làm dữ liệu cũ), sau khi đã hỏi lại.
-  // Riêng `contact` và `drafts` không khóa cả màn: chúng có lối ra riêng trong Soạn hồ sơ (xem lockedBy).
-  if (lockedBy(store.unreadable)) {
-    return (
-      <main className="page jobs">
-        <Header title="Tìm việc" onBack={onBack} />
-        <div className="stack">
-          <p className="warning" role="alert">Máy này không đọc được dữ liệu. Server vẫn giữ nguyên.</p>
-          <p className="hint">Hãy dùng máy còn mở được.</p>
-          <button type="button" className="secondary" onClick={onBack}>Quay lại</button>
-          <WipeExit onWipe={() => askWipe(WIPE_BLIND)} />
-        </div>
-      </main>
-    );
-  }
+  function screen() {
 
-  const { data } = store;
-  const step = stepOf(data);
-  const back = mode ? () => setMode(null) : onBack;
-  const done = (note?: string) => { setMode(null); setInfo(note ?? null); };
-  const changeAi = () => { setResume(mode); setMode("ai"); };
-  const afterAi = () => { setMode(resume); setResume(null); setInfo(null); };
-  // Sửa CV khi đã có hồ sơ: CV đổi thì hồ sơ cũ không còn khớp, nên phân tích lại (người dùng vẫn được xem và sửa trước khi lưu).
-  const afterCv = (changed: boolean) => (changed && data.profile ? setMode("analyze") : done());
+    if (jobs.loadError) {
+      return (
+        <main className="page jobs">
+          <Header title="Tìm việc" />
+          <div className="stack">
+            <p className="error" role="alert">{jobs.loadError}</p>
+            <button type="button" onClick={jobs.reload}>Thử lại</button>
+            {jobs.loadError === KEY_ELSEWHERE && <WipeExit onWipe={() => askWipe(WIPE_BLIND)} />}
+          </div>
+        </main>
+      );
+    }
+    if (!store) return <main className="page jobs" aria-busy="true"><Header title="Tìm việc" /></main>;
+    // Có ô máy này không đọc được thì chỉ cho xem thông báo: mọi nút ghi đều bị bỏ, để không đè lên dữ liệu thật trên server.
+    // Lối ra duy nhất là xóa hẳn (xóa không phải ghi đè: không có gì giả làm dữ liệu cũ), sau khi đã hỏi lại.
+    // Riêng `contact` và `drafts` không khóa cả màn: chúng có lối ra riêng trong Soạn hồ sơ (xem lockedBy).
+    if (lockedBy(store.unreadable)) {
+      return (
+        <main className="page jobs">
+          <Header title="Tìm việc" />
+          <div className="stack">
+            <p className="warning" role="alert">Máy này không đọc được dữ liệu. Server vẫn giữ nguyên.</p>
+            <p className="hint">Hãy dùng máy còn mở được.</p>
+              <WipeExit onWipe={() => askWipe(WIPE_BLIND)} />
+          </div>
+        </main>
+      );
+    }
 
-  // Mỗi bước kiểm lại dữ liệu nó cần: mở lại một bước khi thiếu dữ liệu thì rơi về bước suy ra từ dữ liệu.
-  const view = mode ?? step;
-  if (view === "ai" || !data.ai) return <JobsAi key={jobs.revision} jobs={jobs} saved={data.ai} onBack={mode ? afterAi : onBack} onDone={afterAi} />;
-  if (view === "cv" || data.cv === undefined || data.cv.trim() === "") return <JobsCv key={jobs.revision} jobs={jobs} initial={data.cv} onBack={back} onDone={afterCv} />;
-  if (!data.profile || view === "analyze") {
-    return <JobsProfile key="analyze" jobs={jobs} ai={data.ai} cv={data.cv} onBack={back} onDone={done} onEditCv={() => setMode("cv")} onChangeAi={changeAi} />;
-  }
-  if (view === "profile") return <JobsProfile jobs={jobs} ai={data.ai} cv={data.cv} existing={data.profile} onBack={back} onDone={done} />;
-  if (view === "ask") return <JobsAsk jobs={jobs} ai={data.ai} cv={data.cv} profile={data.profile} answers={data.answers} onBack={back} onDone={done} onChangeAi={changeAi} />;
-  if (view === "auto" && auto) return <JobsAuto ai={data.ai} profile={data.profile.profile} status={auto} onStatus={(next) => { setAuto(next); if (!next.enabled) setInboxCount(null); }} onBack={back} />;
-  if (view === "drafts") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={back} companion={companion} />;
-  // Ô tracker không đọc được: tìm và theo dõi đều cần nó, nên hai màn này chỉ cho lối ra là xóa ô (đã hỏi lại). CV và hồ sơ vẫn dùng được.
-  if ((view === "search" || view === "tracker" || view === "inbox") && store.unreadable.includes("tracker")) {
+    const { data } = store;
+    const step = stepOf(data);
+    const back = () => setMode(null);
+      const rootBack = mode ? back : undefined; // màn gốc đã có thanh tab
+    const done = (note?: string) => { setMode(null); setInfo(note ?? null); };
+    const changeAi = () => { setResume(mode); setMode("ai"); };
+    const afterAi = () => { setMode(resume); setResume(null); setInfo(null); };
+    // Sửa CV khi đã có hồ sơ: CV đổi thì hồ sơ cũ không còn khớp, nên phân tích lại (người dùng vẫn được xem và sửa trước khi lưu).
+    const afterCv = (changed: boolean) => (changed && data.profile ? setMode("analyze") : done());
+
+    // Mỗi bước kiểm lại dữ liệu nó cần: mở lại một bước khi thiếu dữ liệu thì rơi về bước suy ra từ dữ liệu.
+    const view = mode ?? step;
+    if (view === "ai" || !data.ai) return <JobsAi key={jobs.revision} jobs={jobs} saved={data.ai} onBack={mode ? afterAi : undefined} onDone={afterAi} />;
+    if (view === "cv" || data.cv === undefined || data.cv.trim() === "") return <JobsCv key={jobs.revision} jobs={jobs} initial={data.cv} onBack={rootBack} onDone={afterCv} />;
+    if (!data.profile || view === "analyze") {
+      return <JobsProfile key="analyze" jobs={jobs} ai={data.ai} cv={data.cv} onBack={rootBack} onDone={done} onEditCv={() => setMode("cv")} onChangeAi={changeAi} />;
+    }
+    if (view === "profile") return <JobsProfile jobs={jobs} ai={data.ai} cv={data.cv} existing={data.profile} onBack={back} onDone={done} />;
+    if (view === "ask") return <JobsAsk jobs={jobs} ai={data.ai} cv={data.cv} profile={data.profile} answers={data.answers} onBack={back} onDone={done} onChangeAi={changeAi} />;
+    if (view === "auto" && auto) return <JobsAuto ai={data.ai} profile={data.profile.profile} status={auto} onStatus={(next) => { setAuto(next); if (!next.enabled) setInboxCount(null); }} onBack={back} />;
+    if (view === "drafts") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={back} companion={companion} />;
+    // Ô tracker không đọc được: tìm và theo dõi đều cần nó, nên hai màn này chỉ cho lối ra là xóa ô (đã hỏi lại). CV và hồ sơ vẫn dùng được.
+    if ((view === "search" || view === "tracker" || view === "inbox") && store.unreadable.includes("tracker")) {
+      return (
+        <JobsUnreadable what="bảng theo dõi" onBack={back}
+          onDiscard={() => setAsk({ title: "Xóa bảng theo dõi cũ?", text: "Xóa bảng theo dõi trên server. Không khôi phục được.", action: "Xóa bảng theo dõi", run: async () => { await jobs.discard("tracker"); setAsk(null); } })} />
+      );
+    }
+    // Màn nguồn chỉ bị ẩn, không bị tháo, trong lúc soạn: quay lại vẫn còn kết quả tìm, điểm AI và hộp đã mở.
+    const source =
+      view === "inbox" ? <JobsInbox jobs={jobs} userId={userId} tracker={data.tracker} onCount={setInboxCount} onBack={back} onCompose={setSeed} />
+      : view === "search" ? <JobsSearch jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} onBack={back} onChangeAi={changeAi} onCompose={setSeed} />
+      : view === "tracker" ? <JobsTracker jobs={jobs} tracker={data.tracker} dropped={store.dropped.tracker} onBack={back} onCompose={setSeed} companion={companion} />
+      : null;
+    if (source) {
+      return (
+        <>
+          <div hidden={seed !== null}>{source}</div>
+          {seed && <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={() => setSeed(null)} companion={companion} seed={seed} />}
+        </>
+      );
+    }
     return (
-      <JobsUnreadable what="bảng theo dõi" onBack={back}
-        onDiscard={() => setAsk({ title: "Xóa bảng theo dõi cũ?", text: "Xóa bảng theo dõi trên server. Không khôi phục được.", action: "Xóa bảng theo dõi", run: async () => { await jobs.discard("tracker"); setAsk(null); } })} />
+      <Overview jobs={jobs} info={info} auto={auto} autoError={autoError} onRetryAuto={() => void refreshAuto()} onTurnOffAuto={() => void turnOffAuto()} inboxCount={inboxCount} profile={data.profile} talk={interview(data.answers?.qa ?? [])} tracked={data.tracker?.items.length ?? 0} onMode={setMode}
+        onWipe={() => askWipe(WIPE_TEXT)} />
     );
   }
-  // Màn nguồn chỉ bị ẩn, không bị tháo, trong lúc soạn: quay lại vẫn còn kết quả tìm, điểm AI và hộp đã mở.
-  const source =
-    view === "inbox" ? <JobsInbox jobs={jobs} userId={userId} tracker={data.tracker} onCount={setInboxCount} onBack={back} onCompose={setSeed} />
-    : view === "search" ? <JobsSearch jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} onBack={back} onChangeAi={changeAi} onCompose={setSeed} />
-    : view === "tracker" ? <JobsTracker jobs={jobs} tracker={data.tracker} dropped={store.dropped.tracker} onBack={back} onCompose={setSeed} companion={companion} />
-    : null;
-  if (source) {
-    return (
-      <>
-        <div hidden={seed !== null}>{source}</div>
-        {seed && <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={() => setSeed(null)} companion={companion} seed={seed} />}
-      </>
-    );
-  }
-  return (
-    <Overview jobs={jobs} info={info} auto={auto} autoError={autoError} onRetryAuto={() => void refreshAuto()} onTurnOffAuto={() => void turnOffAuto()} inboxCount={inboxCount} profile={data.profile} talk={interview(data.answers?.qa ?? [])} tracked={data.tracker?.items.length ?? 0} onBack={onBack} onMode={setMode}
-      onWipe={() => askWipe(WIPE_TEXT)} />
-  );
 }
 
 /** Lối ra khi máy không đọc được dữ liệu Tìm việc: xóa hẳn để bắt đầu lại. */
@@ -151,10 +156,10 @@ const autoLabel = (auto: AutoStatus): string => {
   return auto.status === "paused" ? "Tự động (tạm dừng)" : "Tự động (đang bật)";
 };
 
-function Overview({ jobs, info, auto, autoError, onRetryAuto, onTurnOffAuto, inboxCount, profile, talk, tracked, onBack, onMode, onWipe }: { jobs: Jobs; info: string | null; auto: AutoStatus | null; autoError: boolean; onRetryAuto: () => void; onTurnOffAuto: () => void; inboxCount: number | null; profile: Analysis; talk: ReturnType<typeof interview>; tracked: number; onBack: () => void; onMode: (mode: Mode) => void; onWipe: () => void }) {
+function Overview({ jobs, info, auto, autoError, onRetryAuto, onTurnOffAuto, inboxCount, profile, talk, tracked, onMode, onWipe }: { jobs: Jobs; info: string | null; auto: AutoStatus | null; autoError: boolean; onRetryAuto: () => void; onTurnOffAuto: () => void; inboxCount: number | null; profile: Analysis; talk: ReturnType<typeof interview>; tracked: number; onMode: (mode: Mode) => void; onWipe: () => void }) {
   return (
     <main className="page jobs">
-      <Header title="Tìm việc" onBack={onBack} />
+      <Header title="Tìm việc" />
       <div className="stack">
         {info && <p className="note" role="status">{info}</p>}
         <JobsProblem jobs={jobs} />

@@ -6,7 +6,7 @@ import type { Me } from "../api";
 import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { CUSTOM, MISS, type Miss, cleanPhrase, missText, saveMiss, savedMiss } from "../miss";
-import { AppsSheet } from "../AppsSheet";
+import { type Tab, TabBar, Tabbed } from "../TabBar";
 import { FaceIdPrompt } from "../FaceId";
 import { Icon } from "../Icon";
 import { Orbs, type Tone, other, toneOf } from "../Orbs";
@@ -72,16 +72,15 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const state = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
   const location = useLocationSharing(connection, room.id);
   const [settings, setSettings] = useState(false);
-  const [study, setStudy] = useState(false);
-  const [jobs, setJobs] = useState(false);
-  const unread = useUnread(state, room.partnerId, study);
+  const [tab, setTab] = useState<Tab>("chat");
+  const unread = useUnread(state, room.partnerId, tab !== "chat");
   const store = useStudy(me.userId);
   useHour();
   const run = store.study && runOf(store.study.days, dayOf(new Date()));
   useEffect(() => connection.setRun(run), [connection, run?.from, run?.to]);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
-  const [sheet, setSheet] = useState<"none" | "apps" | "distance" | "miss" | "changeMiss" | "tampered">("none");
+  const [sheet, setSheet] = useState<"none" | "distance" | "miss" | "changeMiss" | "tampered">("none");
   const [phrase, setPhrase] = useState(vault.missPhrase ?? "");
   const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
   const [missTip, setMissTip] = useState(false);
@@ -124,20 +123,22 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       pair={{ partner, location, changeMiss: () => { setSettings(false); changeMiss(); } }} />;
   }
 
-  if (jobs) {
+  const runs = { myRun: state.myRun, partnerRun: state.partnerRun };
+  const fire = store.study && todayFor(store.study, runs);
+  const tabs = <TabBar tab={tab} onPick={setTab} unread={unread} streak={fire?.streak} />;
+
+  if (tab === "jobs") {
     return (
-      <Suspense fallback={null}>
-        <JobsScreen userId={me.userId} onBack={() => setJobs(false)} companion={companion} />
+      <Suspense fallback={<Tabbed tabs={tabs}><main className="page" aria-busy="true" /></Tabbed>}>
+        <JobsScreen userId={me.userId} tabs={tabs} companion={companion} />
       </Suspense>
     );
   }
 
-  const runs = { myRun: state.myRun, partnerRun: state.partnerRun };
-  if (study) {
-    return <StudyScreen store={store} unread={unread} onBack={() => setStudy(false)}
+  if (tab === "study") {
+    return <StudyScreen store={store} unread={unread} tabs={tabs} onBack={() => setTab("chat")}
       couple={{ ...runs, me: vault.name, partner, tone, ready: state.ready, onPoke: () => void connection.sendText(POKE) }} />;
   }
-  const fire = store.study && todayFor(store.study, runs);
 
   if (askLocation) {
     return <LocationConsent partner={partner} onYes={() => { location.set(true); setAskLocation(false); }} onNo={() => setAskLocation(false)} />;
@@ -154,55 +155,52 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   }
 
   return (
-    <main className={`chat chat--${tone}`}>
-      <header className="chat__header">
-        <button type="button" className="icon apps-btn" aria-label={fire?.streak ? `Ứng dụng, chuỗi ${fire.streak} ngày` : "Ứng dụng"} onClick={() => setSheet("apps")}>
-          <Icon name="apps" />
-          {fire?.streak ? <b className="apps-btn__badge" aria-hidden="true">{fire.streak}</b> : null}
-        </button>
-        <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
-          mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))}>
-          {/* Vòng tròn sáng hay mờ đã cho biết người ấy có đang mở app; chữ dành cho trình đọc màn hình. */}
-          <p className={state.status === "online" ? "visually-hidden" : "hint"} role="status">
-            {state.status === "replaced" ? "Đã mở ở nơi khác" : state.status !== "online" ? "Đang kết nối…" : state.partnerOnline ? "Đang mở app" : "Không hoạt động"}
-          </p>
-        </Stage>
-        <button type="button" className="icon" aria-label="Cài đặt" onClick={() => push(() => setSettings(true))}><Icon name="settings" /></button>
-      </header>
-      {state.tampered && <p className="banner" role="alert">⚠️ Có thể thiếu tin nhắn, hoặc tin bị sửa. <button type="button" className="link" onClick={() => setSheet("tampered")}>Nghĩa là gì?</button></p>}
-      {state.status === "replaced" && (
-        <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
-      )}
-      <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))} />} />
-      {location.error && <p className="banner" role="alert">{location.error}</p>}
-      {state.limited && <p className="banner" role="alert">Đã chạm giới hạn gửi trong ngày. Tin chưa gửi vẫn được giữ, thử lại sau {quotaReset()} nhé.</p>}
-      {tooBig && <p className="banner" role="alert">Tin quá dài. Rút gọn rồi gửi lại. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
-      <MessageList reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
-        onFeedback={feedback} onCheer={setCheering} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
-      {missTip && (
-        <p className="tip" role="status">Nhấn giữ 💗 để đổi câu. <button type="button" className="link" onClick={closeTip}>Đã hiểu</button></p>
-      )}
-      <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text).catch(() => { setDraft(text); setTooBig(true); })}
-        missPaused={missPaused} onMiss={() => { const miss = savedMiss(phrase); if (miss) sendMiss(miss); else setSheet("miss"); }} onHoldMiss={changeMiss} />
-      {sheet === "tampered" && (
-        <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>
-          <p>Máy bạn thấy tin bị thiếu, lặp hoặc không giải mã được.</p>
-          <p>Do máy chủ lỗi, hoặc có người giấu, sửa tin. Tin khác vẫn an toàn.</p>
-          <p>Hãy tắt app rồi mở lại. Nếu vẫn còn cảnh báo, hỏi {partner} xem tin có khớp không, và đừng nhắn chuyện quan trọng cho tới khi rõ.</p>
-        </Sheet>
-      )}
-      {sheet === "apps" && <AppsSheet streak={fire?.streak} onClose={() => setSheet("none")}
-        onPick={(app) => push(() => { setSheet("none"); if (app === "study") setStudy(true); else setJobs(true); })} />}
-      {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
-      {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
-        onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}
-        onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
-      {cheering && <CheerSheet win={cheering} onClose={() => setCheering(null)}
-        onSend={async ({ text, cheer }) => { await send(text, { cheer }); setCheering(null); }} />}
-      {sheet === "changeMiss" && <MissSheet title="Đổi lời nhớ" phrase={phrase} onClose={() => setSheet("none")}
-        onWrite={() => { setSheet("none"); push(() => setWriting("save")); }}
-        onPick={(miss) => { saveMiss(miss); setSheet("none"); }} />}
-    </main>
+    <Tabbed tabs={tabs}>
+      <main className={`chat chat--${tone}`}>
+        <header className="chat__header">
+          <span aria-hidden="true" />{/* giữ cụm ảnh đại diện ở giữa */}
+          <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
+            mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))}>
+            {/* Vòng tròn sáng hay mờ đã cho biết người ấy có đang mở app; chữ dành cho trình đọc màn hình. */}
+            <p className={state.status === "online" ? "visually-hidden" : "hint"} role="status">
+              {state.status === "replaced" ? "Đã mở ở nơi khác" : state.status !== "online" ? "Đang kết nối…" : state.partnerOnline ? "Đang mở app" : "Không hoạt động"}
+            </p>
+          </Stage>
+          <button type="button" className="icon" aria-label="Cài đặt" onClick={() => push(() => setSettings(true))}><Icon name="settings" /></button>
+        </header>
+        {state.tampered && <p className="banner" role="alert">⚠️ Có thể thiếu tin nhắn, hoặc tin bị sửa. <button type="button" className="link" onClick={() => setSheet("tampered")}>Nghĩa là gì?</button></p>}
+        {state.status === "replaced" && (
+          <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
+        )}
+        <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))} />} />
+        {location.error && <p className="banner" role="alert">{location.error}</p>}
+        {state.limited && <p className="banner" role="alert">Đã chạm giới hạn gửi trong ngày. Tin chưa gửi vẫn được giữ, thử lại sau {quotaReset()} nhé.</p>}
+        {tooBig && <p className="banner" role="alert">Tin quá dài. Rút gọn rồi gửi lại. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
+        <MessageList reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
+          onFeedback={feedback} onCheer={setCheering} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
+        {missTip && (
+          <p className="tip" role="status">Nhấn giữ 💗 để đổi câu. <button type="button" className="link" onClick={closeTip}>Đã hiểu</button></p>
+        )}
+        <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text).catch(() => { setDraft(text); setTooBig(true); })}
+          missPaused={missPaused} onMiss={() => { const miss = savedMiss(phrase); if (miss) sendMiss(miss); else setSheet("miss"); }} onHoldMiss={changeMiss} />
+        {sheet === "tampered" && (
+          <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>
+            <p>Máy bạn thấy tin bị thiếu, lặp hoặc không giải mã được.</p>
+            <p>Do máy chủ lỗi, hoặc có người giấu, sửa tin. Tin khác vẫn an toàn.</p>
+            <p>Hãy tắt app rồi mở lại. Nếu vẫn còn cảnh báo, hỏi {partner} xem tin có khớp không, và đừng nhắn chuyện quan trọng cho tới khi rõ.</p>
+          </Sheet>
+        )}
+        {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
+        {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
+          onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}
+          onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
+        {cheering && <CheerSheet win={cheering} onClose={() => setCheering(null)}
+          onSend={async ({ text, cheer }) => { await send(text, { cheer }); setCheering(null); }} />}
+        {sheet === "changeMiss" && <MissSheet title="Đổi lời nhớ" phrase={phrase} onClose={() => setSheet("none")}
+          onWrite={() => { setSheet("none"); push(() => setWriting("save")); }}
+          onPick={(miss) => { saveMiss(miss); setSheet("none"); }} />}
+      </main>
+    </Tabbed>
   );
 }
 

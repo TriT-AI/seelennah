@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { type Page, type Response, expect, test } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
 import { selectable, swipeBack } from "./gestures";
-import { faceId, haveAccount, keepCode, newPhone, openApp } from "./phone";
+import { faceId, haveAccount, keepCode, newPhone, openApp, tab } from "./phone";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
@@ -166,13 +166,14 @@ test("mở Cài đặt rồi quay lại: không mất tin đang soạn", async (
   await an.getByLabel("Tin nhắn mới").fill("");
 });
 
-test("vuốt từ mép trái để về chat, từ Cài đặt và từ màn Học", async () => {
+test("vuốt từ mép trái để về chat từ Cài đặt; màn Học là một tab nên về bằng thanh tab", async () => {
   await an.getByRole("button", { name: "Cài đặt" }).click();
   await swipeBack(an);
   await expect(an.getByLabel("Tin nhắn mới")).toBeVisible();
   await openApp(an, "Học tiếng Đức");
   await expect(an.getByRole("heading", { name: /^Học / })).toBeVisible();
-  await swipeBack(an);
+  await expect(an.getByRole("button", { name: "Quay lại" })).toHaveCount(0);
+  await tab(an, "Chat").click();
   await expect(an.getByLabel("Tin nhắn mới")).toBeVisible();
 });
 
@@ -512,8 +513,8 @@ test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở
   await expect(binh.getByText("Hai bạn giữ được lửa rồi")).toBeVisible();
   await shot(binh, "10-end-both");
   await binh.getByRole("button", { name: "Xong", exact: true }).click();
-  await binh.getByRole("button", { name: "Quay lại" }).click();
-  await expect(binh.getByRole("button", { name: "Ứng dụng, chuỗi 1 ngày" })).toBeVisible();
+  await tab(binh, "Chat").click();
+  await expect(binh.getByRole("button", { name: "Học, chuỗi 1 ngày" })).toBeVisible();
 
   // An đang xem màn học thì thấy lửa cháy ngay.
   await expect(an.getByText("Xong hôm nay rồi, mai gặp nhé")).toBeVisible();
@@ -587,7 +588,7 @@ test("học thêm: chọn sai mạo từ thì học lại, đang học vẫn th�
   await an.getByRole("button", { name: "Dừng học" }).click();
   await an.getByRole("button", { name: "Bật âm thanh" }).click();
   expect((await heard(an)).length).toBeGreaterThan(0);
-  await an.getByRole("button", { name: "Quay lại" }).click();
+  await tab(an, "Chat").click();
 
   async function fits() {
     const size = an.viewportSize()!;
@@ -636,7 +637,7 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
   expect(asked.filter((url) => !url.endsWith("/icons/icon-192.png"))).toEqual([]);
   if (process.env.SHOTS) await an.screenshot({ path: `${process.env.SHOTS}/audio.png` });
   await an.getByRole("button", { name: "Dừng học" }).click();
-  await an.getByRole("button", { name: "Quay lại" }).click();
+  await tab(an, "Chat").click();
 });
 
 test("đổi tên gọi: người kia thấy ngay", async () => {
