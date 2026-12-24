@@ -1,19 +1,22 @@
 """Đọc danh sách câu (JSON) từ stdin, tạo giọng qua Vercel AI Gateway, gói thành một file. Định dạng: xem src/study/audio.ts
 
-Câu đã có trong file thì giữ nguyên đoạn cũ. Muốn thu lại câu nào thì thêm nó vào cuối dòng lệnh.
-Model mỗi lần đọc một khác, và với từ đơn thỉnh thoảng nuốt âm đầu hay tự thêm chữ. Nên mỗi đoạn thu xong
-được một model khác nghe và chép lại; chép không khớp thì thu lại, quá số lần thì giữ bản giống nhất.
+Thứ tự thu: câu chưa có, câu nêu ở cuối dòng lệnh, câu máy nghe không ra, rồi câu đọc quá nhanh. Thêm --all thì thu nốt các đoạn giọng cũ.
+Tiêu tới --max-usd thì dừng; đoạn đã thu được giữ, chạy lại sẽ làm tiếp.
+Máy nghe KHÔNG được cho biết trước là tiếng Đức: biết trước thì nó đoán ra từ Đức đúng, kể cả khi giọng đọc kiểu Anh.
 Chỉ gửi đi chữ trong bộ thẻ (vốn công khai). Khóa API lấy từ biến môi trường, không ghi ra đâu cả.
 """
+import argparse
 import array
 import base64
 import difflib
+import hashlib
 import io
 import json
 import os
 import re
 import struct
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -21,17 +24,37 @@ import wave
 from concurrent.futures import ThreadPoolExecutor
 
 import lameenc
+from num2words import num2words
 
 URL = "https://ai-gateway.vercel.sh/v4/ai"
-MODEL, VOICE = "microsoft/mai-voice-2.1", "de-DE-Klaus"
-LISTENER = "elevenlabs/scribe-v2"
-TAKES = 8
-# Từ mà giọng này đọc sai thì viết theo cách đọc. Ví dụ V trong "Verben" đọc như W, mà giọng đọc thành F.
-SAID = {"die Verben": "die Werben", "das Verb": "das Werb", "leihen": "Laihen"}
-SPEED = 0.9  # chậm hơn một chút cho người mới học
+MODEL = "elevenlabs/eleven-v4-turbo"  # đúng ngang eleven-v4 mà giá một nửa
+# Giọng người Đức trong thư viện ElevenLabs. Trộn nhiều giọng để người học quen tai với nhiều người nói.
+VOICES = {"Leonie": "uvysWDLbKpA4XvpD3GI6", "Helmut": "Cqbq4nsuUe1we6J45miU", "Irene": "8wPhfH9uUzEMHTmRkoAR", "Carla": "rKiu7lQ4c5P3az3745s3"}
+USD_PER_CHAR = 0.00004
+# Hai máy đầu luôn nghe; chỉ khi chúng bất đồng mới hỏi máy thứ ba. Giá tính theo giây.
+LISTENERS = {"microsoft/mai-transcribe-2.5": 0.00002778, "elevenlabs/scribe-v2": 0.00005556, "openai/whisper-1": 0.0001}
+TAKES = 4
+FAST = 0.75  # ngắn hơn 3/4 độ dài thường gặp thì coi là đọc quá nhanh
 KBPS = 40
 LOUD = 2600  # độ to trung bình muốn có, để các đoạn không cái to cái nhỏ
 SAVE_EVERY = 100
+
+
+class OutOfMoney(Exception):
+    pass
+
+
+class Purse:
+    """Đếm tiền theo bảng giá, trước khi gọi, để không bao giờ vượt trần."""
+
+    def __init__(self, limit: float):
+        self.limit, self.spent, self.lock = limit, 0.0, threading.Lock()
+
+    def pay(self, usd: float) -> None:
+        with self.lock:
+            if self.spent + usd > self.limit:
+                raise OutOfMoney
+            self.spent += usd
 
 
 def post(kind: str, model: str, body: dict) -> dict:
@@ -47,45 +70,79 @@ def post(kind: str, model: str, body: dict) -> dict:
             with urllib.request.urlopen(request, timeout=60) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
+            if error.code == 402:
+                raise OutOfMoney from error
             if error.code != 429 and error.code < 500:
-                raise SystemExit(f"{error.code}: {error.read().decode()[:300]}")
+                raise RuntimeError(f"{error.code}: {error.read().decode()[:300]}") from error
         except (urllib.error.URLError, TimeoutError):
             pass
         time.sleep(2 ** attempt)
-    raise SystemExit("Thử mãi không được.")
+    raise RuntimeError("Thử mãi không được.")
 
 
-def ask(text: str) -> bytes:
+def ask(text: str, voice: str, purse: Purse) -> bytes:
     """Trả về file WAV. Từ lẻ thêm dấu chấm để giọng hạ xuống tự nhiên."""
-    said = SAID.get(text, text).replace(" … ", ", ").removesuffix(" …")
+    said = text.replace(" … ", ", ").removesuffix(" …")
     said = said if said[-1] in ".!?" else f"{said}."
-    body = {"text": said, "voice": VOICE, "language": "de", "speed": SPEED, "outputFormat": "wav"}
-    return base64.b64decode(post("speech", MODEL, body)["audio"])
+    purse.pay(len(said) * USD_PER_CHAR)
+    return base64.b64decode(post("speech", MODEL, {"text": said, "voice": VOICES[voice], "language": "de", "outputFormat": "wav"})["audio"])
 
 
-def listen(clip: bytes) -> str:
-    body = {"audio": base64.b64encode(clip).decode(), "mediaType": "audio/mpeg", "providerOptions": {"elevenlabs": {"languageCode": "de"}}}
-    return post("transcription", LISTENER, body)["text"]
+def plain(text: str, hard_ends: bool = False) -> str:
+    """Bỏ những khác biệt không nghe ra được: 17 và siebzehn, Meer và mehr, Bett và Bet. hard_ends: d, b, g cuối từ đọc thành t, p, k."""
+    text = re.sub(r"\d+", lambda number: num2words(int(number[0]), lang="de"), text.lower()).replace("ß", "ss").replace("einhundert", "hundert")
+    words = [re.sub(r"[^a-zäöü]", "", word) for word in text.split()]
+    if hard_ends:
+        words = [re.sub(r"(dt|d|b|g)$", lambda end: {"b": "p", "g": "k"}.get(end[0], "t"), word) for word in words]
+    return re.sub(r"(.)\1", r"\1", re.sub(r"([aeiouäöü])h", r"\1", "".join(words)))
 
 
-def plain(text: str) -> str:
-    """Bỏ những khác biệt không nghe ra được: hoa thường, dấu câu, ß/ss, h câm, chữ đôi (Meer và mehr, Bett và Bet)."""
-    text = re.sub(r"[^a-zäöü0-9\[]", "", text.lower().replace("ß", "ss"))
-    return re.sub(r"(.)\1", r"\1", re.sub(r"([aeiouäöü])h", r"\1", text))
+def matches(text: str, heard: str) -> bool:
+    """Kind nghe thành "Kint" là đúng giọng Đức. Chiều ngược lại, Bett nghe thành "Bed", là giọng Anh."""
+    return plain(heard) in (plain(text), plain(text, hard_ends=True))
 
 
-def record(text: str) -> tuple[bytes, str]:
-    """Thu tới khi nghe đúng. Trả về đoạn mp3 và, nếu chưa khớp hẳn, chữ mà máy nghe ra."""
-    best = (-1.0, b"", "")
-    for _ in range(TAKES):
-        clip = encode(ask(text))
-        heard = listen(clip)
-        if len(clip) / (KBPS * 125) > 1.6 + len(text) * 0.14:
-            heard += " [dài bất thường]"
-        if plain(heard) == plain(text):
-            return clip, ""
-        best = max(best, (difflib.SequenceMatcher(None, plain(heard), plain(text)).ratio(), clip, heard))
-    return best[1:]
+def seconds(clip: bytes) -> float:
+    return len(clip) / (KBPS * 125)
+
+
+def pace(text: str, clip: bytes) -> float:
+    """1 là nhịp thường gặp trong bộ thẻ, nhỏ hơn là nhanh hơn. 0,2 giây là phần im lặng thêm vào hai đầu."""
+    return (seconds(clip) - 0.2) / (0.52 + 0.05 * len(text))
+
+
+def judge(text: str, clip: bytes, purse: Purse) -> dict:
+    """ok: ít nhất hai máy nghe ra đúng. score: giống tới đâu, để chọn bản khá nhất."""
+    heard = []
+    for model, usd in LISTENERS.items():
+        if len(heard) == 2 and len({matches(text, h) for h in heard}) == 1:
+            break
+        purse.pay(max(1.5, seconds(clip)) * usd)
+        heard.append(post("transcription", model, {"audio": base64.b64encode(clip).decode(), "mediaType": "audio/mpeg"})["text"])
+    right = sum(matches(text, h) for h in heard)
+    score = sum(difflib.SequenceMatcher(None, plain(h), plain(text)).ratio() for h in heard) / len(heard)
+    return {"ok": right >= 2 and pace(text, clip) < 2.5, "score": score, "heard": heard}
+
+
+def record(text: str, old: bytes | None, verdict: dict | None, purse: Purse) -> tuple[bytes, dict, str] | None:
+    """Thu tới khi nghe đúng, mỗi lần một giọng. Không bao giờ thay bản cũ bằng bản tệ hơn. Hết tiền thì trả về bản khá nhất đã có."""
+    best = None
+    first = int(hashlib.sha256(text.encode()).hexdigest(), 16)
+    names = list(VOICES)
+    try:
+        for take in range(TAKES):
+            voice = names[(first + take) % len(names)]
+            clip = encode(ask(text, voice, purse))
+            result = judge(text, clip, purse)
+            if pace(text, clip) >= FAST and (best is None or (result["ok"], result["score"]) > (best[1]["ok"], best[1]["score"])):
+                best = clip, result, voice
+            if best and best[1]["ok"]:
+                break
+    except OutOfMoney:
+        pass
+    if best and old and verdict and (best[1]["ok"], best[1]["score"]) < (verdict["ok"], verdict["score"]):
+        return None
+    return best
 
 
 def encode(wav: bytes) -> bytes:
@@ -132,18 +189,64 @@ def write(path: str, clips: dict) -> None:
     os.replace(f"{path}.tmp", path)
 
 
-if __name__ == "__main__":
-    out, *redo = sys.argv[1:]
-    texts, clips = json.load(sys.stdin), read(out)
-    todo = [text for text in texts if text not in clips or text in redo]
-    print(f"Cần thu {len(todo)} đoạn, {sum(map(len, todo))} ký tự.", flush=True)
+def digest(clip: bytes) -> str:
+    return hashlib.sha256(clip).hexdigest()[:16]
+
+
+def main() -> None:
+    args = argparse.ArgumentParser()
+    args.add_argument("out")
+    args.add_argument("redo", nargs="*")
+    args.add_argument("--max-usd", type=float, default=1.0)
+    args.add_argument("--all", action="store_true")
+    args = args.parse_args()
+    texts, clips, purse = json.load(sys.stdin), read(args.out), Purse(args.max_usd)
+    notes = os.path.join("node_modules", ".cache", f"make-audio-{os.path.basename(args.out)}.json")  # kết quả nghe, để khỏi trả tiền hai lần
+    os.makedirs(os.path.dirname(notes), exist_ok=True)
+    verdicts = json.load(open(notes)) if os.path.exists(notes) else {}
+
+    def save() -> None:
+        write(args.out, clips)
+        with open(notes, "w") as file:
+            json.dump(verdicts, file, ensure_ascii=False)
+
+    def check(text: str) -> None:
+        if digest(clips[text]) not in verdicts:
+            try:
+                verdicts[digest(clips[text])] = judge(text, clips[text], purse)
+            except OutOfMoney:
+                pass
+
     with ThreadPoolExecutor(12) as pool:
-        for done, (text, (clip, heard)) in enumerate(zip(todo, pool.map(record, todo)), 1):
-            clips[text] = clip
-            if heard:
-                print(f"Nên nghe lại: {text} | máy nghe ra: {heard}", flush=True)
+        list(pool.map(check, [text for text in texts if text in clips]))
+        save()
+        known = {text: verdicts.get(digest(clips[text])) for text in texts if text in clips}
+        speed = {text: pace(text, clips[text]) for text in known}
+        new = [text for text in texts if text not in clips]
+        asked = [text for text in args.redo if text in known]
+        wrong = sorted((text for text, v in known.items() if v and not v["ok"] and "voice" not in v), key=lambda text: known[text]["score"])
+        fast = sorted((text for text, v in known.items() if v and "voice" not in v and speed[text] < FAST), key=speed.get)
+        rest = sorted((text for text, v in known.items() if v and "voice" not in v), key=speed.get) if args.all else []
+        todo = list(dict.fromkeys(new + asked + wrong + fast + rest))
+        print(f"Nghe lại {len(known)} đoạn, hết {purse.spent:.2f} USD. Chưa có {len(new)}, nghe không ra {len(wrong)}, quá nhanh {len(fast)}. Sẽ thu {len(todo)}.", flush=True)
+        voices: dict = {}
+        for done, (text, got) in enumerate(zip(todo, pool.map(lambda text: record(text, clips.get(text), known.get(text), purse), todo)), 1):
+            if got:
+                clips[text], result, voice = got
+                verdicts[digest(got[0])] = {**result, "voice": voice}  # đã thu lại rồi thì lần sau không tự thu nữa
+                voices[voice] = voices.get(voice, 0) + 1
+                if not got[1]["ok"]:
+                    print(f"Nên nghe lại: {text} | máy nghe ra: {got[1]['heard']}", flush=True)
             if done % SAVE_EVERY == 0:
-                write(out, clips)  # hỏng giữa chừng thì chạy lại sẽ làm tiếp
-                print(f"{done}/{len(todo)}", flush=True)
-    write(out, {text: clips[text] for text in texts})
-    print(f"{len(texts)} đoạn, {os.path.getsize(out) / 1e6:.1f} MB")
+                save()  # hỏng giữa chừng thì chạy lại sẽ làm tiếp
+                print(f"{done}/{len(todo)}, {purse.spent:.2f} USD", flush=True)
+    clips = {text: clips[text] for text in texts if text in clips}
+    save()
+    missing = [text for text in texts if text not in clips]
+    print(f"{len(clips)} đoạn, {os.path.getsize(args.out) / 1e6:.1f} MB, {purse.spent:.2f} USD, giọng mới: {voices}")
+    if missing:
+        raise SystemExit(f"Hết tiền, còn thiếu {len(missing)} đoạn: {missing[:5]}")
+
+
+if __name__ == "__main__":
+    main()
