@@ -72,6 +72,9 @@ test("máy chưa bật passkey: chỉ đường bằng chuỗi nút", async ({ b
   const order = ["Cài đặt", "Tên bạn", "iCloud", "Mật khẩu", "Đồng bộ hóa iPhone này", "Xong thì quay lại đây."].map((s) => text.indexOf(s));
   expect(order.every((at) => at >= 0)).toBe(true);
   expect(order).toEqual([...order].sort((a, b) => a - b));
+  // Thẻ mở sẵn rất cao: nằm trên nút thì đẩy nút chính xuống khỏi tầm mắt.
+  const button = (await page.getByRole("button", { name: "Tạo bằng passkey" }).boundingBox())!;
+  expect(button.y).toBeLessThan((await guide.boundingBox())!.y);
 });
 
 test("Home lần đầu: Học và Tìm việc chỉ là một dòng nhỏ", async ({ browser }) => {
@@ -103,4 +106,13 @@ test("tạo tài khoản mới: thanh tiến độ ở màn mã (2/3) và màn p
   await expect(bar.locator("li.on")).toHaveCount(2);
   await page.getByRole("button", { name: "Đã cất" }).click();
   await expect(page.getByLabel("Bước 3/3").locator("li.on")).toHaveCount(3);
+});
+
+test("mở bảng Ứng dụng: không nút nào bị viền sẵn", async ({ browser }) => {
+  const page = await newPhone(browser);
+  await signUp(page, "Nam");
+  await page.getByRole("button", { name: "Học và Tìm việc" }).click();
+  await expect(page.getByRole("dialog", { name: "Ứng dụng" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Đóng" })).toBeFocused();
 });

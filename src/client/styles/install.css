@@ -34,8 +34,10 @@ a.button:active { transform: scale(0.96); }
 }
 
 .install__pointer { position: fixed; display: grid; justify-items: center; color: var(--text); pointer-events: none; }
-.install__pointer--right, .install__pointer--center { bottom: calc(6px + env(safe-area-inset-bottom)); }
+.install__pointer--left, .install__pointer--right, .install__pointer--center { bottom: calc(6px + env(safe-area-inset-bottom)); }
 .install__pointer--right { right: 22px; }
+/* Nút menu của Safari iOS 27: các nút bên trái rộng cố định nên đo theo điểm, không theo phần trăm. */
+.install__pointer--left { left: calc(111px + env(safe-area-inset-left)); translate: -50% 0; }
 .install__pointer--center { left: 50%; translate: -50% 0; }
 .install__pointer--top { top: calc(6px + env(safe-area-inset-top)); right: 14px; gap: 2px; }
 .install__pointer--top > .svg {

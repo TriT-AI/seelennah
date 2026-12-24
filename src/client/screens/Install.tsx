@@ -69,10 +69,13 @@ function OpenInSafari({ app }: { app: { name: string; browser: boolean } }) {
 
 function AddToHome({ ua }: { ua: string }) {
   const major = safariMajor(ua);
-  const three = major === null || major >= 26; // không đọc được bản thì coi là iOS 26
-  const steps: [IconName, string][] = three
-    ? [["more", "Bấm ⋯ bên dưới"], ["share", "Chia sẻ"], ["add", "Thêm vào MH chính"]]
-    : [["share", "Bấm Chia sẻ bên dưới"], ["add", "Thêm vào MH chính"]];
+  // Mỗi bản Safari xếp nút một khác. Không đọc được bản thì coi là iOS 26.
+  // iOS 27 (thấy trên iPhone giả lập 27.3): menu nằm bên trái ô địa chỉ, và “Thêm vào MH chính” nấp sau “Xem thêm”.
+  const [pointer, steps]: [string, [IconName, string][]] = major !== null && major >= 27
+    ? ["left", [["page", "Bấm nút bên trái địa chỉ"], ["share", "Chia sẻ"], ["more", "Xem thêm"], ["add", "Thêm vào MH chính"]]]
+    : major === null || major === 26
+      ? ["right", [["more", "Bấm ⋯ bên dưới"], ["share", "Chia sẻ"], ["add", "Thêm vào MH chính"]]]
+      : ["center", [["share", "Bấm Chia sẻ bên dưới"], ["add", "Thêm vào MH chính"]]];
 
   return (
     <main className="page install">
@@ -85,7 +88,7 @@ function AddToHome({ ua }: { ua: string }) {
         {steps.map(([icon, text], i) => <Step key={text} n={i + 1} icon={icon}>{text}</Step>)}
       </ol>
       {major === null && <p className="hint">Không thấy nút ⋯? Mở bằng Safari.</p>}
-      <div className={`install__pointer install__pointer--${three ? "right" : "center"}`} aria-hidden="true"><Arrow /></div>
+      <div className={`install__pointer install__pointer--${pointer}`} aria-hidden="true"><Arrow /></div>
     </main>
   );
 }
