@@ -10,7 +10,7 @@ const rawAd = (n: number, title: string, description: string) => ({
 });
 const serve = (ads: unknown[]) => vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ data: ads }), { headers: { "Content-Type": "application/json" } }));
 const search = async () => (await request("POST", "/api/jobs/search", { user: await newUser(), body: { title: "Entwickler", region: "", remoteOnly: false } })).json<SearchResult>();
-const rows = async () => (await env.DB.prepare("SELECT ad_id FROM job_text ORDER BY ad_id").all<{ ad_id: string }>()).results.map((r) => r.ad_id);
+const rows = async () => (await env.DB.prepare("SELECT DISTINCT ad_id FROM job_text ORDER BY ad_id").all<{ ad_id: string }>()).results.map((r) => r.ad_id);
 
 beforeEach(resetJobCache);
 afterEach(() => vi.restoreAllMocks());

@@ -516,10 +516,10 @@ test("adsFor được gọi với khóa của Arbeitnow và hạn 20 giờ; nhi�
   const { user } = await enable({ secrets: { profile } });
   const adsFor = adsFake(ads(3));
   await run(user.id, { callAi: aiOk(), adsFor });
-  expect(adsFor.mock.calls).toEqual([["arbeitnow", "arbeitnow:p1", 20 * HOUR]]);
+  expect(adsFor.mock.calls).toEqual([1, 2, 3].map((n) => ["arbeitnow", `arbeitnow:p${n}`, 20 * HOUR]));
 });
 
-test("hai người cùng chạy dùng chung MỘT lần gọi nguồn (đệm dùng chung ở JobSourceDO)", async () => {
+test("hai người cùng chạy dùng chung MỘT lần gọi mỗi trang (đệm dùng chung ở JobSourceDO)", async () => {
   await resetJobCache();
   const now = Date.now();
   const raw = (n: number) => ({
@@ -535,7 +535,7 @@ test("hai người cùng chạy dùng chung MỘT lần gọi nguồn (đệm d�
   const callA = aiOk(), callB = aiOk();
   expect(await run(a.user.id, { callAi: callA, adsFor: undefined, now })).toBe("done");
   expect(await run(b.user.id, { callAi: callB, adsFor: undefined, now })).toBe("done");
-  expect(nets.filter((u) => u.includes("arbeitnow.com/api"))).toHaveLength(1);
+  expect(nets.filter((u) => u.includes("arbeitnow.com/api")).sort()).toEqual([1, 2, 3].map((n) => `https://www.arbeitnow.com/api/job-board-api?page=${n}`));
   expect((await boxesOf(a.user.id)).length).toBe(3);
   expect((await boxesOf(b.user.id)).length).toBe(3);
 }, 20_000);

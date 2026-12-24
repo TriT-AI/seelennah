@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Analysis } from "../../jobs/prompts";
 import { MAX_SCORED, type Score, parseScores, scoreMessages } from "../../jobs/scoring";
-import { queryChoices, type SearchResult } from "../../jobs/search";
+import { EU, queryChoices, type SearchResult } from "../../jobs/search";
 import { type Tracker, type TrackStatus, track, untrack } from "../../jobs/tracker";
 import { scoresSchema } from "../../jobs/schemas";
 import { AiWaiting, useAiWait } from "../AiWait";
@@ -17,6 +17,7 @@ import { Header } from "./Welcome";
 
 const MAX_QUERY = 60;
 const ANYWHERE = "";
+const REGION_LABEL: Record<string, string> = { [ANYWHERE]: "Cả nước Đức", [EU]: "Cả EU" };
 
 type Props = {
   jobs: Jobs; ai: AiConfig; profile: Analysis; tracker: Tracker | undefined;
@@ -103,13 +104,14 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onC
           <div role="radiogroup" aria-labelledby="jobs-pick-region" className="jobs__group">
             <b id="jobs-pick-region">Nơi làm việc</b>
             <div className="jobs__chips">
-              {[ANYWHERE, ...choices.regions].map((r, i) => (
+              {[...new Set([ANYWHERE, EU, ...choices.regions])].map((r, i) => (
                 <label key={i} className="jobs__chip">
                   <input type="radio" name="jobs-region" checked={region === r} onChange={() => setRegion(r)} />
-                  <span>{r === ANYWHERE ? "Cả nước" : r}</span>
+                  <span>{REGION_LABEL[r] ?? r}</span>
                 </label>
               ))}
             </div>
+            {region === EU && <p className="hint">Hiện có tin ở Đức, Pháp, Hà Lan.</p>}
           </div>
           <label className="jobs__chip">
             <input type="checkbox" checked={remoteOnly} onChange={(e) => setRemoteOnly(e.target.checked)} />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { JobAd } from "../../../src/jobs/ads";
 import type { LeanProfile } from "../../../src/jobs/profile";
-import { MAX_RESULTS, matchAds, normalise, parseSearchQuery, queryChoices } from "../../../src/jobs/search";
+import { EU, MAX_RESULTS, matchAds, normalise, parseSearchQuery, queryChoices, queryPairs } from "../../../src/jobs/search";
 
 const ad = (over: Partial<JobAd> = {}): JobAd => ({
   id: "arbeitnow:a1",
@@ -77,6 +77,22 @@ describe("queryChoices", () => {
     expect(choices).toEqual({ titles: ["Koch"], regions: ["Berlin"], remoteOnly: true });
     expect(queryChoices({ ...profile, remote: "hybrid" }).remoteOnly).toBe(false);
     expect(queryChoices({ ...profile, remote: "no" }).remoteOnly).toBe(false);
+  });
+});
+
+describe("nơi trong hồ sơ", () => {
+  const profile = (regions: string[], remote: LeanProfile["remote"] = "no"): LeanProfile => ({
+    titles: ["Koch"], skills: [], regions, languages: {}, seniority: "mid", contract: [], remote, salaryMin: 0, workAuth: "yes",
+  } as LeanProfile);
+
+  it("cùng nghĩa thì gộp làm một: cả nước là rỗng, EU là EU", () => {
+    expect(queryChoices(profile(["German", "Berlin", "Đức", "Europe"])).regions).toEqual(["", "Berlin", EU]);
+  });
+
+  it("Tự động: hồ sơ từ xa có EU thì tìm cả EU, không thì chỉ Đức", () => {
+    expect(queryPairs(profile(["Berlin", "Europa"], "yes")).map((p) => p.region)).toEqual([EU]);
+    expect(queryPairs(profile(["Berlin"], "yes")).map((p) => p.region)).toEqual([""]);
+    expect(queryPairs(profile(["German", "Germany"])).map((p) => p.region)).toEqual([""]);
   });
 });
 
@@ -193,5 +209,59 @@ describe("matchAds", () => {
   it("truy vấn chỉ có từ 1 ký tự hoặc dấu câu thì không khớp gì", () => {
     expect(matchAds([ad()], q({ title: "a" }))).toEqual([]);
     expect(matchAds([ad()], q({ title: "!!!" }))).toEqual([]);
+  });
+
+  const berlin = ad({ id: "arbeitnow:de", location: "Berlin" });
+  const paris = ad({ id: "arbeitnow:fr", location: "Paris", url: "https://www.arbeitnow.fr/jobs/fr" });
+  const delft = ad({ id: "arbeitnow:nl", location: "Delft", url: "https://www.arbeitnow.nl/jobs/nl" });
+  const remoteFr = ad({ id: "arbeitnow:frr", location: "Remote", remote: true, url: "https://www.arbeitnow.fr/jobs/frr" });
+  const all = [berlin, paris, delft, remoteFr];
+  const ids = (region: string, remoteOnly = false) => matchAds(all, q({ region, remoteOnly })).map((a) => a.id.slice(10));
+
+  it.each(["EU", "Europe", "Europa", "Châu Âu", "Toàn bộ EU"])("EU (%s): tin của mọi nước", (region) => {
+    expect(ids(region)).toEqual(["de", "fr", "nl", "frr"]);
+    expect(ids(region, true)).toEqual(["frr"]);
+  });
+
+  it.each(["", "German", "Đức"])("cả nước Đức (%j) không lẫn tin nước khác, kể cả tin từ xa", (region) => {
+    expect(ids(region)).toEqual(["de"]);
+    expect(ids(region, true)).toEqual([]);
+  });
+
+  it("tên nước khác lọc theo nước, thành phố lọc theo địa điểm", () => {
+    expect(ids("Pháp")).toEqual(["fr", "frr"]);
+    expect(ids("The Netherlands")).toEqual(["nl"]);
+    expect(ids("Paris")).toEqual(["fr"]);
+    expect(ids("Paris, France")).toEqual(["fr", "frr"]);
+    expect(ids("Berlin")).toEqual(["de"]);
+  });
+
+  // Lỗi thật (24/12/2026): hồ sơ ghi nơi là "German", tin chỉ ghi "Berlin" hay "Munich", nên mọi lượt tìm ra 0 tin.
+  it.each(["German", "Germany", "Deutschland", "Đức", "nước Đức", "bundesweit"])("nơi là cả nước Đức (%s) thì không lọc nơi", (region) => {
+    const ads = [ad({ location: "Berlin" }), ad({ id: "arbeitnow:a2", location: "Parsdorf, Bavaria" }), ad({ id: "arbeitnow:a3", location: "" })];
+    expect(matchAds(ads, q({ region }))).toHaveLength(3);
+  });
+
+  it.each(["Berlin, Germany", "Berlin, Deutschland", "Berlin (Đức)"])("thành phố kèm tên nước (%s) vẫn chỉ lọc theo thành phố", (region) => {
+    const ads = [ad({ location: "Berlin" }), ad({ id: "arbeitnow:a2", location: "Munich, Germany" })];
+    expect(matchAds(ads, q({ region })).map((a) => a.id)).toEqual(["arbeitnow:a1"]);
+  });
+
+  it("từ 2 chữ phải khớp nguyên từ: AI không khớp Supply Chain hay Aircraft", () => {
+    const titles = ["AI Engineer", "Engineer, AI/ML", "Supply Chain Engineer", "Aircraft Engineer"];
+    const ads = titles.map((title, i) => ad({ id: `arbeitnow:a${i}`, title }));
+    expect(matchAds(ads, q({ title: "AI Engineer" })).map((a) => a.title)).toEqual(titles.slice(0, 2));
+  });
+
+  it("AI và KI là một, cả hai chiều", () => {
+    const ads = [ad({ title: "KI-Engineer (m/w/d)" }), ad({ id: "arbeitnow:a2", title: "AI Engineer" })];
+    expect(matchAds(ads, q({ title: "AI Engineer" }))).toHaveLength(2);
+    expect(matchAds(ads, q({ title: "KI Engineer" }))).toHaveLength(2);
+  });
+
+  it("Engineering và Engineer là một, cả hai chiều", () => {
+    const ads = [ad({ title: "AI Engineer" }), ad({ id: "arbeitnow:a2", title: "Head of AI Engineering" })];
+    expect(matchAds(ads, q({ title: "AI Engineering" }))).toHaveLength(2);
+    expect(matchAds(ads, q({ title: "AI Engineer" }))).toHaveLength(2);
   });
 });

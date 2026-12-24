@@ -176,7 +176,7 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
 
 **Nguồn.**
 
-- **Arbeitnow** (`www.arbeitnow.com/api/job-board-api`): API công khai, có tài liệu, không cần key. Không có tìm phía server (chỉ có `?page=`, mỗi trang 300 tin, khoảng 2,2 MB), nên server tải cả trang rồi tự lọc. Vì vậy Arbeitnow **không bao giờ thấy truy vấn**. Điều khoản của họ bắt buộc có link về Arbeitnow.com và chỉ cho dùng phi thương mại; app ghi nguồn và link trên từng tin.
+- **Arbeitnow** (`www.arbeitnow.com/api/job-board-api`): API công khai, có tài liệu, không cần key. Không có tìm phía server (chỉ có `?page=`, mỗi trang 300 tin, 2 đến 4 MB), nên server tải cả 3 trang đầu rồi tự lọc. Nước của tin suy ra từ host của link: mỗi trang có khoảng 100 tin ở Đức (`www.arbeitnow.com`), 50 ở Pháp (`www.arbeitnow.fr`), 50 ở Hà Lan (`www.arbeitnow.nl`). Chỉ ba host này được phép; tin Anh (`.co.uk`) và Thụy Sĩ (`.ch`) bị bỏ vì ngoài EU. Vì vậy Arbeitnow **không bao giờ thấy truy vấn**. Điều khoản của họ bắt buộc có link về Arbeitnow.com và chỉ cho dùng phi thương mại; app ghi nguồn và link trên từng tin.
 - **Adzuna** (nguồn phụ, **tắt mặc định**): chỉ bật khi chủ dự án tự đăng ký key và đồng ý điều khoản. Adzuna có tìm phía server, nên **thấy chức danh và nơi** (từ IP của server, không biết ai hỏi).
   - Khóa đệm là 32 hex đầu của **HMAC-SHA256** (khóa HMAC là `app_key`, secret của Worker) trên `chức danh đã chuẩn hóa \n nơi đã chuẩn hóa`. Chuỗi gửi tới Adzuna (`what`, `where`) là **đúng chuỗi đã chuẩn hóa đó**, không phải chuỗi người dùng gõ, nên nội dung đệm là hàm thuần của khóa: không ai đầu độc được khóa của người khác bằng chữ giả dạng (dấu ghép, chữ toàn chiều rộng...). `load` tự tính lại khóa từ truy vấn và từ chối nếu lệch.
   - Không có truy vấn (cron của PR 4 chỉ có khóa) thì Adzuna bị **bỏ qua lần đó**, không tính là lỗi (không lùi 5 phút, không ghi đệm). Truy vấn mà URL mã hóa vượt 1000 ký tự cũng bị bỏ qua như vậy.
@@ -185,6 +185,8 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
 - Không crawl LinkedIn, Indeed, StepStone hay trang nào cấm trong điều khoản.
 
 **Truy vấn** gồm đúng ba trường: `title` (1 đến 60 ký tự), `region` (0 đến 60 ký tự), `remoteOnly` (đúng/sai). **Không** gồm kỹ năng, lương, ngôn ngữ, phép làm việc, cấp bậc, loại hợp đồng hay bất cứ phần nào khác của hồ sơ. Khóa lạ trong thân thì từ chối.
+
+**Cách khớp.** `region` rỗng hay là tên nước Đức ("German", "Germany", "Đức", "bundesweit") nghĩa là mọi tin ở Đức; `EU` (hay "Europe", "Châu Âu") là mọi tin, hiện chỉ gồm Đức, Pháp, Hà Lan; tên nước Pháp hay Hà Lan là tin của nước đó. Còn lại thì so với địa điểm của tin; "Berlin, Germany" lọc theo "Berlin" ở Đức. Tin từ xa bỏ qua thành phố nhưng vẫn phải đúng nước. Adzuna chỉ có tin Đức, và chỉ nhận `where` khi có thành phố. Chức danh: mọi từ phải có trong tiêu đề hay nhãn; từ 2 chữ ("AI", "IT") phải khớp nguyên từ, từ dài hơn khớp cả trong từ ghép; "KI" là "AI", "engineering" là "engineer".
 
 **Ai thấy truy vấn.**
 
@@ -197,7 +199,7 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
 - Arbeitnow: đúng `https://www.arbeitnow.com/api/job-board-api?page=N` với N từ 1 đến 3.
 - Adzuna: origin `https://api.adzuna.com`, đường dẫn `/v1/api/jobs/de/search/1`, và chỉ các tham số `app_id`, `app_key`, `what`, `where`, `results_per_page`, `max_days_old`, `content-type`.
 - Không theo chuyển hướng (3xx là lỗi) và không bao giờ đi theo `links.next` hay URL nào nằm trong trả lời.
-- Hết giờ sau 10 giây. Trả lời tối đa 4 MB (Arbeitnow) hoặc 512 KB (Adzuna), và `Content-Type` phải là `application/json`.
+- Hết giờ sau 10 giây. Trả lời tối đa 6 MB (Arbeitnow) hoặc 512 KB (Adzuna), và `Content-Type` phải là `application/json`.
 - Lỗi chỉ được phân loại, không chép nguyên văn.
 
 **`job_cache`** (D1, dùng chung cho mọi người): `cache_key`, `fetched_at`, `failed_at`, `payload`. Không có cột nào chứa hay suy ra được người dùng, phiên, IP hay lúc một người cụ thể tìm.
@@ -211,7 +213,7 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
 
 - **Không có API "cho tôi mô tả của tin X".** Chữ đầy đủ của mọi tin khớp đi kèm luôn trong kết quả tìm (và trong hộp "Việc mới"), nên bấm "Soạn" không sinh yêu cầu nào: server không biết người dùng chọn tin nào.
 
-**`JobSourceDO`** là một Durable Object làm việc gọi nguồn, đệm và lọc. Vì sao không làm trong Worker? Một trang Arbeitnow khoảng 2,2 MB JSON, mà Worker gói miễn phí chỉ có 10 ms CPU còn Durable Object có 30 giây. DO cũng cho mỗi khóa đệm đúng một lần gọi nguồn dù nhiều người tìm cùng lúc. DO nhớ trong bộ nhớ (tối đa 16 khóa) giờ tải, giờ lỗi và tin đã phân tích của từng khóa: D1 ghi hỏng thì không mất dấu "vừa tải / vừa lỗi" và không thành bão gọi nguồn, và mỗi lượt tìm không phải đọc lại và phân tích lại payload. Bộ nhớ này chỉ có khóa đệm và tin công khai, không có truy vấn hay người dùng; lỗi D1 chỉ được log `err.name`.
+**`JobSourceDO`** là một Durable Object làm việc gọi nguồn, đệm và lọc. Vì sao không làm trong Worker? Một trang Arbeitnow 2 đến 4 MB JSON, mà Worker gói miễn phí chỉ có 10 ms CPU còn Durable Object có 30 giây. DO cũng cho mỗi khóa đệm đúng một lần gọi nguồn dù nhiều người tìm cùng lúc. DO nhớ trong bộ nhớ (tối đa 16 khóa) giờ tải, giờ lỗi và tin đã phân tích của từng khóa: D1 ghi hỏng thì không mất dấu "vừa tải / vừa lỗi" và không thành bão gọi nguồn, và mỗi lượt tìm không phải đọc lại và phân tích lại payload. Bộ nhớ này chỉ có khóa đệm và tin công khai, không có truy vấn hay người dùng; lỗi D1 chỉ được log `err.name`.
 
 **`POST /api/jobs/search`.** Phải đăng nhập, rồi tới hạn mức, rồi mới tới mọi lệnh gọi ra ngoài. Dùng `POST` thay vì `GET` để truy vấn nằm trong thân, không nằm trong URL (URL hay bị ghi ở nhiều chỗ hơn), và để đi qua kiểm tra `Origin`.
 

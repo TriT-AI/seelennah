@@ -28,7 +28,7 @@ function newer(stored: Pick<CacheRow, "fetchedAt" | "failedAt"> | null, mem: Kno
 /**
  * Gọi nguồn tin, đệm và lọc. Một instance duy nhất (tên "v1"), không dùng `ctx.storage`: không có gì để rò.
  *
- * Vì sao là Durable Object mà không phải Worker: một trang Arbeitnow ~2,2 MB JSON, Worker gói miễn phí chỉ có 10 ms CPU
+ * Vì sao là Durable Object mà không phải Worker: một trang Arbeitnow 2 đến 4 MB JSON, Worker gói miễn phí chỉ có 10 ms CPU
  * còn DO có 30 giây; và một instance cho mọi người nên mỗi khóa đệm có đúng một lần gọi nguồn dù N người tìm cùng lúc.
  *
  * Truy vấn chỉ đi qua THAM SỐ của các hàm gọi nhau (`search` -> `fromSource` -> `load` -> `source.load`) và biến cục bộ lúc

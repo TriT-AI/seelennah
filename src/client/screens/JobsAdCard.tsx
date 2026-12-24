@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { countryOf } from "../../jobs/ads";
 import type { Score } from "../../jobs/scoring";
 import type { TrackStatus } from "../../jobs/tracker";
 import { type ListedAd, adLink, formatPosted, snippet, sourceCredit } from "../jobsList";
 
 export const STATUS_LABEL: Record<TrackStatus, string> = { interested: "Quan tâm", applied: "Đã nộp", skipped: "Bỏ qua" };
 export const STATUSES: readonly TrackStatus[] = ["interested", "applied", "skipped"];
+const COUNTRY_LABEL = { de: null, fr: "Pháp", nl: "Hà Lan" } as const; // tin ở Đức là mặc định, không ghi
 const PREVIEW = 300;
 export const COMPOSE = "Soạn CV và thư cho tin này";
 
@@ -34,6 +36,7 @@ type Props = {
 export function JobsAdCard({ ad, today, busy, score, draft, onStatus, onCompose }: Props) {
   const [open, setOpen] = useState(false);
   const link = adLink(ad);
+  const country = COUNTRY_LABEL[countryOf(ad)];
   const posted = formatPosted(ad.posted, today);
   const long = Array.from(ad.text).length > PREVIEW;
   return (
@@ -41,6 +44,7 @@ export function JobsAdCard({ ad, today, busy, score, draft, onStatus, onCompose 
       <h3 className="jobs__title">{ad.title}</h3>
       <p className="jobs__meta">{[ad.company, ad.location].filter(Boolean).join(" · ")}</p>
       <p className="jobs__tags">
+        {country && <span className="jobs__badge">{country}</span>}
         {ad.remote === true && <span className="jobs__badge">Từ xa</span>}
         {ad.status && <span className="jobs__badge jobs__badge--state">{STATUS_LABEL[ad.status]}</span>}
         {posted && <span className="hint">Đăng {posted}</span>}

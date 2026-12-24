@@ -84,7 +84,14 @@ test("nút chọn đúng chức danh của hồ sơ; thân gửi đi chỉ có c
   search = await fakeSearch(an);
   await expect(an.getByRole("radio", { name: "Backend Developer" })).toBeChecked();
   await expect(an.getByRole("radio", { name: "QA Engineer" })).not.toBeChecked();
-  await expect(an.getByRole("radio", { name: "Cả nước" })).toBeVisible();
+  // Nơi của hồ sơ được chọn sẵn; "Cả nước Đức" và "Cả EU" luôn có.
+  await expect(an.getByRole("radio", { name: "BIMATVUNG" })).toBeChecked();
+  await expect(an.getByRole("radio", { name: "Cả nước Đức" })).toBeVisible();
+  await an.getByRole("radio", { name: "Cả EU" }).check();
+  await expect(an.getByText("Hiện có tin ở Đức, Pháp, Hà Lan.")).toBeVisible();
+  await searchButton(an).click();
+  await expect.poll(() => (search.bodies.at(-1) as { region?: string } | undefined)?.region).toBe("EU");
+  await an.getByRole("radio", { name: "BIMATVUNG" }).check();
   await an.getByRole("radio", { name: "QA Engineer" }).check();
   await expect(an.getByLabel("Chức danh muốn tìm")).toHaveValue("QA Engineer");
   await expect(an.getByText("Server chỉ nhận chức danh, nơi, từ xa để lọc, không lưu.")).toBeVisible();

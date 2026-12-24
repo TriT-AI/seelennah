@@ -95,6 +95,12 @@ test("không có nơi thì không gửi where; không gọi lại URL nào trong
   expect(redirect.result).toEqual({ error: "source_down" });
 });
 
+test("nơi là cả nước Đức: không gửi where và dùng chung khóa với nơi rỗng", async () => {
+  expect(await source().keys(Q("Koch", "Germany"))).toEqual(await source().keys(Q("Koch", "")));
+  const { fetcher } = await loadAds(Q(SENTINEL, "German"), () => json(reply(rawAd())));
+  expect(new URL(calls(fetcher)[0]!).searchParams.has("where")).toBe(false);
+});
+
 test("load: khóa không khớp truy vấn, khóa lạ, hay khóa nguồn khác thì source_bad, không gọi mạng", async () => {
   const fetcher = sender(() => json(reply(rawAd())));
   const [key] = await source().keys(Q("Koch", "Berlin"));
