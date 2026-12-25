@@ -7,6 +7,7 @@ import { cleanPhrase } from "../miss";
 import type { Prank } from "../prank";
 import type { Message } from "../room";
 import { Sheet } from "../Sheet";
+import { Linked } from "./ChatMedia";
 
 /**
  * Nội dung bubble cho tin có thẻ. Mọi chữ hiện bằng JSX thường (văn bản thuần, `white-space: pre-wrap`), không có HTML nào
@@ -34,7 +35,7 @@ export function ShareBody({ m, mine, cheered, onFeedback, onCheer, onPrank }: {
     const prank = m.prank;
     return <><p>{m.text}</p><button type="button" className="share__btn" onClick={() => onPrank(prank)}>Bày ra xem</button></>;
   }
-  return <p>{m.text ?? "Không giải mã được tin này."}</p>;
+  return <p>{m.text === null ? "Không giải mã được tin này." : <Linked text={m.text} />}</p>;
 }
 
 function DraftCard({ share, onFeedback }: { share: DraftShare; onFeedback?: () => void }) {

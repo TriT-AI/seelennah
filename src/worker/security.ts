@@ -96,3 +96,20 @@ export const searchGlobalLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!success) return c.json({ error: "slow_down" }, 429);
   await next();
 };
+
+/**
+ * Hạn mức xem trước link theo NGƯỜI DÙNG: mỗi lượt là vài lần gọi ra ngoài tới trang do người dùng chọn. Không có nó thì một tài khoản
+ * biến server thành máy dội request vào trang của người khác. Một link tốn hai lượt (chữ, rồi ảnh).
+ */
+export const linkLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.LINK_LIMIT.limit({ key: c.get("userId") });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};
+
+/** Hạn mức gửi, tải và xóa ảnh theo NGƯỜI DÙNG: mỗi lượt là một request Durable Object, chung 100.000 lượt/ngày với chat. */
+export const photoLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.PHOTO_LIMIT.limit({ key: c.get("userId") });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};

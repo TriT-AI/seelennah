@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { PHOTO_ID } from "../chat/media";
 
 export const PATTERN = {
   key: /^[\w-]{43}$/, // 32 byte base64url
@@ -9,6 +10,7 @@ export const PATTERN = {
   jobSlot: /^[\w-]{22}$/, // 16 byte base64url
   jobBox: /^[\w-]{40,45000}$/,
   runId: /^[\w-]{22}$/, // 16 byte base64url
+  photoId: PHOTO_ID,
   uuid: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
 };
 

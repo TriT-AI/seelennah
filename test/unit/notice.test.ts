@@ -32,6 +32,8 @@ test.each([
   ["tin thường không lộ ra màn hình khóa", { n: 1, text: "BÍ MẬT" }],
   ["câu lạ", { n: 1, text: "BÍ MẬT", miss: "BÍ MẬT" }],
   ["tên thuộc tính có sẵn của JS", { n: 1, text: "BÍ MẬT", miss: "constructor" }],
+  ["ảnh kèm lời nhớ (hai thứ một tin)", { n: 1, text: "BÍ MẬT", miss: "em", photo: { id: "x", w: 1, h: 1 } }],
+  ["thẻ link không lộ tên trang", { n: 1, text: "https://a.vn", link: { title: "BÍ MẬT" } }],
   ["không phải chữ", { n: 1, text: "BÍ MẬT", miss: ["em", "BÍ MẬT"] }],
 ])("%s: chỉ báo chung chung", async (_name, content) =>
   expect(await noticeFor(await last(content), vault)).toEqual(GENERIC));

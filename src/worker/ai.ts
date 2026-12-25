@@ -2,6 +2,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { AI_MAX_CONTENT, AI_MAX_MESSAGES, AI_MAX_TOTAL } from "../jobs/limits";
 import type { Message } from "../jobs/prompts";
+import { isPublicHost, normaliseHost } from "../net/publicHost";
 import { AiStreamError, failureOf, readText } from "./aiStream";
 import { readCapped } from "./capped";
 import { validBoxKey } from "./boxKey";
@@ -25,7 +26,6 @@ const MAX_SCHEMA = 8_000;
 // Trần thân của route: AI_MAX_TOTAL ký tự, tệ nhất 6 byte mỗi ký tự khi thành JSON (\uXXXX) = 360.000 byte, cộng khuôn
 // 8.000 ký tự (3 byte mỗi ký tự), url, token, model và khung. Nhỏ hơn thì chặn nhầm lời nhắn do chính app dựng.
 const MAX_BODY = 400 * 1024;
-const BLOCKED_SUFFIXES = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
 
 /**
  * URL do người dùng tự nhập nên không thể liệt kê hết nơi được phép như `isAllowedPushEndpoint`. Ở đây là danh sách
@@ -46,16 +46,8 @@ export function isAllowedAiUrl(value: string, ownHost: string): boolean {
   if (url.protocol !== "https:" || url.port !== "" || url.username !== "" || url.password !== "") return false;
   if (url.search !== "" || url.hash !== "" || !/^\/[\w./-]*$/.test(url.pathname)) return false;
 
-  // `new URL` đã đổi `2130706433`, `0x7f.0.0.1` thành `127.0.0.1` và đặt IPv6 trong ngoặc vuông.
-  const host = normalise(url.hostname);
-  if (host.startsWith("[") || /^[\d.]+$/.test(host)) return false;
-  // Phải có dấu chấm và đuôi là chữ (TLD không bao giờ là số): chặn `intranet`, `localhost`, mọi dạng số còn sót.
-  if (!/\.([a-z]{2,63}|xn--[a-z\d-]{1,59})$/.test(host)) return false;
-  if (BLOCKED_SUFFIXES.some((suffix) => host.endsWith(suffix))) return false;
-  return host !== normalise(ownHost);
+  return isPublicHost(url.hostname, ownHost);
 }
-
-const normalise = (host: string) => host.toLowerCase().replace(/\.$/, "");
 
 export type AiFormat = { name: string; schema: Record<string, unknown> };
 export type AiInput = { url: string; token: string; model: string; messages: Message[]; maxTokens?: number; format?: AiFormat };
@@ -82,7 +74,7 @@ async function postChat(input: AiInput, send: typeof fetch, signal: AbortSignal,
       body: JSON.stringify({
         model: input.model,
         messages: input.messages,
-        ...(capped && (normalise(url.hostname) === OPENAI_HOST ? { max_completion_tokens: OPENAI_MAX_COMPLETION } : { max_tokens: input.maxTokens })),
+        ...(capped && (normaliseHost(url.hostname) === OPENAI_HOST ? { max_completion_tokens: OPENAI_MAX_COMPLETION } : { max_tokens: input.maxTokens })),
         ...(format && { response_format: { type: "json_schema", json_schema: { name: format.name, strict: true, schema: format.schema } } }),
         ...(streaming && { stream: true }),
       }),

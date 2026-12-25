@@ -53,15 +53,16 @@ Sau bước 3, A chỉ chấp nhận đúng pubB đã lộ khóa cho. Server đ�
 
 XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc`, `profile` hoặc `streak`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
 
-- `msg`: `{n, text, miss?, far?, draft?, win?, cheer?, prank?}`; `n` là bộ đếm tăng dần của người gửi. `text` luôn có, để tin vẫn hiện được trên máy cũ.
-  - `miss` (lời nhớ) và `far` (khoảng cách) có từ trước. Ba trường dưới đây là của "Người ấy đồng hành" (Tìm việc, PR 5). **Mỗi tin chỉ mang một** trong `miss`, `draft`, `win`, `cheer`, `prank`: tin mang hai thứ trở lên thì máy nhận bỏ cả hai và hiện `text` như tin thường. Cả ba nằm trong bản mã của `msg`, nên server không thấy; server cũng không đổi (vẫn nhận hộp tối đa 12.000 ký tự).
+- `msg`: `{n, text, miss?, far?, draft?, win?, cheer?, photo?, link?, prank?}`; `n` là bộ đếm tăng dần của người gửi. `text` luôn có, để tin vẫn hiện được trên máy cũ.
+  - `miss` (lời nhớ) và `far` (khoảng cách) có từ trước. Ba trường dưới đây là của "Người ấy đồng hành" (Tìm việc, PR 5). **Mỗi tin chỉ mang một** trong `miss`, `draft`, `win`, `cheer`, `photo`, `link`, `prank`: tin mang hai thứ trở lên thì máy nhận bỏ hết và hiện `text` như tin thường. Tất cả nằm trong bản mã của `msg`, nên server không thấy; server cũng không đổi (vẫn nhận hộp tối đa 12.000 ký tự).
   - `draft`: `{kind: "letter" | "cv", role, body}`. `kind` chỉ hai giá trị đó. `role` là tên vị trí (người gửi gõ, hoặc lấy từ phần AI đọc tin), 0 đến 80 ký tự (đếm theo code point). `body` là chữ thuần (các đoạn thư, hoặc nội dung CV), 1 đến 7.000 byte, xuống dòng bằng `\n`, không ký tự điều khiển nào khác. **Cỡ `body` đo như JSON** (`\n`, `"` và `\` tính hai byte), không đo UTF-8 thô: nếu đo thô thì 7.000 dấu xuống dòng thành 14.000 byte trong bản mã và vượt trần 12.000 ký tự của hộp. Với phép đo này và `text` của `draftIntro` (tối đa khoảng 94 ký tự), `role` 80 emoji, hộp tối đa **10.635 ký tự** (đo thật bằng `sealBox`: 7.000 + `role` + `text` + phần đệm 256 byte + nonce, tag, rồi base64). Trần của server là `MAX_BOX_LENGTH = 12.000` (`src/jobs/share.ts`, khớp `BOX` trong `src/worker/RoomDO.ts`; test đọc cả hai nơi): `sendText` đo độ dài hộp TRƯỚC khi xếp hàng và ném `too_big` nếu vượt, vì một hộp bị server từ chối sẽ đứng đầu hàng đợi và chặn mọi tin sau, kể cả sau khi mở lại app. Vì vậy `text` đi kèm bản nháp không có trần riêng mà bị giới hạn bởi trần hộp. **Không có thông tin liên hệ** (tên, địa chỉ, email, điện thoại): bộ dựng không nhận `Contact`.
   - `win`: `{day, count, streak}`. `day` dạng `YYYY-MM-DD` (ngày lịch trên máy người gửi), thật sự có trong lịch, không quá ngày mai và **không cũ hơn 7 ngày** so với máy nhận (cũ hơn thì bỏ cả trường, tin hiện bằng `text`). Chữ hiển thị nói "Hôm nay" chỉ khi `day` trùng hôm nay của máy hiện chữ, ngược lại nói ngày dd/mm. `count` là số nguyên 1 đến 99 (số đơn đã nộp trong ngày đó). `streak` là số nguyên 1 đến 999, số ngày liền có nộp đơn tính tới `day`. Không có tên công ty, tên vị trí hay link.
   - `cheer`: `{kind, day}`. `kind` là `tiepluc`, `tuhao`, `ancung` (câu chọn sẵn) hoặc `rieng` (tự viết); `day` dạng và luật như `win.day` (kể cả giới hạn 7 ngày). Câu chữ của `rieng` nằm ở `text`, máy nhận làm gọn: bỏ ký tự vô hình, gộp khoảng trắng, tối đa 60 ký tự; rỗng thì bỏ `cheer`. Câu chọn sẵn thì máy nhận tự dựng chữ từ `kind` và bỏ qua `text`.
-  - Máy nhận coi ba trường là dữ liệu **không đáng tin**. Mỗi trường qua một hàm kiểm khuôn nghiêm (`parseDraftShare`, `parseWin`, `parseCheer` trong `src/jobs/share.ts`): không phải đối tượng thuần, khóa lạ hay thiếu khóa, sai kiểu, quá trần, có ký tự điều khiển (trừ `\n` trong `body`), ký tự đổi hướng chữ (U+202A đến U+202E, U+2066 đến U+2069), ký tự rộng bằng không (U+200B đến U+200F, U+FEFF) hay bất kỳ ký tự vô hình nào khác của `cleanChars` thì cả trường bị bỏ (không âm thầm lọc). Trường bị bỏ thì tin vẫn hiện bằng `text` như tin thường. Nội dung hiện bằng văn bản thuần, không HTML: `<script>` trong `body` được giữ nguyên là chữ vì nó chỉ được hiện chứ không được diễn giải. Với `win` và `cheer` chọn sẵn, máy nhận dựng chữ hiển thị từ trường có cấu trúc chứ không tin `text` của máy kia; tin của chính mình cũng hiện đúng chữ đó (cùng một hàm), không phải `text` người gọi truyền. Phía gửi, `sendText` niêm phong BẢN SAO đã kiểm dựng từ danh sách trắng (`miss`, `far`, `draft`, `win`, `cheer`): khóa lạ của người gọi bị bỏ.
+  - Máy nhận coi ba trường là dữ liệu **không đáng tin**. Mỗi trường qua một hàm kiểm khuôn nghiêm (`parseDraftShare`, `parseWin`, `parseCheer` trong `src/jobs/share.ts`): không phải đối tượng thuần, khóa lạ hay thiếu khóa, sai kiểu, quá trần, có ký tự điều khiển (trừ `\n` trong `body`), ký tự đổi hướng chữ (U+202A đến U+202E, U+2066 đến U+2069), ký tự rộng bằng không (U+200B đến U+200F, U+FEFF) hay bất kỳ ký tự vô hình nào khác của `cleanChars` thì cả trường bị bỏ (không âm thầm lọc). Trường bị bỏ thì tin vẫn hiện bằng `text` như tin thường. Nội dung hiện bằng văn bản thuần, không HTML: `<script>` trong `body` được giữ nguyên là chữ vì nó chỉ được hiện chứ không được diễn giải. Với `win` và `cheer` chọn sẵn, máy nhận dựng chữ hiển thị từ trường có cấu trúc chứ không tin `text` của máy kia; tin của chính mình cũng hiện đúng chữ đó (cùng một hàm), không phải `text` người gọi truyền. Phía gửi, `sendText` niêm phong BẢN SAO đã kiểm dựng từ danh sách trắng (`miss`, `far`, `draft`, `win`, `cheer`, `photo`, `link`, `prank`): khóa lạ của người gọi bị bỏ.
   - `prank` (cú quậy màn hình): `{kind, level, back, fire}`, đúng bốn khóa. `kind` là `meo`, `ca`, `hon` hoặc `muoi`; `level` là số nguyên 1 đến 3; `back` (trả đũa) và `fire` (rủ giữ lửa ở màn Học) là boolean. `parsePrank` (`src/client/prank.ts`) kiểm nghiêm, sai một chỗ thì bỏ cả trường và tin hiện bằng `text`. Tin **không mang số lượng, tốc độ, hình hay chữ**: số vết bẩn tra từ bảng cố định trên máy nhận, chữ dựng từ bốn trường, nên máy kia bị sửa cũng không làm treo máy này hay chèn được nội dung. Máy nhận chỉ tự bày cú mới nhất của người ấy, chưa quá 24 giờ, một lần, và chỉ khi người nhận chưa tắt trên máy mình. Máy mới khôi phục coi mọi cú có sẵn là đã bày. Lựa chọn tắt chỉ nằm ở máy, không báo cho người ấy hay server. Server chỉ thấy một hộp `msg` như mọi tin khác, và thông báo đẩy vẫn là câu chung.
   - Chỉ gửi khi người dùng chủ động bấm, sau một màn xác nhận nói rõ người ấy sẽ đọc được gì. Không có công tắc "luôn gửi" và không gửi ngầm.
   Tin chưa gửi xong được cất trên máy dưới dạng bản mã. Mở lại app thì chờ tải tin mới nhất rồi mới gửi. Nếu `n` đã có tin khác dùng thì đánh số lại và dùng id mới.
+  - `photo`: `{id, w, h}`, xem "Ảnh". `link`: `{title, desc?, site?, photo?}`, xem "Xem trước link". Cùng luật: sai khuôn thì bỏ cả trường (`src/chat/media.ts`).
 - `loc`: `{t, lat, lon, acc}`; máy nhận bỏ qua bản có `t` cũ hơn bản đã thấy.
 - `profile`: `{name}`.
 - `streak`: `{t, from, to}`; ngày đầu và ngày cuối của chuỗi ngày học hiện tại, dạng `2026-12-31`, theo giờ máy người gửi.
@@ -69,6 +70,41 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
   - Không gửi từng ngày hay từ nào đã học. `from` không sớm hơn ngày máy này có khóa phòng.
   - Máy nhận bỏ qua bản có `t` cũ hơn, sai dạng, `from` sau `to`, hoặc `to` quá ngày mai. Chuỗi chung là đoạn giao của hai chuỗi, nên người kia khai gian cũng không dài hơn chuỗi của mình.
   - Máy chỉ gửi **sau khi** nhận trang tin đầu tiên. Trang đó có bản mình từng gửi; máy nối nó với chuỗi trên máy, để máy mới không xóa chuỗi đang có.
+
+### Ảnh
+
+- Máy gửi **luôn vẽ lại** ảnh thành JPEG (cạnh dài tối đa 1.440 điểm) rồi mới mã hóa. Vẽ lại là chỗ bỏ EXIF: tọa độ GPS, giờ chụp, tên máy. Byte gốc không bao giờ rời máy.
+- Bản mã = XChaCha20-Poly1305 với `K`, `nonce(24) || bản mã`, AAD `["seelennah/box/v1", roomId, người gửi, id, "photo"]`, nội dung đệm theo khối 16.384 byte. `id` là 16 byte ngẫu nhiên, 22 ký tự base64url, do máy đặt.
+- Cất ảnh trước, gửi tin mang `photo: {id, w, h}` sau. `w`, `h` từ 1 đến 4.096, chỉ để chừa khung. Máy cũ hiện `text` "📷 Ảnh".
+- Máy nhận mở bằng AAD có **người gửi của tin**, nên server tráo ảnh khác vào là không mở được. Mở xong còn kiểm: phải là JPEG, và cỡ ghi trong tệp tối đa 4.096 mỗi cạnh (đọc từ đầu tệp, không giải nén). Hiện bằng `data:image/jpeg`, CSP giữ nguyên.
+
+| API | Việc |
+|---|---|
+| `POST /api/room/photos?id=` | Cất bản mã, thân là byte thô, 40 đến 700.000 byte. Cùng `id` gửi lại là `ok`, không ghi đè. |
+| `GET /api/room/photos/:id` | Lấy bản mã. Phòng lấy từ phiên, không nhận từ máy. |
+| `DELETE /api/room/photos/:id` | Người gửi xóa ảnh của mình. Bản mã mất hẳn, còn một hàng rỗng để đếm hạn mức. |
+
+Trần mỗi người mỗi ngày (UTC): 60 ảnh và 15.000.000 byte, tính cả ảnh đã xóa và ảnh nhỏ của thẻ link; quá thì `409 photo_quota`. Cả phòng tối đa 60.000.000 byte ảnh; quá thì `409 photo_full`. Trần 100 MB của phòng giữ nguyên, nên ảnh đầy vẫn còn chỗ cho tin. Mỗi người 60 lượt gọi mỗi phút (`PHOTO_LIMIT`).
+
+### Xem trước link
+
+Link trong tin luôn bấm được, không cần server. **Thẻ xem trước** thì cần một ai đó mở trang. Ba lựa chọn:
+
+| Ai mở trang | Lộ gì |
+|---|---|
+| Máy người nhận | Trang kia biết người nhận vừa đọc tin, kèm IP. Kẻ xấu gửi link là lấy được IP. |
+| Máy người gửi, trực tiếp | Tốt nhất, nhưng trình duyệt chặn (CORS), và phải nới CSP. |
+| Server, theo lời nhờ của máy **người gửi** | Server thấy link đó. Trang kia chỉ thấy IP của Cloudflare. |
+
+App dùng cách thứ ba, và **chỉ khi người gửi đã bật** (hỏi ở link đầu tiên, tắt được trong Cài đặt). Người nhận không gọi ra ngoài lần nào.
+
+- `POST /api/link` `{url}` → `{title, desc?, site?, image?}`; `POST /api/link/image` `{url}` → byte ảnh. Không có gì thì `404 no_preview`. Mỗi người 30 lượt mỗi phút (`LINK_LIMIT`).
+- Server giữ link trong bộ nhớ đúng lúc gọi: không ghi, không log, không đệm. Phần sau `#` bị bỏ trước khi rời máy.
+- Chỉ `https`, cổng mặc định, tên miền công khai (`src/net/publicHost.ts`, cùng luật với AI). Tự đi theo chuyển hướng, tối đa 4 bước, **kiểm lại URL ở mọi bước**. Hạn giờ 6 giây kể cả lúc đọc thân. HTML tối đa 512 KB và dừng ở `<body>`; ảnh tối đa 4 MB, chỉ ảnh điểm, luôn trả `application/octet-stream`.
+- YouTube: hỏi oEmbed bằng đúng mã video, nên mã theo dõi (`si`, `is`) không tới YouTube.
+- Máy gửi thu nhỏ ảnh (cạnh dài 640) rồi cất như một ảnh mã hóa thường, chỉ lúc bấm gửi. Thẻ nằm trong bản mã của tin.
+- Thẻ **không chứa URL**. Máy nhận tự lấy link đầu tiên trong `text` và hiện tên miền thật của nó, vì tiêu đề do máy gửi dựng nên có thể bịa. Link có dạng `https://google.com@evil.vn` không được biến thành link bấm được.
+- Gửi khi chưa có thẻ thì chờ tối đa 5 giây cho chữ và 5 giây cho ảnh; bấm gửi lần nữa là đi luôn. Không lấy được thẻ thì tin vẫn đi.
 
 ## Tìm việc
 
@@ -374,6 +410,9 @@ Người kia đốt hết hạn mức của họ thì hạn mức của mình v�
 
 ## Giới hạn đã biết
 
+- Xem trước link: khi đã bật, server (và người deploy bản sửa) thấy link nào do ai gửi, lúc gửi. Tên miền công khai trỏ DNS về địa chỉ nội bộ không bị chặn ở tầng này; Workers không đi vào mạng riêng.
+- Ảnh: server biết ai gửi ảnh, lúc nào, và cỡ làm tròn 16 KB. Người ấy lưu ảnh về máy thì xóa trên server không thu lại được, và máy đang mở app còn giữ bản đã tải tới khi mở lại.
+- Ảnh đã cất mà tin không gửi được thì nằm lại tới khi phòng bị xóa.
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
 - Hai người cùng giữ `K`, nên một người cấu kết với server có thể giả tin của người kia.
 - Server biết ai ghép với ai, thời gian và cỡ tin (làm tròn 256 byte). Bản `streak` mới thường tới lúc học xong, nên server đoán được giờ học.
