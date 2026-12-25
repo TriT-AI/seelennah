@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { toBase64Url } from "../../src/crypto/encoding";
-import { openBox, sealBox } from "../../src/crypto/message";
+import { openBox, sealBox, sealPhoto } from "../../src/crypto/message";
 import { lockNow, unlocked } from "../../src/client/lock";
 import { boxLength, Room } from "../../src/client/room";
 import { CHEERS, cheerText, MAX_BOX_LENGTH, winText } from "../../src/jobs/share";
@@ -735,4 +735,51 @@ test("100 tin kẹt từ lần trước không bị gửi lặp tin đầu 100 l
   await settle();
   await settle();
   expect(sentBoxes(ws).length).toBeLessThanOrEqual(2);
+});
+
+// ---------- Ảnh và thẻ link ----------
+const PHOTO = { id: "A".repeat(22), w: 4, h: 3 };
+
+test("tin ảnh và tin có thẻ link: nhận đúng khuôn, sai khuôn hay mang hai thứ thì chỉ còn chữ", async () => {
+  const { room, ws } = open();
+  const from = async (seq: number, extra: object) =>
+    ({ seq, id: `m${seq}`, from: "binh", at: seq, box: await sealBox(key, { room: "r", from: "binh", id: `m${seq}`, kind: "msg" }, { n: seq, text: "chữ", ...extra }) });
+  ws.reply(page("latest", [
+    await from(1, { photo: PHOTO }), await from(2, { link: { title: "T", photo: PHOTO } }),
+    await from(3, { photo: { ...PHOTO, id: "https://theo-doi.vn/a.jpg" } }), await from(4, { link: { title: "T", image: "https://theo-doi.vn" } }),
+    await from(5, { photo: PHOTO, link: { title: "T" } }), await from(6, { photo: PHOTO, miss: "em" }),
+  ]));
+  await settle();
+  const list = room.getSnapshot().messages;
+  expect(list[0]!.photo).toEqual(PHOTO);
+  expect(list[1]!.link).toEqual({ title: "T", photo: PHOTO });
+  for (const m of list.slice(2)) expect([m.text, m.photo, m.link, m.miss]).toEqual(["chữ", undefined, undefined, false]);
+});
+
+test("gửi ảnh: tin chỉ mang id và cỡ; khóa lạ hay ảnh hỏng thì không ra khung nào", async () => {
+  const { room, ws } = open();
+  ws.reply(page("latest", []));
+  await settle();
+  await expect(room.sendText("x", { photo: { ...PHOTO, id: "x" } })).rejects.toThrow("bad_photo");
+  await expect(room.sendText("x", { photo: PHOTO, link: { title: "T" } })).rejects.toThrow("one_extra");
+  await room.sendText("📷 Ảnh", { photo: PHOTO });
+  const [frame] = ws.sent.filter((m) => m.t === "msg");
+  expect(await openBox(key, { room: "r", from: "an", id: frame.id, kind: "msg" }, frame.box)).toEqual({ n: 1, text: "📷 Ảnh", photo: PHOTO });
+});
+
+test("tải ảnh: chỉ nhận JPEG cỡ hợp lý do đúng người gửi tin mã hóa; hỏng thì thử lại được", async () => {
+  const { room } = open();
+  const jpeg = (w: number, h: number) => Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 0, 0]);
+  const serve = async (from: string, bytes: Uint8Array) => {
+    const box = await sealPhoto(key, { room: "r", from, id: PHOTO.id }, bytes);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(box)));
+  };
+  await serve("an", jpeg(4, 3)); // server tráo ảnh của mình vào tin của Bình
+  await expect(room.loadPhoto("binh", PHOTO.id)).rejects.toThrow();
+  await serve("binh", new TextEncoder().encode("<svg onload=alert(1)>"));
+  await expect(room.loadPhoto("binh", PHOTO.id)).rejects.toThrow("bad_photo");
+  await serve("binh", jpeg(60_000, 60_000)); // tệp nhỏ, bung ra 3,6 tỉ điểm
+  await expect(room.loadPhoto("binh", PHOTO.id)).rejects.toThrow("bad_photo");
+  await serve("binh", jpeg(4, 3));
+  expect(await room.loadPhoto("binh", PHOTO.id)).toEqual(jpeg(4, 3));
 });

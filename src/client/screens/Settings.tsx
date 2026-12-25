@@ -12,6 +12,7 @@ import { forgetKept } from "../kept";
 import { LocationConsent, type LocationSharing } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
 import { push } from "../nav";
+import { saveLinkConsent, useLinkConsent } from "../useLinkPreview";
 
 type Props = {
   vault: Vault; me: Me; reload: () => Promise<void>; onBack: () => void; onNewCode: (vault: Vault, code: string) => void;
@@ -26,6 +27,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
   const [ask, setAsk] = useState<Ask | null>(null);
   const [askLocation, setAskLocation] = useState(false);
   const [name, setName] = useState<string | null>(null); // khác null: đang đổi tên
+  const links = useLinkConsent() === "yes";
   const [askFaceId, setAskFaceId] = useState(false);
 
   useEffect(() => {
@@ -93,6 +95,8 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
               ? <button type="button" className="row" aria-label="Tắt chia sẻ khoảng cách" onClick={() => pair.location.set(false)}><Icon name="pin" />Khoảng cách<span className="switch switch--on" /></button>
               : <button type="button" className="row" aria-label="Bật khoảng cách" onClick={() => setAskLocation(true)}><Icon name="pin" />Khoảng cách<span className="switch" /></button>}
             <button type="button" className="row" aria-label="Đổi lời nhớ" onClick={pair.changeMiss}><Icon name="heart" />Lời nhớ<Icon name="next" /></button>
+            <button type="button" className="row" aria-label={links ? "Tắt xem trước link" : "Bật xem trước link"}
+              onClick={() => saveLinkConsent(links ? "no" : "yes")}><Icon name="open" />Xem trước link<span className={links ? "switch switch--on" : "switch"} /></button>
             <button type="button" className="row row--danger" onClick={() => setAsk({
               title: "Hủy ghép cặp?",
               text: "Khóa chat và tắt vị trí ngay cho cả hai. Cả hai đồng ý thì khôi phục được trong 30 ngày, sau đó xóa hẳn.",
@@ -141,7 +145,8 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
         </section>
         <details className="card">
           <summary><Icon name="shield" />Quyền riêng tư</summary>
-          <p>Tin nhắn, tên, vị trí mã hóa trên máy bạn. Máy chủ chỉ biết ai ghép ai, giờ nhắn, độ dài tin.</p>
+          <p>Tin nhắn, ảnh, tên, vị trí mã hóa trên máy bạn. Máy chủ chỉ biết ai ghép ai, giờ nhắn, độ dài tin và ảnh.</p>
+          <p>Bật xem trước link thì máy chủ thấy link bạn gửi, đúng lúc lấy thông tin trang. Không lưu lại.</p>
           <p>Sau khi xóa, nhà cung cấp máy chủ có thể còn giữ bản mã hóa một thời gian ngắn.</p>
           <p>Người vận hành không đọc được tin, nhưng về lý thuyết có thể phát hành app bị sửa. Mã nguồn công khai để kiểm tra.</p>
         </details>

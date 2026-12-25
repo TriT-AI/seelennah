@@ -6,6 +6,7 @@ import { localDay } from "../jobsList";
 import { cleanPhrase } from "../miss";
 import type { Message } from "../room";
 import { Sheet } from "../Sheet";
+import { Linked } from "./ChatMedia";
 
 /**
  * Nội dung bubble cho tin có thẻ. Mọi chữ hiện bằng JSX thường (văn bản thuần, `white-space: pre-wrap`), không có HTML nào
@@ -29,7 +30,7 @@ export function ShareBody({ m, mine, cheered, onFeedback, onCheer }: {
     );
   }
   if (m.cheer) return <p data-testid="cheer-line">{cheerText(m.cheer, m.text ?? "")}</p>;
-  return <p>{m.text ?? "Không giải mã được tin này."}</p>;
+  return <p>{m.text === null ? "Không giải mã được tin này." : <Linked text={m.text} />}</p>;
 }
 
 function DraftCard({ share, onFeedback }: { share: DraftShare; onFeedback?: () => void }) {

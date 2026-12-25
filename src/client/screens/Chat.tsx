@@ -17,6 +17,9 @@ import { Sheet } from "../Sheet";
 import { useHour, useStudy } from "../study";
 import { useAction } from "../useAction";
 import { type Vault, updateVault } from "../vault";
+import { PHOTO_TEXT } from "../../chat/media";
+import { useLinkPreview } from "../useLinkPreview";
+import { LinkCardBody, LinkStrip, type Opened, PhotoBody, PhotoSheet, PhotoViewer } from "./ChatMedia";
 import { CheerSheet, ShareBody } from "./ChatShare";
 import { SettingsScreen } from "./Settings";
 import { StudyScreen, todayFor } from "./Study";
@@ -94,10 +97,33 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const ready = state.ready, status = state.status;
   const send = useMemo(() => gatedSend({ ready, status }, (text, extra) => connection.sendText(text, extra)), [connection, ready, status]);
   const companion = useMemo<Companion>(() => ({ partnerName: partner, send }), [partner, send]);
+  const preview = useLinkPreview(draft, connection);
+  const [linking, setLinking] = useState(false); // đã bấm gửi, đang chờ thẻ xem trước
+  const skipLink = useRef(() => {});
+  const [picked, setPicked] = useState<File | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
   const [cheering, setCheering] = useState<Win | null>(null); // tin vui đang chọn lời động viên
   const feedback = (share: Parameters<typeof feedbackStart>[0]) => {
     document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus(); // trong cú chạm này, để iPhone mở bàn phím
     setDraft((old) => `${old.trim() ? `${old.trimEnd()}\n` : ""}${feedbackStart(share)}`.slice(0, MAX_LENGTH));
+  };
+
+  const sendDraft = async (text: string) => {
+    if (linking) return skipLink.current(); // bấm gửi lần nữa: khỏi chờ, gửi link trơn
+    let link;
+    if (preview.state === "loading" || preview.state === "ready") {
+      setLinking(true); // chữ vẫn nằm trong ô soạn tới khi gửi thật, nên có lỗi gì cũng không mất
+      link = await Promise.race([preview.take(text), new Promise<undefined>((resolve) => { skipLink.current = () => resolve(undefined); })]);
+      setLinking(false);
+    }
+    setDraft("");
+    try {
+      // Tin dài cộng thẻ có thể vượt trần hộp: bỏ thẻ, giữ tin.
+      await (link ? connection.sendText(text, { link }).catch(() => connection.sendText(text)) : connection.sendText(text));
+    } catch {
+      setDraft(text);
+      setTooBig(true);
+    }
   };
 
   const closeTip = () => {
@@ -176,12 +202,13 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         {location.error && <p className="banner" role="alert">{location.error}</p>}
         {state.limited && <p className="banner" role="alert">Đã chạm giới hạn gửi trong ngày. Tin chưa gửi vẫn được giữ, thử lại sau {quotaReset()} nhé.</p>}
         {tooBig && <p className="banner" role="alert">Tin quá dài. Rút gọn rồi gửi lại. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
-        <MessageList reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
+        <MessageList room={connection} gone={state.gone} onPhoto={setOpened} reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
           onFeedback={feedback} onCheer={setCheering} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
         {missTip && (
           <p className="tip" role="status">Nhấn giữ 💗 để đổi câu. <button type="button" className="link" onClick={closeTip}>Đã hiểu</button></p>
         )}
-        <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} onSend={(text) => void connection.sendText(text).catch(() => { setDraft(text); setTooBig(true); })}
+        <LinkStrip preview={preview} sending={linking} />
+        <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onPhoto={setPicked}
           missPaused={missPaused} onMiss={() => { const miss = savedMiss(phrase); if (miss) sendMiss(miss); else setSheet("miss"); }} onHoldMiss={changeMiss} />
         {sheet === "tampered" && (
           <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>
@@ -194,6 +221,9 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
           onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}
           onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
+        {picked && <PhotoSheet file={picked} partner={partner} onClose={() => setPicked(null)}
+          onSend={async (image) => { const photo = await connection.uploadPhoto(image); await connection.sendText(PHOTO_TEXT, { photo }); }} />}
+        {opened && <PhotoViewer photo={opened} onClose={() => setOpened(null)} onDelete={(id) => connection.deletePhoto(id)} />}
         {cheering && <CheerSheet win={cheering} onClose={() => setCheering(null)}
           onSend={async ({ text, cheer }) => { await send(text, { cheer }); setCheering(null); }} />}
         {sheet === "changeMiss" && <MissSheet title="Đổi lời nhớ" phrase={phrase} onClose={() => setSheet("none")}
@@ -427,6 +457,7 @@ function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing,
 /** Chỗ đang đọc trong danh sách tin, tính từ đáy. Danh sách bị gỡ khi sang màn khác, nên cất ở màn chat. */
 type Reading = { fromBottom: number; atBottom: boolean; newest: string };
 type ListProps = {
+  room: Room; gone: readonly string[]; onPhoto: (photo: Opened) => void;
   reading: React.RefObject<Reading | null>;
   partner: string; messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void;
   onFeedback: (share: DraftShare) => void; onCheer: (win: Win) => void;
@@ -445,7 +476,7 @@ const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
  */
 const fromBottom = (el: HTMLElement) => Math.max(0, -el.scrollTop);
 
-function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, onRetry, onFeedback, onCheer }: ListProps) {
+function MessageList({ room, gone, onPhoto, reading, partner, messages, me, ready, hasMore, onOlder, onRetry, onFeedback, onCheer }: ListProps) {
   const box = useRef<HTMLDivElement>(null);
   const saved = reading.current;
   const atBottom = useRef(saved?.atBottom ?? true);
@@ -511,9 +542,12 @@ function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, 
           return (
             <div key={keyOf(m)} data-key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"}`}>
               {newDay && <p className="messages__day">{day(m.at)}</p>}
-              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""}`}>
+              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""} ${m.photo ? "bubble--photo" : ""} ${m.link ? "bubble--link" : ""}`}>
                 <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
-                <ShareBody m={m} mine={mine} cheered={cheered} onFeedback={onFeedback} onCheer={onCheer} />
+                {m.photo
+                  ? <PhotoBody m={m} room={room} mine={mine} gone={gone.includes(m.photo.id)} onOpen={onPhoto} />
+                  : <ShareBody m={m} mine={mine} cheered={cheered} onFeedback={onFeedback} onCheer={onCheer} />}
+                {m.link && <LinkCardBody m={m} room={room} gone={m.link.photo !== undefined && gone.includes(m.link.photo.id)} />}
               </div>
               {m.state === "sending"
                 ? <time><Icon name="clock" /><span className="visually-hidden">Đang gửi…</span></time>
@@ -532,7 +566,7 @@ function MessageList({ reading, partner, messages, me, ready, hasMore, onOlder, 
   );
 }
 
-function Composer({ text, setText, disabled, onSend, missPaused, onMiss, onHoldMiss }: { text: string; setText: (text: string) => void; disabled: boolean; onSend: (text: string) => void; missPaused: boolean; onMiss: () => void; onHoldMiss: () => void }) {
+function Composer({ text, setText, disabled, sending, onSend, onPhoto, missPaused, onMiss, onHoldMiss }: { text: string; setText: (text: string) => void; disabled: boolean; sending: boolean; onSend: (text: string) => void; onPhoto: (file: File) => void; missPaused: boolean; onMiss: () => void; onHoldMiss: () => void }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const holdTimer = useRef(0);
   const held = useRef(false);
@@ -549,7 +583,6 @@ function Composer({ text, setText, disabled, onSend, missPaused, onMiss, onHoldM
     const value = text.trim();
     if (!value || disabled) return;
     onSend(value);
-    setText("");
     area.current?.focus();
   };
   return (
@@ -564,12 +597,23 @@ function Composer({ text, setText, disabled, onSend, missPaused, onMiss, onHoldM
         }}
         onPointerUp={release} onPointerCancel={release} onPointerLeave={release} onContextMenu={(e) => e.preventDefault()}
         onClick={() => { if (!held.current && !missPaused) onMiss(); }}>💗</button>
-      <textarea ref={area} value={text} rows={1} maxLength={MAX_LENGTH} placeholder="Nhắn gì đó…" aria-label="Tin nhắn mới" onChange={(e) => setText(e.target.value)}
+      {/* Đang gõ thì nhường chỗ cho chữ. */}
+      {!text && (
+        <label className={`composer__photo ${disabled ? "composer__photo--off" : ""}`}>
+          <Icon name="photo" /><span className="visually-hidden">Gửi ảnh</span>
+          <input type="file" accept="image/*" className="visually-hidden" disabled={disabled} onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = ""; // chọn lại đúng ảnh đó vẫn phải có tác dụng
+            if (file) onPhoto(file);
+          }} />
+        </label>
+      )}
+      <textarea ref={area} value={text} readOnly={sending} rows={1} maxLength={MAX_LENGTH} placeholder="Nhắn gì đó…" aria-label="Tin nhắn mới" onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !("ontouchstart" in window)) { e.preventDefault(); send(); }
         }} />
       {/* Giữ bàn phím không bị đóng khi bấm gửi. */}
-      <button type="submit" aria-label="Gửi" disabled={disabled || !text.trim()} onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>
+      <button type="submit" aria-label="Gửi" aria-busy={sending} disabled={disabled || !text.trim()} onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>
     </form>
   );
 }

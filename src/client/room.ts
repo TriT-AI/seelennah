@@ -1,6 +1,8 @@
 import { isActive, subscribe } from "./lock";
-import { fromBase64Url } from "../crypto/encoding";
-import { type BlobKind, type BoxHeader, openBox, sealBox } from "../crypto/message";
+import { type LinkCard, type Photo, jpegSize, MAX_SIDE, parseLinkCard, parsePhoto } from "../chat/media";
+import { type Bytes, fromBase64Url, randomBytes, toBase64Url } from "../crypto/encoding";
+import { type BlobKind, type BoxHeader, openBox, openPhoto, sealBox, sealPhoto } from "../crypto/message";
+import { ApiError } from "./errors";
 import { type Run, dayOf, joinRuns, parseRun } from "../study/days";
 import type { Point } from "./distance";
 import { cleanChars } from "../jobs/frame";
@@ -16,10 +18,12 @@ export type Message = {
   text: string | null; // null: không giải mã được
   n: number;
   miss?: boolean; // lời nhớ gửi bằng một chạm
-  // Ba trường dưới đây đã qua kiểm khuôn (src/jobs/share.ts). Mỗi tin chỉ có tối đa một trong miss, draft, win, cheer.
+  // Ba trường dưới đây đã qua kiểm khuôn (src/jobs/share.ts). Mỗi tin chỉ có tối đa một trong miss, draft, win, cheer, photo, link.
   draft?: DraftShare;
   win?: Win;
   cheer?: Cheer;
+  photo?: Photo; // src/chat/media.ts, cũng đã kiểm khuôn
+  link?: LinkCard;
   seq?: number;
   state: "sent" | "sending" | "failed";
 };
@@ -38,6 +42,8 @@ export type Snapshot = {
   /** Chuỗi ngày học của mình và của người kia. */
   myRun: Run | null;
   partnerRun: Run | null;
+  /** Ảnh mình vừa xóa trong lần mở app này. */
+  gone: readonly string[];
 };
 type Wire = { seq: number; id: string; from: string; at: number; box: string };
 type Options = {
@@ -55,13 +61,13 @@ type Options = {
 
 const ACK_TIMEOUT_MS = 10_000;
 
-/** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong miss, draft, win, cheer. */
-export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer };
-const KINDS = ["miss", "draft", "win", "cheer"] as const;
+/** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong miss, draft, win, cheer, photo, link. */
+export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; link?: LinkCard };
+const KINDS = ["miss", "draft", "win", "cheer", "photo", "link"] as const;
 
 /**
  * Kiểm phần mở rộng trước khi gửi: hỏng thì ném lỗi, không để ra khung nào. Trả về BẢN SAO đã kiểm, dựng từ danh sách trắng
- * (miss, far, draft, win, cheer): khóa lạ của người gọi bị bỏ, và người gọi sửa đối tượng của mình sau đó cũng không đổi thứ
+ * (miss, far, draft, win, cheer, photo, link): khóa lạ của người gọi bị bỏ, và người gọi sửa đối tượng của mình sau đó cũng không đổi thứ
  * sẽ niêm phong. `sendText` chỉ niêm phong và hiện bản này.
  */
 function checkExtra(extra: Extra, today: string): Extra {
@@ -83,6 +89,14 @@ function checkExtra(extra: Extra, today: string): Extra {
     clean.cheer = parseCheer(extra.cheer, today) ?? undefined;
     if (!clean.cheer) throw new Error("bad_cheer");
   }
+  if (extra.photo !== undefined) {
+    clean.photo = parsePhoto(extra.photo) ?? undefined;
+    if (!clean.photo) throw new Error("bad_photo");
+  }
+  if (extra.link !== undefined) {
+    clean.link = parseLinkCard(extra.link) ?? undefined;
+    if (!clean.link) throw new Error("bad_link");
+  }
   return clean;
 }
 
@@ -97,14 +111,14 @@ export function boxLength(content: unknown): number {
   return Math.ceil((bytes * 4) / 3);
 }
 
-type Shown = { text: string; draft?: DraftShare; win?: Win; cheer?: Cheer };
+type Shown = { text: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; link?: LinkCard };
 
 /**
  * Thứ hiển thị cho một tin có thể có draft, win, cheer: kiểm khuôn lại từng trường và dựng chữ từ trường có cấu trúc. Máy nhận
  * dùng nó cho tin của người kia, và `sendText` dùng nó cho tin của chính mình, để "thứ tôi thấy mình đã gửi" đúng là thứ người
  * kia sẽ thấy. `today` là ngày để kiểm khuôn; `shownDay` là ngày lịch để nói "Hôm nay" hay ngày dd/mm.
  */
-function present(content: { text: string; draft?: unknown; win?: unknown; cheer?: unknown }, today: string, shownDay: string): Shown {
+function present(content: { text: string; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; link?: unknown }, today: string, shownDay: string): Shown {
   let text = content.text;
   const draft = parseDraftShare(content.draft) ?? undefined;
   const win = parseWin(content.win, today) ?? undefined;
@@ -116,7 +130,8 @@ function present(content: { text: string; draft?: unknown; win?: unknown; cheer?
     if (phrase === "") cheer = undefined;
     else text = phrase;
   } else if (cheer) text = cheerText(cheer, "");
-  return { text, ...(draft && { draft }), ...(win && { win }), ...(cheer && { cheer }) };
+  const photo = parsePhoto(content.photo), link = parseLinkCard(content.link);
+  return { text, ...(draft && { draft }), ...(win && { win }), ...(cheer && { cheer }), ...(photo && { photo }), ...(link && { link }) };
 }
 
 /** Server có giấu, lặp hay đảo tin không? Mỗi người tự đánh số tin của mình, số nằm trong bản mã. */
@@ -159,7 +174,7 @@ export class Room {
   private partnerRunAt = -Infinity;
   private snapshot: Snapshot = {
     status: "connecting", ready: false, messages: [], hasMore: false, tampered: false, limited: false,
-    partnerOnline: false, partnerName: null, partnerLocation: null, myRun: null, partnerRun: null,
+    partnerOnline: false, partnerName: null, partnerLocation: null, myRun: null, partnerRun: null, gone: [],
   };
 
   constructor(private options: Options) {
@@ -363,7 +378,7 @@ export class Room {
     let text: string | null = null, n = 0, miss = false;
     let shown: Shown | null = null;
     try {
-      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown; draft?: unknown; win?: unknown; cheer?: unknown };
+      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; link?: unknown };
       if (typeof content.text === "string" && Number.isSafeInteger(content.n)) {
         text = content.text;
         n = content.n as number;
@@ -379,7 +394,7 @@ export class Room {
       // Bản mã bị sửa: vẫn hiện ra để người dùng biết.
     }
     if (wire.from === this.options.userId) this.dropBox(wire.id);
-    this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, text, n, miss, ...(shown?.draft && { draft: shown.draft }), ...(shown?.win && { win: shown.win }), ...(shown?.cheer && { cheer: shown.cheer }), state: "sent" });
+    this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, n, miss, ...shown, text, state: "sent" });
   }
 
   private async acceptBlob(from: string, kind: BlobKind, box: string) {
@@ -484,7 +499,7 @@ export class Room {
     if (boxLength(content) > MAX_BOX_LENGTH) throw new Error("too_big");
     if (resend && this.boxes.size > 0) this.retry();
     const shown = present({ ...content }, dayOf(now), localDay(now));
-    this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), text: shown.text, n, miss: clean.miss !== undefined, ...(shown.draft && { draft: shown.draft }), ...(shown.win && { win: shown.win }), ...(shown.cheer && { cheer: shown.cheer }), state: "sending" });
+    this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), n, miss: clean.miss !== undefined, ...shown, state: "sending" });
     this.refresh();
     this.sealing = this.sealing.then(async () => {
       this.boxes.set(id, await this.sealFor(id, "msg", content));
@@ -492,6 +507,47 @@ export class Room {
       if (this.boxes.size === 1) this.pump();
     });
     await this.sealing;
+  }
+
+  private photos = new Map<string, Promise<Bytes>>(); // ảnh đã mở, chỉ trong bộ nhớ
+
+  /** Mã hóa và cất ảnh lên server. Chưa gửi tin nào: người gọi đưa kết quả vào `sendText(..., { photo })` hoặc vào thẻ link. */
+  async uploadPhoto(image: { bytes: Bytes; w: number; h: number }): Promise<Photo> {
+    const id = toBase64Url(randomBytes(16));
+    const box = await sealPhoto(this.key, { room: this.options.roomId, from: this.options.userId, id }, image.bytes);
+    const res = await fetch(`/api/room/photos?id=${id}`, { method: "POST", body: box, headers: { "Content-Type": "application/octet-stream" } });
+    if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).error ?? "unknown");
+    this.keepPhoto(id, Promise.resolve(image.bytes));
+    return { id, w: image.w, h: image.h };
+  }
+
+  /** `from` là người gửi TIN: ảnh của người khác bị tráo vào thì AAD không khớp và không mở được. */
+  loadPhoto(from: string, id: string): Promise<Bytes> {
+    const kept = this.photos.get(id);
+    if (kept) return kept;
+    const loading = (async () => {
+      const res = await fetch(`/api/room/photos/${id}`);
+      if (!res.ok) throw new ApiError(res.status, "photo");
+      const bytes = await openPhoto(this.key, { room: this.options.roomId, from, id }, new Uint8Array(await res.arrayBuffer()));
+      const size = jpegSize(bytes);
+      if (!size || Math.max(size.w, size.h) > MAX_SIDE) throw new Error("bad_photo");
+      return bytes;
+    })();
+    this.keepPhoto(id, loading);
+    loading.catch(() => this.photos.delete(id));
+    return loading;
+  }
+
+  private keepPhoto(id: string, bytes: Promise<Bytes>) {
+    this.photos.set(id, bytes);
+    if (this.photos.size > 40) this.photos.delete(this.photos.keys().next().value!);
+  }
+
+  async deletePhoto(id: string): Promise<void> {
+    const res = await fetch(`/api/room/photos/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new ApiError(res.status, "photo");
+    this.photos.delete(id);
+    this.update({ gone: [...this.snapshot.gone, id] });
   }
 
   /** Gửi lại mọi tin đang kẹt, theo đúng thứ tự. */

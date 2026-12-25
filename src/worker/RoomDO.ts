@@ -20,6 +20,12 @@ const BOX = /^[\w-]{4,12000}$/;
  */
 const LIMITS = { msgs: 1_500, bytes: 4_000_000, blobs: 2_000, syncs: 1_000, room: 100_000_000 };
 
+/**
+ * Ảnh (chỉ bản mã). Đếm riêng với tin, để gửi nhiều ảnh không làm hết phần nhắn tin trong ngày. `room` nhỏ hơn trần 100 MB của phòng, nên ảnh
+ * có đầy thì vẫn còn chỗ cho tin.
+ */
+const PHOTO_LIMITS = { count: 60, bytes: 15_000_000, room: 60_000_000 };
+
 type Peer = { user: string; partner: string; origin: string; since: number };
 type Message = { seq: number; id: string; from: string; at: number; box: string };
 
@@ -29,6 +35,7 @@ export class RoomDO extends DurableObject<Bindings> {
   private got = new Map<string, number>(); // mỗi người đã xác nhận nhận tới tin số mấy
   private confirmMs = CONFIRM_MS;
   private limits = { ...LIMITS }; // test đặt số nhỏ
+  private photoLimits = { ...PHOTO_LIMITS };
 
   constructor(ctx: DurableObjectState, env: Bindings) {
     super(ctx, env);
@@ -48,6 +55,9 @@ export class RoomDO extends DurableObject<Bindings> {
       CREATE TABLE IF NOT EXISTS quota (
         user TEXT PRIMARY KEY, day TEXT NOT NULL, msgs INTEGER NOT NULL, bytes INTEGER NOT NULL, blobs INTEGER NOT NULL, syncs INTEGER NOT NULL
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS photos (
+        id TEXT PRIMARY KEY, sender TEXT NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, data BLOB
+      );
     `);
   }
 
@@ -233,6 +243,36 @@ export class RoomDO extends DurableObject<Bindings> {
     if (times.length >= max) return true;
     times.push(now);
     return false;
+  }
+
+  /**
+   * Cất một ảnh đã mã hóa. Gửi lại cùng id (mạng đứt giữa chừng) là "ok" mà không ghi thêm; id của người kia, hay ảnh đã xóa, là "gone".
+   * Ảnh đã xóa vẫn để lại một hàng rỗng, nên gửi rồi xóa liên tục không lách được hạn mức ngày.
+   */
+  async putPhoto(user: string, id: string, data: ArrayBuffer): Promise<"ok" | "gone" | "quota" | "full"> {
+    if (await this.ctx.storage.get("frozen")) return "gone";
+    const sql = this.ctx.storage.sql;
+    const old = sql.exec<{ sender: string; kept: number }>("SELECT sender, data IS NOT NULL AS kept FROM photos WHERE id = ?", id).toArray()[0];
+    if (old) return old.sender === user && old.kept ? "ok" : "gone";
+    const size = data.byteLength;
+    const day = Math.floor(Date.now() / 86_400_000) * 86_400_000;
+    const used = sql.exec<{ n: number; day: number; room: number }>(
+      `SELECT coalesce(sum(sender = ?1 AND at >= ?2), 0) AS n, coalesce(sum(CASE WHEN sender = ?1 AND at >= ?2 THEN size END), 0) AS day,
+              coalesce(sum(CASE WHEN data IS NOT NULL THEN size END), 0) AS room FROM photos`, user, day).one();
+    if (used.n >= this.photoLimits.count || used.day + size > this.photoLimits.bytes) return "quota";
+    if (used.room + size > this.photoLimits.room || sql.databaseSize + size > this.limits.room) return "full";
+    sql.exec("INSERT INTO photos (id, sender, at, size, data) VALUES (?,?,?,?,?)", id, user, Date.now(), size, data);
+    return "ok";
+  }
+
+  async getPhoto(id: string): Promise<ArrayBuffer | null> {
+    if (await this.ctx.storage.get("frozen")) return null;
+    return this.ctx.storage.sql.exec<{ data: ArrayBuffer | null }>("SELECT data FROM photos WHERE id = ?", id).toArray()[0]?.data ?? null;
+  }
+
+  /** Chỉ người gửi xóa được ảnh của mình. */
+  deletePhoto(user: string, id: string) {
+    this.ctx.storage.sql.exec("UPDATE photos SET data = NULL WHERE id = ? AND sender = ?", id, user);
   }
 
   /** Tin mới nhất người này gửi, để máy người kia tự giải mã khi có thông báo. */

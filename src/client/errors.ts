@@ -14,6 +14,8 @@ const CODES: Record<string, string> = {
   conflict: "Lời mời này đã có người dùng.",
   stale: "Dữ liệu vừa đổi ở máy khác. Thử lại nhé.",
   reauth: "Đã quá 5 phút. Hãy nhập lại mã khôi phục.",
+  photo_quota: "Hôm nay gửi đủ ảnh rồi. Mai gửi tiếp nhé.",
+  photo_full: "Hết chỗ giữ ảnh. Xóa bớt ảnh cũ của bạn rồi gửi lại.",
   unauthorized: "Phiên đăng nhập đã hết. Đăng nhập lại nhé.",
 };
 

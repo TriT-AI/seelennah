@@ -10,7 +10,7 @@ const GENERIC: Notice = { title: "Seelennah", body: "Bạn có tin nhắn mới"
 
 // Mỗi tin chỉ mang MỘT trong các trường này (docs/protocol.md; room.ts đếm cùng cách). Danh sách chép lại ở đây vì file này chạy
 // trong service worker, không nên kéo room.ts vào.
-const KINDS = ["miss", "draft", "win", "cheer"] as const;
+const KINDS = ["miss", "draft", "win", "cheer", "photo", "link"] as const;
 
 /** Màn hình khóa ai cũng nhìn được, nên chỉ lời nhớ mới hiện rõ; tin thường thì không. */
 export async function noticeFor(last: LastMessage | null, vault: Pick<Vault, "rooms"> | null): Promise<Notice> {

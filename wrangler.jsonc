@@ -166,6 +166,24 @@
 				"limit": 60,
 				"period": 60
 			}
+		},
+		// Xem trước link theo người dùng: mỗi link tốn hai lượt (chữ, ảnh), mỗi lượt là vài lần gọi ra ngoài.
+		{
+			"name": "LINK_LIMIT",
+			"namespace_id": "1009",
+			"simple": {
+				"limit": 30,
+				"period": 60
+			}
+		},
+		// Gửi, tải, xóa ảnh theo người dùng: mỗi lượt là một request Durable Object, chung hạn mức với chat.
+		{
+			"name": "PHOTO_LIMIT",
+			"namespace_id": "1010",
+			"simple": {
+				"limit": 60,
+				"period": 60
+			}
 		}
 	]
 }
