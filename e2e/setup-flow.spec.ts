@@ -90,8 +90,68 @@ test("người mời thấy đúng tên thẻ người kia phải bấm", async 
   const page = await newPhone(browser);
   await signUp(page, "Hà");
   await page.getByRole("button", { name: /^Tôi mời/ }).click();
-  await page.getByRole("button", { name: "Tạo mã mời" }).click();
   await expect(page.getByText("Người ấy chọn Tôi được mời rồi quét.")).toBeVisible();
+});
+
+test("Tôi mời: có mã ngay, chỉ tạo một mã; hết giờ tự đổi tối đa hai lần rồi mới hỏi", async ({ browser }) => {
+  const page = await newPhone(browser);
+  await signUp(page, "Mai");
+  let made = 0;
+  let expired = false;
+  const deleted: string[] = [];
+  await page.route("**/api/invites", async (route) => { made++; expired = false; await route.continue(); });
+  await page.route("**/api/invites/*", async (route) => {
+    if (route.request().method() === "DELETE") deleted.push(route.request().url());
+    return expired ? route.fulfill({ status: 404, json: { error: "not_found" } }) : route.continue();
+  });
+  await page.clock.install();
+  await page.getByRole("button", { name: /^Tôi mời/ }).click();
+  const code = page.getByTestId("invite-code");
+  await expect(code).toBeAttached();
+  expect(made).toBe(1);
+  for (const turn of [2, 3]) {
+    const old = await code.textContent();
+    expired = true;
+    await page.clock.fastForward(10 * 60_000);
+    await expect.poll(async () => (await code.count()) ? code.textContent() : old).not.toBe(old);
+    expect(made).toBe(turn);
+  }
+  expired = true;
+  await page.clock.fastForward(10 * 60_000);
+  await expect(page.getByText("Mã đã hết hạn.")).toBeVisible();
+  expect(made).toBe(3);
+  await page.getByRole("button", { name: "Tạo mã mới" }).click();
+  await expect(code).toBeAttached();
+  // Mất mã khi chưa tới giờ là có người hủy: báo ra, không lẳng lặng đổi mã.
+  expired = true;
+  await expect(page.getByText("Lời mời đã hết hạn hoặc bị hủy.")).toBeVisible();
+  expect(made).toBe(4);
+  // Quay lại trong lúc server còn đang tạo: mã vừa tạo bị hủy ngay, không sống tiếp trên server.
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await page.unroute("**/api/invites");
+  await page.route("**/api/invites", async (route) => { await held; await route.continue(); });
+  expired = false;
+  await page.getByRole("button", { name: /^Tôi mời/ }).click();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  const before = deleted.length;
+  release();
+  await expect.poll(() => deleted.length).toBe(before + 1);
+});
+
+test("Cất mã: Sao chép là nút chính tới khi đã chép, Đã cất vẫn bấm được", async ({ browser }) => {
+  const page = await newPhone(browser);
+  await toNameScreen(page);
+  await expect(page.getByLabel("Tên gọi")).toBeFocused();
+  await page.getByLabel("Tên gọi").fill("Lan");
+  await page.getByRole("button", { name: "Tạo bằng passkey" }).click();
+  const keep = page.getByRole("button", { name: "Đã cất" });
+  await expect(keep).toHaveClass("secondary");
+  await expect(keep).toBeEnabled();
+  await page.getByRole("button", { name: "Sao chép" }).click();
+  await expect(page.getByRole("button", { name: "Đã sao chép" })).toHaveClass("secondary");
+  await expect(keep).not.toHaveClass("secondary");
 });
 
 test("tạo tài khoản mới: thanh tiến độ ở màn mã (2/3) và màn passkey (3/3)", async ({ browser }) => {

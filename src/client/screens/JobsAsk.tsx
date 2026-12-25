@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { droppedStory, fallbackStory, interview, MAX_TURNS, storyEntry, storyNumbersUnknown, TARGET_STORIES } from "../../jobs/interview";
+import { droppedStory, fallbackStory, interview, storyEntry, storyNumbersUnknown, TARGET_STORIES } from "../../jobs/interview";
 import { type Analysis, parseTurn, type Qa, questionMessages, type Story } from "../../jobs/prompts";
 import { turnSchema } from "../../jobs/schemas";
+import { AutoText } from "../AutoText";
 import { AiWaiting, useAiWait } from "../AiWait";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
@@ -26,8 +27,9 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
   // Buổi đã đóng mà mở lại khi đủ chuyện nghĩa là muốn kể thêm; đủ ngay trong buổi này thì dừng và hỏi.
   const [more, setMore] = useState(() => answers?.done === true && interview(qa).stories >= TARGET_STORIES);
   const state = interview(qa, more);
+  const [enough, setEnough] = useState(false); // AI báo đủ: nói ra và chờ bấm, không tự rời màn
   const crowded = state.phase !== "done" && !hasRoom(answers); // chữ có dấu tốn chỗ: không còn đủ để nhận thêm một câu trả lời đáng kể
-  const closed = state.phase === "done" || crowded;
+  const closed = state.phase === "done" || crowded || enough;
   // Câu hỏi và thẻ gắn với số mục đã có: dữ liệu đổi (máy khác ghi) thì cái cũ không còn hợp, bỏ đi và hỏi lại.
   const [turn, setTurn] = useState<Pending | null>(null);
   const [edit, setEdit] = useState<Story | null>(null);
@@ -54,7 +56,7 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
     // Đến lúc tóm mà AI cứ hỏi tiếp: dừng là dừng, app tự dựng thẻ.
     if ("story" in reply) setTurn({ after, story: reply.story });
     else if (summarize) setTurn({ after, story: fallbackStory(qa) });
-    else if ("done" in reply) return finish();
+    else if ("done" in reply) setEnough(true);
     else setTurn({ after, ...reply });
     setText("");
   }));
@@ -88,9 +90,9 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
 
   return (
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); if (answer) void record(answer); }}>
-      <Header title="Hỏi thêm" onBack={onBack} />
+      <Header title="Kể chuyện" onBack={onBack} />
       <div className="stack">
-        <p className="hint" role="status">Chuyện {state.stories}/{TARGET_STORIES} · lượt {state.turns}/{MAX_TURNS}</p>
+        {!closed && <p className="hint" role="status">{state.stories < TARGET_STORIES ? `Chuyện ${state.stories + 1} trong ${TARGET_STORIES}` : `Chuyện ${state.stories + 1}`}</p>}
 
         <ol className="jobs__talk" aria-label="Cuộc trò chuyện">
           {qa.map((item, i) => item.story ? (item.a !== SKIPPED && (
@@ -116,7 +118,7 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
               <>
                 {FIELDS.map(([key, label]) => (
                   <label key={key}>{label}
-                    <textarea rows={key === "title" ? 1 : 3} maxLength={key === "title" ? 80 : 400} value={edit[key]} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} />
+                    <AutoText rows={key === "title" ? 1 : 3} maxLength={key === "title" ? 80 : 400} value={edit[key]} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} />
                   </label>
                 ))}
                 <div className="jobs__row">
@@ -141,9 +143,9 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
 
         {closed && (
           <>
-            <p>{crowded ? NO_ROOM : state.canAddMore ? `Đủ ${TARGET_STORIES} chuyện, đủ để viết thư.` : "Đủ rồi, cảm ơn bạn."}</p>
+            <p>{crowded ? NO_ROOM : enough ? "Đủ rồi. AI không cần hỏi thêm." : state.canAddMore ? `Đủ ${TARGET_STORIES} chuyện, đủ để viết thư.` : "Đủ rồi, cảm ơn bạn."}</p>
             <button type="button" disabled={jobs.busy} onClick={() => void jobs.run(finish)}>Xong</button>
-            {!crowded && state.canAddMore && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => setMore(true)}>Kể thêm một chuyện</button>}
+            {!crowded && state.canAddMore && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => { asked.current = null; setEnough(false); setMore(true); }}>Kể thêm một chuyện</button>}
           </>
         )}
 

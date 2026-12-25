@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { JobAd } from "../../../src/jobs/ads";
-import { MAX_TRACKED, MAX_TRACKER_BYTES, parseTracker, readTracker, track, untrack, type Tracker, type TrackStatus } from "../../../src/jobs/tracker";
+import { MAX_TRACKED, MAX_TRACKER_BYTES, parseTracker, readTracker, track, untrack, type Tracker, type TrackStatus, restoreItem, sameItem } from "../../../src/jobs/tracker";
 
 // Mối đe dọa: bảng theo dõi là dữ liệu mã hóa của chính người dùng, nhưng vẫn là dữ liệu KHÔNG đáng tin khi đọc lại
 // (máy khác, bản cũ, lỗi). Hai điều không được xảy ra:
@@ -266,5 +266,35 @@ describe("readTracker (đọc dữ liệu của server: mục hỏng bị bỏ, 
   test("vượt 30.000 byte thì null, kể cả khi còn mục hỏng bị bỏ", () => {
     const wide = Array.from({ length: 20 }, (_, i) => item({ id: `arbeitnow:job-${i}`, title: "ệ".repeat(150), company: "ệ".repeat(100), location: "ệ".repeat(100), url: `https://www.arbeitnow.com/${"a".repeat(400)}${i}` }));
     expect(readTracker({ items: [...wide, null] })).toBeNull();
+  });
+});
+
+describe("restoreItem: hoàn tác một tin", () => {
+  test("sameItem: tin đã đổi tiếp ở màn khác thì không còn là tin lúc mời hoàn tác", () => {
+    const after = track(undefined, ad(1), "skipped", "2030-01-01"), id = after.items[0]!.id;
+    expect(sameItem(after, track(after, ad(2), "applied", "2030-01-01"), id)).toBe(true);
+    expect(sameItem(after, track(after, ad(1), "applied", "2030-01-01"), id)).toBe(false);
+    expect(sameItem(after, undefined, id)).toBe(false);
+    expect(sameItem(undefined, { items: [] }, id)).toBe(true);
+  });
+  test("tin mới lưu thì bỏ khỏi bảng; tin đã có thì về đúng trạng thái, ngày và chỗ cũ", () => {
+    const before = build(["interested", "applied", "interested"]);
+    expect(restoreItem(track(before, ad(50), "skipped", "2030-01-01"), before, "arbeitnow:job-50")).toEqual(before);
+    const applied = before.items.find((i) => i.status === "applied")!;
+    expect(restoreItem(track(before, ad(Number(applied.id.split("-")[1])), "skipped", "2030-01-01"), before, applied.id)).toEqual(before);
+    expect(restoreItem(untrack(before, applied.id), before, applied.id)).toEqual(before);
+  });
+  test("mục khác vừa đổi ở máy kia thì giữ theo bảng hiện tại", () => {
+    const before = build(["interested", "interested"]);
+    const now = track(track(before, ad(1), "skipped", "2030-01-01"), ad(9), "applied", "2030-01-01");
+    const out = restoreItem(now, before, "arbeitnow:job-1")!;
+    expect(out.items.map((i) => i.status).sort()).toEqual(["applied", "interested", "interested"]);
+    expect(parseTracker(out)).toEqual(out);
+  });
+  test("bảng đã đầy lại: trả null, không bỏ mục khác", () => {
+    const before = build(Array<TrackStatus>(MAX_TRACKED).fill("interested"));
+    const gone = before.items[5]!.id;
+    const full = track(untrack(before, gone), ad(999), "applied", "2030-01-01");
+    expect(restoreItem(full, before, gone)).toBeNull();
   });
 });

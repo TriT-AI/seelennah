@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 export type Tone = "warm" | "cool";
-type Orb = { tone: Tone; name?: string | undefined; /** on: đang mở app; off: đi vắng; empty: chưa có ai. */ state?: "on" | "off" | "empty" | undefined };
+type Orb = { /** mix: chưa ghép nên chưa biết mình màu nào. */ tone: Tone | "mix"; name?: string | undefined; /** on: đang mở app; off: đi vắng; empty: chưa có ai. */ state?: "on" | "off" | "empty" | undefined };
 type Props = { left?: Orb; right?: Orb; gap?: number; big?: boolean; children?: React.ReactNode };
 
 const LEFT: Orb = { tone: "warm" };

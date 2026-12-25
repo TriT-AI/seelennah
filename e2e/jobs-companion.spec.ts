@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
 import { CHEERS } from "../src/jobs/share";
 import { layout } from "./layout";
-import { keepCode, newPhone, openApp, readyProfile } from "./phone";
+import { finishReview, keepCode, newPhone, openApp, readyProfile } from "./phone";
 
 // "Người ấy đồng hành" (Tìm việc, PR 5): gửi bản nháp thư, báo tin vui, động viên. Hai trình duyệt, một cặp, AI và nguồn tin
 // đều giả ngay trong trình duyệt (page.route). Các lời hứa được kiểm bằng cách NHÌN KHUNG WebSocket thật đi ra:
@@ -178,7 +178,6 @@ test("ghép cặp, rồi bắt khung WebSocket của An từ lúc này", async (
   await signUp(an, AN);
   await signUp(binh, BINH);
   await an.getByRole("button", { name: /^Tôi mời/ }).click();
-  await an.getByRole("button", { name: "Tạo mã mời" }).click();
   const code = (await an.getByTestId("invite-code").textContent())!;
   await binh.getByRole("button", { name: /^Tôi được mời/ }).click();
   await binh.getByLabel("Hoặc dán mã").fill(code);
@@ -196,23 +195,22 @@ test("ghép cặp, rồi bắt khung WebSocket của An từ lúc này", async (
 
 test("T4: tin vui chỉ hiện khi hôm nay có đơn đã nộp (Quan tâm chưa đủ)", async () => {
   await readyProfile(an, { aiUrl: AI_URL, token: TOKEN, model: "model-gia", cv: CV, answers: ANSWERS });
-  await an.getByRole("button", { name: "Tìm việc hợp" }).click();
   await an.getByRole("button", { name: "Tìm", exact: true }).click();
   const card = an.locator("article", { has: an.getByRole("heading", { name: FIRM_AD.title }) });
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Quan tâm" }).click();
-  await an.getByRole("button", { name: "Quay lại" }).click();
   await an.getByRole("button", { name: /^Đang theo dõi/ }).click();
   await heading(an, "Đang theo dõi");
   await expect(an.getByRole("heading", { name: FIRM_AD.title })).toBeVisible();
   // Có tin theo dõi, chưa nộp đơn nào: không có nút.
   await expect(an.getByRole("button", { name: `Báo tin vui cho ${BINH}` })).toHaveCount(0);
-  await an.getByRole("group", { name: "Đổi trạng thái" }).getByRole("button", { name: "Đã nộp" }).click();
+  await an.getByRole("button", { name: "Đánh dấu đã nộp" }).click();
   await expect(an.getByRole("button", { name: `Báo tin vui cho ${BINH}` })).toBeVisible();
   // Đổi lại về Quan tâm thì hết đơn đã nộp hôm nay, và nút biến mất.
+  await an.getByText("Thêm", { exact: true }).click();
   await an.getByRole("group", { name: "Đổi trạng thái" }).getByRole("button", { name: "Quan tâm" }).click();
   await expect(an.getByRole("button", { name: `Báo tin vui cho ${BINH}` })).toHaveCount(0);
-  await an.getByRole("group", { name: "Đổi trạng thái" }).getByRole("button", { name: "Đã nộp" }).click();
+  await an.getByRole("button", { name: "Đánh dấu đã nộp" }).click();
   await expect(an.getByRole("button", { name: `Báo tin vui cho ${BINH}` })).toBeVisible();
 });
 
@@ -236,12 +234,11 @@ test("T3: mở Soạn hồ sơ, Xuất, Theo dõi mà không bấm gửi: không
   await an.getByRole("region", { name: "Giả thuyết 3" }).getByRole("button", { name: "Bỏ" }).click();
   await an.getByRole("button", { name: "Tiếp" }).click();
   await heading(an, "Chọn chuyện");
-  await an.getByRole("button", { name: "Dùng chuyện này" }).click();
-  await heading(an, "Viết hồ sơ");
-  await an.getByRole("button", { name: "Viết thư và CV" }).click();
+  await an.getByRole("button", { name: "Viết với chuyện này" }).click(); // viết luôn, không bấm thêm
   await heading(an, "Xem lại");
-  await an.getByRole("button", { name: "Đã xem xong, lưu" }).click();
+  await finishReview(an);
   await heading(an, "Xuất file");
+  await an.getByText(`Nhờ ${BINH} đọc`).click();
   // Màn Xuất có nút gửi, nhưng không có gì tự đi: chỉ có nút, và người dùng chưa bấm.
   await expect(an.getByRole("button", { name: `Gửi thư cho ${BINH} đọc` })).toBeVisible();
   await expect(an.getByRole("button", { name: `Gửi CV cho ${BINH} đọc` })).toBeVisible();
@@ -266,6 +263,7 @@ test("màn xác nhận hiện nguyên chữ sẽ gửi; bấm Không gửi thì 
   await layout(an, testInfo, "share-letter");
   await an.getByRole("button", { name: "Không gửi" }).click();
   await heading(an, "Xuất file");
+  await an.getByText(`Nhờ ${BINH} đọc`).click();
   await an.waitForTimeout(500);
   expect(msgFrames(frames)).toEqual([]);
   await expect(binh.locator(".bubble")).toHaveCount(0);

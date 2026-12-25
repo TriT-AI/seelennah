@@ -15,6 +15,7 @@ import { useSpeech } from "../speech";
 import { DAY_GOAL, type Study, type StudyStore, doneToday, wordsLeft } from "../study";
 import { StudySession } from "./StudySession";
 import { Header } from "./Welcome";
+import { LESSON_ART } from "../lessonArt";
 import { pop, push } from "../nav";
 import { Tabbed } from "../TabBar";
 
@@ -31,9 +32,6 @@ export type Couple = {
 
 type Props = { store: StudyStore; couple?: Couple; unread?: number; tabs?: React.ReactNode; onBack: () => void };
 
-const PICTURE: Record<string, string> = {
-  "de-begruessung": "👋", "de-familie": "💞", "de-einkaufen": "🛍️", "de-wohnen": "🛋️", "de-alltag": "⏰", "de-wetter": "⛅", "de-schule": "🎒",
-};
 const POKED = "poked";
 
 export type Today = FlameState & { mine: boolean; theirs: boolean | null; streak: number };
@@ -131,7 +129,7 @@ function StudyHome({ deck, study, couple, problem, onStart }: HomeProps) {
                   <b lang={deck.speech}>{lesson.title}</b>
                   <small>{lesson.subtitle} · {state}</small>
                 </span>
-                <span aria-hidden="true">{PICTURE[lesson.id]}</span>
+                <span aria-hidden="true">{LESSON_ART[lesson.id]}</span>
               </button>
             </li>
           );

@@ -118,7 +118,7 @@ export function adState(ad: string): { bytes: number; canRead: boolean; problem:
 // ---------- Viết và xem lại ----------
 
 export const SOURCE_LABEL: Record<SourceKind, string> = {
-  cv: "Từ CV", answer: "Từ câu trả lời", ad: "Từ tin tuyển dụng", ai: "AI viết thêm", user: "Bạn viết",
+  cv: "Từ CV", answer: "Từ câu trả lời", ad: "Từ tin tuyển dụng", ai: "AI tự thêm", user: "Bạn viết",
 };
 
 /** Một câu tiếng Việt cho mỗi luật, hiện dưới ô sửa. */
@@ -139,7 +139,7 @@ export const RULE_TEXT: Record<RuleId, string> = {
   unknown_year: "Năm này không có trong CV hay câu trả lời.",
   unknown_org: "Nơi này không có trong CV của bạn.",
   unknown_contact: "Tin không nêu người nhận nên dùng lời chào chung.",
-  unsourced: "AI viết thêm, không có nguồn.",
+  unsourced: "AI tự thêm. Đúng thì giữ.",
 };
 
 /**

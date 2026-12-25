@@ -2,7 +2,7 @@ import { type Page, type Request, type Route, expect, test } from "@playwright/t
 import { sealInbox } from "../src/crypto/autoBox";
 import { deflateText } from "../src/jobs/pack";
 import { fromBase64Url, toBase64Url, utf8 } from "../src/crypto/encoding";
-import { ANALYSIS, AI_URL, CV, type FakeAi, TOKEN, layout, openJobs, phone, slotsOf, toOverview } from "./jobsSetup";
+import { ANALYSIS, AI_URL, CV, type FakeAi, TOKEN, atSearch, layout, openJobs, openMe, phone, slotsOf, toOverview } from "./jobsSetup";
 
 // Tự động và hộp "Việc mới". Server THẬT chạy với JOBS_AUTO_MAX=5 và một JOBS_KEK giả (npm run preview:test), nên PUT và DELETE /api/jobs/auto
 // chạy thật tới D1. Chỉ những chỗ test cần tự quyết server "nói" gì thì giả bằng page.route: GET /api/jobs/auto (tắt công tắc, tạm dừng),
@@ -34,17 +34,22 @@ const dialogs: string[] = [];
 type Seen = { method: string; url: string; body: string; headers: string };
 const requests: Seen[] = [];
 const responses: { method: string; url: string; body: string }[] = [];
-const pending: Promise<void>[] = [];
+const pending = new Map<Promise<void>, string>(); // phản hồi đang đọc thân
 
 function watch(page: Page) {
   page.on("request", (request: Request) => {
     requests.push({ method: request.method(), url: request.url(), body: request.postData() ?? "", headers: JSON.stringify(request.headers()) });
   });
   page.on("response", (response) => {
-    pending.push(response.text().then((body) => { responses.push({ method: response.request().method(), url: response.url(), body }); }, () => undefined));
+    const read: Promise<void> = response.text().then((body) => { responses.push({ method: response.request().method(), url: response.url(), body }); }, () => undefined).then(() => { pending.delete(read); });
+    pending.set(read, `${response.request().method()} ${new URL(response.url()).pathname}`);
   });
 }
-const settle = async () => { await Promise.all(pending); };
+const settle = async () => {
+  await Promise.race([Promise.all(pending.keys()), new Promise((done) => setTimeout(done, 3_000))]);
+  // Phản hồi 204 của lời báo "dừng lượt AI" không có thân, và Chromium không bao giờ báo đọc xong. Ngoài nó ra thì phải đọc được hết.
+  expect([...pending.values()].filter((what) => !what.startsWith("DELETE /api/ai/runs/"))).toEqual([]);
+};
 const forget = async () => { await settle(); requests.length = 0; responses.length = 0; };
 const isPutAuto = (r: Seen) => r.method === "PUT" && new URL(r.url).pathname === "/api/jobs/auto";
 
@@ -83,7 +88,7 @@ async function reopen(page: Page) {
   await page.reload();
   await expect(page.getByRole("heading", { name: `Chào ${NAME}` })).toBeVisible();
   await openJobs(page);
-  await expect(page.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
+  await atSearch(page);
 }
 const autoButton = (page: Page) => page.getByRole("button", { name: /^Tự động/ });
 const inboxButton = (page: Page) => page.getByRole("button", { name: /^Việc mới/ });
@@ -144,7 +149,9 @@ test("hỏi trạng thái Tự động lỗi (lệch khuôn hay mất mạng): d
 test("màn Tự động nói rõ server giữ gì, đúng từng chữ hồ sơ gọn, chạy lúc nào, tốn bao nhiêu, tắt thì xóa hết", async () => {
   await reopen(an);
   await expect(inboxButton(an)).toHaveCount(0); // chưa bật thì chưa có hộp
+  await openMe(an);
   const overviewLines = await an.locator(".jobs__lines").innerText();
+  await back(an);
   await openAuto(an);
   const page = an.locator("main");
   await expect(page.getByText("Mỗi ngày server tìm tin mới, AI của bạn chấm điểm", { exact: false })).toBeVisible();
@@ -178,7 +185,7 @@ test("bật: token chỉ nằm trong thân PUT, hồ sơ gửi đi là hồ sơ 
   fake.calls.length = 0;
   await an.getByLabel("Số tin chấm tối đa mỗi ngày").selectOption("7");
   await an.getByRole("button", { name: "Bật Tự động" }).click();
-  await expect(an.getByText("Đang bật")).toBeVisible();
+  await expect(an.getByText("Đang bật", { exact: true })).toBeVisible();
   await expect(an.getByText("Tối đa 7 tin mỗi ngày.", { exact: false })).toBeVisible();
   await expect(an.getByRole("button", { name: "Tắt Tự động" })).toBeVisible();
   await expect(an.getByRole("button", { name: "Bật Tự động" })).toHaveCount(0);
@@ -289,7 +296,10 @@ test("hộp Việc mới: xếp theo điểm, gộp tin trùng, chữ trơ, hộ
   // Soạn CV và thư: mô tả đầy đủ nằm sẵn trong hộp đã mã hóa, không hỏi server thêm, quay lại hộp còn nguyên.
   await top.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
   await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue(`BIMATTINTOT Entwickler\nBIMATCONGTYA · Berlin\n\n${full}`);
+  // Đủ mô tả nên AI của người dùng đọc luôn. AI giả của spec này không biết đọc tin: báo lỗi, chữ còn nguyên, và lỗi không theo về hộp.
+  await expect(an.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại.");
   await back(an);
+  await expect(an.getByRole("alert")).toHaveCount(0);
   await expect(top).toBeVisible();
   expect(gets).toBe(1);
 
@@ -350,7 +360,7 @@ test("tạm dừng: nói lý do bằng câu cố định, có nút bật lại v
   await reopen(an);
   await expect(an.getByRole("button", { name: "Tự động (tạm dừng)" })).toBeVisible();
   await openAuto(an);
-  await expect(an.getByText("Tạm dừng")).toBeVisible();
+  await expect(an.getByText("Tạm dừng", { exact: true })).toBeVisible();
   await expect(an.getByText("AI từ chối token. Kiểm tra rồi bật lại.")).toBeVisible();
   await expect(an.getByLabel("Số tin chấm tối đa mỗi ngày")).toHaveValue("12");
   await expect(an.getByRole("button", { name: "Tắt Tự động" })).toBeVisible();
@@ -364,7 +374,7 @@ test("tạm dừng: nói lý do bằng câu cố định, có nút bật lại v
     await route.fallback();
   });
   await an.getByRole("button", { name: "Bật lại" }).click();
-  await expect(an.getByText("Đang bật")).toBeVisible();
+  await expect(an.getByText("Đang bật", { exact: true })).toBeVisible();
   await settle();
   const puts = requests.filter(isPutAuto);
   expect(puts).toHaveLength(1);
@@ -433,12 +443,13 @@ test("xóa dữ liệu Tìm việc: server cũng tắt Tự động, không đ�
   await toOverview(page, fresh.fake, "Hoa Xóa Sạch");
   await openAuto(page);
   await page.getByRole("button", { name: "Bật Tự động" }).click();
-  await expect(page.getByText("Đang bật")).toBeVisible();
+  await expect(page.getByText("Đang bật", { exact: true })).toBeVisible();
   expect(await (await page.request.get("/api/jobs/auto")).json()).toMatchObject({ enabled: true });
   await back(page);
+  await openMe(page);
   await page.getByRole("button", { name: "Xóa dữ liệu Tìm việc" }).click();
   await page.getByRole("button", { name: "Xóa dữ liệu Tìm việc" }).click();
-  await expect(page.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
+  await atSearch(page);
   expect((await slotsOf(page)).count).toBe(0);
   expect(await (await page.request.get("/api/jobs/auto")).json()).toEqual({ available: true, enabled: false });
   await page.context().close();

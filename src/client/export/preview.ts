@@ -4,10 +4,10 @@
 //  - Xem một đằng, gửi một nẻo: hàm này nhận đúng `File` sẽ được chia sẻ và đọc lại byte của nó, không dựng lại từ bản soạn.
 //  - Nhúng PDF bằng iframe hay object phải nới CSP (`frame-src blob:`), và trình xem của hệ thống chạy được link, form, JavaScript trong file.
 //    Canvas chỉ có điểm ảnh: chữ của AI hay của tin tuyển dụng không thành HTML, link hay lệnh.
-//  - Bộ đọc PDF là mã phức tạp, từng có lỗ hổng khi mở PDF lạ. Ở đây nó CHỈ được mở file do chính app vừa tạo. Đừng dùng nó cho file người khác gửi.
+//  - Bộ đọc PDF là mã phức tạp, từng có lỗ hổng khi mở PDF lạ. Ở đây nó CHỈ được VẼ file do chính app vừa tạo. File người dùng chọn thì chỉ lấy chữ, qua pdf/readPdf.ts.
 //  - Rò nội dung: mọi thứ chạy trên máy, worker là file tĩnh cùng origin, không tải phông hay bảng mã từ nơi khác.
-import { getDocument, PDFWorker } from "pdfjs-dist/legacy/build/pdf.mjs";
-import PdfWorker from "pdfjs-dist/legacy/build/pdf.worker.mjs?worker";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { startPdfWorker } from "../pdf/worker";
 
 /** Khoảng 200 dpi cho A4: phóng to gấp đôi trên iPhone vẫn nét, mà mỗi trang dưới 4 triệu điểm ảnh (iOS giới hạn bộ nhớ canvas). */
 const WIDTH = 1654;
@@ -17,7 +17,7 @@ const MAX_PAGES = 2;
 export type PreviewPage = { canvas: HTMLCanvasElement; /** Chữ đọc lại TỪ FILE, cho trình đọc màn hình. */ text: string };
 
 export async function renderPdf(file: File): Promise<PreviewPage[]> {
-  const worker = PDFWorker.create({ port: new PdfWorker() });
+  const { worker, stop } = startPdfWorker();
   const task = getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
     worker,
@@ -44,6 +44,6 @@ export async function renderPdf(file: File): Promise<PreviewPage[]> {
     return pages;
   } finally {
     await task.destroy().catch(() => {});
-    worker.destroy();
+    stop();
   }
 }

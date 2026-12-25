@@ -1,5 +1,6 @@
 // Logic thuần của màn Tìm việc: chọn bước, đọc file CV, đếm chữ, làm sạch câu trả lời.
 // Không import React hay gọi mạng, để test chạy được trong Node.
+import { MAX_PDF } from "./pdf/text";
 import { MAX_JSON_BYTES } from "../crypto/jobs";
 import { MAX_CV, MAX_TURNS, type Qa } from "../jobs/prompts";
 import { userError } from "./errors";
@@ -16,6 +17,15 @@ export function stepOf(data: JobData): Step {
   return "done";
 }
 
+/** Việc đang làm cần hồ sơ tới đâu: `profile` để xếp tin và chạy Tự động, `written` (có cả chuyện đã kể) để soạn thư. */
+export type Goal = "profile" | "written";
+/** Bước còn thiếu cho việc đó, hoặc null khi đã đủ (hay chưa có việc nào cần). Tìm tin không cần gì, nên không có `goal`. */
+export function missingFor(data: JobData, goal: Goal | null): Exclude<Step, "done"> | null {
+  const step = stepOf(data);
+  if (goal === null || step === "done" || (goal === "profile" && step === "ask")) return null;
+  return step;
+}
+
 /**
  * Ô không đọc được nào thì khóa cả màn Tìm việc. `contact`, `drafts` (mục lục) và `tracker` thì không: chúng chỉ phục vụ Soạn hồ sơ
  * hay Đang theo dõi, có lối ra riêng ở đó (discardUnreadable), nên CV, hồ sơ và AI vẫn dùng được.
@@ -30,20 +40,26 @@ export const WIPE_BLIND = "Máy này không đọc được nên không xem lạ
 // ---------- File CV ----------
 
 export const MAX_FILE = 200 * 1024;
-const PDF_WORD = "Chưa đọc được PDF, Word. Hãy dán chữ.";
-const DOCUMENT = /\.(pdf|docx?|odt|rtf)$/i;
-const DOCUMENT_TYPE = /pdf|msword|officedocument|opendocument|rtf/i;
+const WORD = "Chưa đọc được Word. Lưu thành PDF hoặc dán chữ.";
+const DOCUMENT = /\.(docx?|odt|rtf)$/i;
+const DOCUMENT_TYPE = /msword|officedocument|opendocument|rtf/i;
+const PDF_NAME = /\.pdf$/i;
 const TEXT_NAME = /\.(txt|md)$/i;
 const TEXT_TYPES = ["text/plain", "text/markdown"];
 
 /**
- * Đọc file CV thành chữ. Chỉ nhận .txt và .md (hoặc MIME text/plain, text/markdown), tối đa 200 KB.
+ * Đọc file CV thành chữ, ngay trên máy. PDF tối đa 5 MB (pdf/readPdf.ts); .txt và .md (hoặc MIME text/plain, text/markdown) tối đa 200 KB.
  * Không tin riêng đuôi hay MIME: ruột file phải là UTF-8 hợp lệ và không có byte 0, nên file nhị phân
  * đổi đuôi thành .txt cũng không lọt vào ô CV.
  */
 export async function readCvFile(file: File): Promise<string> {
-  if (DOCUMENT.test(file.name) || DOCUMENT_TYPE.test(file.type)) throw userError(PDF_WORD);
-  if (!TEXT_NAME.test(file.name) && !TEXT_TYPES.includes(file.type)) throw userError("Chỉ đọc .txt, .md. Hãy dán chữ.");
+  if (DOCUMENT.test(file.name) || DOCUMENT_TYPE.test(file.type)) throw userError(WORD);
+  if (PDF_NAME.test(file.name) || file.type === "application/pdf") {
+    if (file.size > MAX_PDF) throw userError("PDF quá 5 MB. Hãy dán chữ.");
+    if (file.size === 0) throw userError("File rỗng.");
+    return (await import("./pdf/readPdf")).readPdfText(file); // pdf.js nặng: chỉ tải khi thật sự chọn PDF
+  }
+  if (!TEXT_NAME.test(file.name) && !TEXT_TYPES.includes(file.type)) throw userError("Chỉ đọc PDF, .txt, .md. Hãy dán chữ.");
   if (file.size > MAX_FILE) throw userError("File quá 200 KB. Dán phần chính.");
   if (file.size === 0) throw userError("File rỗng.");
   let text: string;
@@ -143,3 +159,9 @@ export const STALE_NOTE = "Máy khác vừa đổi. Đây là bản mới nhất
 
 /** Token đã lưu chỉ hiện đuôi 4 ký tự; token ngắn thì không hiện gì. */
 export const maskToken = (token: string): string => `••••${token.length >= 8 ? token.slice(-4) : ""}`;
+
+/** Sửa CV xong thì phân tích lại. Đã có bước phân tích bên dưới thì về đó, đừng chồng thêm: lưu xong mà màn không đổi thì như bị hỏng. */
+export const reanalyze = <T extends string>(edits: T[]): (T | "analyze")[] => {
+  const below = edits.slice(0, -1);
+  return below.at(-1) === "analyze" ? below : [...below, "analyze"];
+};

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { enableFaceId } from "./account";
+import { enableFaceId, forgetFreshPrf } from "./account";
 import type { Me } from "./api";
 import { Icon } from "./Icon";
 import { Orbs } from "./Orbs";
@@ -26,6 +26,7 @@ export function FaceIdScreen({ userId, onDone, fresh = false }: { userId: string
       <PasskeyHelp error={cause} />
       <button type="submit" disabled={busy}>Bật</button>
       <button type="button" className="plain" disabled={busy} onClick={() => run(async () => {
+        forgetFreshPrf(); // từ chối là từ chối: bí mật lấy lúc tạo passkey mất ngay
         localStorage.setItem(SKIPPED, userId);
         await onDone();
       })}>Để sau</button>

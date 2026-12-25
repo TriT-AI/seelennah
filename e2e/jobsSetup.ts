@@ -93,8 +93,21 @@ export async function secondDevice(browser: Browser, code: string, name: string)
 
 export const openJobs = (page: Page) => openApp(page, "Tìm việc");
 
+/** Tab Việc mở ở ô tìm; hồ sơ là một lối riêng, và chỉ được hỏi khi cần. */
+export const atSearch = (page: Page) => expect(page.getByRole("button", { name: "Tìm", exact: true })).toBeVisible();
+export const openMe = async (page: Page) => {
+  await page.getByRole("button", { name: "Hồ sơ của bạn" }).click();
+  await expect(page.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
+};
+export const startSetup = async (page: Page) => {
+  await openMe(page);
+  await page.getByRole("button", { name: /^(Tạo|Làm tiếp) hồ sơ$/ }).click();
+};
+export const back = (page: Page) => page.getByRole("button", { name: "Quay lại" }).click();
+
 export async function connectAi(page: Page) {
   await expect(page.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
+  await page.getByRole("button", { name: "Nơi khác" }).click();
   await page.getByLabel("Địa chỉ AI").fill(AI_URL);
   await page.getByLabel("Token").fill(TOKEN);
   await page.getByLabel("Tên model").fill("model-gia");
@@ -127,27 +140,34 @@ export async function layout(page: Page, testInfo: TestInfo, step: string, schem
         .filter((el) => el.getBoundingClientRect().height < 44).map((el) => `${label(el)} (${Math.round(el.getBoundingClientRect().height)}px)`);
       const fields = [...document.querySelectorAll("input:not([type=checkbox]):not([type=file]), textarea, select")].filter(shown)
         .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map(label);
-      return { scrollWidth: document.documentElement.scrollWidth, small, fields };
+      // Thanh tab phải nằm trọn trong màn. Playwright tự cuộn tới nút rồi mới bấm, nên bấm được chưa chứng minh là người dùng thấy nó.
+      const bar = document.querySelector(".tabbar")?.getBoundingClientRect();
+      const tabs = bar && bar.height > 0 ? Math.round(bar.bottom) - innerHeight : 0;
+      return { scrollWidth: document.documentElement.scrollWidth, small, fields, tabs };
     });
-    expect(found, `${step} ${scheme} ${width}px`).toEqual({ scrollWidth: width, small: [], fields: [] });
+    expect(found, `${step} ${scheme} ${width}px`).toEqual({ scrollWidth: width, small: [], fields: [], tabs: 0 });
     await page.screenshot({ path: testInfo.outputPath(`${step}-${scheme}-${width}.png`), fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });
 }
 
 /**
- * Từ màn chào tới màn tổng quan Tìm việc với hồ sơ đã có (AI giả trả ANALYSIS, không hỏi thêm câu nào).
+ * Từ màn chào tới màn gốc Tìm việc với hồ sơ đã có (AI giả trả ANALYSIS, không hỏi thêm câu nào).
  * Trả mã khôi phục của tài khoản mới.
  */
 export async function toOverview(page: Page, fake: FakeAi, name: string): Promise<string> {
   const code = await signUp(page, name);
   await openJobs(page);
+  await startSetup(page);
   await connectAi(page);
   await cvBox(page).fill(CV);
   fake.noQuestions = true;
-  await page.getByRole("button", { name: "Lưu CV" }).click();
-  await expect(page.getByRole("heading", { name: "Hồ sơ của bạn" })).toBeVisible();
+  await page.getByRole("button", { name: "Lưu và để AI đọc" }).click();
+  await expect(page.getByRole("heading", { name: "Kiểm tra hồ sơ" })).toBeVisible();
   await page.getByRole("button", { name: "Lưu và tiếp tục" }).click();
-  await expect(page.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
+  await page.getByRole("button", { name: "Xong" }).click();
+  await expect(page.getByText("Kể thêm 3 chuyện để thư hay hơn.")).toBeVisible();
+  await back(page);
+  await atSearch(page);
   return code;
 }

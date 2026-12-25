@@ -200,7 +200,7 @@ describe("sửa tay", () => {
 test("RULE_TEXT và SOURCE_LABEL có đủ khóa", () => {
   expect(Object.keys(RULE_TEXT)).toHaveLength(17);
   expect(Object.values(RULE_TEXT).every((t) => t.length > 5)).toBe(true);
-  expect(SOURCE_LABEL).toEqual({ cv: "Từ CV", answer: "Từ câu trả lời", ad: "Từ tin tuyển dụng", ai: "AI viết thêm", user: "Bạn viết" });
+  expect(SOURCE_LABEL).toEqual({ cv: "Từ CV", answer: "Từ câu trả lời", ad: "Từ tin tuyển dụng", ai: "AI tự thêm", user: "Bạn viết" });
   expect(corpusOf("", [], "", "").cv).toBe("");
 });
 

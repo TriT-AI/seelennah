@@ -20,13 +20,6 @@ export function visibleAds(ads: JobAd[], tracker: Tracker | undefined): { ads: L
   return { ads: out, hidden };
 }
 
-/** Cắt theo ký tự Unicode (code point) nên không cắt đôi emoji; có cắt thì thêm `…`. */
-export function snippet(text: string, max: number): string {
-  const points = Array.from(text);
-  const limit = Math.max(0, Math.floor(max));
-  return points.length <= limit ? text : `${points.slice(0, limit).join("")}…`;
-}
-
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MAX_AGO = 30; // quá ngần này ngày thì hiện ngày cụ thể: "40 ngày trước" ít giúp được gì
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -101,7 +94,14 @@ export function groupTracked(tracker: Tracker | undefined): Record<TrackStatus, 
 export const droppedNote = (count: number | undefined): string | null =>
   count !== undefined && count > 0 ? `${count} mục không đọc được đã bị bỏ.` : null;
 
-/** Cạnh nút "Chấm bằng AI": nói đúng số tin sẽ rời máy (tối đa `MAX_SCORED`). */
+export type AdOrder = "fit" | "new";
+/** Xếp tin đã chấm lên đầu, điểm cao trước; tin chưa chấm theo sau và mọi chỗ hòa đều giữ thứ tự nguồn trả về. Không sửa mảng đầu vào. */
+export function rankAds<T extends { id: string }>(ads: readonly T[], scores: ReadonlyMap<string, { score: number }>, order: AdOrder): T[] {
+  if (order === "new") return [...ads];
+  return [...ads].sort((a, b) => (scores.get(b.id)?.score ?? -1) - (scores.get(a.id)?.score ?? -1));
+}
+
+/** Cạnh nút "Xếp theo độ hợp": nói đúng số tin sẽ rời máy (tối đa `MAX_SCORED`). */
 export const scoreNotice = (shown: number): string => `Hồ sơ gọn và ${Math.min(shown, MAX_SCORED)} tin này sẽ gửi tới AI của bạn.`;
 
 /** Một tin trong hộp "Việc mới" sau khi gộp: `ids` là MỌI hộp của tin đó (xóa hết cùng lúc). */
@@ -129,17 +129,27 @@ export function mergeInbox(jobs: readonly { id: string; ad: JobAd; score: number
   return [...byAd.values()].sort((a, b) => b.score - a.score || b.createdAt - a.createdAt);
 }
 
-/** Tin đã chọn để soạn CV và thư: chữ điền sẵn vào màn dán tin, một câu nói rõ nó đủ tới đâu, và link tin gốc (đã kiểm). */
-export type Seed = { ad: string; note: string; link: string | null };
+/**
+ * Tin đã chọn để soạn CV và thư: chữ điền sẵn vào màn dán tin, một câu nói rõ nó đủ tới đâu, và link tin gốc (đã kiểm).
+ * `complete`: có đủ mô tả nên AI đọc luôn được. `job`: chính tin đó, để hỏi "Đã nộp chưa?" sau khi chia sẻ; chỉ ở bộ nhớ, không vào bản soạn.
+ */
+export type Seed = { ad: string; note: string; link: string | null; complete: boolean; job: JobAd };
 
-export function seedFor(ad: { title: string; company: string; location: string; text: string; source: JobAd["source"]; url: string }, full?: string): Seed {
+/** Chữ trong ô có còn là tin đã bấm Soạn không. Người dùng có thể đã dán tin khác vào: lúc đó đừng hỏi "Đã nộp?" cho tin cũ. */
+export function isSeedAd(text: string, seed: Seed): boolean {
+  const flat = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+  return flat(text).includes(flat(seed.job.title));
+}
+
+export function seedFor(ad: JobAd, full?: string): Seed {
   const text = draftSeed(ad, full);
+  const cut = text.endsWith("…") || full?.endsWith("…") === true;
   const note = full
-    ? text.endsWith("…") || full.endsWith("…")
+    ? cut
       ? "Mô tả bị cắt cuối. Phần còn lại ở tin gốc."
       : "Đã điền mô tả. Xem lại rồi bấm Đọc tin."
     : ad.text
       ? "Đây là đoạn trích. Dán mô tả đầy đủ từ tin gốc để khớp hơn."
       : "Chưa có mô tả. Dán từ tin gốc vào dưới.";
-  return { ad: text, note, link: adLink(ad) };
+  return { ad: text, note, link: adLink(ad), complete: full !== undefined && !cut, job: ad };
 }

@@ -128,3 +128,20 @@ export function untrack(tracker: Tracker, id: string): Tracker {
   return { items: tracker.items.filter((item) => item.id !== id) };
 }
 
+/** Mục `id` ở hai bảng có y như nhau không (kể cả cùng không có). */
+export const sameItem = (a: Tracker | undefined, b: Tracker | undefined, id: string): boolean => {
+  const of = (tracker: Tracker | undefined) => tracker?.items.find((item) => item.id === id);
+  const x = of(a), y = of(b);
+  return x === y || (x !== undefined && y !== undefined && x.status === y.status && x.at === y.at);
+};
+
+/**
+ * Hoàn tác thao tác vừa rồi trên MỘT tin: đưa mục `id` về đúng như trong `before` (trạng thái, ngày, chỗ đứng), hoặc bỏ nó nếu lúc đó
+ * chưa có. Các mục khác giữ theo bảng hiện tại, vì máy khác có thể vừa đổi chúng. `null` nếu bảng không còn chỗ: không bỏ mục khác để nhét vào.
+ */
+export function restoreItem(now: Tracker | undefined, before: Tracker | undefined, id: string): Tracker | null {
+  const items = (now?.items ?? []).filter((item) => item.id !== id);
+  const at = before?.items.findIndex((item) => item.id === id) ?? -1;
+  if (at >= 0) items.splice(Math.min(at, items.length), 0, before!.items[at]!);
+  return items.length <= MAX_TRACKED && sizeOf({ items }) <= MAX_TRACKER_BYTES ? { items } : null;
+}

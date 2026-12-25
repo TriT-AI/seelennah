@@ -18,10 +18,10 @@ export function draftStatus(d: Draft, qa: Qa[]): { text: string; ready: boolean 
 export const hasTwin = (d: Draft, drafts: Record<string, Draft>): boolean =>
   draftForAd(Object.fromEntries(Object.entries(drafts).filter(([id]) => id !== d.id)), d.ad) !== null;
 
-const ORDER: [SourceKind, string][] = [["cv", "từ CV"], ["answer", "từ câu trả lời"], ["ad", "từ tin tuyển dụng"], ["user", "bạn viết"], ["ai", "AI viết thêm, không có nguồn"]];
+const ORDER: [SourceKind, string][] = [["cv", "từ CV"], ["answer", "từ câu trả lời"], ["ad", "từ tin tuyển dụng"], ["user", "bạn viết"], ["ai", "AI tự thêm"]];
 
 /**
- * "3 chỗ từ CV, 1 chỗ AI viết thêm, không có nguồn". `sources` phải lấy từ bản ĐÃ KIỂM (checkedLetter, checkedCv):
+ * "3 chỗ từ CV, 1 chỗ AI tự thêm". `sources` phải lấy từ bản ĐÃ KIỂM (checkedLetter, checkedCv):
  * AI tự khai "từ CV" mà câu trích không có thật thì bộ kiểm đã đổi thành `ai`.
  */
 export function sourceSummary(sources: Source[]): string {

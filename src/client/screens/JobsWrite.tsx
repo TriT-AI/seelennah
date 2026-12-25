@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Draft } from "../../jobs/draft";
 import { type Ask, writeMissing } from "../../jobs/drafting";
 import type { Qa } from "../../jobs/prompts";
@@ -16,7 +16,7 @@ import { JobsBrief } from "./JobsDetail";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; cv: string; qa: Qa[]; profile: LeanProfile; draft: Draft; onBack: () => void };
+type Props = { jobs: Jobs; ai: AiConfig; cv: string; qa: Qa[]; profile: LeanProfile; draft: Draft; onBack: () => void; /** Vừa bấm "Viết với chuyện này": viết luôn, đúng một lần, rồi báo `onStarted`. */ start: boolean; onStarted: () => void };
 
 const WRITE_FAILED = "AI viết chưa đạt. Thử lại hoặc tự viết.";
 const stamp = (d: Draft, patch: Partial<Draft>): Draft => ({ ...d, ...patch, updatedAt: Date.now(), reviewedAt: null });
@@ -28,7 +28,7 @@ const stamp = (d: Draft, patch: Partial<Draft>): Draft => ({ ...d, ...patch, upd
  * nên bấm "Viết tiếp" là làm tiếp từ chỗ dở. Công việc này từng có bản viết xong (kho `written`) thì dùng lại được, không gọi AI.
  * Mỗi lần bấm gọi AI tối đa 1 + 2 lượt cho thư và 1 + 2 lượt cho CV (xem drafting.ts): không vòng lặp vô hạn.
  */
-export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
+export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack, start, onStarted }: Props) {
   const wait = useAiWait();
   const [parts, setParts] = useState<PreviewPart[]>([]); // chốt lúc bấm: phần viết xong trước vẫn hiện tới khi cả hai xong
   const memo = useMemo(() => workMemo(jobs.userId, draft.id), [jobs.userId, draft.id]);
@@ -62,6 +62,14 @@ export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
     if (!done) throw userError(WRITE_FAILED);
   }));
 
+  const started = useRef(false);
+  useEffect(() => {
+    if (!start || started.current || jobs.busy) return;
+    started.current = true;
+    onStarted();
+    if (!oldLetter && !oldCv) void write(); // đã có bản viết xong thì để người dùng chọn dùng lại, khỏi tốn lượt AI
+  }, [start, jobs.busy]);
+
   const byHand = () => jobs.run(() => jobs.saveDraft(stamp(draft, {
     letter: draft.letter ?? blankLetter(draft.warmth),
     cv: draft.cv ?? blankCv(),
@@ -81,7 +89,7 @@ export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
           <p className="jobs__text">{draft.company || "Chưa rõ công ty"}</p>
         </section>
         <JobsBrief made draft={draft} cv={cv} qa={qa} profile={profile} />
-        <p>AI của bạn sẽ viết {what} bằng {draft.lang === "de" ? "tiếng Đức" : "tiếng Anh"}, chỉ dùng CV, câu trả lời của bạn và những điều bạn đã xác nhận. App tự kiểm văn phong và số liệu sau khi AI viết.</p>
+        <p>AI viết {what} bằng {draft.lang === "de" ? "tiếng Đức" : "tiếng Anh"}, chỉ từ CV, câu trả lời và điều bạn đã xác nhận. App tự kiểm văn phong và số liệu.</p>
         {draft.letter && !draft.cv && <p className="note" role="status">Thư đã có. Còn CV.</p>}
         {!draft.letter && draft.cv && <p className="note" role="status">CV đã có. Còn thư.</p>}
         {(oldLetter || oldCv) && !jobs.busy && (

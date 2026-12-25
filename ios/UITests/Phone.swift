@@ -78,6 +78,16 @@ class Phone: XCTestCase {
         XCTFail("Chạm “\(label)” mà màn không đổi", file: file, line: line)
     }
 
+    /// Nút nằm dưới mép màn: kéo lên tới khi bấm được. Kéo sát mép phải để không trúng ô nhập hay nút.
+    func reach(_ label: String, _ type: XCUIElement.ElementType = .button, file: StaticString = #filePath, line: UInt = #line) {
+        let hit = see(web, label, type, file: file, line: line)
+        for _ in 0..<12 where !hit.isHittable || hit.frame.maxY > web.frame.height - 60 {
+            web.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.7)).press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.4)), withVelocity: .default, thenHoldForDuration: 0.1)
+            usleep(400_000)
+        }
+        hit.tap()
+    }
+
     /// Gõ vào ô có nhãn `label` rồi đóng bàn phím.
     func fill(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .textView]

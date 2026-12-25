@@ -18,6 +18,8 @@ export type Jobs = {
   loadError: string | null;
   busy: boolean;
   error: string | null;
+  /** Sang màn khác thì câu lỗi của màn cũ không còn nghĩa. */
+  clearError: () => void;
   /** Máy khác vừa đổi phần đang sửa và màn hình đã đổi sang bản của máy đó. */
   notice: string | null;
   /** Tăng mỗi khi có stale. Màn sửa dùng làm `key` để dựng lại ô nhập từ dữ liệu mới, không giữ chữ sửa trên nền cũ. */
@@ -143,5 +145,5 @@ export function useJobs(userId: string): Jobs {
     setStore({ data: {}, unreadable: [], dropped: {}, orphans: 0, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
   }, [userId]);
 
-  return { userId, store, loadError, busy: action.busy, error: action.cause !== null && action.cause === staleError.current ? null : action.error, notice: stale ? STALE_NOTE : null, revision, run, save, saveDraft: saveDraftBound, replaceDraft, keep, deleteDraft: deleteDraftBound, forgetDraft: forgetDraftBound, discard, sweep, wipe, reload };
+  return { userId, store, loadError, busy: action.busy, error: action.cause !== null && action.cause === staleError.current ? null : action.error, clearError: action.clear, notice: stale ? STALE_NOTE : null, revision, run, save, saveDraft: saveDraftBound, replaceDraft, keep, deleteDraft: deleteDraftBound, forgetDraft: forgetDraftBound, discard, sweep, wipe, reload };
 }

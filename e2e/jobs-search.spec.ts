@@ -1,5 +1,6 @@
-import { type Page, expect, test } from "@playwright/test";
-import { type FakeAi, layout, openJobs, phone, secondDevice, slotsOf, toOverview } from "./jobsSetup";
+import { type Route, type Page, expect, test } from "@playwright/test";
+import { CV, type FakeAi, atSearch, back, connectAi, cvBox, layout, openJobs, openMe, phone, secondDevice, signUp, slotsOf, toOverview } from "./jobsSetup";
+import { tab } from "./phone";
 
 // Tìm việc và bảng theo dõi. POST /api/jobs/search bị giả ngay trong trình duyệt (page.route), như PR 1 giả /api/ai:
 // test không bao giờ gọi nguồn thật (npm run preview:test đặt JOBS_SOURCES=none), và tự quyết server "trả" gì, kể cả tin độc.
@@ -48,21 +49,96 @@ async function fakeSearch(page: Page): Promise<Search> {
 }
 
 const card = (page: Page, title: string) => page.locator("article", { has: page.getByRole("heading", { name: title }) });
+/** Chạm thẻ để mở chi tiết: từ đây `card` là thẻ ở màn chi tiết (danh sách đang ẩn). */
+const openAd = async (page: Page, title: string) => {
+  await card(page, title).getByRole("button", { name: title }).click();
+  await expect(page.getByRole("heading", { name: "Chi tiết tin" })).toBeVisible();
+};
 const searchButton = (page: Page) => page.getByRole("button", { name: "Tìm", exact: true });
-const openSearch = async (page: Page) => {
-  await page.getByRole("button", { name: "Tìm việc hợp" }).click();
-  await expect(page.getByRole("heading", { name: "Tìm việc hợp" })).toBeVisible();
-};
-const backToOverview = async (page: Page) => {
-  await page.getByRole("button", { name: "Quay lại" }).click();
-  await expect(page.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
-};
 async function reopenJobs(page: Page) {
   await page.reload();
   await expect(page.getByRole("heading", { name: `Chào ${NAME}` })).toBeVisible();
   await openJobs(page);
-  await expect(page.getByText("Đã kể 0/3 chuyện, 0/12 lượt.")).toBeVisible();
+  await atSearch(page);
 }
+
+// Mối đe dọa: bỏ bước hồ sơ đi thì app có gửi thừa gì cho server không, và người dùng có biết lúc nào dữ liệu đi tới AI không?
+test("người mới: ba chạm là thấy tin, server chỉ nhận ba trường; bấm Soạn mới hỏi AI, xong quay lại đúng tin", async ({ browser }, testInfo) => {
+  const { page, fake: ai } = await phone(browser, true, IP_BASE + 20);
+  await signUp(page, "Mới Tinh");
+  const sent: string[] = [];
+  page.on("request", (r) => { if (r.method() !== "GET") sent.push(`${new URL(r.url()).pathname} ${r.postData() ?? ""}`); });
+  const first = await fakeSearch(page);
+  await openJobs(page); // chạm 1
+  await atSearch(page);
+  await expect(page.getByRole("heading", { name: "Kết nối AI" })).toHaveCount(0);
+  await layout(page, testInfo, "search-new", "light");
+  await page.getByLabel("Chức danh muốn tìm").locator("visible=true").click(); // chạm 2
+  await page.keyboard.type("Backend Developer");
+  await searchButton(page).click(); // chạm 3
+  await expect(page.getByRole("heading", { name: "3 tin" })).toBeInViewport();
+  await expect(card(page, LIKED.title as string).getByRole("heading")).toBeInViewport(); // không phải cuộn mới thấy tin đầu
+  expect(first.bodies).toEqual([{ title: "Backend Developer", region: "", remoteOnly: false }]);
+  expect(sent.filter((s) => !s.startsWith("/api/backup "))).toEqual([`/api/jobs/search ${JSON.stringify(first.bodies[0])}`]); // không lời gọi nào khác, nhất là /api/ai
+
+  // Lưu tin không cần hồ sơ.
+  await card(page, PLAIN.title as string).getByRole("button", { name: "Quan tâm" }).click();
+  await expect(page.getByRole("button", { name: "Đang theo dõi (1)" })).toBeVisible();
+  // Sang Chat rồi quay lại: danh sách còn nguyên, không phải tìm lại.
+  await tab(page, "Chat").click();
+  await openJobs(page);
+  await expect(page.getByRole("heading", { name: "3 tin" })).toBeVisible();
+  expect(first.bodies).toHaveLength(1);
+
+  // Soạn: lúc này mới hỏi AI và CV. Bỏ giữa chừng thì về đúng danh sách.
+  await openAd(page, LIKED.title as string);
+  await page.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await expect(page.getByText("Làm một lần, xong quay lại đúng tin này.")).toBeVisible();
+  await layout(page, testInfo, "ai-why", "light");
+  await back(page);
+  await expect(page.getByRole("heading", { name: "Chi tiết tin" })).toBeVisible();
+  await page.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  expect(ai.calls).toHaveLength(0);
+  await connectAi(page);
+  await cvBox(page).fill(CV);
+  ai.noQuestions = true;
+  await page.getByRole("button", { name: "Lưu và để AI đọc" }).click();
+  await page.getByRole("button", { name: "Lưu và tiếp tục" }).click();
+  await page.getByRole("button", { name: "Xong" }).click();
+  await expect(page.getByRole("heading", { name: "Tin tuyển dụng" })).toBeVisible();
+  await expect(page.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue(/^BIMATTINQUANTAM Entwickler/);
+  await back(page);
+  await expect(card(page, LIKED.title as string).getByRole("button", { name: "Soạn CV và thư cho tin này" })).toBeVisible(); // đúng tin đã bấm
+  await back(page);
+  await expect(page.getByRole("heading", { name: "3 tin" })).toBeVisible();
+  await page.context().close();
+});
+
+test("người mới bấm Xếp theo độ hợp: làm hồ sơ xong thì xếp luôn, chỉ hồ sơ gọn và tin đi tới AI", async ({ browser }) => {
+  const { page, fake: ai } = await phone(browser, true, IP_BASE + 21);
+  await signUp(page, "Mới Xếp Tin");
+  await fakeSearch(page);
+  await openJobs(page);
+  await page.getByLabel("Chức danh muốn tìm").locator("visible=true").fill("Backend Developer");
+  await searchButton(page).click();
+  const prompts: string[] = [];
+  await page.route("**/api/ai", async (route) => {
+    const raw = route.request().postData() ?? "";
+    if (!raw.includes("<ads>")) return route.fallback();
+    prompts.push(raw);
+    await route.fulfill({ json: { text: JSON.stringify({ scores: [{ ad: "a1", score: 61, reasons: [] }] }) } });
+  });
+  await page.getByRole("button", { name: "Xếp theo độ hợp" }).click();
+  await connectAi(page);
+  await cvBox(page).fill(CV);
+  await page.getByRole("button", { name: "Lưu và để AI đọc" }).click();
+  await page.getByRole("button", { name: "Lưu và tiếp tục" }).click(); // xếp tin không cần kể chuyện
+  await expect(page.getByText("Điểm AI: 61/100")).toBeVisible();
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).not.toContain("BIMATCV");
+  expect(ai.calls.length).toBeGreaterThan(0);
+  await page.context().close();
+});
 
 let an: Page, other: Page, fake: FakeAi, code: string, search: Search;
 const dialogs: string[] = [];
@@ -75,7 +151,6 @@ test.beforeAll(async ({ browser }) => {
 
 test("chưa giả gì: bấm Tìm thì thấy chưa có nguồn nào được bật (e2e không ra ngoài)", async () => {
   await expect(an.getByRole("button", { name: /^Đang theo dõi \(0\)$/ })).toBeVisible();
-  await openSearch(an);
   await searchButton(an).click();
   await expect(an.getByRole("alert")).toHaveText("Chưa có nguồn tin nào được bật.");
 });
@@ -93,7 +168,7 @@ test("nút chọn đúng chức danh của hồ sơ; thân gửi đi chỉ có c
   await expect.poll(() => (search.bodies.at(-1) as { region?: string } | undefined)?.region).toBe("EU");
   await an.getByRole("radio", { name: "BIMATVUNG" }).check();
   await an.getByRole("radio", { name: "QA Engineer" }).check();
-  await expect(an.getByLabel("Chức danh muốn tìm")).toHaveValue("QA Engineer");
+  await expect(an.getByLabel("Chức danh muốn tìm").locator("visible=true")).toHaveValue("QA Engineer");
   await expect(an.getByText("Server chỉ nhận chức danh, nơi, từ xa để lọc, không lưu.")).toBeVisible();
   await searchButton(an).click();
   await expect(card(an, PLAIN.title as string)).toBeVisible();
@@ -102,9 +177,12 @@ test("nút chọn đúng chức danh của hồ sơ; thân gửi đi chỉ có c
   expect(body).toEqual({ title: "QA Engineer", region: "BIMATVUNG", remoteOnly: false });
   // Kỹ năng của hồ sơ (TypeScript, BIMATKYNANG) ở lại máy.
   expect(JSON.stringify(search.bodies)).not.toMatch(/TypeScript|BIMATKYNANG|BIMATTOMTAT|Nguyễn/);
-  // Mọi thẻ có nguồn kèm link về Arbeitnow.com (điều khoản mục 11).
-  const credit = card(an, PLAIN.title as string).getByRole("link", { name: "Arbeitnow.com" });
+  // Danh sách và từng tin đều nêu nguồn kèm link về Arbeitnow.com (điều khoản mục 11).
+  const credit = an.getByRole("link", { name: "Arbeitnow.com" });
   await expect(credit).toHaveAttribute("href", "https://www.arbeitnow.com");
+  await openAd(an, PLAIN.title as string);
+  await expect(credit).toHaveAttribute("href", "https://www.arbeitnow.com");
+  await back(an);
 });
 
 test("tin độc: chữ trơ, không gì chạy, tin có link hay ký tự xấu bị bỏ", async () => {
@@ -113,7 +191,9 @@ test("tin độc: chữ trơ, không gì chạy, tin có link hay ký tự xấu
   await searchButton(an).click();
   // Tiêu đề hiện đúng chữ, không thành thẻ.
   await expect(an.getByRole("heading", { name: IMG_TITLE })).toBeVisible();
+  await openAd(an, "Tin chứa script");
   await expect(an.getByText(SCRIPT_TEXT)).toBeVisible();
+  await back(an);
   expect(await an.locator("img").count()).toBe(imgs);
   expect(await an.locator("script:not([src])").evaluateAll((els) => els.filter((el) => el.textContent?.includes("__pwned")).length)).toBe(0);
   expect(await an.evaluate(() => (window as unknown as { __pwned?: unknown }).__pwned)).toBeUndefined();
@@ -125,6 +205,7 @@ test("tin độc: chữ trơ, không gì chạy, tin có link hay ký tự xấu
 });
 
 test("link: Mở tin gốc an toàn; tin từ Adzuna có chữ ghi công Adzuna dẫn tới adzuna.de, đủ rộng để chạm", async () => {
+  await openAd(an, IMG_TITLE);
   const open = card(an, IMG_TITLE).getByRole("link", { name: "Mở tin gốc" });
   await expect(open).toHaveAttribute("href", /^https:\/\/www\.arbeitnow\.com\//);
   await expect(open).toHaveAttribute("target", "_blank");
@@ -132,15 +213,18 @@ test("link: Mở tin gốc an toàn; tin từ Adzuna có chữ ghi công Adzuna 
   expect(await open.getAttribute("rel")).toMatch(/noreferrer/);
   await expect(open).toHaveAttribute("referrerpolicy", "no-referrer");
 
-  const az = card(an, "Tin từ Adzuna");
-  const credit = az.getByRole("link", { name: "Adzuna", exact: true });
+  await back(an);
+  const credit = an.getByRole("link", { name: "Adzuna", exact: true });
   await expect(credit).toBeVisible();
   await expect(credit).toHaveAttribute("href", "https://www.adzuna.de");
   const box = (await credit.boundingBox())!;
   expect(box.width).toBeGreaterThanOrEqual(116);
   expect(box.height).toBeGreaterThanOrEqual(23);
-  await expect(az.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", "https://www.adzuna.de/details/az-1");
+  await openAd(an, "Tin từ Adzuna");
+  await expect(an.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", "https://www.adzuna.de/details/az-1");
+  await expect(credit).toBeVisible();
   expect(await an.locator('img[src*="adzuna"]').count()).toBe(0); // chữ, không ảnh
+  await back(an);
 });
 
 test("Quan tâm một tin, Bỏ qua tin khác; tải lại vẫn còn, tin bỏ qua bị ẩn khi tìm lại", async () => {
@@ -149,25 +233,77 @@ test("Quan tâm một tin, Bỏ qua tin khác; tải lại vẫn còn, tin bỏ 
   await expect(card(an, "BIMATTINBOQUA Tester")).toBeVisible();
   await card(an, "BIMATTINQUANTAM Entwickler").getByRole("button", { name: "Quan tâm" }).click();
   await expect(card(an, "BIMATTINQUANTAM Entwickler").getByRole("button", { name: "Quan tâm" })).toHaveAttribute("aria-pressed", "true");
-  await card(an, "BIMATTINBOQUA Tester").getByRole("button", { name: "Bỏ qua" }).click();
+  await openAd(an, "BIMATTINBOQUA Tester");
+  await an.getByRole("button", { name: "Bỏ qua" }).click();
+  await expect(an.getByRole("heading", { name: "Chi tiết tin" })).toHaveCount(0); // về danh sách
+  await expect(card(an, "BIMATTINBOQUA Tester")).toHaveCount(0);
+  // Bấm nhầm thì lấy lại được ngay, và trên server cũng về như cũ.
+  await expect(an.getByRole("button", { name: "Hoàn tác" })).toBeInViewport({ ratio: 1 });
+  await an.getByRole("button", { name: "Hoàn tác" }).click();
+  await expect(card(an, "BIMATTINBOQUA Tester")).toBeVisible();
+  await expect(an.getByRole("button", { name: /^Đang theo dõi \(1\)$/ })).toBeVisible();
+  await expect(an.getByRole("button", { name: "Hoàn tác" })).toHaveCount(0);
+  await openAd(an, "BIMATTINBOQUA Tester");
+  await an.getByRole("button", { name: "Bỏ qua" }).click();
   await expect(card(an, "BIMATTINBOQUA Tester")).toHaveCount(0);
   await expect(an.getByText("Đã ẩn 1 tin bạn bỏ qua")).toBeVisible();
 
   await reopenJobs(an);
   await expect(an.getByRole("button", { name: /^Đang theo dõi \(2\)$/ })).toBeVisible();
-  await openSearch(an);
   await searchButton(an).click();
   await expect(card(an, "BIMATTINQUANTAM Entwickler")).toBeVisible();
   await expect(card(an, "BIMATTINBOQUA Tester")).toHaveCount(0);
   await expect(an.getByText("Đã ẩn 1 tin bạn bỏ qua")).toBeVisible();
 
-  await backToOverview(an);
   await an.getByRole("button", { name: /^Đang theo dõi/ }).click();
   await expect(an.getByRole("heading", { name: "Quan tâm (1)" })).toBeVisible();
   await expect(an.getByRole("heading", { name: "Bỏ qua (1)" })).toBeVisible();
   await expect(an.getByText("Chỉ máy bạn đọc được.")).toBeVisible();
+  await card(an, "BIMATTINBOQUA Tester").getByText("Thêm").click();
   await expect(card(an, "BIMATTINBOQUA Tester").getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", `${BASE}/skipped`);
+  // Mỗi thẻ tối đa hai nút ngoài; xóa nhầm cũng lấy lại được đúng chỗ cũ.
+  await card(an, "BIMATTINBOQUA Tester").getByRole("button", { name: "Xóa khỏi danh sách" }).click();
+  await expect(card(an, "BIMATTINBOQUA Tester")).toHaveCount(0);
+  await an.getByRole("button", { name: "Hoàn tác" }).click();
+  await expect(an.getByRole("heading", { name: "Bỏ qua (1)" })).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
+});
+
+test("Hoàn tác không được xóa 'Đã nộp' ghi sau đó ở màn khác", async ({ browser }) => {
+  const { page } = await phone(browser, true, IP_BASE + 40);
+  await signUp(page, "Ha Hoan Tac");
+  await fakeSearch(page);
+  await openJobs(page);
+  await page.getByLabel("Chức danh muốn tìm").fill("Backend");
+  await searchButton(page).click();
+  await openAd(page, PLAIN.title as string);
+  await page.getByRole("button", { name: "Bỏ qua" }).click();
+  const undo = page.getByRole("button", { name: "Hoàn tác" }).locator("visible=true");
+  await expect(undo).toBeVisible();
+  await page.getByRole("button", { name: "Đang theo dõi (1)" }).click();
+  await card(page, PLAIN.title as string).getByText("Thêm").click();
+  await card(page, PLAIN.title as string).getByRole("button", { name: "Đã nộp" }).click();
+  await expect(page.getByRole("heading", { name: "Đã nộp (1)" })).toBeVisible();
+  await back(page);
+  await expect(page.getByRole("button", { name: "Đang theo dõi (1)" })).toBeVisible();
+  await expect(undo).toHaveCount(0);
+
+  // Phiên hết hạn, người khác tạo tài khoản trên cùng máy mà app chưa tải lại: không thấy gì của người trước.
+  await page.context().clearCookies();
+  await tab(page, "Chat").click();
+  await page.getByRole("button", { name: /^Tôi mời/ }).click();
+  await page.getByRole("button", { name: "Quay lại" }).click(); // về trang chủ là hỏi lại server, và nhận 401
+  // Máy ảo tự chọn passkey cũ ngay khi app gợi ý; người thật thì phải chạm. Tắt gợi ý để đóng vai người không chạm.
+  await page.evaluate(() => { PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false); });
+  await page.getByRole("button", { name: "Bắt đầu" }).click();
+  await page.getByLabel("Tên gọi").fill("Nguoi Khac");
+  await page.getByRole("button", { name: "Tạo bằng passkey" }).click();
+  await page.getByRole("button", { name: "Đã cất" }).click();
+  await page.getByRole("button", { name: "Để sau" }).click();
+  await openJobs(page);
+  await expect(page.getByLabel("Chức danh muốn tìm")).toHaveValue("");
+  await expect(page.getByText(PLAIN.title as string)).toHaveCount(0);
+  await page.context().close();
 });
 
 test("dò server: không tiêu đề, công ty hay link nào của tin đã theo dõi", async () => {
@@ -179,7 +315,6 @@ test("dò server: không tiêu đề, công ty hay link nào của tin đã theo
 });
 
 test("nguồn lỗi: tin cũ thì nói rõ có thể đã cũ; nguồn sập thì nói nguồn lỗi", async () => {
-  await openSearch(an);
   search.reply = ok(MAIN, [{ source: "arbeitnow", state: "stale", fetchedAt: new Date(2026, 11, 8, 7, 10).getTime() }]);
   await searchButton(an).click();
   await expect(an.getByText("Tin từ Arbeitnow lấy lúc 07:10 08/12, nguồn đang lỗi nên có thể đã cũ.")).toBeVisible();
@@ -199,27 +334,36 @@ test("chấm bằng AI: chỉ hồ sơ gọn và tin đi, điểm là chữ trơ
 
   const prompts: string[] = [];
   let reply = "Tôi không biết";
-  await an.route("**/api/ai", async (route) => {
+  const scorer = async (route: Route) => {
     const sent = route.request().postData() ?? "";
     if (!sent.includes("<ads>")) return route.fallback();
     prompts.push(sent);
     await route.fulfill({ json: { text: reply } });
-  });
+  };
+  await an.route("**/api/ai", scorer);
 
-  await an.getByRole("button", { name: "Chấm bằng AI" }).click();
+  await an.getByRole("button", { name: "Xếp theo độ hợp" }).click();
   await expect(an.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại.");
   await expect(an.getByRole("button", { name: "Đổi AI" })).toBeVisible();
 
   // Tin theo thứ tự trong danh sách: SKIPPED đã bị ẩn nên a1 là LIKED, a2 là PLAIN.
   reply = `\`\`\`json\n${JSON.stringify({ scores: [
-    { ad: "a1", score: 87, reasons: ["Khớp kỹ năng", "<b>đậm</b>"] },
-    { ad: "a2", score: 40, reasons: [] },
+    { ad: "a1", score: 40, reasons: ["Khớp kỹ năng", "<b>đậm</b>"] },
+    { ad: "a2", score: 87, reasons: [] },
     { ad: "a9", score: 99, reasons: ["Không có tin này"] },
   ] })}\n\`\`\``;
   await an.getByRole("button", { name: "Thử lại" }).click();
-  await expect(card(an, "BIMATTINQUANTAM Entwickler").getByText("Điểm AI: 87/100")).toBeVisible();
-  await expect(card(an, "BIMATTINQUANTAM Entwickler").getByText("<b>đậm</b>")).toBeVisible(); // chữ trơ
-  await expect(card(an, PLAIN.title as string).getByText("Điểm AI: 40/100")).toBeVisible();
+  await expect(card(an, "BIMATTINQUANTAM Entwickler").getByText("Điểm AI: 40/100")).toBeVisible();
+  await expect(card(an, PLAIN.title as string).getByText("Điểm AI: 87/100")).toBeVisible();
+  // Hợp nhất lên đầu; đổi về mới nhất thì đúng thứ tự nguồn trả về.
+  const titles = () => an.getByRole("article").getByRole("heading").allTextContents();
+  expect(await titles()).toEqual([PLAIN.title, LIKED.title]);
+  await an.getByRole("radio", { name: "Mới nhất" }).check();
+  expect(await titles()).toEqual([LIKED.title, PLAIN.title]);
+  await an.getByRole("radio", { name: "Hợp nhất" }).check();
+  await openAd(an, "BIMATTINQUANTAM Entwickler");
+  await expect(an.getByText("<b>đậm</b>")).toBeVisible(); // lý do nằm ở chi tiết, là chữ trơ
+  await back(an);
   await expect(an.getByText("99/100")).toHaveCount(0);
 
   // Chỉ hồ sơ gọn và tin: không CV, không tóm tắt, không câu trả lời, không tên.
@@ -232,7 +376,7 @@ test("chấm bằng AI: chỉ hồ sơ gọn và tin đi, điểm là chữ trơ
   await searchButton(an).click();
   await expect(card(an, PLAIN.title as string)).toBeVisible();
   await expect(an.getByText("Điểm AI:")).toHaveCount(0);
-  await an.unroute("**/api/ai");
+  await an.unroute("**/api/ai", scorer); // chỉ gỡ đúng cái này: gỡ hết thì test sau gọi AI thật qua server
 });
 
 test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đầy đủ, không hỏi server thêm, quay lại còn nguyên kết quả", async ({}, testInfo) => {
@@ -244,32 +388,44 @@ test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đ
   const note = (request: { method(): string; url(): string }) => { if (new URL(request.url()).pathname.startsWith("/api/")) calls.push(request.url()); };
   an.on("request", note);
 
-  const results = an.locator("form.page", { has: an.getByRole("heading", { name: "Tìm việc hợp" }) });
-  await card(an, PLAIN.title as string).getByRole("button", { name: "Soạn CV và thư cho tin này" }).scrollIntoViewIfNeeded();
+  const results = an.locator("form.page", { has: an.getByRole("heading", { name: "Tìm việc" }) });
+  await card(an, PLAIN.title as string).evaluate((el) => el.scrollIntoView({ block: "end" }));
   const scrolled = await results.evaluate((el) => el.scrollTop);
   expect(scrolled).toBeGreaterThan(0);
-  await card(an, PLAIN.title as string).getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await card(an, PLAIN.title as string).getByRole("button", { name: PLAIN.title as string }).evaluate((el: HTMLElement) => el.click()); // không để Playwright tự cuộn
+  await expect(an.getByText("BIMATMOTADAYDU", { exact: false })).toBeVisible(); // đọc hết mô tả ngay trong app
+  await expect(an.getByText("Tin này sẽ gửi tới AI của bạn.", { exact: true })).toBeVisible(); // nói trước khi bấm
+  for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "detail", scheme);
+  await an.emulateMedia({ colorScheme: "light" });
+  await an.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
   await expect(an.getByRole("heading", { name: "Tin tuyển dụng" })).toBeVisible();
   await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue(`${PLAIN.title}\nHaus GmbH · Berlin\n\n${full}`);
+  // Có đủ mô tả thì AI đọc luôn, đúng một lượt; lời gọi duy nhất rời máy là tới AI của người dùng.
+  await expect(an.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại."); // AI giả của spec này không biết đọc tin: vẫn còn chữ và nút Đọc tin
   await expect(an.getByText("Đã điền mô tả. Xem lại rồi bấm Đọc tin.")).toBeVisible();
   await expect(an.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", `${BASE}/plain`);
   await expect(an.getByRole("button", { name: "Đọc tin" })).toBeEnabled();
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "compose", scheme);
   await an.emulateMedia({ colorScheme: "light" });
-  expect(calls, "bấm Soạn không được gọi server: server không biết người dùng chọn tin nào").toEqual([]);
+  expect(calls.map((url) => new URL(url).pathname).filter((path) => !path.startsWith("/api/ai/runs/")), "bấm Soạn chỉ được gọi AI của người dùng, một lần").toEqual(["/api/ai"]);
   an.off("request", note);
   expect(await an.evaluate(() => (window as unknown as { __pwned?: unknown }).__pwned)).toBeUndefined();
 
-  await an.getByRole("button", { name: "Quay lại" }).click();
+  await back(an); // về chi tiết
+  await expect(an.getByRole("heading", { name: "Chi tiết tin" })).toBeVisible();
+  await back(an); // về danh sách
   await expect(card(an, PLAIN.title as string)).toBeVisible();
   // Quay lại đúng chỗ đang đọc, không nhảy lên đầu danh sách.
-  await expect.poll(() => an.locator("form.page").evaluate((el) => el.scrollTop)).toBe(scrolled);
+  await expect.poll(async () => Math.abs((await an.locator("form.page").evaluate((el) => el.scrollTop)) - scrolled)).toBeLessThan(10); // vài px vì ở giữa test đã đổi bề ngang màn
   // Tin không có mô tả đầy đủ: nói rõ đây chỉ là đoạn trích.
-  await card(an, "BIMATTINQUANTAM Entwickler").getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
-  await expect(an.getByText("Đây là đoạn trích.", { exact: false })).toBeVisible();
-  await an.getByRole("button", { name: "Quay lại" }).click();
+  await openAd(an, "BIMATTINQUANTAM Entwickler");
+  await expect(an.getByText("Tin này sẽ gửi tới AI của bạn.", { exact: true })).toHaveCount(0);
+  await an.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await expect(an.getByRole("alert")).toHaveCount(0); // lỗi của màn trước không theo sang
+  await expect(an.getByText("Đây là đoạn trích. Dán", { exact: false })).toBeVisible();
+  await back(an);
+  await back(an);
   // Bảng theo dõi không giữ mô tả: chỉ điền tên việc và công ty, và nói rõ.
-  await backToOverview(an);
   await an.getByRole("button", { name: /^Đang theo dõi/ }).click();
   await card(an, "BIMATTINQUANTAM Entwickler").getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
   await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue("BIMATTINQUANTAM Entwickler\nBIMATCONGTYA · Berlin");
@@ -277,7 +433,6 @@ test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đ
   await an.getByRole("button", { name: "Quay lại" }).click();
   await expect(an.getByRole("heading", { name: "Đang theo dõi" })).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
-  await openSearch(an);
   await searchButton(an).click();
   await expect(card(an, PLAIN.title as string)).toBeVisible();
 });
@@ -287,11 +442,13 @@ test("bố cục: tiêu đề 150 chữ không khoảng trắng không làm trà
   search.reply = ok([ad("long", { title: long, company: "Donaudampfschifffahrtsgesellschaftskapitän".repeat(2).slice(0, 100), location: "Garmisch-Partenkirchen-am-Sehr-Langen-Ortsnamen".repeat(2).slice(0, 100), text: "Verantwortungsübernahmebereitschaft ".repeat(40).slice(0, 1000) }), ...MAIN]);
   await searchButton(an).click();
   await expect(card(an, long)).toBeVisible();
-  await card(an, long).getByRole("button", { name: "Xem thêm" }).click();
   await card(an, long).getByRole("button", { name: "Quan tâm" }).click();
+  await openAd(an, long);
+  for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "detail-long", scheme);
+  await an.emulateMedia({ colorScheme: "light" });
+  await back(an);
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "search", scheme);
   await an.emulateMedia({ colorScheme: "light" });
-  await backToOverview(an);
   await an.getByRole("button", { name: /^Đang theo dõi/ }).click();
   await expect(card(an, long)).toBeVisible();
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "tracker", scheme);
@@ -311,11 +468,13 @@ test("đổi máy: máy 2 vào bằng mã khôi phục, bảng theo dõi còn đ
 });
 
 test("xóa dữ liệu Tìm việc: server không còn ô nào, bảng theo dõi cũng mất", async () => {
-  await other.getByRole("button", { name: "Quay lại" }).click();
+  await back(other);
+  await openMe(other);
   await other.getByRole("button", { name: "Xóa dữ liệu Tìm việc" }).click();
   await expect(other.getByText("bảng theo dõi", { exact: false })).toBeVisible();
   await other.getByRole("button", { name: "Xóa dữ liệu Tìm việc" }).click();
-  await expect(other.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
+  await atSearch(other);
+  await expect(other.getByRole("button", { name: "Đang theo dõi (0)" })).toBeVisible();
   expect((await slotsOf(other)).count).toBe(0);
   await other.context().close();
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type Invite, type Join, type JoinMessage, type PairResult, type RevealMessage,
   acceptReveal, createInvite, encodeInvite, joinInvite, parseInvite, revealInvite,
@@ -20,6 +20,9 @@ type Props = { mode: "invite" | "join"; onDone: () => Promise<void>; onBack: () 
 const POLL_MS = 2000;
 const LIFETIME_MS = 10 * 60_000; // khớp với InviteDO; tính theo giờ máy này, phòng khi lệch giờ server
 const TAMPERED = "Mã mời có thể bị can thiệp. Tạo mã mới.";
+/** Hết hạn thì tự đổi mã, nhưng chỉ vài lần: màn để quên qua đêm không được gọi server mãi. */
+const RENEWALS = 2;
+const EXPIRY_SLACK_MS = 15_000; // server bắt đầu đếm trước máy này một chút
 
 function Countdown({ endsAt }: { endsAt: number }) {
   const [now, setNow] = useState(Date.now);
@@ -42,11 +45,28 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
   const [linkCopied, setLinkCopied] = useState(false);
   const { busy, error, run } = useAction();
 
+  const started = useRef(false);
+  const left = useRef(false);
+  const renewed = useRef(0);
+
+  const discard = (id: string) => void api("DELETE", `/invites/${id}`).catch(() => undefined);
+
   const invite = () => run(async () => {
+    setSession(null);
+    setCopied(false);
     const invite = await createInvite();
     const { id } = await api<{ id: string }>("POST", "/invites", { commit: invite.commit });
+    // Đã bấm quay lại trong lúc chờ: mã này không ai thấy, đừng để nó sống trên server.
+    if (left.current) return discard(id);
     setSession({ id, secret: invite.secret, commit: invite.commit, invite, endsAt: Date.now() + LIFETIME_MS });
   });
+
+  // Bấm "Tôi mời" là có mã luôn. `started`: React có thể chạy effect hai lần, vẫn chỉ tạo một mã.
+  useEffect(() => {
+    if (mode !== "invite" || started.current) return;
+    started.current = true;
+    void invite();
+  }, []);
 
   const join = (code: string) => run(async () => {
     const parsed = parseInvite(code);
@@ -77,9 +97,17 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
         }
       } catch (e) {
         if (!alive) return;
-        if (e instanceof ApiError && e.status === 404) return setFatal("Lời mời đã hết hạn hoặc bị hủy.");
+        if (e instanceof ApiError && e.status === 404) {
+          // Chỉ đổi mã khi đã tới giờ và chưa ai vào. Mất mã sớm hơn là có người hủy: phải nói ra, không lẳng lặng đổi.
+          const expired = !result && session.endsAt !== undefined && Date.now() >= session.endsAt - EXPIRY_SLACK_MS;
+          if (expired && renewed.current < RENEWALS) {
+            renewed.current++;
+            return void invite();
+          }
+          return setFatal(expired ? "Mã đã hết hạn." : "Lời mời đã hết hạn hoặc bị hủy.");
+        }
         if (e instanceof Error && e.name === "UserError") {
-          void api("DELETE", `/invites/${session.id}`).catch(() => undefined);
+          discard(session.id);
           return setFatal(errorText(e));
         }
       }
@@ -90,7 +118,8 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
   }, [session, result, fatal, onDone]);
 
   const leave = () => {
-    if (session) void api("DELETE", `/invites/${session.id}`).catch(() => undefined);
+    left.current = true;
+    if (session) discard(session.id);
     onBack();
   };
 
@@ -106,7 +135,8 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
       <main className="page page--center">
         <h1>Chưa ghép được</h1>
         <p role="alert">{fatal}</p>
-        <button type="button" onClick={onBack}>Quay lại</button>
+        {mode === "invite" && <button type="button" onClick={() => { renewed.current = 0; setResult(null); setConfirmed(false); setFatal(null); void invite(); }}><Icon name="qr" />Tạo mã mới</button>}
+        <button type="button" className={mode === "invite" ? "plain" : undefined} onClick={onBack}>Quay lại</button>
       </main>
     );
   }
@@ -130,42 +160,30 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
     );
   }
 
-  if (mode === "invite" && !session) {
-    return (
-      <main className="page">
-        <Header title="Mời người ấy" onBack={onBack} />
-        <div className="stack">
-          <Orbs big gap={0.5} right={{ tone: "cool", name: "?", state: "empty" }} />
-          <p>Mã sống 10 phút: tạo khi người ấy đã có tài khoản.</p>
-          {error && <p className="error" role="alert">{error}</p>}
-          <button type="button" disabled={busy} onClick={invite}><Icon name="qr" />Tạo mã mời</button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => setLinkCopied(await shareAppLink()))}>
-            <Icon name={linkCopied ? "check" : "share"} />{linkCopied ? "Đã sao chép link" : "Gửi link cài app"}
-          </button>
-        </div>
-      </main>
-    );
-  }
-
   if (mode === "invite") {
     const code = session && encodeInvite(session.id, session.secret);
     return (
-      <main className="page">
+      <main className="page" aria-busy={busy}>
         <Header title="Mời người ấy" onBack={leave} />
         <div className="stack">
           {error && <p className="error" role="alert">{error}</p>}
-          {code && (
+          {code ? (
             <>
               <QrCode text={code} />
               <p className="timer"><Icon name="clock" /><Countdown endsAt={session.endsAt!} /></p>
               <p>Người ấy chọn <b>Tôi được mời</b> rồi quét.</p>
-              <p className="hint">Mã dùng một lần. Đừng tắt app.</p>
-              <button type="button" className="plain" onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied(true))}>
+              <p className="hint">Mã dùng một lần, hết giờ tự đổi. Đừng tắt app.</p>
+              <button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied(true), () => undefined)}>
                 <Icon name={copied ? "check" : "copy"} />{copied ? "Đã sao chép" : "Sao chép mã"}
               </button>
               <output className="visually-hidden" data-testid="invite-code">{code}</output>
             </>
-          )}
+          ) : busy ? <p className="hint" role="status">Đang tạo mã…</p>
+            : error && <button type="button" onClick={() => void invite()}>Thử lại</button>}
+          {/* Link chỉ là địa chỉ app, không bao giờ kèm mã mời. */}
+          <button type="button" className="plain" disabled={busy} onClick={() => run(async () => setLinkCopied(await shareAppLink()))}>
+            <Icon name={linkCopied ? "check" : "share"} />{linkCopied ? "Đã sao chép link" : "Người ấy chưa có app? Gửi link"}
+          </button>
         </div>
       </main>
     );
@@ -187,14 +205,14 @@ export function PairScreen({ mode, onDone, onBack }: Props) {
       {scanning ? (
         <QrScanner onFound={(code) => { setScanning(false); void join(code); }} onClose={() => setScanning(false)} />
       ) : (
-        <button type="button" onClick={() => setScanning(true)}><Icon name="scan" />Quét mã QR</button>
+        <button type="button" className={text.trim() ? "secondary" : undefined} onClick={() => setScanning(true)}><Icon name="scan" />Quét mã QR</button>
       )}
       <label>Hoặc dán mã
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={200} className="mono"
           autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} />
       </label>
       {error && <p className="error" role="alert">{error}</p>}
-      <button type="submit" className="secondary" disabled={busy || !text.trim()}>Tiếp tục</button>
+      <button type="submit" disabled={busy || !text.trim()}>Tiếp tục</button>
     </Form>
   );
 }

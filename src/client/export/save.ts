@@ -20,10 +20,11 @@ function download(file: File): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000); // đủ lâu để trình duyệt chép xong, rồi giải phóng bộ nhớ
 }
 
-export async function shareOrDownload(file: File): Promise<SaveResult> {
-  if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
+/** Nhiều file thì ra trong MỘT bảng chia sẻ. Máy không nhận thì tải về từng file. */
+export async function shareOrDownload(...files: File[]): Promise<SaveResult> {
+  if (typeof navigator.share === "function" && navigator.canShare?.({ files })) {
     try {
-      await navigator.share({ files: [file] });
+      await navigator.share({ files });
       return "shared";
     } catch (e) {
       const name = (e as { name?: string } | null)?.name;
@@ -33,6 +34,6 @@ export async function shareOrDownload(file: File): Promise<SaveResult> {
       // lỗi khác (máy không nhận loại file này...): tải về là lối ra hợp lý
     }
   }
-  download(file);
+  files.forEach(download);
   return "downloaded";
 }

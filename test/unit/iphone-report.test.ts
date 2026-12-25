@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 // @ts-expect-error file .mjs của bộ test iPhone, không có kiểu
-import { check } from "../../ios/report.mjs";
+import { check, size } from "../../ios/report.mjs";
 
 const tree = (...page: string[]) => [
   " →Application, 0x1, pid: 1, label: 'Web'",
@@ -24,5 +24,8 @@ describe("báo cáo iPhone", () => {
   });
   test("ô đang gõ nằm sau bàn phím thì báo", () => {
     expect(check(tree("TextField, 0x1, {{22.0, 440.0}, {358.0, 55.0}}, label: 'Token', Keyboard Focused"))).toEqual(["TextField “Token” đang gõ mà bị bàn phím che 14 pt"]);
+  });
+  test("đo chiều dài màn, kể cả phần nằm dưới mép", () => {
+    expect(size(tree("Button, 0x1, {{22.0, 300.0}, {358.0, 54.0}}, label: 'Trên'", "Button, 0x1, {{22.0, 1700.0}, {358.0, 48.0}}, label: 'Dưới mép'"))).toEqual({ screens: 2, taps: 2 });
   });
 });

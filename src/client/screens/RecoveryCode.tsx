@@ -14,10 +14,11 @@ export function RecoveryCodeScreen({ code, onConfirmed, fresh = false }: { code:
       </ol>
       <p className="warning">Ai có mã là đọc được hết. Đừng gửi ai.</p>
       {copied === "failed" && <p className="error" role="alert">Không sao chép được. Hãy chép ra giấy nhé.</p>}
-      <button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied("yes"), () => setCopied("failed"))}>
+      <button type="button" className={copied === "yes" ? "secondary" : undefined} onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied("yes"), () => setCopied("failed"))}>
         <Icon name={copied === "yes" ? "check" : "copy"} />{copied === "yes" ? "Đã sao chép" : "Sao chép"}
       </button>
-      <button type="submit">Đã cất</button>
+      {/* Chưa chép thì "Sao chép" là nút chính. "Đã cất" vẫn bấm được cho người chép ra giấy. */}
+      <button type="submit" className={copied === "yes" ? undefined : "secondary"}>Đã cất</button>
     </Form>
   );
 }

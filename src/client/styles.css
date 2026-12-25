@@ -79,6 +79,10 @@ button.link { background: none; color: inherit; text-decoration: underline; padd
 input, textarea { font-size: max(16px, var(--f)); /* nhỏ hơn 16px là Safari tự phóng to */ }
 input, textarea { width: 100%; min-height: 54px; padding: 14px 18px; background: var(--surface); border: 1px solid transparent; resize: none;
   scroll-margin-block: 64px 16px; /* cuộn tới ô nhập thì chừa thanh tiêu đề ở trên và một khoảng với bàn phím ở dưới */ }
+/* Ô cao theo chữ (AutoText): bản sao vô hình và ô thật nằm chồng nhau, cùng kiểu chữ và lề, nên cùng chiều cao. */
+.autotext { display: grid; min-width: 0; font-weight: 400; }
+.autotext > textarea, .autotext::after { grid-area: 1 / 1; min-width: 0; overflow: hidden; }
+.autotext::after { content: attr(data-text); visibility: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; min-height: 54px; padding: 14px 18px; border: 1px solid transparent; font-size: max(16px, var(--f)); }
 label { display: grid; gap: 8px; font-weight: 700; }
 label input, label textarea { font-weight: 400; }
 .mono { font-family: ui-monospace, Menlo, monospace; }
@@ -188,6 +192,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .row { width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 14px; min-height: 56px; padding: 6px 12px; border-radius: 20px; background: none; color: inherit; font-weight: 500; text-align: left; }
 .row > .svg:first-child { box-sizing: content-box; padding: 8px; border-radius: 13px; background: var(--soft); font-size: calc(var(--f) * 0.88); }
 .row > .svg:last-child:not(:first-child) { margin-left: auto; color: var(--muted); font-size: calc(var(--f) * 0.8); }
+.row__state { margin-left: auto; color: var(--muted); }
 .row--danger { color: var(--danger); }
 .switch { margin-left: auto; flex: none; width: 50px; height: 30px; border-radius: 15px; padding: 3px; background: var(--soft); transition: background 0.2s; }
 .switch::after { content: ""; display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); transition: transform 0.25s var(--spring); }
@@ -205,6 +210,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .orb + .orb b { translate: calc((1 - min(1, var(--gap) * 3)) * var(--orb) * 0.2); }
 .orb--warm { background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--warm) 72%, #fff), var(--warm)); --glow: var(--warm); }
 .orb--cool { background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--cool) 72%, #fff), var(--cool)); --glow: var(--cool); }
+.orb--mix { background: linear-gradient(135deg, var(--warm), var(--cool)); --glow: color-mix(in srgb, var(--warm), var(--cool)); }
 .orb--on { box-shadow: 0 0 calc(var(--orb) * 0.45) color-mix(in srgb, var(--glow) 60%, transparent); animation: breathe 4s ease-in-out infinite; }
 .orb--on + .orb--on { animation-delay: -2s; }
 .orb + .orb--off { opacity: 0.45; }
@@ -508,7 +514,10 @@ button.study__listen { font-size: calc(var(--f) * 1.12); color: var(--muted); }
 .untabbed { display: contents; }
 .tabbed { height: var(--height); display: flex; flex-direction: column; background: var(--bg); }
 .tabbed > .page, .tabbed > .chat { flex: 1; min-height: 0; height: auto; }
-.tabbed > .page { padding-bottom: 16px; }
+.tabbed > .page, .tabbed .layer > .page { padding-bottom: 16px; }
+/* Màn có nhiều lớp chồng nhau (tab Việc): lớp bọc phải co theo như chính màn, không thì nó cao hết máy và đẩy thanh tab ra ngoài. */
+.tabbed .layer:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tabbed .layer > .page { flex: 1; min-height: 0; height: auto; }
 .tabbed .composer { padding-bottom: 8px; }
 .tabbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: none; padding: 2px 8px env(safe-area-inset-bottom); background: var(--top); box-shadow: 0 -0.5px 0 var(--line); }
 .tabbar button { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 50px; padding: 4px; border-radius: 16px; background: none; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 1.1; }

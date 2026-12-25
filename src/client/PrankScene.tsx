@@ -54,8 +54,10 @@ export function PrankSheet({ partner, back = false, fire = false, onSend, onClos
         onClick={() => send(1)}>
         <span>{level === null ? "Giữ để nạp lực" : `${LEVELS[level]}, thả ra!`}</span>
       </button>
-      <button type="button" className="secondary" aria-pressed={on} onClick={() => { setPranks(!on); setOn(!on); }}>{on ? "Máy này: cho quậy" : "Máy này: đang tạm nghỉ"}</button>
-      <p className="hint">{on ? "Bấm nút trên nếu bạn muốn yên tĩnh." : `Cú quậy của ${partner} chỉ hiện thành tin nhắn. ${partner} không biết bạn đã tắt.`}</p>
+      <button type="button" className="row" role="switch" aria-checked={on} onClick={() => { setPranks(!on); setOn(!on); }}>
+        Cho {partner} quậy máy này<span className={on ? "switch switch--on" : "switch"} />
+      </button>
+      {!on && <p className="hint">Cú quậy chỉ hiện thành tin nhắn. {partner} không biết bạn đã tắt.</p>}
     </Sheet>
   );
 }

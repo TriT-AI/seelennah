@@ -31,11 +31,11 @@ test("hai bản cho cùng một tin thì báo trùng, tin khác thì không, và
   expect(hasTwin(a, { a, c })).toBe(false);
 });
 
-test("tóm tắt nguồn không tin lời AI tự khai: câu trích không có trong CV thì đếm là AI viết thêm", () => {
+test("tóm tắt nguồn không tin lời AI tự khai: câu trích không có trong CV thì đếm là AI tự thêm", () => {
   const letter = sampleLetter();
   const lied = { ...letter, paragraphs: letter.paragraphs.map((p) => ({ ...p, source: { from: "cv" as const, quote: "câu này không có trong CV đâu" } })) };
   const input = { cv: "Một CV hoàn toàn khác.", qa, profile: {} as never, draft: d({ letter: lied }) };
-  expect(sourceSummary(letterSources(checkedLetter(lied, input)))).toBe("4 chỗ AI viết thêm, không có nguồn");
+  expect(sourceSummary(letterSources(checkedLetter(lied, input)))).toBe("4 chỗ AI tự thêm");
 });
 
 test("tóm tắt nguồn: đếm đủ mọi ý của CV, bỏ loại không có", () => {
@@ -43,7 +43,7 @@ test("tóm tắt nguồn: đếm đủ mọi ý của CV, bỏ loại không có
   const entries = [...cv.experience, ...cv.education];
   const expected = (cv.headline ? 1 : 0) + entries.reduce((n, e) => n + Math.max(1, e.items.length), 0) + cv.skills.length;
   expect(cvSources(cv)).toHaveLength(expected);
-  expect(sourceSummary([{ from: "ai" }, { from: "cv" }, { from: "cv" }])).toBe("2 chỗ từ CV; 1 chỗ AI viết thêm, không có nguồn");
+  expect(sourceSummary([{ from: "ai" }, { from: "cv" }, { from: "cv" }])).toBe("2 chỗ từ CV; 1 chỗ AI tự thêm");
   expect(sourceSummary([])).toBe("");
 });
 

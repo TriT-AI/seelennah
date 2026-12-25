@@ -14,8 +14,12 @@
 /* Thẻ đã trắng: ô nhập dùng màu nền để còn thấy khung. */
 .jobs__lean input:not([type="checkbox"]), .jobs__lean select { background: var(--bg); }
 .jobs__lean label { gap: 8px; }
-.jobs__group { display: grid; gap: 8px; }
+.jobs__field { display: grid; gap: 8px; }
 .jobs__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.jobs__inline { display: contents; } /* nhóm cho trình đọc màn hình, còn mắt thấy chung một hàng với ô bên cạnh */
+/* Hồ sơ có nhiều chức danh, máy nhỏ: nút Tìm vẫn luôn thấy, không chui xuống dưới thanh tab. */
+.jobs__go { position: sticky; bottom: 12px; z-index: 1; }
+.keyboard .jobs__go { position: static; } /* đang gõ thì chỗ còn lại là của ô chữ; phím Tìm trên bàn phím vẫn dùng được */
 .jobs__chip { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--soft); font-weight: 600; }
 .jobs__chip input { width: 22px; min-height: 22px; height: 22px; padding: 0; accent-color: var(--accent); }
 
@@ -26,11 +30,24 @@
 .jobs__lines dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Soạn hồ sơ (JobsDrafts, JobsAd, JobsGuess, JobsStory, JobsWrite, JobsReview). */
-.jobs__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.jobs__list > li { display: grid; gap: 8px; }
+.jobs__drafts { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.jobs__drafts > li { display: grid; gap: 8px; }
 .jobs__issues { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 /* Chữ app đánh dấu lỗi: nền vàng nhạt, chữ vẫn đọc rõ ở chế độ tối. */
 .jobs__mark { background: #ffe7a0; color: #3a2a00; border-radius: 4px; padding: 0 2px; }
+/* Chỗ cần kiểm tra: cùng một màu vàng cho nhãn, viền và chữ bị đánh dấu. */
+.jobs__flag { justify-self: start; padding: 2px 10px; border-radius: 10px; background: #ffe7a0; color: #3a2a00; font-size: calc(var(--f) * 0.88); font-weight: 600; }
+.jobs__spot { gap: 8px; min-width: 0; scroll-margin-top: 76px; outline: none; }
+.jobs__spot--check { padding: 12px; margin-inline: -12px; border-radius: 20px; box-shadow: inset 0 0 0 2px #e5b93c; }
+.jobs__fold { min-width: 0; border-radius: 20px; background: var(--soft); padding: 4px 16px; }
+.jobs__fold > summary { padding-block: 8px; }
+.jobs__fold[open] { padding-bottom: 16px; }
+.jobs__fold .jobs__pickText { overflow-wrap: anywhere; }
+.jobs__fold .jobs__spot--check { margin-inline: 0; }
+/* Thanh việc chính, dính đáy trang. Mờ dần lên trên để chữ cuộn phía sau không dính vào nút. */
+.jobs__bar { --under: calc(16px + env(safe-area-inset-bottom)); position: sticky; bottom: calc(-1 * var(--under)); z-index: 2; display: grid; gap: 8px; margin: 0 -22px calc(-1 * var(--under)); padding: 24px 22px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 20px); }
+.keyboard .jobs__bar { position: static; } /* đang gõ thì chỗ còn lại là của ô chữ */
+.jobs__bar p { margin: 0; }
 .jobs textarea { width: 100%; font-size: max(16px, var(--f)); }
 /* Thẻ đã trắng: ô nhập dùng màu nền để còn thấy khung. */
 .jobs .card textarea, .jobs .card input:not([type="radio"]) { background: var(--bg); }
@@ -43,6 +60,7 @@
 /* Chip chứa chữ do người dùng hay hồ sơ đặt: bẻ chữ dài thay vì tràn ngang. */
 .jobs__chip { max-width: 100%; height: auto; padding-block: 8px; }
 .jobs__chip > span { min-width: 0; overflow-wrap: anywhere; }
+.jobs__lean .jobs__chip { padding-inline: 12px 14px; gap: 8px; } /* "Cả nước Đức" và "Cả EU" chung một hàng ở 375px */
 .jobs__chip input[type="radio"] { width: 22px; min-height: 22px; height: 22px; padding: 0; flex: none; accent-color: var(--accent); }
 .jobs__chip input { flex: none; }
 
@@ -55,25 +73,41 @@
 .jobs__tags:empty { display: none; }
 .jobs__badge { padding: 4px 12px; border-radius: 14px; background: var(--soft); font-size: calc(var(--f) * 0.82); font-weight: 600; }
 .jobs__badge--state { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.jobs__badge--score { background: linear-gradient(100deg, var(--warm), var(--cool)); color: var(--ink); }
+/* Thẻ trong danh sách: chạm đâu cũng mở chi tiết (vùng chạm của nút tiêu đề phủ cả thẻ), trừ ♡ nằm trên. */
+.jobs__tap { position: relative; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 12px 8px 14px 18px; }
+.jobs__tap > .jobs__title { grid-column: 1; align-self: center; }
+.jobs__tap > .jobs__title:not(:has(+ .jobs__like)), .jobs__tap > .jobs__meta, .jobs__tap > .jobs__tags { grid-column: 1 / -1; }
+.jobs__tap > .jobs__title > button { display: flex; width: 100%; min-height: 48px; padding: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; justify-content: flex-start; }
+.jobs__tap > .jobs__title > button::after { content: ""; position: absolute; inset: 0; border-radius: 28px; }
+.jobs__tap > .jobs__title > button:active { transform: none; }
+.jobs__tap > .jobs__title > button:active::after { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.jobs__tap > .jobs__tags { margin-top: 6px; }
+.jobs__like { position: relative; z-index: 1; color: var(--muted); }
+.jobs__like[aria-pressed="true"] { color: var(--danger); }
+.jobs__like[aria-pressed="true"] > .svg { fill: currentColor; }
+
+/* Vừa bỏ qua hay xóa: thanh dính đáy, trong tầm ngón cái, tới khi làm việc khác. */
+.jobs__undo { position: sticky; bottom: 12px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 4px 8px 4px 18px; border-radius: 20px; background: var(--text); color: var(--bg); }
+.jobs__undo > button { min-height: 44px; color: inherit; text-decoration: underline; }
 .jobs__score { display: grid; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--soft); }
 .jobs__score ul { margin: 0; padding-left: 20px; }
 .jobs__ad .jobs__text { white-space: pre-line; } /* tin có xuống dòng: giữ, nhưng gộp dòng trắng thừa */
-.jobs__more { justify-self: start; min-height: 44px; padding: 0 12px; }
 .jobs__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; }
 .jobs__row > button, .jobs__row > .jobs__open { min-width: 0; min-height: 44px; padding: 0 8px; }
 /* Bốn nút xuất: hai file mỗi loại nằm một hàng (PDF, Word). */
 .jobs__row--two { grid-template-columns: 1fr 1fr; }
+/* Ba nút chữ dài ngắn khác nhau: chia theo chữ, để "Trang trọng" không vỡ dòng ở 375px. */
+.jobs__row--fit { grid-template-columns: repeat(3, auto); }
 
-/* Màn tổng quan: hai việc chính chiếm cả hàng, việc phụ hai cột; nút lẻ cuối cùng tự giãn hết hàng. */
-.jobs__menu { display: grid; gap: 8px; }
-.jobs__group { margin: 8px 16px -6px; color: var(--muted); font-size: calc(var(--f) * 0.88); font-weight: 600; }
+/* Danh sách kiểu Cài đặt của iPhone: mỗi hàng một lối vào. */
 .jobs__list { display: grid; background: var(--surface); border-radius: 24px; overflow: hidden; }
 .jobs__list > button { justify-content: space-between; min-height: 52px; padding: 0 18px; border-radius: 0; background: none; color: inherit; font-weight: 500; }
 .jobs__list > button::after { content: ""; flex: none; width: 7px; height: 7px; border-top: 2px solid var(--muted); border-right: 2px solid var(--muted); rotate: 45deg; }
 .jobs__list > button + button { border-top: 1px solid var(--soft); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips > button { min-height: 44px; padding: 0 14px; }
-.chips > button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--mine); }
+.chips > button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* Link chạm được: cao ≥ 44px, và đủ rộng cho link ghi công nguồn (Adzuna đòi tối thiểu 116×23px). */
 .jobs__link, .jobs__open { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 116px; padding: 0 8px; color: inherit; font-weight: 600; }
@@ -82,6 +116,7 @@
 .jobs__ad .jobs__open { background: var(--soft); }
 .jobs__ad .jobs__row > .jobs__open, .jobs__ad .jobs__row > button.danger { grid-column: 1 / -1; }
 .jobs__ai { display: grid; gap: 10px; }
+.jobs__found { scroll-margin-top: 64px; outline: none; }
 
 /* Cảnh báo tin lệch với hồ sơ: câu trích là chữ của tin, luôn bẻ được. */
 .jobs__fit { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }

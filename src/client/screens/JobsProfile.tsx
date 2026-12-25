@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { analysisMessages, parseAnalysis, type Analysis } from "../../jobs/prompts";
 import { analysisSchema } from "../../jobs/schemas";
+import { AutoText } from "../AutoText";
 import { AiWaiting, useAiWait } from "../AiWait";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
@@ -69,12 +70,12 @@ function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: A
 
   return (
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-      <Header title={editing ? "Sửa hồ sơ" : "Hồ sơ của bạn"} onBack={onBack} />
+      <Header title={editing ? "Sửa hồ sơ" : "Kiểm tra hồ sơ"} onBack={onBack} />
       <div className="stack">
         {!editing && <p className="hint">AI tóm từ CV. Sửa chỗ sai rồi lưu.</p>}
         <label>
           Tóm tắt về bạn
-          <textarea rows={7} maxLength={MAX_SUMMARY} value={form.summary} onChange={(e) => set({ summary: e.target.value })} />
+          <AutoText rows={3} maxLength={MAX_SUMMARY} value={form.summary} onChange={(e) => set({ summary: e.target.value })} />
           <span className="hint">{formatCount(form.summary.length)}/{formatCount(MAX_SUMMARY)}. Phần này chỉ nằm trên máy bạn.</span>
         </label>
 
@@ -108,7 +109,7 @@ function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: A
             Cấp bậc
             <Select value={form.seniority} options={SENIORITY} onChange={(seniority) => set({ seniority })} />
           </label>
-          <div role="group" aria-labelledby="jobs-contract" className="jobs__group">
+          <div role="group" aria-labelledby="jobs-contract" className="jobs__field">
             <b id="jobs-contract">Loại hợp đồng</b>
             <div className="jobs__chips">
               {CONTRACT.map(([value, label]) => (

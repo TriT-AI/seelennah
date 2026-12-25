@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Draft, MAX_DRAFTS, MAX_EXTRA_BYTES, textBytes, tidy } from "../../jobs/draft";
 import { parseAdReading, readAdMessages } from "../../jobs/adPrompts";
 import { adReadingSchema } from "../../jobs/schemas";
+import { fitGaps } from "../../jobs/fit";
 import { draftForAd } from "../../jobs/written";
 import { AiWaiting, useAiWait } from "../AiWait";
 import { adState, createFromAd, type Pending } from "../draftFlow";
@@ -14,7 +15,7 @@ import { JobsFit } from "./JobsFit";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; profile: LeanProfile; count: number; drafts: Record<string, Draft>; seed?: Seed; onBack: () => void; onCreated: (id: string) => void };
+type Props = { jobs: Jobs; ai: AiConfig; profile: LeanProfile; count: number; drafts: Record<string, Draft>; seed?: Seed; onBack: () => void; onCreated: (id: string, ad: string) => void };
 
 /** Dán tin tuyển dụng. AI của bạn đọc nó; chỉ khi đọc đúng khuôn thì mới tạo bản soạn. */
 export function JobsAd({ jobs, ai, profile, count, drafts, seed, onBack, onCreated }: Props) {
@@ -32,14 +33,29 @@ export function JobsAd({ jobs, ai, profile, count, drafts, seed, onBack, onCreat
     // Chỉ ghi sau khi đọc được: đọc hỏng thì không để lại gì.
     const made = await createFromAd(pending.current, ad, extra, Date.now(),
       async (draft) => parseAdReading(await call.ask(ai, readAdMessages(draft.ad, draft.extra), adReadingSchema)), jobs.saveDraft);
-    onCreated(made.id);
+    onCreated(made.id, ad);
   }));
+
+  // Từ một tin có đủ mô tả thì đọc luôn: người dùng vừa bấm Soạn, cạnh câu "Tin này sẽ gửi tới AI của bạn". Đúng một lần.
+  // Không tự đọc khi có điều cần quyết trước: đã có bản soạn cho tin này, hết chỗ, tin quá dài hay lệch với hồ sơ.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || jobs.busy || !seed?.complete) return;
+    asked.current = true;
+    if (!same && !full && state.canRead && fitGaps(ad, profile).length === 0) void read();
+  }, [jobs.busy]);
+  const waiting = (
+    <AiWaiting wait={wait} label="AI đang đọc tin…" parts={[
+      { keys: ["must"], title: "Yêu cầu" }, { keys: ["culture"], title: "Văn hóa" }, { keys: ["hypotheses"], title: "Điều họ có thể cần (đoán)" },
+    ]} />
+  );
 
   return (
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void read(); }}>
       <Header title="Tin tuyển dụng" onBack={onBack} />
       <div className="stack">
         <p className="hint">Bấm Đọc tin thì chỉ chữ trong các ô dưới được gửi tới AI của bạn.</p>
+        {seed?.complete && waiting}
         {seed && <p className="note" role="status">{seed.note}</p>}
         {seed?.link && <a className="jobs__open" href={seed.link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Mở tin gốc</a>}
         {full && <p className="warning" role="alert">Đã có {MAX_DRAFTS} bản soạn. Xóa bớt bản cũ nhé.</p>}
@@ -53,7 +69,7 @@ export function JobsAd({ jobs, ai, profile, count, drafts, seed, onBack, onCreat
         {same && !jobs.busy && (
           <section className="card stack" aria-label="Bản đã có">
             <p className="jobs__text">Bạn đã soạn cho tin này{same.letter && same.cv ? ", có cả thư và CV" : same.letter ? ", đã có thư" : same.cv ? ", đã có CV" : ""}. Mở lại thì không phải gọi AI.</p>
-            <button type="button" onClick={() => onCreated(same.id)}>Mở bản đã có</button>
+            <button type="button" onClick={() => onCreated(same.id, ad)}>Mở bản đã có</button>
           </section>
         )}
         <JobsFit ad={ad} profile={profile} />
@@ -63,9 +79,7 @@ export function JobsAd({ jobs, ai, profile, count, drafts, seed, onBack, onCreat
           <textarea rows={4} value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Đoạn “Über uns” hay tin tức bạn tìm được" spellCheck={false} />
           {extraBytes > MAX_EXTRA_BYTES && <span className="error" role="alert">Đoạn này dài quá ({formatCount(extraBytes)}/{formatCount(MAX_EXTRA_BYTES)} byte).</span>}
         </label>
-        <AiWaiting wait={wait} label="AI đang đọc tin…" parts={[
-          { keys: ["must"], title: "Yêu cầu" }, { keys: ["culture"], title: "Văn hóa" }, { keys: ["hypotheses"], title: "Điều họ có thể cần (đoán)" },
-        ]} />
+        {!seed?.complete && waiting}
         <JobsProblem jobs={jobs} />
         <button type="submit" disabled={jobs.busy || full || !state.canRead || extraBytes > MAX_EXTRA_BYTES}>{jobs.busy ? "AI đang đọc tin…" : "Đọc tin"}</button>
       </div>

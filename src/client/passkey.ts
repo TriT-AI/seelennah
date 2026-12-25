@@ -32,13 +32,15 @@ export async function scanPasskey(options: LoginOptions, suggest = false) {
   return { response: withoutSecrets(result), prf: readPrf(result.clientExtensionResults) };
 }
 
+/** Tạo passkey. `prf` là null nếu máy không trả bí mật ngay lúc tạo; như `scanPasskey`, nó không bao giờ được rời máy. */
 export async function createPasskey(options: RegistrationOptions, name: string) {
   // Tên thật chỉ ghi vào máy người dùng; server chỉ biết "Seelennah".
-  return withoutSecrets(await startRegistration({
+  const result = await startRegistration({
     optionsJSON: { ...options, user: { ...options.user, name, displayName: name } },
-    // Một số máy chỉ bật được PRF ngay lúc tạo.
-    overrideCreateOptions: (o) => ({ ...o, publicKey: { ...o.publicKey!, extensions: { prf: {} } } }),
-  }));
+    // Một số máy chỉ bật được PRF ngay lúc tạo. Đầu vào do app đặt, đè lên mọi thứ server gửi.
+    overrideCreateOptions: (o) => ({ ...o, publicKey: { ...o.publicKey!, extensions: { prf: { eval: { first: PRF_INPUT } } } } }),
+  });
+  return { response: withoutSecrets(result), prf: readPrf(result.clientExtensionResults) };
 }
 
 export const stopScan = () => WebAuthnAbortService.cancelCeremony();

@@ -4,3 +4,7 @@
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Strict-Transport-Security: max-age=31536000
+
+# Worker đọc PDF lạ: cộng thêm với luật trên (trình duyệt áp cả hai), nên chỉ chặt hơn. Không gửi được gì đi đâu.
+/assets/pdfSandbox-*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'none'
