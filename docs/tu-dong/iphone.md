@@ -31,11 +31,13 @@ iPhone thật của Apple ở dạng giả lập, Safari thật, passkey và bà
 | `TRANG CHET` | Tiến trình web chết. Gặp hai lượt liền thì điều tra app. |
 | `LUU MAT KHAU` | iOS 27 mời lưu token AI như mật khẩu. Chưa có cách chặn, nên dòng này luôn có. Đã thử gì: bài học 15. |
 | `PASSKEY không có bảng` | iOS không hiện bảng Face ID trong 30 giây. Chạy lại một lần; vẫn vậy thì xem `passkey.log`. |
+| `PRF LUC TAO` | Máy có trả bí mật ngay lúc tạo passkey không. "không" thì app quét thêm một lần, vẫn đúng. |
+| `CHO XEM` | Số chỗ người dùng phải kiểm tra trước khi lưu được. Chỉ là số đo, không phải lỗi. |
 | Chữ nút không thấy | App đổi chữ: sửa `ios/UITests/Journey.swift` cho khớp. |
 
 ## Thêm hành trình
 
-Viết trong `ios/UITests/Journey.swift` bằng `tap`, `see`, `fill`, `shot` (định nghĩa ở `Phone.swift`). Test chạy theo thứ tự tên và nối tiếp nhau trên cùng một máy. AI giả nằm trong `ios/server.mjs`: thêm khuôn trả lời mới thì thêm ở đó.
+Viết trong `ios/UITests/Journey.swift` bằng `tap`, `see`, `fill`, `shot` (định nghĩa ở `Phone.swift`). Test chạy theo thứ tự tên và nối tiếp nhau trên cùng một máy. AI giả và tin tuyển dụng giả nằm trong `ios/server.mjs`: thêm khuôn trả lời mới thì thêm ở đó.
 
 ## Luật
 

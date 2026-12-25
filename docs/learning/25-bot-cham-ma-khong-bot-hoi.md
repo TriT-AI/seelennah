@@ -29,6 +29,15 @@ App bắt người mới khai AI và CV trước khi cho xem một tin tuyển d
 - Bỏ lớp gỡ quyền của worker: worker mở được IndexedDB. CSP riêng vẫn chặn `fetch`, ở cả Chromium lẫn WebKit.
 - Để bước tắt thông báo treo mãi: khóa vẫn phải biến mất.
 
+## Test xanh chưa phải là đúng
+
+Tự review xong còn 13 lỗi, dù mọi test đều xanh. Hai lỗi đáng nhớ:
+
+- **Thanh tab nằm ngoài màn hình.** Playwright tự cuộn tới nút rồi mới bấm nên không thấy gì lạ. Chỉ ảnh từ iPhone giả lập cho thấy. Giờ test đo thẳng vị trí thanh tab.
+- **Tự đăng xuất mà bị báo "Bạn đã bị đăng xuất".** Báo động giả dạy người ta lờ báo động thật. Test đầu tiên viết cho lỗi này vẫn xanh khi gỡ bản sửa, vì nó làm chậm nhầm chỗ. Phá thử mới lộ ra.
+
+Bài rút ra: viết test hồi quy xong thì gỡ bản sửa ra một lần. Test không đỏ thì chưa canh được gì.
+
 ## Giới hạn
 
 - Worker cùng nguồn không phải hộp cát thật. Muốn hơn phải dùng tên miền riêng.
