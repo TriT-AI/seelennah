@@ -16,6 +16,10 @@
 .jobs__lean label { gap: 8px; }
 .jobs__field { display: grid; gap: 8px; }
 .jobs__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.jobs__inline { display: contents; } /* nhóm cho trình đọc màn hình, còn mắt thấy chung một hàng với ô bên cạnh */
+/* Hồ sơ có nhiều chức danh, máy nhỏ: nút Tìm vẫn luôn thấy, không chui xuống dưới thanh tab. */
+.jobs__go { position: sticky; bottom: 12px; z-index: 1; }
+.keyboard .jobs__go { position: static; } /* đang gõ thì chỗ còn lại là của ô chữ; phím Tìm trên bàn phím vẫn dùng được */
 .jobs__chip { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--soft); font-weight: 600; }
 .jobs__chip input { width: 22px; min-height: 22px; height: 22px; padding: 0; accent-color: var(--accent); }
 
@@ -56,6 +60,7 @@
 /* Chip chứa chữ do người dùng hay hồ sơ đặt: bẻ chữ dài thay vì tràn ngang. */
 .jobs__chip { max-width: 100%; height: auto; padding-block: 8px; }
 .jobs__chip > span { min-width: 0; overflow-wrap: anywhere; }
+.jobs__lean .jobs__chip { padding-inline: 12px 14px; gap: 8px; } /* "Cả nước Đức" và "Cả EU" chung một hàng ở 375px */
 .jobs__chip input[type="radio"] { width: 22px; min-height: 22px; height: 22px; padding: 0; flex: none; accent-color: var(--accent); }
 .jobs__chip input { flex: none; }
 

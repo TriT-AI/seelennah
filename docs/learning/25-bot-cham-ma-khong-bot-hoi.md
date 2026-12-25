@@ -31,10 +31,12 @@ App bắt người mới khai AI và CV trước khi cho xem một tin tuyển d
 
 ## Test xanh chưa phải là đúng
 
-Tự review xong còn 13 lỗi, dù mọi test đều xanh. Hai lỗi đáng nhớ:
+Tự review và CI tìm thêm 14 lỗi, dù mọi test đều xanh. Ba lỗi đáng nhớ:
 
 - **Thanh tab nằm ngoài màn hình.** Playwright tự cuộn tới nút rồi mới bấm nên không thấy gì lạ. Chỉ ảnh từ iPhone giả lập cho thấy. Giờ test đo thẳng vị trí thanh tab.
 - **Tự đăng xuất mà bị báo "Bạn đã bị đăng xuất".** Báo động giả dạy người ta lờ báo động thật. Test đầu tiên viết cho lỗi này vẫn xanh khi gỡ bản sửa, vì nó làm chậm nhầm chỗ. Phá thử mới lộ ra.
+
+- **Test đo quá sớm.** Trên iPhone nhỏ, nút "Tìm" bị thanh tab che 59 px. Máy nhanh đo trước khi màn kịp co nên vẫn xanh; máy GitHub chậm hơn thì đỏ. Test chỉ đỏ trên CI chưa chắc là "chập chờn": tìm ra nguyên nhân rồi mới kết luận.
 
 Bài rút ra: viết test hồi quy xong thì gỡ bản sửa ra một lần. Test không đỏ thì chưa canh được gì.
 

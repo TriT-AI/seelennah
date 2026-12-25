@@ -158,23 +158,25 @@ export function JobsSearch({ userId, jobs, ai, profile, tracker, info, rank, onR
               ))}
             </div>
           )}
-          <div role="radiogroup" aria-labelledby="jobs-pick-region" className="jobs__field">
+          <div className="jobs__field">
             <b id="jobs-pick-region">Nơi làm việc</b>
             <div className="jobs__chips">
-              {regions.map((r, i) => (
-                <label key={i} className="jobs__chip">
-                  <input type="radio" name="jobs-region" checked={region === r} onChange={() => set({ region: r })} />
-                  <span>{REGION_LABEL[r] ?? r}</span>
-                </label>
-              ))}
+              <div role="radiogroup" aria-labelledby="jobs-pick-region" className="jobs__inline">
+                {regions.map((r, i) => (
+                  <label key={i} className="jobs__chip">
+                    <input type="radio" name="jobs-region" checked={region === r} onChange={() => set({ region: r })} />
+                    <span>{REGION_LABEL[r] ?? r}</span>
+                  </label>
+                ))}
+              </div>
+              <label className="jobs__chip">
+                <input type="checkbox" checked={remoteOnly} onChange={(e) => set({ remoteOnly: e.target.checked })} />
+                <span>Từ xa</span>
+              </label>
             </div>
             {region === EU && <p className="hint">Hiện có tin ở Đức, Pháp, Hà Lan.</p>}
           </div>
-          <label className="jobs__chip">
-            <input type="checkbox" checked={remoteOnly} onChange={(e) => set({ remoteOnly: e.target.checked })} />
-            <span>Chỉ việc từ xa</span>
-          </label>
-          <button type="submit" disabled={jobs.busy || !query}>{searching ? "Đang tìm…" : "Tìm"}</button>
+          <button type="submit" className="jobs__go" disabled={jobs.busy || !query}>{searching ? "Đang tìm…" : "Tìm"}</button>
         </section>
         <p className="hint">Server chỉ nhận chức danh, nơi, từ xa để lọc, không lưu.</p>{/* TODO: khi bật Adzuna (PR 4), câu này phải nêu Adzuna là bên nhận chức danh và nơi. */}
         <JobsProblem jobs={jobs} />

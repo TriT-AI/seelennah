@@ -109,8 +109,16 @@ test.describe("hồ sơ Tìm việc", () => {
     // iPhone nhỏ: việc chính phải thấy ngay, không phải cuộn.
     await back(an);
     await atSearch(an);
-    await an.setViewportSize({ width: 375, height: 667 });
+    await an.setViewportSize({ width: 375, height: 647 }); // iPhone SE, đã trừ thanh giờ
+    // Chờ app co xong rồi mới đo: đo sớm thì thanh tab còn ở chỗ cũ, và test xanh trong khi nút đang bị che.
+    const over = () => an.evaluate(() => {
+      const bar = document.querySelector(".tabbar")!.getBoundingClientRect();
+      const go = [...document.querySelectorAll("button")].find((b) => b.textContent === "Tìm")!.getBoundingClientRect();
+      return { settled: Math.round(bar.bottom) === innerHeight, hidden: Math.max(0, Math.ceil(go.bottom - bar.top)) };
+    });
+    await expect.poll(over).toEqual({ settled: true, hidden: 0 });
     await expect(an.getByRole("button", { name: "Tìm", exact: true })).toBeInViewport({ ratio: 1 });
+    await an.screenshot({ path: testInfo.outputPath("search-se.png") });
     await openMe(an);
     // Danh sách gom nhóm: hàng sau nằm ngay dưới hàng trước, rộng bằng nhau, đủ to để bấm.
     const box = async (name: string) => (await an.getByRole("button", { name }).boundingBox())!;
