@@ -1,4 +1,4 @@
-# Bài 23: Gửi ảnh và xem trước link mà không phá lời hứa
+# Bài 24: Gửi ảnh và xem trước link mà không phá lời hứa
 
 ## Vấn đề
 

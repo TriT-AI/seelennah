@@ -56,6 +56,7 @@ test.each<[string, object]>([
   ["miss và cheer", { miss: "anh", cheer: { kind: "tuhao", day: "2026-12-21" } }],
   ["miss và draft hỏng", { miss: "em", draft: "<script>" }],
   ["miss và draft null", { miss: "em", draft: null }],
+  ["miss và prank", { miss: "em", prank: { kind: "meo", level: 1, back: false, fire: false } }],
 ])("tin có hai trường (%s): màn hình khóa chỉ báo chung chung", async (_name, extra) =>
   expect(await noticeFor(await last({ n: 1, text: "BÍ MẬT", ...extra }), vault)).toEqual(GENERIC));
 

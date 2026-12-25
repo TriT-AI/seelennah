@@ -1,0 +1,33 @@
+/* Quậy màn hình (PrankScene.tsx). Hình có màu riêng của nó; nút và bảng vẫn dùng hai màu của app. */
+.prank__picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.prank__picks button { display: grid; justify-items: center; gap: 6px; padding: 12px 2px 10px; border-radius: 22px; font-size: calc(var(--f) * 0.82); }
+.prank__picks svg { width: 44px; height: 38px; }
+.prank__hold { position: relative; overflow: hidden; min-height: 64px; border-radius: 32px; font-size: calc(var(--f) * 1.18); touch-action: none; }
+.prank__hold::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, var(--warm), var(--cool)); transform: scaleX(0); transform-origin: 0 0; }
+.prank__hold--on, .prank__hold--on:active { background: var(--soft); color: var(--text); transform: none; }
+.prank__hold--on::before { animation: prank-fill var(--full) linear forwards; }
+.prank__hold span { position: relative; }
+@keyframes prank-fill { to { transform: scaleX(1); } }
+
+/* Nền trong suốt: vết bẩn nằm trên chính màn chat đang mở. */
+.prank { position: fixed; inset: 0; width: 100%; max-width: none; height: var(--height); max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: transparent; color: var(--text); }
+.prank[open] { display: flex; flex-direction: column; }
+.prank::backdrop { background: transparent; }
+.prank:focus-visible { outline: none; }
+.prank__stage { position: relative; flex: 1; min-height: 0; touch-action: none; }
+.prank__stage > * { position: absolute; pointer-events: none; }
+.prank svg { display: block; width: 100%; overflow: visible; }
+.prank__stain { translate: -50% -50%; rotate: var(--turn); opacity: var(--ink-left, 1); animation: prank-hit 0.25s var(--wait) backwards; }
+.prank__stain--fly { transition: left 1.1s ease-in-out, top 1.1s ease-in-out; }
+@keyframes prank-hit { from { opacity: 0; scale: 1.8; } }
+.prank__cat { left: 0; width: 140px; margin-top: -80px; transform: translateX(-160px); animation: prank-walk var(--walk) var(--wait) linear backwards; }
+.prank__cat--left { animation-name: prank-walk-left; }
+@keyframes prank-walk { from { transform: translateX(-160px); } to { transform: translateX(calc(100vw + 20px)); } }
+@keyframes prank-walk-left { from { transform: translateX(calc(100vw + 20px)) scaleX(-1); } to { transform: translateX(-160px) scaleX(-1); } }
+.prank__leg { transform-box: fill-box; transform-origin: 50% 0; animation: prank-leg 0.36s infinite alternate ease-in-out; }
+.prank__leg--b { animation-direction: alternate-reverse; }
+@keyframes prank-leg { from { transform: rotate(-24deg); } to { transform: rotate(24deg); } }
+.prank__wing { transform-box: fill-box; transform-origin: 50% 100%; animation: prank-wing 0.07s infinite alternate; }
+@keyframes prank-wing { to { transform: scaleY(0.45); } }
+.prank__panel { display: grid; gap: 10px; padding: 16px 22px calc(18px + env(safe-area-inset-bottom)); border-radius: 32px 32px 0 0; background: var(--bg); box-shadow: 0 -4px 24px rgb(0 0 0 / 0.16); text-align: center; font-weight: 700; }
+.prank__revenge { min-height: 72px; border-radius: 36px; background: linear-gradient(100deg, var(--warm), var(--cool)); color: var(--ink); font-size: calc(var(--f) * 1.8); font-weight: 800; }

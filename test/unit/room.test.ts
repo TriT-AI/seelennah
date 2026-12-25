@@ -4,6 +4,7 @@ import { toBase64Url } from "../../src/crypto/encoding";
 import { openBox, sealBox, sealPhoto } from "../../src/crypto/message";
 import { lockNow, unlocked } from "../../src/client/lock";
 import { boxLength, Room } from "../../src/client/room";
+import { prankText } from "../../src/client/prank";
 import { CHEERS, cheerText, MAX_BOX_LENGTH, winText } from "../../src/jobs/share";
 
 const key = crypto.getRandomValues(new Uint8Array(32));
@@ -782,4 +783,51 @@ test("tải ảnh: chỉ nhận JPEG cỡ hợp lý do đúng người gửi tin
   await expect(room.loadPhoto("binh", PHOTO.id)).rejects.toThrow("bad_photo");
   await serve("binh", jpeg(4, 3));
   expect(await room.loadPhoto("binh", PHOTO.id)).toEqual(jpeg(4, 3));
+});
+
+// ---------- Quậy màn hình: prank ----------
+// Mối đe dọa: máy người kia bị sửa gửi cú quậy "khổng lồ" để treo máy nhận, hay nhét chữ lạ vào tin.
+const prank = { kind: "meo", level: 2, back: false, fire: false } as const;
+
+test("prank hợp lệ: giữ nguyên, chữ dựng từ trường chứ không từ text của máy kia", async () => {
+  const { message } = await receive({ text: "gọi vào 0900-xxx", prank });
+  expect(message.prank).toEqual(prank);
+  expect(message.text).toBe(prankText(prank));
+});
+
+test.each<[string, unknown]>([
+  ["level khổng lồ", { ...prank, level: 1e9 }],
+  ["level lẻ", { ...prank, level: 1.5 }],
+  ["level là chữ", { ...prank, level: "2" }],
+  ["kind lạ", { ...prank, kind: "bom" }],
+  ["kind từ prototype", { ...prank, kind: "constructor" }],
+  ["back không phải boolean", { ...prank, back: 1 }],
+  ["khóa lạ count", { ...prank, count: 1e9 }],
+  ["thiếu khóa", { kind: "meo", level: 1 }],
+  ["mảng", [prank]],
+  ["null", null],
+])("tấn công: prank hỏng (%s): không có prank, tin hiện bằng text", async (_name, bad) => {
+  const { message, room } = await receive({ text: "quậy nè", prank: bad });
+  expect(message.prank).toBeUndefined();
+  expect(message.text).toBe("quậy nè");
+  expect(room.getSnapshot().tampered).toBe(false);
+});
+
+test("tấn công: prank đi cùng trường khác thì bỏ cả hai", async () => {
+  const { message } = await receive({ text: "cả hai", miss: "em", prank });
+  expect(message.prank).toBeUndefined();
+  expect(message.miss).toBe(false);
+  expect(message.text).toBe("cả hai");
+});
+
+test("gửi prank: server chỉ thấy bản mã; prank hỏng bị chặn trước khi gửi", async () => {
+  const { room, ws } = await openReady();
+  await expect(room.sendText("x", { prank: { ...prank, level: 9 } as any })).rejects.toThrow("bad_prank");
+  expect(ws.count("msg")).toBe(0);
+  await room.sendText(prankText(prank), { prank });
+  await settle();
+  const sent = sentBoxes(ws)[0]!;
+  expect(JSON.stringify(sent)).not.toMatch(/prank|meo/);
+  const content: any = await openBox(key, { room: "r", from: "an", id: sent.id, kind: "msg" }, sent.box);
+  expect(content.prank).toEqual(prank);
 });
