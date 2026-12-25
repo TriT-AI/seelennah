@@ -49,6 +49,20 @@ describe("shareOrDownload", () => {
     expect(anchor.click).not.toHaveBeenCalled();
   });
 
+  test("hai file: một bảng chia sẻ với đúng hai file đó; máy không nhận thì tải về cả hai", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    const canShare = vi.fn(() => true);
+    vi.stubGlobal("navigator", { canShare, share });
+    const [a, b] = [file(), asFile(new Uint8Array([4]), "Lebenslauf_Anh.pdf", PDF)];
+    expect(await shareOrDownload(a, b)).toBe("shared");
+    expect(share.mock.calls).toEqual([[{ files: [a, b] }]]);
+    expect(share.mock.calls[0]![0].files[1]).toBe(b);
+    vi.stubGlobal("navigator", { canShare: () => false, share });
+    expect(await shareOrDownload(a, b)).toBe("downloaded");
+    expect(anchor.click).toHaveBeenCalledTimes(2);
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+
   test("NotAllowedError (cú chạm hết hạn): retry và KHÔNG tự tải về", async () => {
     vi.stubGlobal("navigator", { canShare: () => true, share: vi.fn().mockRejectedValue(domError("NotAllowedError")) });
     expect(await shareOrDownload(file())).toBe("retry");

@@ -14,10 +14,10 @@ import { JobsBrief } from "./JobsDetail";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; cv: string; profile: LeanProfile; draft: Draft; qa: Qa[]; onBack: () => void; onTell: () => void };
+type Props = { jobs: Jobs; ai: AiConfig; cv: string; profile: LeanProfile; draft: Draft; qa: Qa[]; onBack: () => void; onTell: () => void; /** Báo TRƯỚC khi lưu chuyện: lưu xong thì màn viết có chạy luôn không. */ onWrite: (now: boolean) => void };
 
 /** Chọn MỘT chuyện thật làm bằng chứng. AI đề xuất, bạn đổi được. */
-export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack, onTell }: Props) {
+export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack, onTell, onWrite }: Props) {
   const usable = storyCandidates(qa).map((i) => ({ item: qa[i]!, i }));
   const [pick, setPick] = useState<number | null>(storyValid(draft, qa) ? draft.story : null);
   const [reason, setReason] = useState<string | null>(null);
@@ -51,8 +51,16 @@ export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack, onTell }: 
     );
   }
 
+  const use = (write: boolean) => {
+    if (pick === null) return;
+    void jobs.run(async () => {
+      onWrite(write);
+      await jobs.replaceDraft(draft, setStory(draft, pick));
+    });
+  };
+
   return (
-    <form className="page jobs" onSubmit={(e) => { e.preventDefault(); if (pick !== null) void jobs.run(() => jobs.replaceDraft(draft, setStory(draft, pick))); }}>
+    <form className="page jobs" onSubmit={(e) => { e.preventDefault(); use(true); }}>
       <Header title="Chọn chuyện" onBack={onBack} />
       <div className="stack">
         <p>Chuyện nào của bạn chứng minh được bạn giải được việc họ cần?</p>
@@ -72,7 +80,8 @@ export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack, onTell }: 
           ))}
         </fieldset>
         <JobsProblem jobs={jobs} />
-        <button type="submit" disabled={jobs.busy || pick === null}>Dùng chuyện này</button>
+        <button type="submit" disabled={jobs.busy || pick === null}>Viết với chuyện này</button>
+        <button type="button" className="secondary" disabled={jobs.busy || pick === null} onClick={() => use(false)}>Chỉ chọn, chưa viết</button>
         {pick === null && !jobs.busy && <button type="button" className="secondary" onClick={() => void suggest()}>Nhờ AI chọn lại</button>}
       </div>
     </form>

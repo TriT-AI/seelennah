@@ -30,6 +30,7 @@ export function JobsAdDetail({ jobs, ad, full, today, score, locked, onStatus, o
           <AdTags ad={ad} today={today} score={score?.score} />
           {score && score.reasons.length > 0 && <ul className="jobs__bullets">{score.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul>}
           <button type="button" disabled={jobs.busy} onClick={onCompose}>{COMPOSE}</button>
+          {full && <p className="hint">Tin này sẽ gửi tới AI của bạn.</p>}
           <div className="jobs__row" role="group" aria-label="Theo dõi tin này">
             {STATUSES.map((status) => (
               <button key={status} type="button" className={ad.status === status ? "" : "secondary"} aria-pressed={ad.status === status} disabled={jobs.busy || locked} onClick={() => onStatus(status)}>

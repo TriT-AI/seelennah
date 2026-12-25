@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Contact, Draft } from "../../jobs/draft";
 import { exportBlockers } from "../../jobs/drafting";
 import type { LeanProfile } from "../../jobs/profile";
@@ -15,56 +15,72 @@ import { JobsShare } from "./JobsShare";
 import { Header } from "./Welcome";
 
 type Kind = "letter" | "cv";
-type Format = "pdf" | "docx";
 type Props = {
   jobs: Jobs; draft: Draft; contact: Contact | undefined; cv: string; qa: Qa[]; profile: LeanProfile;
   onBack: () => void; onContact: () => void; onReview: () => void;
   /** Có khi đã ghép cặp. Thiếu thì không có nút gửi nào. */
   companion?: Companion | null;
+  /** Có khi đang soạn từ một tin trong phiên này và tin chưa được đánh dấu: chia sẻ xong thì hỏi "Đã nộp chưa?". */
+  onApplied?: () => Promise<void>;
 };
 
-const BUTTONS: { kind: Kind; format: Format; label: string }[] = [
-  { kind: "letter", format: "pdf", label: "Thư (PDF)" },
-  { kind: "letter", format: "docx", label: "Thư (Word)" },
-  { kind: "cv", format: "pdf", label: "CV (PDF)" },
-  { kind: "cv", format: "docx", label: "CV (Word)" },
-];
+const KINDS: { kind: Kind; name: string }[] = [{ kind: "letter", name: "Thư" }, { kind: "cv", name: "CV" }];
 const RESULT: Record<"shared" | "downloaded", string> = { shared: "Đã chia sẻ.", downloaded: "Đã tải về máy." };
 
 /**
- * Xuất file. Hai bước vì iPhone: (1) "Thư (PDF)"... tạo file trên máy (mất vài giây); (2) "Chia sẻ hoặc lưu" là một cú chạm
- * mới, chạy `share` ngay. Giữa hai bước, file PDF hiện ra để xem: đúng `File` đó được chia sẻ, không tạo lại.
- * Tạo xong mà share luôn thì cú chạm đã hết hạn và iPhone từ chối. Không có request nào khi tạo file.
- * Thư viện PDF và Word chỉ tải ở đây (import động), nên chunk chính không nặng thêm.
+ * Xuất file. Mở màn là tạo sẵn hai PDF trên máy và cho xem; "Chia sẻ cả hai" là một cú chạm mới, chạy `share` ngay. Phải tách hai việc
+ * vì iPhone: tạo xong mà share luôn thì cú chạm đã hết hạn và bị từ chối. File được chia sẻ là đúng `File` đang hiện, không tạo lại.
+ * Không có request nào khi tạo file. Thư viện PDF và Word chỉ tải ở đây (import động), nên chunk chính không nặng thêm.
  */
-export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onContact, onReview, companion }: Props) {
-  const [made, setMade] = useState<{ file: File; label: string; format: Format } | null>(null);
+export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onContact, onReview, companion, onApplied }: Props) {
+  const [pdfs, setPdfs] = useState<Partial<Record<Kind, File>>>({});
+  const [word, setWord] = useState<{ file: File; name: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [out, setOut] = useState(false); // file đã ra khỏi app: đến lúc hỏi "Đã nộp chưa?"
   const [confirm, setConfirm] = useState<DraftShare | null>(null); // thứ đang chờ xác nhận gửi cho người ấy
   const [tooLong, setTooLong] = useState<Kind | null>(null);
   const input = { cv, qa, profile, draft };
   const blockers = { letter: exportBlockers(draft, contact, input, "letter"), cv: exportBlockers(draft, contact, input, "cv") };
+  const ready = KINDS.filter(({ kind }) => contact && blockers[kind].length === 0);
 
-  const build = (kind: Kind, format: Format, label: string) => jobs.run(async () => {
-    setMade(null);
+  const make = () => jobs.run(async () => {
+    for (const { kind } of ready) {
+      const file = await draftFile(kind, "pdf", draft, contact);
+      setPdfs((all) => ({ ...all, [kind]: file })); // một bên hỏng thì bên kia vẫn có
+    }
+  });
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || ready.length === 0) return; // StrictMode chạy hiệu ứng hai lần
+    started.current = true;
+    void make();
+  }, []);
+  const makeWord = (kind: Kind, name: string) => jobs.run(async () => {
+    setWord(null);
     setNote(null);
     if (!contact || blockers[kind].length > 0) return; // nút đã tắt; chặn thêm ở đây phòng gọi lạc
-    setMade({ file: await draftFile(kind, format, draft, contact), label, format });
+    setWord({ file: await draftFile(kind, "docx", draft, contact), name });
   });
 
   // Gọi share NGAY trong cú chạm này: không `await` gì trước nó (kể cả jobs.run).
   const sharing = useRef(false); // chặn bấm đúp: bảng chia sẻ thứ hai sẽ bị từ chối, hay tải thêm một bản về máy
-  const share = async () => {
-    if (!made || sharing.current) return;
+  const share = async (...files: File[]) => {
+    if (files.length === 0 || sharing.current) return;
     sharing.current = true;
     let result;
     try {
-      result = await shareOrDownload(made.file);
+      result = await shareOrDownload(...files);
     } finally {
       sharing.current = false;
     }
+    if (result === "shared" || result === "downloaded") setOut(true);
     setNote(result === "retry" ? "Bấm Chia sẻ lần nữa nhé." : result === "cancelled" ? null : RESULT[result]);
   };
+  const applied = () => jobs.run(async () => {
+    await onApplied?.();
+    setOut(false);
+    setNote("Đã ghi vào Đang theo dõi.");
+  });
 
   // Chỉ chuẩn bị và hỏi lại. Việc gửi thật nằm ở nút "Gửi" của màn xác nhận (JobsShare), không ở đâu khác.
   const kinds = (["letter", "cv"] as const).filter((kind) => {
@@ -86,50 +102,78 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
   }
 
   const all = [...new Set([...blockers.letter, ...blockers.cv])];
+  const files = KINDS.flatMap(({ kind }) => pdfs[kind] ?? []);
   return (
     <main className="page jobs">
       <Header title="Xuất file" onBack={onBack} />
       <div className="stack">
         <p className="jobs__text"><strong>{draft.role}</strong>{draft.company ? `, ${draft.company}` : ""}</p>
         <JobsBrief made draft={draft} cv={cv} qa={qa} profile={profile} />
-        <p className="hint">File tạo trên máy bạn, xem trước rồi mới lưu. Chia sẻ rồi thì app không còn bảo vệ được.</p>
+        <p className="hint">File tạo trên máy bạn. Chia sẻ rồi thì app không còn bảo vệ được.</p>
         {all.length > 0 && (
           <ul className="jobs__issues" role="alert" aria-label="Chưa xuất được">
             {all.map((text) => <li key={text} className="error">{text}</li>)}
           </ul>
         )}
-        <button type="button" className="secondary" onClick={onContact}>{contact ? "Sửa thông tin liên hệ" : "Điền thông tin liên hệ"}</button>
+        {!contact && <button type="button" onClick={onContact}>Điền thông tin liên hệ</button>}
+        {!word && jobs.busy && files.length < ready.length && <p role="status">Đang tạo file…</p>}
+        {KINDS.map(({ kind, name }) => pdfs[kind] && (
+          <section key={kind} className="card stack" aria-label={name}>
+            <p className="jobs__text">{pdfs[kind].name}</p>
+            <PdfPreview file={pdfs[kind]} label={name} />
+          </section>
+        ))}
         <JobsProblem jobs={jobs} />
-        <div className="jobs__row jobs__row--two">
-          {BUTTONS.map(({ kind, format, label }) => (
-            <button key={label} type="button" className={made?.label === label ? "" : "secondary"} disabled={jobs.busy || blockers[kind].length > 0} onClick={() => void build(kind, format, label)}>{label}</button>
-          ))}
+        {jobs.error !== null && files.length < ready.length && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void make()}>Tạo lại file</button>}
+        <div className="actions">
+          <button type="button" className="secondary" onClick={onReview}>Xem lại bản soạn</button>
+          {contact && <button type="button" className="secondary" onClick={onContact}>Sửa thông tin liên hệ</button>}
         </div>
-        {jobs.busy && <p role="status">Đang tạo file…</p>}
-        {made && !jobs.busy && (
-          <section className="card stack" aria-label="File đã tạo">
-            <p className="jobs__text">Đã tạo {made.label}: {made.file.name}</p>
-            {made.format === "pdf"
-              ? <PdfPreview file={made.file} label={made.label} />
-              : <p className="hint">File Word không xem được ở đây. Nội dung giống bản PDF, chỗ ngắt dòng có thể khác.</p>}
-            <button type="button" onClick={() => void share()}>Chia sẻ hoặc lưu</button>
-            <button type="button" className="secondary" onClick={onReview}>Chưa ổn, sửa lại</button>
-          </section>
-        )}
-        {note && <p role="status" className="note">{note}</p>}
-        {companion && kinds.length > 0 && (
-          <section className="card stack" aria-label={`Gửi cho ${companion.partnerName} đọc`}>
-            <p className="jobs__text"><strong>Gửi cho {companion.partnerName} đọc</strong></p>
-            <p className="hint">Bạn xem trước khi gửi. Không kèm thông tin liên hệ.</p>
-            <div className="actions">
-              {kinds.map((kind) => (
-                <button key={kind} type="button" className="secondary" onClick={() => ask(kind)}>{kind === "letter" ? "Gửi thư" : "Gửi CV"} cho {companion.partnerName} đọc</button>
-              ))}
+        <details className="card">
+          <summary>Từng file, bản Word</summary>
+          <div className="stack">
+            <div className="jobs__row jobs__row--two">
+              {KINDS.map(({ kind, name }) => <button key={kind} type="button" className="secondary" disabled={!pdfs[kind]} onClick={() => void share(pdfs[kind]!)}>{name} (PDF)</button>)}
+              {KINDS.map(({ kind, name }) => <button key={kind} type="button" className="secondary" disabled={jobs.busy || blockers[kind].length > 0} onClick={() => void makeWord(kind, `${name} (Word)`)}>{name} (Word)</button>)}
             </div>
-            {tooLong && <p className="error" role="alert">{tooLong === "letter" ? "Thư" : "CV"} này dài quá để gửi qua tin nhắn. Rút gọn bản soạn rồi thử lại.</p>}
-          </section>
+            {word && !jobs.busy && (
+              <>
+                <p className="jobs__text">Đã tạo {word.name}: {word.file.name}</p>
+                <p className="hint">File Word không xem được ở đây. Nội dung giống bản PDF, chỗ ngắt dòng có thể khác.</p>
+                <button type="button" onClick={() => void share(word.file)}>Chia sẻ {word.name}</button>
+              </>
+            )}
+          </div>
+        </details>
+        {companion && kinds.length > 0 && (
+          <details className="card">
+            <summary>Nhờ {companion.partnerName} đọc</summary>
+            <div className="stack">
+              <p className="hint">Bạn xem trước khi gửi. Không kèm thông tin liên hệ.</p>
+              <div className="actions">
+                {kinds.map((kind) => (
+                  <button key={kind} type="button" className="secondary" onClick={() => ask(kind)}>{kind === "letter" ? "Gửi thư" : "Gửi CV"} cho {companion.partnerName} đọc</button>
+                ))}
+              </div>
+              {tooLong && <p className="error" role="alert">{tooLong === "letter" ? "Thư" : "CV"} này dài quá để gửi qua tin nhắn. Rút gọn bản soạn rồi thử lại.</p>}
+            </div>
+          </details>
         )}
-        <button type="button" className="plain" onClick={onReview}>Xem lại bản soạn</button>
+        {(files.length > 0 || note || out) && (
+          <div className="jobs__bar">
+            {note && <p role="status" className="note">{note}</p>}
+            {out && onApplied ? (
+              <div className="jobs__row" role="group" aria-label="Đã nộp chưa?">
+                <button type="button" disabled={jobs.busy} onClick={() => void applied()}>Đã nộp</button>
+                <button type="button" className="secondary" onClick={() => { setOut(false); setNote(null); }}>Chưa nộp</button>
+              </div>
+            ) : files.length > 0 && (
+              <button type="button" disabled={files.length < ready.length && jobs.error === null} onClick={() => void share(...files)}>
+                {files.length === 2 ? "Chia sẻ cả hai" : `Chia sẻ ${pdfs.letter ? "thư" : "CV"}`}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </main>
   );

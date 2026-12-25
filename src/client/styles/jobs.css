@@ -31,6 +31,19 @@
 .jobs__issues { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 /* Chữ app đánh dấu lỗi: nền vàng nhạt, chữ vẫn đọc rõ ở chế độ tối. */
 .jobs__mark { background: #ffe7a0; color: #3a2a00; border-radius: 4px; padding: 0 2px; }
+/* Chỗ cần kiểm tra: cùng một màu vàng cho nhãn, viền và chữ bị đánh dấu. */
+.jobs__flag { justify-self: start; padding: 2px 10px; border-radius: 10px; background: #ffe7a0; color: #3a2a00; font-size: calc(var(--f) * 0.88); font-weight: 600; }
+.jobs__spot { gap: 8px; min-width: 0; scroll-margin-top: 76px; outline: none; }
+.jobs__spot--check { padding: 12px; margin-inline: -12px; border-radius: 20px; box-shadow: inset 0 0 0 2px #e5b93c; }
+.jobs__fold { min-width: 0; border-radius: 20px; background: var(--soft); padding: 4px 16px; }
+.jobs__fold > summary { padding-block: 8px; }
+.jobs__fold[open] { padding-bottom: 16px; }
+.jobs__fold .jobs__pickText { overflow-wrap: anywhere; }
+.jobs__fold .jobs__spot--check { margin-inline: 0; }
+/* Thanh việc chính, dính đáy trang. Mờ dần lên trên để chữ cuộn phía sau không dính vào nút. */
+.jobs__bar { --under: calc(16px + env(safe-area-inset-bottom)); position: sticky; bottom: calc(-1 * var(--under)); z-index: 2; display: grid; gap: 8px; margin: 0 -22px calc(-1 * var(--under)); padding: 24px 22px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 20px); }
+.keyboard .jobs__bar { position: static; } /* đang gõ thì chỗ còn lại là của ô chữ */
+.jobs__bar p { margin: 0; }
 .jobs textarea { width: 100%; font-size: max(16px, var(--f)); }
 /* Thẻ đã trắng: ô nhập dùng màu nền để còn thấy khung. */
 .jobs .card textarea, .jobs .card input:not([type="radio"]) { background: var(--bg); }

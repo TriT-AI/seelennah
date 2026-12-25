@@ -174,7 +174,7 @@ describe("mergeInbox", () => {
 });
 
 describe("seedFor: chữ điền sẵn vào màn dán tin", () => {
-  const base = { title: "Koch (m/w/d)", company: "Haus GmbH", location: "Berlin", text: "Đoạn trích ngắn", source: "arbeitnow" as const, url: "https://www.arbeitnow.com/jobs/x" };
+  const base = ad(1, { title: "Koch (m/w/d)", text: "Đoạn trích ngắn", url: "https://www.arbeitnow.com/jobs/x" });
 
   test("có mô tả đầy đủ thì điền nó, kèm link tin gốc", () => {
     const seed = seedFor(base, "Deine Aufgaben: kochen.");
@@ -187,6 +187,10 @@ describe("seedFor: chữ điền sẵn vào màn dán tin", () => {
     expect(seedFor(base, "a".repeat(9000)).note).toBe("Mô tả bị cắt cuối. Phần còn lại ở tin gốc.");
     expect(seedFor(base).note).toBe("Đây là đoạn trích. Dán mô tả đầy đủ từ tin gốc để khớp hơn.");
     expect(seedFor({ ...base, text: "" }).note).toBe("Chưa có mô tả. Dán từ tin gốc vào dưới.");
+  });
+
+  test("chỉ mô tả đầy đủ mới được AI đọc luôn: bị cắt hay chỉ có đoạn trích thì người dùng xem trước", () => {
+    expect([seedFor(base, "Deine Aufgaben: kochen."), seedFor(base, "a".repeat(9000)), seedFor(base, "Aufgaben…"), seedFor(base)].map((s) => s.complete)).toEqual([true, false, false, false]);
   });
 
   test("link lạ thì không đưa ra", () => {

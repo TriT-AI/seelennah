@@ -3,7 +3,7 @@ import { type Browser, type Download, type Page, type Request, expect, test } fr
 import { strFromU8, unzipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
 import { layout, sameRow } from "./layout";
-import { haveAccount, keepCode, newPhone, readyProfile } from "./phone";
+import { finishReview, haveAccount, keepCode, newPhone, readyProfile } from "./phone";
 
 // Hành trình Soạn hồ sơ: dán tin, xác nhận giả thuyết, chọn chuyện, viết thư và CV, xem lại, xuất PDF và DOCX, và những điều
 // server không bao giờ được thấy. AI là một hàm giả chặn trong trình duyệt (page.route), nhận ra từng loại lượt gọi qua một
@@ -251,7 +251,7 @@ test.describe("soạn hồ sơ", () => {
     await expect(an.getByText("AI đề xuất vì: Chuyện này cụ thể nhất.")).toBeVisible();
     await expect(an.getByRole("radio").first()).toBeChecked();
     await layout(an, testInfo, "story");
-    await an.getByRole("button", { name: "Dùng chuyện này" }).click();
+    await an.getByRole("button", { name: "Chỉ chọn, chưa viết" }).click();
     await heading(an, "Viết hồ sơ");
     await layout(an, testInfo, "write");
   });
@@ -292,6 +292,10 @@ test.describe("soạn hồ sơ", () => {
     expect(first).toContain("BIMATTRALOI một"); // chuyện đã chọn có trong lời nhắn
     expect(first).toContain("vừa mất người giữ hệ thống thanh toán"); // giả thuyết đã xác nhận
     await expect(an.getByText("(und nur dort)")).toHaveCount(0);
+    // CV gập theo mục, và mục nào có chỗ cần kiểm tra thì nói ngay ở đầu mục.
+    const job = an.getByText("Backend-Entwickler · Nordpay GmbH");
+    await expect(job.locator("..")).toContainText("2 chỗ cần kiểm tra");
+    await job.click();
     await expect(an.getByText("Số này không có trong CV hay câu trả lời.")).toBeVisible();
     await layout(an, testInfo, "review");
     // Người dùng ký vào thư: mọi ô phải thấy hết chữ, kể cả đoạn dài gấp đôi bình thường (lỗi cũ: tối đa 14 dòng, mất cuối đoạn).
@@ -307,21 +311,52 @@ test.describe("soạn hồ sơ", () => {
   });
 
   test("chưa bấm Đã xem xong thì không có nút xuất; sửa đoạn lỗi rồi lưu thì sang màn xuất", async ({}, testInfo) => {
-    await expect(an.getByRole("button", { name: /^Thư \(PDF\)/ })).toHaveCount(0);
+    await expect(an.getByRole("button", { name: /^Chia sẻ/ })).toHaveCount(0);
+    // Còn chỗ chưa xem thì không có đường nào để lưu: không nút, và Enter trong ô chữ cũng không lưu.
+    const next = an.getByRole("button", { name: /^Xem chỗ cần kiểm tra/ });
+    await expect(next).toBeInViewport({ ratio: 1 }); // luôn trong tầm tay, không phải cuộn xuống cuối
+    await expect(next).toHaveText("Xem chỗ cần kiểm tra (6)"); // 3 đoạn thư (Mở đầu đã sửa tay ở bước trước nên là chữ của người dùng), nơi làm, ý 1, kỹ năng
+    await expect(an.getByRole("button", { name: "Đã xem xong, lưu" })).toHaveCount(0);
+    await an.getByText("Vị trí, công ty, ngôn ngữ").click();
+    await an.getByLabel("Tên công ty").press("Enter");
+    await an.waitForTimeout(300);
+    await heading(an, "Xem lại");
+    await an.getByText("Vị trí, công ty, ngôn ngữ").click();
+    // Chạm đúp chỉ đi một chỗ: chỗ kế tiếp chưa kịp nhìn thì không được tính là đã xem.
+    await next.evaluate((el: HTMLElement) => { el.click(); el.click(); });
+    await expect(next).toHaveText("Xem chỗ cần kiểm tra (5)");
+    await expect(an.getByLabel("Chuyện của bạn")).toBeInViewport();
+    for (const left of [4, 3, 2]) { await next.click(); await expect(next).toHaveText(`Xem chỗ cần kiểm tra (${left})`); }
+    await expect(an.getByLabel("Nơi làm hoặc trường")).toBeInViewport(); // mục CV gập tự mở ra
+    await next.click();
+    await expect(an.getByLabel("Ý 1")).toBeInViewport();
+    // Sửa một chỗ đã xem thành chữ mới mà vẫn còn lỗi: phải xem lại chỗ đó.
+    const save = an.getByRole("button", { name: "Đã xem xong, lưu" });
+    await next.click();
+    await expect(save).toBeVisible();
+    await an.getByLabel("Mở đầu").fill("Genau — dort."); // gạch ngang: còn lỗi văn phong
+    await expect(save).toHaveCount(0);
+    await expect(next).toHaveText("Xem chỗ cần kiểm tra (1)");
+    await an.getByLabel("Mở đầu").fill(paragraphs("de")[0]!);
+    await expect(save).toBeVisible();
+    await layout(an, testInfo, "review-open");
     await an.getByLabel("Ý 1").fill("Zahlungssystem für 2 Mio. Nutzer betrieben.");
     await expect(an.getByText("Số này không có trong CV hay câu trả lời.")).toHaveCount(0);
     await an.getByRole("button", { name: "Đã xem xong, lưu" }).click();
     await heading(an, "Xuất file");
-    await expect(an.getByRole("button", { name: "Thư (PDF)" })).toBeEnabled();
+    // Hai file tự tạo và hiện ra; một chạm là chia sẻ cả hai.
+    await expect(an.getByRole("button", { name: "Chia sẻ cả hai" })).toBeInViewport({ ratio: 1 });
+    await an.getByText("Từng file, bản Word").click();
     await expect(an.getByRole("button", { name: "CV (Word)" })).toBeEnabled();
     await layout(an, testInfo, "export");
-    for (const kind of ["Thư", "CV"]) await sameRow(an, an.getByRole("button", { name: `${kind} (PDF)` }), an.getByRole("button", { name: `${kind} (Word)` }));
+    for (const type of ["PDF", "Word"]) await sameRow(an, an.getByRole("button", { name: `Thư (${type})` }), an.getByRole("button", { name: `CV (${type})` }));
   });
 
   test("xem thử PDF ở màn Xem lại: thấy cả chỗ vừa sửa chưa lưu, không có nút chia sẻ, sửa tiếp thì bản cũ biến mất", async ({}, testInfo) => {
     await an.getByRole("button", { name: "Xem lại bản soạn" }).click();
     await heading(an, "Xem lại");
     const start = outgoing.length;
+    await an.getByText("Vị trí, công ty, ngôn ngữ").click();
     const company = an.getByLabel("Tên công ty");
     await company.fill("");
     await expect(an.getByText("Chưa có tên công ty, nên đầu thư không in người nhận.")).toBeVisible();
@@ -347,7 +382,8 @@ test.describe("soạn hồ sơ", () => {
     await expect(an.getByRole("group", { name: "Xem trước CV" }).locator("figure > p").first()).toContainText("Nordpay GmbH");
     onlyStaticFiles(outgoing.slice(start), an);
     expect(await an.evaluate(() => (window as unknown as { csp: string[] }).csp)).toEqual([]);
-    await an.getByRole("button", { name: "Đã xem xong, lưu" }).click();
+    // Bản đã xem xong mà mở lại: chữ AI chưa đổi thì không bắt đi lại từ đầu.
+    expect(await finishReview(an)).toBe(0);
     await heading(an, "Xuất file");
   });
 
@@ -378,22 +414,33 @@ test.describe("soạn hồ sơ", () => {
   test("sửa sau khi đã xem: nút xuất biến mất cho tới khi xem lại", async () => {
     await an.getByRole("button", { name: "Xem lại bản soạn" }).click();
     await heading(an, "Xem lại");
-    await expect(an.getByRole("button", { name: "Thư (PDF)" })).toHaveCount(0);
-    await an.getByRole("button", { name: "Đã xem xong, lưu" }).click();
+    await expect(an.getByRole("button", { name: /^Chia sẻ/ })).toHaveCount(0);
+    await finishReview(an);
     await heading(an, "Xuất file");
-    await expect(an.getByRole("button", { name: "Thư (PDF)" })).toBeEnabled();
+    await expect(an.getByRole("button", { name: "Chia sẻ cả hai" })).toBeEnabled();
   });
 
   test("xuất PDF: không request nào ngoài file tĩnh cùng origin, không vi phạm CSP, file đúng", async () => {
+    await an.getByRole("button", { name: "Quay lại" }).click();
     const start = outgoing.length;
-    const download = an.waitForEvent("download");
-    await an.getByRole("button", { name: "Thư (PDF)" }).click();
-    await expect(an.getByText(/^Đã tạo Thư \(PDF\): Anschreiben_/)).toBeVisible();
-    const seen = an.getByRole("group", { name: "Xem trước Thư (PDF)" });
+    await an.getByRole("button", { name: "Mở", exact: true }).click();
+    await expect(an.getByText(/^Anschreiben_.*\.pdf$/)).toBeVisible();
+    const seen = an.getByRole("group", { name: "Xem trước Thư" });
     await expect(seen.locator("figure > p")).toContainText("Mit freundlichen Grüßen");
-    expect(await inked(an)).toEqual([true]);
-    await an.getByRole("button", { name: "Chia sẻ hoặc lưu" }).click();
-    const file = await done(await download);
+    await expect(an.getByRole("group", { name: "Xem trước CV" }).locator("figure > p").first()).toContainText("Nordpay GmbH");
+    expect(await inked(an)).toEqual([true, true]);
+    const files: Download[] = [];
+    const got = (d: Download) => { files.push(d); };
+    an.on("download", got);
+    await an.getByRole("button", { name: "Chia sẻ cả hai" }).click(); // trình duyệt này không có bảng chia sẻ nên tải về cả hai
+    await expect.poll(() => files.length).toBe(2);
+    an.off("download", got);
+    expect(files.map((d) => d.suggestedFilename().split("_")[0])).toEqual(["Anschreiben", "Lebenslauf"]);
+    await expect(an.getByRole("group", { name: "Đã nộp chưa?" })).toHaveCount(0); // không soạn từ một tin trong danh sách thì không biết tin nào mà hỏi
+    const file = await done(files[0]!);
+    const cvPdf = await PDFDocument.load(await done(files[1]!), { updateMetadata: false });
+    expect(cvPdf.getPageCount()).toBeLessThanOrEqual(2);
+    expect(cvPdf.getTitle()).toBe("Lebenslauf");
     const sent = outgoing.slice(start);
     expect(sent.length).toBeGreaterThan(0);
     onlyStaticFiles(sent, an);
@@ -409,9 +456,10 @@ test.describe("soạn hồ sơ", () => {
 
   test("xuất DOCX: XML đúng khuôn, đủ chữ Đức và Việt", async () => {
     const download = an.waitForEvent("download");
+    await an.getByText("Từng file, bản Word").click();
     await an.getByRole("button", { name: "Thư (Word)" }).click();
     await expect(an.getByText("File Word không xem được ở đây.")).toBeVisible();
-    await an.getByRole("button", { name: "Chia sẻ hoặc lưu" }).click();
+    await an.getByRole("button", { name: "Chia sẻ Thư (Word)" }).click();
     const parts = unzipSync(await done(await download));
     const document = strFromU8(parts["word/document.xml"]!), core = strFromU8(parts["docProps/core.xml"]!);
     const parsed = await an.evaluate(([a, b]) => {
@@ -423,13 +471,6 @@ test.describe("soạn hồ sơ", () => {
     expect(document).toContain("Trương");
     expect(core).toContain(`<dc:creator>${NAME}</dc:creator>`);
     expect(core).not.toContain("lastModifiedBy");
-
-    const cvDownload = an.waitForEvent("download");
-    await an.getByRole("button", { name: "CV (PDF)" }).click();
-    await an.getByRole("button", { name: "Chia sẻ hoặc lưu" }).click();
-    const cvPdf = await PDFDocument.load(await done(await cvDownload), { updateMetadata: false });
-    expect(cvPdf.getPageCount()).toBeLessThanOrEqual(2);
-    expect(cvPdf.getTitle()).toBe("Lebenslauf");
   });
 
   test("iPhone từ chối chia sẻ vì cú chạm hết hạn: báo bấm lại, không tự tải về", async () => {
@@ -439,11 +480,22 @@ test.describe("soạn hồ sơ", () => {
     });
     let downloaded = false;
     an.on("download", () => (downloaded = true));
-    await an.getByRole("button", { name: "Thư (PDF)" }).click();
-    await an.getByRole("button", { name: "Chia sẻ hoặc lưu" }).click();
+    await an.getByRole("button", { name: "Chia sẻ cả hai" }).click();
     await expect(an.getByText("Bấm Chia sẻ lần nữa nhé.")).toBeVisible();
     await an.waitForTimeout(300);
     expect(downloaded).toBe(false);
+    // Lần này máy nhận: đúng hai file, trong một bảng, và chữ trong file là chữ vừa xem trên màn.
+    await an.evaluate(() => {
+      const w = window as unknown as { shared: { name: string; size: number }[][] };
+      w.shared = [];
+      Object.defineProperty(navigator, "share", { configurable: true, value: (data: { files: File[] }) => { w.shared.push(data.files.map((f) => ({ name: f.name, size: f.size }))); return Promise.resolve(); } });
+    });
+    await an.getByRole("button", { name: "Chia sẻ cả hai" }).click();
+    await expect(an.getByText("Đã chia sẻ.")).toBeVisible();
+    const shared = await an.evaluate(() => (window as unknown as { shared: { name: string; size: number }[][] }).shared);
+    expect(shared).toHaveLength(1);
+    expect(shared[0]!.map((f) => f.name.replace(/_.*/, ""))).toEqual(["Anschreiben", "Lebenslauf"]);
+    expect(shared[0]!.every((f) => f.size > 5_000)).toBe(true);
     await an.evaluate(() => { delete (navigator as unknown as Record<string, unknown>).share; delete (navigator as unknown as Record<string, unknown>).canShare; });
   });
 
@@ -451,16 +503,18 @@ test.describe("soạn hồ sơ", () => {
     fake.lang = "en";
     await an.getByRole("button", { name: "Xem lại bản soạn" }).click();
     await heading(an, "Xem lại");
+    await an.getByText("Vị trí, công ty, ngôn ngữ").click();
     await an.getByLabel("Ngôn ngữ của thư và CV").selectOption("en");
     await an.getByRole("button", { name: "Đổi sang ngôn ngữ này" }).click();
     await heading(an, "Viết hồ sơ");
     await an.getByRole("button", { name: "Viết thư và CV" }).click();
     await heading(an, "Xem lại");
-    await an.getByRole("button", { name: "Đã xem xong, lưu" }).click();
+    await finishReview(an);
     await heading(an, "Xuất file");
     const download = an.waitForEvent("download");
+    await an.getByText("Từng file, bản Word").click();
     await an.getByRole("button", { name: "Thư (Word)" }).click();
-    await an.getByRole("button", { name: "Chia sẻ hoặc lưu" }).click();
+    await an.getByRole("button", { name: "Chia sẻ Thư (Word)" }).click();
     const document = strFromU8(unzipSync(await done(await download))["word/document.xml"]!);
     expect(document).toContain("Kind regards");
     expect(document).not.toContain("Mit freundlichen");
@@ -472,6 +526,7 @@ test.describe("soạn hồ sơ", () => {
     an.on("request", watch);
     for (const [lang, name] of [["de", "tiếng Đức"], ["en", "tiếng Anh"]] as const) {
       await an.getByRole("button", { name: "Xem lại bản soạn" }).click();
+      await an.getByText("Vị trí, công ty, ngôn ngữ").click();
       await an.getByLabel("Ngôn ngữ của thư và CV").selectOption(lang);
       await an.getByRole("button", { name: "Đổi sang ngôn ngữ này" }).click();
       await heading(an, "Viết hồ sơ");
@@ -479,7 +534,7 @@ test.describe("soạn hồ sơ", () => {
       await an.getByRole("button", { name: "Dùng lại thư và CV đã viết" }).click();
       await heading(an, "Xem lại");
       await expect(an.getByLabel("Ngôn ngữ của thư và CV")).toHaveValue(lang);
-      await an.getByRole("button", { name: "Đã xem xong, lưu" }).click();
+      await finishReview(an);
       await heading(an, "Xuất file");
     }
     an.off("request", watch);
@@ -524,4 +579,60 @@ test.describe("soạn hồ sơ", () => {
     expect(after.every((id) => before.includes(id))).toBe(true); // không ô mới nào
     await page.context().close();
   });
+});
+
+// ---------- Từ một tin tới Đã nộp ----------
+
+test("từ một tin tới Đã nộp: mỗi chạm là một quyết định, AI chỉ được gọi khi đã nói trước, và tin được ghi vào Theo dõi", async ({ browser }, testInfo) => {
+  const { page, fake } = await phone(browser);
+  await signUp(page, "Lan Nộp Đơn");
+  const ad = { id: "arbeitnow:nop", source: "arbeitnow", title: "Backend-Entwickler", company: "Beispiel GmbH", location: "Berlin", remote: false, url: "https://www.arbeitnow.com/jobs/companies/x/nop", posted: "2026-12-01", tags: [], text: "Trích." };
+  await page.route("**/api/jobs/search", (route) => route.fulfill({ json: { ads: [ad], sources: [{ source: "arbeitnow", state: "fresh", fetchedAt: Date.now() }], full: { [ad.id]: AD } } }));
+  await readyProfile(page, { aiUrl: AI_URL, token: TOKEN, model: "model-gia", cv: CV, answers: ANSWERS });
+  await page.getByRole("button", { name: "Soạn hồ sơ ứng tuyển" }).click();
+  await page.getByRole("button", { name: "Thông tin liên hệ" }).click();
+  await page.getByLabel("Họ tên").fill(NAME);
+  await page.getByRole("button", { name: "Lưu" }).click();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  await page.getByRole("button", { name: "Tìm", exact: true }).click();
+  await page.getByRole("button", { name: ad.title }).click();
+  fake.calls.length = 0;
+  const actions: string[] = [];
+  const tapOn = async (name: string) => { await page.getByRole("button", { name, exact: true }).first().click(); actions.push(name); };
+
+  await expect(page.getByText("Tin này sẽ gửi tới AI của bạn.", { exact: true })).toBeVisible();
+  await tapOn("Soạn CV và thư cho tin này");
+  await heading(page, "Họ cần gì?");
+  expect(fake.calls.map((c) => c.kind)).toEqual(["read"]); // đọc luôn, đúng một lượt
+  await expect(page.getByRole("button", { name: "Tiếp" })).toBeDisabled(); // AI chỉ đoán: chưa bấm Đúng thì không đi tiếp được
+  await tapOn("Đúng");
+  await tapOn("Tiếp");
+  await expect(page.getByText("AI đề xuất vì: Chuyện này cụ thể nhất.")).toBeVisible();
+  await tapOn("Viết với chuyện này");
+  await heading(page, "Xem lại");
+  expect(fake.count("letter")).toBe(1);
+  expect(fake.count("cv")).toBe(1);
+  // Chỉ giả thuyết đã bấm Đúng mới tới lượt viết thư.
+  const letter = fake.calls.find((c) => c.kind === "letter")!.raw;
+  expect(letter).toContain("vừa mất người giữ hệ thống thanh toán");
+  for (const open of ["BIMATBO", "BIMATCHUA"]) expect(letter).not.toContain(open);
+  const spots = await finishReview(page);
+  actions.push("Đã xem xong, lưu");
+  await heading(page, "Xuất file");
+  await tapOn("Chia sẻ cả hai");
+  await layout(page, testInfo, "export-applied");
+  // Bấm "Chưa nộp" thì không ghi gì; chia sẻ lại thì hỏi lại.
+  await page.getByRole("button", { name: "Chưa nộp" }).click();
+  await page.getByRole("button", { name: "Chia sẻ cả hai" }).click();
+  await tapOn("Đã nộp");
+  await expect(page.getByText("Đã ghi vào Đang theo dõi.")).toBeVisible();
+  expect(actions).toHaveLength(7);
+  expect(spots).toBeGreaterThan(0);
+  // Bản soạn trên server không có gì nối nó với tin: chỉ thêm ô theo dõi, và không đọc được chữ nào.
+  for (const secret of ["Beispiel", "Backend-Entwickler", "arbeitnow"]) expect((await slotsOf(page)).text, secret).not.toContain(secret);
+
+  for (const name of ["Soạn hồ sơ", "Chi tiết tin", "Tìm việc"]) { await page.getByRole("button", { name: "Quay lại" }).click(); await heading(page, name); }
+  await page.getByRole("button", { name: "Đang theo dõi (1)" }).click();
+  await heading(page, "Đã nộp (1)");
+  await page.context().close();
 });

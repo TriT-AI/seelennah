@@ -356,17 +356,20 @@ test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đ
   expect(scrolled).toBeGreaterThan(0);
   await card(an, PLAIN.title as string).getByRole("button", { name: PLAIN.title as string }).evaluate((el: HTMLElement) => el.click()); // không để Playwright tự cuộn
   await expect(an.getByText("BIMATMOTADAYDU", { exact: false })).toBeVisible(); // đọc hết mô tả ngay trong app
+  await expect(an.getByText("Tin này sẽ gửi tới AI của bạn.", { exact: true })).toBeVisible(); // nói trước khi bấm
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "detail", scheme);
   await an.emulateMedia({ colorScheme: "light" });
   await an.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
   await expect(an.getByRole("heading", { name: "Tin tuyển dụng" })).toBeVisible();
   await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue(`${PLAIN.title}\nHaus GmbH · Berlin\n\n${full}`);
+  // Có đủ mô tả thì AI đọc luôn, đúng một lượt; lời gọi duy nhất rời máy là tới AI của người dùng.
+  await expect(an.getByRole("alert")).toHaveText("AI trả lời không dùng được."); // AI giả của spec này không biết đọc tin: vẫn còn chữ và nút Đọc tin
   await expect(an.getByText("Đã điền mô tả. Xem lại rồi bấm Đọc tin.")).toBeVisible();
   await expect(an.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", `${BASE}/plain`);
   await expect(an.getByRole("button", { name: "Đọc tin" })).toBeEnabled();
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "compose", scheme);
   await an.emulateMedia({ colorScheme: "light" });
-  expect(calls, "bấm Soạn không được gọi server: server không biết người dùng chọn tin nào").toEqual([]);
+  expect(calls.map((url) => new URL(url).pathname).filter((path) => !path.startsWith("/api/ai/runs/")), "bấm Soạn chỉ được gọi AI của người dùng, một lần").toEqual(["/api/ai"]);
   an.off("request", note);
   expect(await an.evaluate(() => (window as unknown as { __pwned?: unknown }).__pwned)).toBeUndefined();
 
@@ -375,10 +378,12 @@ test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đ
   await back(an); // về danh sách
   await expect(card(an, PLAIN.title as string)).toBeVisible();
   // Quay lại đúng chỗ đang đọc, không nhảy lên đầu danh sách.
-  await expect.poll(() => an.locator("form.page").evaluate((el) => el.scrollTop)).toBe(scrolled);
+  await expect.poll(async () => Math.abs((await an.locator("form.page").evaluate((el) => el.scrollTop)) - scrolled)).toBeLessThan(10); // vài px vì ở giữa test đã đổi bề ngang màn
   // Tin không có mô tả đầy đủ: nói rõ đây chỉ là đoạn trích.
   await openAd(an, "BIMATTINQUANTAM Entwickler");
+  await expect(an.getByText("Tin này sẽ gửi tới AI của bạn.", { exact: true })).toHaveCount(0);
   await an.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await expect(an.getByRole("alert")).toHaveCount(0); // lỗi của màn trước không theo sang
   await expect(an.getByText("Đây là đoạn trích. Dán", { exact: false })).toBeVisible();
   await back(an);
   await back(an);

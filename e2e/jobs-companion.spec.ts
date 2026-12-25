@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
 import { CHEERS } from "../src/jobs/share";
 import { layout } from "./layout";
-import { keepCode, newPhone, openApp, readyProfile } from "./phone";
+import { finishReview, keepCode, newPhone, openApp, readyProfile } from "./phone";
 
 // "Người ấy đồng hành" (Tìm việc, PR 5): gửi bản nháp thư, báo tin vui, động viên. Hai trình duyệt, một cặp, AI và nguồn tin
 // đều giả ngay trong trình duyệt (page.route). Các lời hứa được kiểm bằng cách NHÌN KHUNG WebSocket thật đi ra:
@@ -235,12 +235,11 @@ test("T3: mở Soạn hồ sơ, Xuất, Theo dõi mà không bấm gửi: không
   await an.getByRole("region", { name: "Giả thuyết 3" }).getByRole("button", { name: "Bỏ" }).click();
   await an.getByRole("button", { name: "Tiếp" }).click();
   await heading(an, "Chọn chuyện");
-  await an.getByRole("button", { name: "Dùng chuyện này" }).click();
-  await heading(an, "Viết hồ sơ");
-  await an.getByRole("button", { name: "Viết thư và CV" }).click();
+  await an.getByRole("button", { name: "Viết với chuyện này" }).click(); // viết luôn, không bấm thêm
   await heading(an, "Xem lại");
-  await an.getByRole("button", { name: "Đã xem xong, lưu" }).click();
+  await finishReview(an);
   await heading(an, "Xuất file");
+  await an.getByText(`Nhờ ${BINH} đọc`).click();
   // Màn Xuất có nút gửi, nhưng không có gì tự đi: chỉ có nút, và người dùng chưa bấm.
   await expect(an.getByRole("button", { name: `Gửi thư cho ${BINH} đọc` })).toBeVisible();
   await expect(an.getByRole("button", { name: `Gửi CV cho ${BINH} đọc` })).toBeVisible();
@@ -265,6 +264,7 @@ test("màn xác nhận hiện nguyên chữ sẽ gửi; bấm Không gửi thì 
   await layout(an, testInfo, "share-letter");
   await an.getByRole("button", { name: "Không gửi" }).click();
   await heading(an, "Xuất file");
+  await an.getByText(`Nhờ ${BINH} đọc`).click();
   await an.waitForTimeout(500);
   expect(msgFrames(frames)).toEqual([]);
   await expect(binh.locator(".bubble")).toHaveCount(0);

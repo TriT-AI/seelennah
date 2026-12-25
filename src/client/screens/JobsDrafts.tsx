@@ -21,15 +21,17 @@ import { JobsWrite } from "./JobsWrite";
 import { Header } from "./Welcome";
 
 type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "detail"; id: string } | { k: "edit"; id: string; review?: true };
-type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed; /** Mở màn kể chuyện khi chưa có chuyện nào để viết. */ onTell: () => void };
+type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed; /** Mở màn kể chuyện khi chưa có chuyện nào để viết. */ onTell: () => void; /** Xem JobsExport: hỏi "Đã nộp chưa?" cho tin đang soạn trong phiên này. */ onApplied?: () => Promise<void> };
 
 const dateOf = (ms: number) => new Date(ms).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Soạn hồ sơ: danh sách bản soạn và các bước của một bản (đọc tin, giả thuyết, chuyện, viết, xem lại, xuất). */
-export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed, onTell }: Props) {
+export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed, onTell, onApplied }: Props) {
   // Danh sách bản soạn không đọc được thì không tạo thêm được: rơi về danh sách để người dùng thấy cảnh báo.
   const [view, setView] = useState<View>(() => (seed && !store.unreadable.includes("drafts") ? { k: "ad" } : { k: "list" }));
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [writing, setWriting] = useState<string | null>(null); // bản vừa bấm "Viết với chuyện này": màn viết chạy luôn một lần
+  const [fromSeed, setFromSeed] = useState<string | null>(null); // bản soạn của đúng tin trong `seed`
   const qa = store.data.answers?.qa ?? [];
   const items = [...(store.data.drafts?.items ?? [])].sort((a, b) => b.updatedAt - a.updatedAt); // bản vừa làm nằm trên
   const list = () => setView({ k: "list" });
@@ -49,7 +51,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
 
   if (view.k === "contact" && contactBad) return <JobsUnreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
   if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
-  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} drafts={store.drafts} seed={seed} onBack={seed ? onBack : list} onCreated={(id) => setView({ k: "edit", id })} />;
+  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} drafts={store.drafts} seed={seed} onBack={seed ? onBack : list} onCreated={(id) => { if (seed) setFromSeed(id); setView({ k: "edit", id }); }} />;
 
   const remove = (id: string, label: string) => setAsk({
     title: "Xóa bản soạn?", text: `Bản soạn “${label}” bị xóa ở server và máy này. Không khôi phục được.`, action: "Xóa bản soạn",
@@ -72,11 +74,11 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
     const back = list;
     const key = `${draft.id}:${jobs.revision}`;
     if (step === "ad" || step === "guess") return <JobsGuess key={key} jobs={jobs} draft={draft} profile={profile.profile} onBack={back} />;
-    if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} cv={cv} profile={profile.profile} draft={draft} qa={qa} onBack={back} onTell={onTell} />;
-    if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
+    if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} cv={cv} profile={profile.profile} draft={draft} qa={qa} onBack={back} onTell={onTell} onWrite={(now) => setWriting(now ? draft.id : null)} />;
+    if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} start={writing === draft.id} onStarted={() => setWriting(null)} />;
     if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} contact={store.data.contact} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;
     return (
-      <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile} companion={companion}
+      <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile} companion={companion} onApplied={fromSeed === draft.id ? onApplied : undefined}
         onBack={back} onContact={() => setView({ k: "contact" })} onReview={() => setView({ k: "edit", id: draft.id, review: true })} />
     );
   }

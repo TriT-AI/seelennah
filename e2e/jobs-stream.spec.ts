@@ -204,14 +204,15 @@ test("soạn hồ sơ: đọc tin, chọn chuyện, thư và CV hiện cùng lú
   await inert("Chuyện cụ thể");
   await answer(10, ' nhất."}');
   await expect(an.getByText("AI đề xuất vì: Chuyện cụ thể nhất.")).toBeVisible();
-  await an.getByRole("button", { name: "Dùng chuyện này" }).click();
-  await heading("Viết hồ sơ");
 
   const letterPart = waiting().getByRole("region", { name: "Thư", exact: true });
   const cvPart = waiting().getByRole("region", { name: "CV", exact: true });
-  const before = await versions();
-  await an.getByRole("button", { name: "Viết thư và CV" }).click();
+  // Một chạm: lưu chuyện rồi viết luôn, đúng một lượt mỗi bên.
+  await an.getByRole("button", { name: "Viết với chuyện này" }).click();
+  await heading("Viết hồ sơ");
   expect([(await call(11)).format, (await call(12)).format]).toEqual(["planned_letter", "planned_cv"]);
+  const before = await versions();
+  expect(await count()).toBe(13);
   // AI đối chiếu yêu cầu trước khi viết: người dùng thấy bước đó, không phải nhìn màn chờ trống.
   await send(11, '{"plan":{"matches":[{"need":"SQL từ tin","proof":"BIMATPROOF"}],"gaps":[],"angle":"x"},');
   await expect(waiting().getByRole("region", { name: "Yêu cầu bạn đáp ứng" }).getByText("SQL từ tin")).toBeVisible();

@@ -129,17 +129,21 @@ export function mergeInbox(jobs: readonly { id: string; ad: JobAd; score: number
   return [...byAd.values()].sort((a, b) => b.score - a.score || b.createdAt - a.createdAt);
 }
 
-/** Tin đã chọn để soạn CV và thư: chữ điền sẵn vào màn dán tin, một câu nói rõ nó đủ tới đâu, và link tin gốc (đã kiểm). */
-export type Seed = { ad: string; note: string; link: string | null };
+/**
+ * Tin đã chọn để soạn CV và thư: chữ điền sẵn vào màn dán tin, một câu nói rõ nó đủ tới đâu, và link tin gốc (đã kiểm).
+ * `complete`: có đủ mô tả nên AI đọc luôn được. `job`: chính tin đó, để hỏi "Đã nộp chưa?" sau khi chia sẻ; chỉ ở bộ nhớ, không vào bản soạn.
+ */
+export type Seed = { ad: string; note: string; link: string | null; complete: boolean; job: JobAd };
 
-export function seedFor(ad: { title: string; company: string; location: string; text: string; source: JobAd["source"]; url: string }, full?: string): Seed {
+export function seedFor(ad: JobAd, full?: string): Seed {
   const text = draftSeed(ad, full);
+  const cut = text.endsWith("…") || full?.endsWith("…") === true;
   const note = full
-    ? text.endsWith("…") || full.endsWith("…")
+    ? cut
       ? "Mô tả bị cắt cuối. Phần còn lại ở tin gốc."
       : "Đã điền mô tả. Xem lại rồi bấm Đọc tin."
     : ad.text
       ? "Đây là đoạn trích. Dán mô tả đầy đủ từ tin gốc để khớp hơn."
       : "Chưa có mô tả. Dán từ tin gốc vào dưới.";
-  return { ad: text, note, link: adLink(ad) };
+  return { ad: text, note, link: adLink(ad), complete: full !== undefined && !cut, job: ad };
 }

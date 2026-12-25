@@ -6,7 +6,8 @@ import { forgetKept } from "../kept";
 import { KEY_ELSEWHERE } from "../jobKey";
 import { type Goal, lockedBy, missingFor, stepOf, WIPE_BLIND, WIPE_TEXT } from "../jobsFlow";
 import { type AutoStatus, disableAuto, getAutoStatus } from "../jobsAuto";
-import type { Seed } from "../jobsList";
+import { track } from "../../jobs/tracker";
+import { localDay, type Seed } from "../jobsList";
 import { useJobs } from "../useJobs";
 import { JobsAi } from "./JobsAi";
 import { JobsAsk } from "./JobsAsk";
@@ -57,7 +58,9 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
     () => { setInboxCount(null); setInfo("Đã tắt Tự động và xóa token, hộp trên server."); return refreshAuto(); },
     (error: unknown) => setInfo(error instanceof Error ? error.message : "Không tắt được Tự động. Thử lại sau."),
   );
-  const { store } = jobs;
+  const { store, clearError } = jobs;
+  const depth = edits.length;
+  useEffect(clearError, [mode, seed, opened, depth, clearError]);
 
   // Xóa không cần khóa (server xóa mọi ô của người gọi), nên đây cũng là lối ra khi máy không đọc được gì.
   const askWipe = (text: string) => setAsk({
@@ -118,6 +121,10 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
     run: async () => { await jobs.discard("tracker"); setAsk(null); },
   });
 
+  // Chia sẻ hồ sơ xong thì hỏi "Đã nộp chưa?". Chỉ biết tin nào vì nó đang mở trong phiên này; bản soạn không giữ mối nối đó.
+  const sent = seed && !trackerBad && data.tracker?.items.find((item) => item.id === seed.job.id)?.status !== "applied" ? seed.job : null;
+  const onApplied = sent ? () => jobs.save("tracker", track(data.tracker, sent, "applied", localDay(new Date()))) : undefined;
+
   const modeScreen = () => {
     if (mode === "me") return <JobsMe jobs={jobs} data={data} step={step} talk={interview(data.answers?.qa ?? [])} onEdit={(edit) => setEdits([edit])} onBuild={() => setWant("build")} onWipe={() => askWipe(WIPE_TEXT)} onBack={close} />;
     if ((mode === "tracker" || mode === "inbox") && trackerBad) return <JobsUnreadable what="bảng theo dõi" onBack={close} onDiscard={discardTracker} />;
@@ -157,7 +164,7 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
       {mode && <div hidden={ask !== null || seed !== null || setup !== null}>{modeScreen()}</div>}
       {seed && !missing && data.ai && data.cv && data.profile && (
         <div hidden={ask !== null || setup !== null}>
-          <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={() => setSeed(null)} companion={companion} seed={seed} onTell={() => setEdits(["ask"])} />
+          <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={() => setSeed(null)} companion={companion} seed={seed} onTell={() => setEdits(["ask"])} onApplied={onApplied} />
         </div>
       )}
       {setup && <div hidden={ask !== null}>{setupScreen(setup)}</div>}

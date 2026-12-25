@@ -92,6 +92,7 @@ export function JobsInbox({ jobs, userId, tracker, onCount, onBack, onCompose }:
                   </div>
                   <SourceCredit sources={[ad.source]} />
                   <button type="button" disabled={jobs.busy} onClick={() => onCompose(seedFor(ad, entry.full))}>{COMPOSE}</button>
+                  {entry.full && <p className="hint">Tin này sẽ gửi tới AI của bạn.</p>}
                   <div className="jobs__row" role="group" aria-label="Theo dõi tin này">
                     <button type="button" disabled={jobs.busy} onClick={() => void decide(entry, "interested")}>{STATUS_LABEL.interested}</button>
                     <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void decide(entry, "skipped")}>{STATUS_LABEL.skipped}</button>

@@ -34,17 +34,22 @@ const dialogs: string[] = [];
 type Seen = { method: string; url: string; body: string; headers: string };
 const requests: Seen[] = [];
 const responses: { method: string; url: string; body: string }[] = [];
-const pending: Promise<void>[] = [];
+const pending = new Map<Promise<void>, string>(); // phản hồi đang đọc thân
 
 function watch(page: Page) {
   page.on("request", (request: Request) => {
     requests.push({ method: request.method(), url: request.url(), body: request.postData() ?? "", headers: JSON.stringify(request.headers()) });
   });
   page.on("response", (response) => {
-    pending.push(response.text().then((body) => { responses.push({ method: response.request().method(), url: response.url(), body }); }, () => undefined));
+    const read: Promise<void> = response.text().then((body) => { responses.push({ method: response.request().method(), url: response.url(), body }); }, () => undefined).then(() => { pending.delete(read); });
+    pending.set(read, `${response.request().method()} ${new URL(response.url()).pathname}`);
   });
 }
-const settle = async () => { await Promise.all(pending); };
+const settle = async () => {
+  await Promise.race([Promise.all(pending.keys()), new Promise((done) => setTimeout(done, 3_000))]);
+  // Phản hồi 204 của lời báo "dừng lượt AI" không có thân, và Chromium không bao giờ báo đọc xong. Ngoài nó ra thì phải đọc được hết.
+  expect([...pending.values()].filter((what) => !what.startsWith("DELETE /api/ai/runs/"))).toEqual([]);
+};
 const forget = async () => { await settle(); requests.length = 0; responses.length = 0; };
 const isPutAuto = (r: Seen) => r.method === "PUT" && new URL(r.url).pathname === "/api/jobs/auto";
 
@@ -291,7 +296,10 @@ test("hộp Việc mới: xếp theo điểm, gộp tin trùng, chữ trơ, hộ
   // Soạn CV và thư: mô tả đầy đủ nằm sẵn trong hộp đã mã hóa, không hỏi server thêm, quay lại hộp còn nguyên.
   await top.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
   await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue(`BIMATTINTOT Entwickler\nBIMATCONGTYA · Berlin\n\n${full}`);
+  // Đủ mô tả nên AI của người dùng đọc luôn. AI giả của spec này không biết đọc tin: báo lỗi, chữ còn nguyên, và lỗi không theo về hộp.
+  await expect(an.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại.");
   await back(an);
+  await expect(an.getByRole("alert")).toHaveCount(0);
   await expect(top).toBeVisible();
   expect(gets).toBe(1);
 

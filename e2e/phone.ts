@@ -17,6 +17,20 @@ export const openApp = async (page: Page, app: "Học tiếng Đức" | "Tìm vi
   await tab(page, app === "Tìm việc" ? "Việc" : "Học").click();
 };
 
+/** Đi qua từng chỗ cần kiểm tra ở màn Xem lại rồi lưu. Trả về số chỗ đã đi qua. */
+export async function finishReview(page: Page): Promise<number> {
+  const next = page.getByRole("button", { name: /^Xem chỗ cần kiểm tra/ }), save = page.getByRole("button", { name: "Đã xem xong, lưu" });
+  await expect(next.or(save)).toBeVisible();
+  let taps = 0;
+  for (; await next.count(); taps++) {
+    const label = (await next.textContent())!;
+    await next.click();
+    await expect(page.getByRole("button", { name: label })).toHaveCount(0);
+  }
+  await save.click();
+  return taps;
+}
+
 let phones = 0;
 
 /** `ipBase` dời dải địa chỉ mạng giả, để file test khác không dùng chung hạn mức đăng nhập với flow.spec.ts. */
