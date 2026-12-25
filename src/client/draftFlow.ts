@@ -73,7 +73,11 @@ export function withReading(d: Draft, r: AdReading, now = Date.now()): Draft {
 }
 
 /** Tên vị trí AI không đọc được thì người dùng tự điền (xuất file đòi có tên vị trí). Cắt 80 ký tự như khuôn đọc tin. */
-export const setRole = (d: Draft, role: string, now = Date.now()): Draft => edited(d, { role: clip(tidy(role).replace(/\s+/g, " ").trim(), 80) }, now);
+export const setRole = (d: Draft, role: string, now = Date.now()): Draft => edited(d, { role: typed(role) }, now);
+/** Tên công ty in ở đầu thư và nằm trong tên file. AI không đọc được thì người dùng tự điền. */
+export const setCompany = (d: Draft, company: string, now = Date.now()): Draft => edited(d, { company: typed(company) }, now);
+/** Chạy sau MỖI phím bấm nên giữ khoảng trắng cuối: cắt nó thì không gõ được "AI Engineer". Lúc in, document.ts tự cắt. */
+const typed = (text: string) => clip(tidy(text).replace(/\s+/g, " ").trimStart(), 80);
 
 export function setLang(d: Draft, lang: Lang, now = Date.now()): Draft {
   if (!isLang(lang) || lang === d.lang) return d;

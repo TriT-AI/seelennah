@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { type CvBody, type Draft, type Letter, MAX_CV_BYTES, type Source, type Warmth } from "../../jobs/draft";
+import { type Contact, type CvBody, type Draft, type Letter, MAX_CV_BYTES, type Source, type Warmth } from "../../jobs/draft";
 import { type Ask, checkedCv, checkedLetter, cvIssues, letterIssues, writeLetter } from "../../jobs/drafting";
 import type { Issue } from "../../jobs/lint";
 import type { Qa } from "../../jobs/prompts";
@@ -10,17 +10,20 @@ import { discarded, findLetter, type WrittenItem } from "../../jobs/written";
 import { AiWaiting, useAiWait } from "../AiWait";
 import {
   addCvEntry, addCvItem, clearWriting, cvBytes, editCvField, editParagraph, LANG_LABEL, markReviewed, removeCvEntry, removeCvItem, RULE_TEXT, saveReason,
-  segments, setCvDate, setLang, setRole, SOURCE_LABEL,
+  segments, setCompany, setCvDate, setLang, setRole, SOURCE_LABEL,
 } from "../draftFlow";
 import { isLang, type Lang } from "../../jobs/writing";
+import { draftFile } from "../draftFile";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
+import { PdfPreview } from "../PdfPreview";
 import type { Jobs } from "../useJobs";
 import { workMemo } from "../work";
+import { JobsBrief } from "./JobsDetail";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; cv: string; qa: Qa[]; profile: LeanProfile; draft: Draft; onBack: () => void; onSaved?: () => void };
+type Props = { jobs: Jobs; ai: AiConfig; cv: string; qa: Qa[]; profile: LeanProfile; draft: Draft; contact: Contact | undefined; onBack: () => void; onSaved?: () => void };
 
 const WARMTH: [Warmth, string][] = [["neutral", "Trang trọng"], ["warm", "Ấm áp"], ["personal", "Gần gũi"]];
 const PARAGRAPH: Record<string, string> = { problem: "Mở đầu", evidence: "Chuyện của bạn", person: "Vì sao họ", close: "Kết" };
@@ -55,7 +58,7 @@ function Problems({ issues, source }: { issues: Issue[]; source: (field: string)
  * Xem lại và sửa tay. Mọi chỗ AI viết hiện nguồn của nó; sửa tay thì chỗ đó thành "Bạn viết".
  * Lỗi văn phong và số liệu được tính lại (bằng CODE, không hỏi AI) sau mỗi lần sửa. Chưa bấm "Đã xem xong" thì chưa xuất được.
  */
-export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }: Props) {
+export function JobsReview({ jobs, ai, cv, qa, profile, draft, contact, onBack, onSaved }: Props) {
   const [work, setWork] = useState(draft); // bản đang sửa; chỉ lưu khi bấm nút lưu
   const [preview, setPreview] = useState<{ warmth: Warmth; letter: Letter; old?: true } | null>(null);
   const [replaced, setReplaced] = useState<WrittenItem[]>([]); // thư bị bản xem trước thay chỗ: cất vào kho lúc lưu
@@ -63,6 +66,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
   const written = jobs.store?.data.written;
   const [lang, setLangChoice] = useState<Lang>(draft.lang);
   const [redo, setRedo] = useState(false); // đang hỏi lại trước khi bỏ CV để viết lại
+  const [shot, setShot] = useState<{ of: Draft; file: File; label: string } | null>(null); // file xem thử của đúng bản `of`
   const wait = useAiWait();
   const input = (d: Draft): WriteInput => ({ cv, qa, profile, draft: d });
   const letter = work.letter && checkedLetter(work.letter, input(work));
@@ -101,9 +105,15 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
   const canSave = reason === null;
   // Bản bị thay được cất kèm chỗ vừa sửa tay, nếu chỗ sửa đó lưu được.
   const current = () => (saveReason(work) === null ? work : draft);
-  const saveAndFinish = () => { if (canSave) void jobs.run(async () => { await jobs.keep(replaced); await jobs.saveDraft(markReviewed(work)); onSaved?.(); }); };
+  const saveAndFinish = () => { if (canSave) void jobs.run(async () => { await jobs.keep(replaced); await jobs.saveDraft(markReviewed({ ...work, role: work.role.trim(), company: work.company.trim() })); onSaved?.(); }); };
   // Bỏ CV (giữ thư) để AI viết lại: dùng khi CV sai nhiều quá, sửa tay không đáng. Chỗ đã sửa chưa lưu cũng bỏ.
   const rewriteCv = () => jobs.run(() => jobs.replaceDraft({ ...draft, cv: current().cv }, clearWriting(draft, "cv")));
+
+  // Xem thử ngay cả khi chưa lưu. Ở đây KHÔNG có nút chia sẻ: bản chưa xem lại thì chưa được ra khỏi app (exportBlockers).
+  const look = (kind: "letter" | "cv", label: string) => jobs.run(async () => {
+    setShot(null);
+    setShot({ of: work, file: await draftFile(kind, "pdf", work, contact), label });
+  });
 
   const cvText = (field: string, label: string, value: string, source: Source) => (
     <label key={field}>
@@ -119,11 +129,18 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
       <Header title="Xem lại" onBack={onBack} />
       <div className="stack">
         <p className="hint">Chữ tô vàng cần kiểm tra. Bạn sửa thì bạn chịu trách nhiệm.</p>
+        <JobsBrief made draft={work} cv={cv} qa={qa} profile={profile} />
 
         <label>
           Tên vị trí ứng tuyển
           <input value={work.role} maxLength={80} onChange={(e) => setWork(setRole(work, e.target.value))} />
           {work.role.trim() === "" && <span className="error" role="alert">Điền tên vị trí để xuất file.</span>}
+        </label>
+
+        <label>
+          Tên công ty
+          <input value={work.company} maxLength={80} onChange={(e) => setWork(setCompany(work, e.target.value))} />
+          {work.company.trim() === "" && <span className="hint">Chưa có tên công ty, nên đầu thư không in người nhận.</span>}
         </label>
 
         {letter && work.letter && (
@@ -252,6 +269,15 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
               <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void rewriteIn()}>Đổi sang ngôn ngữ này</button>
             </>
           )}
+        </section>
+        <section className="card stack" aria-label="Xem thử file PDF">
+          <h2>Xem thử file PDF</h2>
+          <p className="hint">Gồm cả chỗ bạn vừa sửa mà chưa lưu.{contact ? "" : " Chưa có thông tin liên hệ, nên đầu trang còn trống."}</p>
+          <div className="jobs__row jobs__row--two">
+            {work.letter && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void look("letter", "thư")}>Xem thư</button>}
+            {work.cv && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void look("cv", "CV")}>Xem CV</button>}
+          </div>
+          {shot && (shot.of === work ? <PdfPreview file={shot.file} label={shot.label} /> : <p className="note" role="status">Bạn vừa sửa. Bấm xem lại để thấy bản mới.</p>)}
         </section>
         {jobs.store?.unreadable.includes("written") && <p className="warning" role="status">Máy này không đọc được kho bản đã viết, nên bản bị thay sẽ không được cất.</p>}
         <JobsProblem jobs={jobs} />
