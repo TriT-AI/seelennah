@@ -16,7 +16,7 @@ void Room; // chỉ để chắc kiểu Message lấy từ room.ts là kiểu th
 const render = (m: Partial<Message>, mine = false) =>
   renderToStaticMarkup(createElement(ShareBody, {
     m: { id: "1", from: "binh", at: 1, text: "x", n: 1, state: "sent", ...m } as Message,
-    mine, cheered: new Set<string>(), onFeedback: () => {}, onCheer: () => {},
+    mine, cheered: new Set<string>(), onFeedback: () => {}, onCheer: () => {}, onPrank: () => {},
   }));
 
 describe("(a) thẻ bản nháp trong Chat", () => {

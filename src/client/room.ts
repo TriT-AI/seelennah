@@ -7,6 +7,7 @@ import { cleanChars } from "../jobs/frame";
 import { type Cheer, type DraftShare, MAX_BOX_LENGTH, type Win, cheerText, parseCheer, parseDraftShare, parseWin, winText } from "../jobs/share";
 import { localDay } from "./jobsList";
 import { type Miss, cleanPhrase, isMiss } from "./miss";
+import { type Prank, parsePrank, prankText } from "./prank";
 import type { Outgoing } from "./vault";
 
 export type Message = {
@@ -16,10 +17,11 @@ export type Message = {
   text: string | null; // null: không giải mã được
   n: number;
   miss?: boolean; // lời nhớ gửi bằng một chạm
-  // Ba trường dưới đây đã qua kiểm khuôn (src/jobs/share.ts). Mỗi tin chỉ có tối đa một trong miss, draft, win, cheer.
+  // Các trường dưới đây đã qua kiểm khuôn (src/jobs/share.ts, prank.ts). Mỗi tin chỉ có tối đa một trong miss, draft, win, cheer, prank.
   draft?: DraftShare;
   win?: Win;
   cheer?: Cheer;
+  prank?: Prank;
   seq?: number;
   state: "sent" | "sending" | "failed";
 };
@@ -55,13 +57,13 @@ type Options = {
 
 const ACK_TIMEOUT_MS = 10_000;
 
-/** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong miss, draft, win, cheer. */
-export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer };
-const KINDS = ["miss", "draft", "win", "cheer"] as const;
+/** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong miss, draft, win, cheer, prank. */
+export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer; prank?: Prank };
+const KINDS = ["miss", "draft", "win", "cheer", "prank"] as const;
 
 /**
  * Kiểm phần mở rộng trước khi gửi: hỏng thì ném lỗi, không để ra khung nào. Trả về BẢN SAO đã kiểm, dựng từ danh sách trắng
- * (miss, far, draft, win, cheer): khóa lạ của người gọi bị bỏ, và người gọi sửa đối tượng của mình sau đó cũng không đổi thứ
+ * (miss, far, draft, win, cheer, prank): khóa lạ của người gọi bị bỏ, và người gọi sửa đối tượng của mình sau đó cũng không đổi thứ
  * sẽ niêm phong. `sendText` chỉ niêm phong và hiện bản này.
  */
 function checkExtra(extra: Extra, today: string): Extra {
@@ -83,6 +85,10 @@ function checkExtra(extra: Extra, today: string): Extra {
     clean.cheer = parseCheer(extra.cheer, today) ?? undefined;
     if (!clean.cheer) throw new Error("bad_cheer");
   }
+  if (extra.prank !== undefined) {
+    clean.prank = parsePrank(extra.prank) ?? undefined;
+    if (!clean.prank) throw new Error("bad_prank");
+  }
   return clean;
 }
 
@@ -97,26 +103,28 @@ export function boxLength(content: unknown): number {
   return Math.ceil((bytes * 4) / 3);
 }
 
-type Shown = { text: string; draft?: DraftShare; win?: Win; cheer?: Cheer };
+type Shown = { text: string; draft?: DraftShare; win?: Win; cheer?: Cheer; prank?: Prank };
 
 /**
  * Thứ hiển thị cho một tin có thể có draft, win, cheer: kiểm khuôn lại từng trường và dựng chữ từ trường có cấu trúc. Máy nhận
  * dùng nó cho tin của người kia, và `sendText` dùng nó cho tin của chính mình, để "thứ tôi thấy mình đã gửi" đúng là thứ người
  * kia sẽ thấy. `today` là ngày để kiểm khuôn; `shownDay` là ngày lịch để nói "Hôm nay" hay ngày dd/mm.
  */
-function present(content: { text: string; draft?: unknown; win?: unknown; cheer?: unknown }, today: string, shownDay: string): Shown {
+function present(content: { text: string; draft?: unknown; win?: unknown; cheer?: unknown; prank?: unknown }, today: string, shownDay: string): Shown {
   let text = content.text;
   const draft = parseDraftShare(content.draft) ?? undefined;
   const win = parseWin(content.win, today) ?? undefined;
   let cheer = parseCheer(content.cheer, today) ?? undefined;
-  // Chữ hiển thị của win và cheer dựng từ trường có cấu trúc, không tin `text` của máy kia.
+  const prank = parsePrank(content.prank) ?? undefined;
+  // Chữ hiển thị của win, cheer và prank dựng từ trường có cấu trúc, không tin `text` của máy kia.
   if (win) text = winText(win, shownDay);
+  if (prank) text = prankText(prank);
   if (cheer?.kind === "rieng") {
     const phrase = cleanPhrase(cleanChars(content.text));
     if (phrase === "") cheer = undefined;
     else text = phrase;
   } else if (cheer) text = cheerText(cheer, "");
-  return { text, ...(draft && { draft }), ...(win && { win }), ...(cheer && { cheer }) };
+  return { text, ...(draft && { draft }), ...(win && { win }), ...(cheer && { cheer }), ...(prank && { prank }) };
 }
 
 /** Server có giấu, lặp hay đảo tin không? Mỗi người tự đánh số tin của mình, số nằm trong bản mã. */
@@ -363,7 +371,7 @@ export class Room {
     let text: string | null = null, n = 0, miss = false;
     let shown: Shown | null = null;
     try {
-      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown; draft?: unknown; win?: unknown; cheer?: unknown };
+      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown; draft?: unknown; win?: unknown; cheer?: unknown; prank?: unknown };
       if (typeof content.text === "string" && Number.isSafeInteger(content.n)) {
         text = content.text;
         n = content.n as number;
@@ -379,7 +387,7 @@ export class Room {
       // Bản mã bị sửa: vẫn hiện ra để người dùng biết.
     }
     if (wire.from === this.options.userId) this.dropBox(wire.id);
-    this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, text, n, miss, ...(shown?.draft && { draft: shown.draft }), ...(shown?.win && { win: shown.win }), ...(shown?.cheer && { cheer: shown.cheer }), state: "sent" });
+    this.messages.set(`${wire.from}:${wire.id}`, { id: wire.id, from: wire.from, at: wire.at, seq: wire.seq, text, n, miss, ...(shown?.draft && { draft: shown.draft }), ...(shown?.win && { win: shown.win }), ...(shown?.cheer && { cheer: shown.cheer }), ...(shown?.prank && { prank: shown.prank }), state: "sent" });
   }
 
   private async acceptBlob(from: string, kind: BlobKind, box: string) {
@@ -484,7 +492,7 @@ export class Room {
     if (boxLength(content) > MAX_BOX_LENGTH) throw new Error("too_big");
     if (resend && this.boxes.size > 0) this.retry();
     const shown = present({ ...content }, dayOf(now), localDay(now));
-    this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), text: shown.text, n, miss: clean.miss !== undefined, ...(shown.draft && { draft: shown.draft }), ...(shown.win && { win: shown.win }), ...(shown.cheer && { cheer: shown.cheer }), state: "sending" });
+    this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), text: shown.text, n, miss: clean.miss !== undefined, ...(shown.draft && { draft: shown.draft }), ...(shown.win && { win: shown.win }), ...(shown.cheer && { cheer: shown.cheer }), ...(shown.prank && { prank: shown.prank }), state: "sending" });
     this.refresh();
     this.sealing = this.sealing.then(async () => {
       this.boxes.set(id, await this.sealFor(id, "msg", content));

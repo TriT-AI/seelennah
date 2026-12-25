@@ -24,6 +24,31 @@ const say = async (page: Page, text: string) => {
   await page.getByRole("button", { name: "Gửi", exact: true }).click();
 };
 
+/** Chọn đòn rồi giữ nút `ms` mili giây. */
+async function throwPrank(page: Page, name: string, ms: number) {
+  await page.getByRole("button", { name, exact: true }).click();
+  const box = (await page.getByRole("button", { name: "Giữ để nạp lực" }).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(ms);
+  await page.mouse.up();
+}
+
+/** Chùi khắp màn cho tới khi sạch. */
+async function wipe(page: Page) {
+  const box = (await page.getByTestId("prank-stage").boundingBox())!;
+  for (let round = 0; round < 8 && await page.getByTestId("stain").count(); round++) {
+    await page.mouse.move(box.x + 8, box.y + 8);
+    await page.mouse.down();
+    for (let y = box.y + 8; y < box.y + box.height; y += 40) {
+      await page.mouse.move(box.x + box.width - 8, y, { steps: 10 });
+      await page.mouse.move(box.x + 8, y + 20, { steps: 10 });
+    }
+    await page.mouse.up();
+  }
+  await expect(page.getByTestId("stain")).toHaveCount(0);
+}
+
 let an: Page, binh: Page, anCode: string;
 
 test.beforeAll(async ({ browser }) => {
@@ -157,6 +182,60 @@ test("app bị tắt khi tin chưa gửi: mở lại thì tự gửi", async () 
   await expect(binh.getByText("tin bị kẹt")).toBeVisible();
   await expect(an.getByText("tin bị kẹt")).toHaveCount(1);
   await expect(binh.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
+});
+
+test("quậy màn hình: dọn sạch thì được trả đũa; đang gõ thì không bị cắt ngang; tắt thì chỉ còn tin nhắn", async () => {
+  await an.getByRole("button", { name: "Quậy máy Bình Bí Danh" }).click();
+  await throwPrank(an, "Mèo", 1_300);
+  const onBinh = binh.getByRole("dialog", { name: "An Bí Danh quậy máy bạn" });
+  await expect(onBinh.getByText("Chùi sạch dấu chân mèo")).toBeVisible();
+  await expect(binh.getByTestId("stain")).toHaveCount(9);
+  await binh.waitForTimeout(1_500);
+  await shot(binh, "prank-1-cat");
+  await wipe(binh);
+  await shot(binh, "prank-2-revenge");
+
+  // Trả đũa khi An đang gõ: chờ An gõ xong mới bày.
+  await an.getByLabel("Tin nhắn mới").fill("đang gõ");
+  await onBinh.getByRole("button", { name: "Chan đê!" }).click();
+  await shot(binh, "prank-3-sheet");
+  await throwPrank(binh, "Cà chua", 100);
+  await expect(an.getByText("Chan đê! Ném cà chua")).toBeVisible();
+  const onAn = an.getByRole("dialog", { name: "Bình Bí Danh quậy máy bạn" });
+  await expect(onAn).toHaveCount(0);
+  await an.getByLabel("Tin nhắn mới").fill("");
+  await expect(onAn).toBeVisible();
+  await expect(an.getByTestId("stain")).toHaveCount(4); // mức 1 là 2, trả đũa gấp đôi
+  await an.waitForTimeout(800);
+  await shot(an, "prank-4-tomato");
+  await onAn.getByRole("button", { name: "Bỏ qua" }).click();
+  await an.reload(); // đã bày một lần thì không bày lại
+  await expect(an.getByText("Chan đê! Ném cà chua")).toBeVisible();
+  await an.waitForTimeout(500);
+  await expect(onAn).toHaveCount(0);
+
+  // Người nhận tắt: tin vẫn tới, không có gì tự bày ra, nhưng vẫn mở xem được.
+  await binh.getByRole("button", { name: "Quậy máy An Bí Danh" }).click();
+  await binh.getByRole("button", { name: "Máy này: cho quậy" }).click();
+  await binh.getByRole("button", { name: "Đóng" }).click();
+  await an.getByRole("button", { name: "Quậy máy Bình Bí Danh" }).click();
+  await throwPrank(an, "Muỗi", 100);
+  await expect(binh.getByText("Thả muỗi")).toBeVisible();
+  await binh.waitForTimeout(500);
+  await expect(onBinh).toHaveCount(0);
+  await binh.getByRole("button", { name: "Bày ra xem" }).last().click();
+  await expect(binh.getByTestId("stain")).toHaveCount(2);
+  await binh.waitForTimeout(400);
+  await shot(binh, "prank-5-mosquito");
+  for (let i = 0; i < 60 && await binh.getByTestId("stain").count(); i++) {
+    const spot = await binh.getByTestId("stain").first().boundingBox();
+    if (spot) await binh.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await binh.waitForTimeout(60);
+  }
+  await onBinh.getByRole("button", { name: "Thôi, hòa nhé" }).click();
+  await binh.getByRole("button", { name: "Quậy máy An Bí Danh" }).click();
+  await binh.getByRole("button", { name: "Máy này: đang tạm nghỉ" }).click();
+  await binh.getByRole("button", { name: "Đóng" }).click();
 });
 
 test("mở Cài đặt rồi quay lại: không mất tin đang soạn", async () => {
@@ -517,7 +596,11 @@ test("học thẻ: từ mới xem trước, rồi kiểm tra; xong 10 từ thì 
 
 test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở cả hai máy", async () => {
   await an.getByRole("button", { name: "Chọc Bình Bí Danh" }).click();
+  await throwPrank(an, "Nụ hôn", 100);
   await expect(an.getByRole("button", { name: "Đã chọc ✓" })).toBeDisabled();
+  const stage = binh.getByRole("dialog", { name: "An Bí Danh quậy máy bạn" });
+  await expect(stage).toBeVisible();
+  await stage.getByRole("button", { name: "Bỏ qua" }).click();
   await expect(binh.getByText("🔥 Giữ lửa với mình nha!")).toBeVisible();
 
   await openApp(binh, "Học tiếng Đức");
