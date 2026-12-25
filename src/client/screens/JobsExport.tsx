@@ -1,15 +1,15 @@
 import { useRef, useState } from "react";
 import type { Contact, Draft } from "../../jobs/draft";
-import { cvDoc, fileName, letterDoc } from "../../jobs/document";
 import { exportBlockers } from "../../jobs/drafting";
 import type { LeanProfile } from "../../jobs/profile";
 import type { Qa } from "../../jobs/prompts";
 import { type DraftShare, buildDraftShare } from "../../jobs/share";
-import { WRITING } from "../../jobs/writing";
 import { type Companion, draftIntro, draftTitle } from "../companion";
-import { userError } from "../errors";
+import { draftFile } from "../draftFile";
 import { shareOrDownload } from "../export/save";
+import { PdfPreview } from "../PdfPreview";
 import type { Jobs } from "../useJobs";
+import { JobsBrief } from "./JobsDetail";
 import { JobsProblem } from "./JobsProblem";
 import { JobsShare } from "./JobsShare";
 import { Header } from "./Welcome";
@@ -33,11 +33,12 @@ const RESULT: Record<"shared" | "downloaded", string> = { shared: "Đã chia s�
 
 /**
  * Xuất file. Hai bước vì iPhone: (1) "Thư (PDF)"... tạo file trên máy (mất vài giây); (2) "Chia sẻ hoặc lưu" là một cú chạm
- * mới, chạy `share` ngay. Tạo xong mà share luôn thì cú chạm đã hết hạn và iPhone từ chối. Không có request nào khi tạo file.
+ * mới, chạy `share` ngay. Giữa hai bước, file PDF hiện ra để xem: đúng `File` đó được chia sẻ, không tạo lại.
+ * Tạo xong mà share luôn thì cú chạm đã hết hạn và iPhone từ chối. Không có request nào khi tạo file.
  * Thư viện PDF và Word chỉ tải ở đây (import động), nên chunk chính không nặng thêm.
  */
 export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onContact, onReview, companion }: Props) {
-  const [made, setMade] = useState<{ file: File; label: string } | null>(null);
+  const [made, setMade] = useState<{ file: File; label: string; format: Format } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<DraftShare | null>(null); // thứ đang chờ xác nhận gửi cho người ấy
   const [tooLong, setTooLong] = useState<Kind | null>(null);
@@ -48,23 +49,7 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
     setMade(null);
     setNote(null);
     if (!contact || blockers[kind].length > 0) return; // nút đã tắt; chặn thêm ở đây phòng gọi lạc
-    const rules = WRITING[draft.lang];
-    const doc = kind === "letter" ? letterDoc(draft, contact, new Date()) : cvDoc(draft, contact);
-    const name = fileName(kind, rules, contact.name, draft.company, format);
-    const lib = await import("../export");
-    try {
-      setMade({ file: await lib.buildFile(kind, format, doc, name), label });
-    } catch (e) {
-      const code = e instanceof Error ? e.message : "";
-      if (code === "too_long") throw userError(kind === "letter" ? "Thư quá 1 trang A4. Rút gọn." : "CV quá 2 trang A4. Rút gọn.");
-      if (code === "missing_chars") {
-        const chars = (await lib.unprintable(doc)).join(" ");
-        throw userError(`Phông không có các chữ: ${chars}. Sửa ở “Sửa thông tin liên hệ” hay “Xem lại bản soạn”, hoặc xuất Word.`);
-      }
-      if (code === "line_too_long") throw userError("Địa chỉ hay tên công ty quá dài cho đầu thư. Rút gọn hoặc xuất Word.");
-      if (code === "font_failed") throw userError("Chưa tải được phông. Thử lại.");
-      throw userError("Không tạo được file. Thử lại nhé.");
-    }
+    setMade({ file: await draftFile(kind, format, draft, contact), label, format });
   });
 
   // Gọi share NGAY trong cú chạm này: không `await` gì trước nó (kể cả jobs.run).
@@ -106,7 +91,8 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
       <Header title="Xuất file" onBack={onBack} />
       <div className="stack">
         <p className="jobs__text"><strong>{draft.role}</strong>{draft.company ? `, ${draft.company}` : ""}</p>
-        <p className="hint">File tạo trên máy bạn. Chia sẻ rồi thì app không còn bảo vệ được.</p>
+        <JobsBrief made draft={draft} cv={cv} qa={qa} profile={profile} />
+        <p className="hint">File tạo trên máy bạn, xem trước rồi mới lưu. Chia sẻ rồi thì app không còn bảo vệ được.</p>
         {all.length > 0 && (
           <ul className="jobs__issues" role="alert" aria-label="Chưa xuất được">
             {all.map((text) => <li key={text} className="error">{text}</li>)}
@@ -123,7 +109,11 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
         {made && !jobs.busy && (
           <section className="card stack" aria-label="File đã tạo">
             <p className="jobs__text">Đã tạo {made.label}: {made.file.name}</p>
+            {made.format === "pdf"
+              ? <PdfPreview file={made.file} label={made.label} />
+              : <p className="hint">File Word không xem được ở đây. Nội dung giống bản PDF, chỗ ngắt dòng có thể khác.</p>}
             <button type="button" onClick={() => void share()}>Chia sẻ hoặc lưu</button>
+            <button type="button" className="secondary" onClick={onReview}>Chưa ổn, sửa lại</button>
           </section>
         )}
         {note && <p role="status" className="note">{note}</p>}

@@ -37,9 +37,13 @@ export function JobsGuess({ jobs, draft, profile, onBack }: Props) {
       <div className="stack">
         <section className="card">
           <h2 className="jobs__question">{work.role || "Vị trí chưa rõ"}</h2>
-          <p className="jobs__text">{work.company}</p>
+          <p className="jobs__text">{work.company || "Chưa rõ công ty"}</p>
           {reading.must.length > 0 && <p className="jobs__text">Yêu cầu: {reading.must.join(" · ")}</p>}
         </section>
+        <details className="card">
+          <summary>Nguyên văn tin</summary>
+          <p className="jobs__text">{work.ad}</p>
+        </details>
         <JobsFit ad={work.ad} profile={profile} />
         {(reading.aiNotice || mentionsAi(work.ad)) && <p className="warning" role="status">Tin hỏi việc dùng AI. Hãy khai trung thực.</p>}
 

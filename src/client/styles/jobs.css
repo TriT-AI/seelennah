@@ -101,3 +101,16 @@ h2.jobs__bubble { font-size: var(--f); line-height: 1.4; }
 .jobs__storyCard { min-width: 0; gap: 10px; padding: 14px 16px; border: 2px solid var(--cool); border-radius: 20px; background: var(--surface); overflow-wrap: anywhere; }
 .jobs__storyCard p { margin: 0; }
 .jobs__storyCard textarea { background: var(--bg); }
+
+/* Danh sách bản soạn: trạng thái là chữ (không chỉ là màu), yêu cầu cắt hai dòng để lướt nhanh. */
+.jobs__state { justify-self: start; padding: 4px 12px; border-radius: 14px; background: var(--soft); font-size: calc(var(--f) * 0.88); font-weight: 600; }
+.jobs__state--ready { background: #d5f2dc; color: #0f4a22; }
+.jobs__clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.jobs__part h3 { margin: 0; font-size: var(--f); }
+.jobs__bullets { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+
+/* Xem trước PDF: trang giấy trắng cả ở chế độ tối (giấy thật màu trắng). Phóng to thì cuộn ngang TRONG khung, màn không tràn. */
+.jobs__pdf { overflow-x: auto; display: grid; gap: 12px; min-width: 0; }
+.jobs__page { position: relative; margin: 0; display: grid; gap: 4px; min-width: 0; }
+.jobs__page canvas { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--soft); border-radius: 6px; }
+.jobs__page--zoom { width: 220%; }

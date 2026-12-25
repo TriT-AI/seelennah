@@ -12,6 +12,7 @@ import { userError } from "../errors";
 import { type AiConfig, isStale } from "../jobs";
 import type { Jobs } from "../useJobs";
 import { hasWork, workMemo } from "../work";
+import { JobsBrief } from "./JobsDetail";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
@@ -77,8 +78,9 @@ export function JobsWrite({ jobs, ai, cv, qa, profile, draft, onBack }: Props) {
       <div className="stack">
         <section className="card">
           <h2 className="jobs__question">{draft.role}</h2>
-          <p className="jobs__text">{draft.company}</p>
+          <p className="jobs__text">{draft.company || "Chưa rõ công ty"}</p>
         </section>
+        <JobsBrief made draft={draft} cv={cv} qa={qa} profile={profile} />
         <p>AI của bạn sẽ viết {what} bằng {draft.lang === "de" ? "tiếng Đức" : "tiếng Anh"}, chỉ dùng CV, câu trả lời của bạn và những điều bạn đã xác nhận. App tự kiểm văn phong và số liệu sau khi AI viết.</p>
         {draft.letter && !draft.cv && <p className="note" role="status">Thư đã có. Còn CV.</p>}
         {!draft.letter && draft.cv && <p className="note" role="status">CV đã có. Còn thư.</p>}

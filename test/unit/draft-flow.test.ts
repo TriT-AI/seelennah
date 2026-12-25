@@ -209,7 +209,7 @@ describe("setRole", () => {
   test("điền tên vị trí: dọn chữ, cắt 80, xóa reviewedAt; rỗng thì giữ chỗ cũ không", () => {
     const d = { ...sampleDraft(), role: "", reviewedAt: 5 };
     const e = setRole(d, "  Backend\u0000-Entwickler  ", 77);
-    expect(e.role).toBe("Backend-Entwickler");
+    expect(e.role).toBe("Backend-Entwickler "); // chạy theo từng phím bấm: giữ dấu cách cuối để còn gõ tiếp; lúc lưu mới cắt
     expect(e.reviewedAt).toBeNull();
     expect(e.updatedAt).toBe(77);
     expect(setRole(d, "x".repeat(200)).role).toHaveLength(80);

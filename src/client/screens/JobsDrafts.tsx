@@ -3,12 +3,14 @@ import { MAX_DRAFTS } from "../../jobs/draft";
 import type { Analysis } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
 import type { Companion } from "../companion";
+import { draftStatus, hasTwin } from "../draftBrief";
 import { draftStep } from "../draftFlow";
 import type { AiConfig, JobStore } from "../jobs";
 import type { Seed } from "../jobsList";
 import type { Jobs } from "../useJobs";
 import { JobsAd } from "./JobsAd";
 import { JobsContact } from "./JobsContact";
+import { JobsDetail } from "./JobsDetail";
 import { JobsExport } from "./JobsExport";
 import { JobsGuess } from "./JobsGuess";
 import { JobsProblem } from "./JobsProblem";
@@ -18,10 +20,10 @@ import { JobsUnreadable } from "./JobsUnreadable";
 import { JobsWrite } from "./JobsWrite";
 import { Header } from "./Welcome";
 
-type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "edit"; id: string; review?: true };
+type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "detail"; id: string } | { k: "edit"; id: string; review?: true };
 type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed };
 
-const dateOf = (ms: number) => new Date(ms).toLocaleDateString("vi-VN");
+const dateOf = (ms: number) => new Date(ms).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Soạn hồ sơ: danh sách bản soạn và các bước của một bản (đọc tin, giả thuyết, chuyện, viết, xem lại, xuất). */
 export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed }: Props) {
@@ -29,7 +31,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
   const [view, setView] = useState<View>(() => (seed && !store.unreadable.includes("drafts") ? { k: "ad" } : { k: "list" }));
   const [ask, setAsk] = useState<Ask | null>(null);
   const qa = store.data.answers?.qa ?? [];
-  const items = store.data.drafts?.items ?? [];
+  const items = [...(store.data.drafts?.items ?? [])].sort((a, b) => b.updatedAt - a.updatedAt); // bản vừa làm nằm trên
   const list = () => setView({ k: "list" });
   const indexBad = store.unreadable.includes("drafts");
   const contactBad = store.unreadable.includes("contact");
@@ -49,6 +51,20 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
   if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
   if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} drafts={store.drafts} seed={seed} onBack={seed ? onBack : list} onCreated={(id) => setView({ k: "edit", id })} />;
 
+  const remove = (id: string, label: string) => setAsk({
+    title: "Xóa bản soạn?", text: `Bản soạn “${label}” bị xóa ở server và máy này. Không khôi phục được.`, action: "Xóa bản soạn",
+    run: async () => { await jobs.deleteDraft(id); setAsk(null); list(); },
+  });
+
+  if (view.k === "detail") {
+    const draft = store.drafts[view.id];
+    if (!draft) return <Missing onBack={list} />;
+    return (
+      <JobsDetail draft={draft} cv={cv} qa={qa} profile={profile.profile} onBack={list}
+        onOpen={() => setView({ k: "edit", id: draft.id })} onDelete={() => remove(draft.id, draft.role || "Chưa rõ vị trí")} />
+    );
+  }
+
   if (view.k === "edit") {
     const draft = store.drafts[view.id];
     if (!draft) return <Missing onBack={list} />; // đã xóa, hoặc đọc không được
@@ -56,9 +72,9 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
     const back = list;
     const key = `${draft.id}:${jobs.revision}`;
     if (step === "ad" || step === "guess") return <JobsGuess key={key} jobs={jobs} draft={draft} profile={profile.profile} onBack={back} />;
-    if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} draft={draft} qa={qa} onBack={back} />;
+    if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} cv={cv} profile={profile.profile} draft={draft} qa={qa} onBack={back} />;
     if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
-    if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;
+    if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} contact={store.data.contact} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;
     return (
       <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile} companion={companion}
         onBack={back} onContact={() => setView({ k: "contact" })} onReview={() => setView({ k: "edit", id: draft.id, review: true })} />
@@ -74,11 +90,6 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
     title: `Dọn ${store.orphans} ô không còn dùng?`,
     text: "Bản lưu dở hoặc thuộc danh sách đã xóa, không mở lại được. Bản máy khác đang lưu dở có thể mất. Không khôi phục được.",
     action: "Dọn", run: async () => { await jobs.sweep(); setAsk(null); },
-  });
-
-  const remove = (id: string, label: string) => setAsk({
-    title: "Xóa bản soạn?", text: `Bản soạn “${label}” bị xóa ở server và máy này. Không khôi phục được.`, action: "Xóa bản soạn",
-    run: async () => { await jobs.deleteDraft(id); setAsk(null); },
   });
 
   return (
@@ -112,17 +123,23 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
             const label = item.role || "Chưa rõ vị trí";
             const broken = store.unreadableDrafts.includes(item.id);
             const missing = store.missingDrafts.includes(item.id);
+            const draft = store.drafts[item.id];
+            const status = draft && draftStatus(draft, qa);
+            const must = draft?.reading?.must ?? [];
             return (
               <li key={item.id} className="card">
                 <p className="jobs__text"><strong>{label}</strong></p>
-                <p className="jobs__text">{item.company} · {dateOf(item.updatedAt)}</p>
+                <p className="jobs__text">{item.company || "Chưa rõ công ty"}</p>
+                {must.length > 0 && <p className="hint jobs__clamp">Cần: {must.join(" · ")}</p>}
+                {status && <p className={status.ready ? "jobs__state jobs__state--ready" : "jobs__state"}>{status.text}</p>}
+                <p className="hint">Sửa {dateOf(item.updatedAt)}{draft && hasTwin(draft, store.drafts) ? ". Trùng tin với bản khác" : ""}</p>
                 {broken && <p className="warning" role="status">Máy này không đọc được bản này. Dùng máy còn mở được.</p>}
                 {missing && <p className="warning" role="status">Bản này không còn trên server.</p>}
                 <div className="jobs__row">
                   {!broken && !missing && <button type="button" onClick={() => setView({ k: "edit", id: item.id })}>Mở</button>}
                   {broken && <button type="button" className="danger" disabled={jobs.busy} onClick={() => discardDraft(item.id, label)}>Xóa bản không đọc được</button>}
                   {missing && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void jobs.run(() => jobs.forgetDraft(item.id))}>Bỏ khỏi danh sách</button>}
-                  {!broken && !missing && <button type="button" className="danger" onClick={() => remove(item.id, label)}>Xóa</button>}
+                  {!broken && !missing && <button type="button" className="secondary" onClick={() => setView({ k: "detail", id: item.id })}>Chi tiết</button>}
                 </div>
               </li>
             );

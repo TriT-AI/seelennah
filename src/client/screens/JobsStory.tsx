@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Draft } from "../../jobs/draft";
 import { parseStoryPick, storyMessages } from "../../jobs/adPrompts";
 import { storyCandidates } from "../../jobs/interview";
+import type { LeanProfile } from "../../jobs/profile";
 import type { Qa } from "../../jobs/prompts";
 import { storySchema } from "../../jobs/schemas";
 import { AiWaiting, useAiWait } from "../AiWait";
@@ -9,13 +10,14 @@ import { setStory, storyValid } from "../draftFlow";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import type { Jobs } from "../useJobs";
+import { JobsBrief } from "./JobsDetail";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; draft: Draft; qa: Qa[]; onBack: () => void };
+type Props = { jobs: Jobs; ai: AiConfig; cv: string; profile: LeanProfile; draft: Draft; qa: Qa[]; onBack: () => void };
 
 /** Chọn MỘT chuyện thật làm bằng chứng. AI đề xuất, bạn đổi được. */
-export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
+export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack }: Props) {
   const usable = storyCandidates(qa).map((i) => ({ item: qa[i]!, i }));
   const [pick, setPick] = useState<number | null>(storyValid(draft, qa) ? draft.story : null);
   const [reason, setReason] = useState<string | null>(null);
@@ -54,6 +56,7 @@ export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
       <Header title="Chọn chuyện" onBack={onBack} />
       <div className="stack">
         <p>Chuyện nào của bạn chứng minh được bạn giải được việc họ cần?</p>
+        <JobsBrief draft={draft} cv={cv} qa={qa} profile={profile} />
         <AiWaiting wait={wait} label="AI đang chọn chuyện…" parts={[{ keys: ["reason"], title: "Vì sao" }]} />
         {reason && <p className="note" role="status">AI đề xuất vì: {reason}</p>}
         <fieldset className="stack">
