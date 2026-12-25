@@ -148,6 +148,7 @@ final class Journey: Phone {
         see(web, "Mô tả")
         shot("chi-tiet-co-diem", web)
         tap(web, "Soạn CV và thư cho tin này")
+        tap(web, "Mở bản đã có") // test3 đã đọc tin này: mở lại bản cũ, không gọi AI lần nữa
         // Nút bật/tắt (aria-pressed) là Switch với iOS, không phải Button.
         see(web, "Đúng", .switch, within: 60)
         shot("ho-can-gi", web)
