@@ -8,6 +8,8 @@ import type { Card, Deck } from "../../study/types";
 import { Burst, Flame } from "../Flame";
 import { Icon } from "../Icon";
 import { Orbs, type Tone, other } from "../Orbs";
+import { PrankSheet } from "../PrankScene";
+import type { Prank } from "../prank";
 import { play, setSound, soundOn } from "../sounds";
 import { useSpeech } from "../speech";
 import { DAY_GOAL, type Study, type StudyStore, doneToday, wordsLeft } from "../study";
@@ -22,7 +24,7 @@ export type Couple = {
   myRun: Run | null; partnerRun: Run | null;
   /** Gửi tin được chưa. */
   ready: boolean;
-  onPoke: () => void;
+  onPrank: (prank: Prank) => Promise<void>;
   /** Gửi một từ vừa học cho người kia, như một tin nhắn thường. */
   onShare: (text: string) => void;
 };
@@ -176,13 +178,18 @@ function Fire({ today: { mood, streak, mine, theirs }, couple, party = false }: 
 function Poke({ couple }: { couple: Couple }) {
   const day = dayOf(new Date());
   const [done, setDone] = useState(() => localStorage.getItem(POKED) === day);
+  const [open, setOpen] = useState(false);
   return (
-    <button type="button" className="poke" disabled={done || !couple.ready} onClick={() => {
-      localStorage.setItem(POKED, day);
-      setDone(true);
-      couple.onPoke();
-      play("knew");
-    }}>{done ? "Đã chọc ✓" : `Chọc ${couple.partner} 👉`}</button>
+    <>
+      <button type="button" className="poke" disabled={done || !couple.ready} onClick={() => setOpen(true)}>{done ? "Đã chọc ✓" : `Chọc ${couple.partner} 👉`}</button>
+      {open && <PrankSheet partner={couple.partner} fire onClose={() => setOpen(false)} onSend={(prank) => {
+        setOpen(false);
+        void couple.onPrank(prank).then(() => {
+          localStorage.setItem(POKED, day);
+          setDone(true);
+        }, () => undefined); // rớt mạng giữa chừng: nút vẫn còn để bấm lại
+      }} />}
+    </>
   );
 }
 

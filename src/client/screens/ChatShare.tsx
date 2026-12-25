@@ -4,6 +4,7 @@ import { cheerMessage, draftTitle, shareFailText } from "../companion";
 import { Icon } from "../Icon";
 import { localDay } from "../jobsList";
 import { cleanPhrase } from "../miss";
+import type { Prank } from "../prank";
 import type { Message } from "../room";
 import { Sheet } from "../Sheet";
 
@@ -12,9 +13,9 @@ import { Sheet } from "../Sheet";
  * được diễn giải. Chữ của win và cheer dựng từ trường có cấu trúc đã qua kiểm khuôn ở room.ts, không lấy `text` của máy kia.
  * Tin không có thẻ thì hiện `text` như thường.
  */
-export function ShareBody({ m, mine, cheered, onFeedback, onCheer }: {
+export function ShareBody({ m, mine, cheered, onFeedback, onCheer, onPrank }: {
   m: Message; mine: boolean; cheered: Set<string>;
-  onFeedback: (share: DraftShare) => void; onCheer: (win: Win) => void;
+  onFeedback: (share: DraftShare) => void; onCheer: (win: Win) => void; onPrank: (prank: Prank) => void;
 }) {
   if (m.draft) return <DraftCard share={m.draft} onFeedback={mine ? undefined : () => onFeedback(m.draft!)} />;
   if (m.win) {
@@ -29,6 +30,10 @@ export function ShareBody({ m, mine, cheered, onFeedback, onCheer }: {
     );
   }
   if (m.cheer) return <p data-testid="cheer-line">{cheerText(m.cheer, m.text ?? "")}</p>;
+  if (m.prank && !mine) {
+    const prank = m.prank;
+    return <><p>{m.text}</p><button type="button" className="share__btn" onClick={() => onPrank(prank)}>Bày ra xem</button></>;
+  }
   return <p>{m.text ?? "Không giải mã được tin này."}</p>;
 }
 

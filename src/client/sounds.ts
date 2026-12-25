@@ -1,8 +1,8 @@
 /**
- * Âm thanh của phần học. Tự tạo bằng Web Audio: không có file để tải nên CSP giữ nguyên, không dính bản quyền.
+ * Âm thanh của phần học và của cú quậy màn hình. Tự tạo bằng Web Audio: không có file để tải nên CSP giữ nguyên, không dính bản quyền.
  * Trên iPhone, Web Audio nghe theo nút gạt im lặng và không cắt nhạc đang phát.
  */
-export const SOUNDS = ["flip", "knew", "forgot", "right", "wrong", "done"] as const;
+export const SOUNDS = ["flip", "knew", "forgot", "right", "wrong", "done", "meo", "ca", "hon", "muoi", "swat"] as const;
 export type Sound = (typeof SOUNDS)[number];
 
 /** Một tiếng gõ mềm như kalimba. `bend`: lúc bắt đầu lệch bao nhiêu lần so với `hz`, tạo tiếng "bóp" tròn. `knock`: tiếng gõ ở đầu. */
@@ -28,6 +28,16 @@ export function notes(sound: Sound, combo = 0): Note[] {
     }
     case "wrong":
       return [note(0, 392, 0.14, 0.4, 1.06, 0.04), note(0.12, 311.13, 0.24, 0.4, 1.08, 0.04)];
+    case "meo":
+      return [note(0, 880, 0.18, 0.34, 0.6, 0), note(0.15, 520, 0.36, 0.34, 1.7, 0)];
+    case "ca":
+      return [note(0, 262, 0.2, 0.5, 2.6, 0.3), note(0.12, 294, 0.2, 0.4, 2.4, 0.3)];
+    case "hon":
+      return [note(0, 1240, 0.09, 0.34, 0.45, 0.1)];
+    case "muoi":
+      return [0, 0.09, 0.18, 0.27].map((at, i) => note(at, i % 2 ? 640 : 690, 0.12, 0.14, 1.04, 0));
+    case "swat":
+      return [note(0, 330, 0.1, 0.5, 2.2, 0.5)];
     case "done":
       return [
         ...[659.26, 880, 1108.73, 1318.51].map((hz, i) => note(i * 0.1, hz, 0.45, 0.36)),
