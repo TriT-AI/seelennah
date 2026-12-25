@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Route, type Page, expect, test } from "@playwright/test";
 import { CV, type FakeAi, atSearch, back, connectAi, cvBox, layout, openJobs, openMe, phone, secondDevice, signUp, slotsOf, toOverview } from "./jobsSetup";
 import { tab } from "./phone";
 
@@ -334,12 +334,13 @@ test("chấm bằng AI: chỉ hồ sơ gọn và tin đi, điểm là chữ trơ
 
   const prompts: string[] = [];
   let reply = "Tôi không biết";
-  await an.route("**/api/ai", async (route) => {
+  const scorer = async (route: Route) => {
     const sent = route.request().postData() ?? "";
     if (!sent.includes("<ads>")) return route.fallback();
     prompts.push(sent);
     await route.fulfill({ json: { text: reply } });
-  });
+  };
+  await an.route("**/api/ai", scorer);
 
   await an.getByRole("button", { name: "Xếp theo độ hợp" }).click();
   await expect(an.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại.");
@@ -375,7 +376,7 @@ test("chấm bằng AI: chỉ hồ sơ gọn và tin đi, điểm là chữ trơ
   await searchButton(an).click();
   await expect(card(an, PLAIN.title as string)).toBeVisible();
   await expect(an.getByText("Điểm AI:")).toHaveCount(0);
-  await an.unroute("**/api/ai");
+  await an.unroute("**/api/ai", scorer); // chỉ gỡ đúng cái này: gỡ hết thì test sau gọi AI thật qua server
 });
 
 test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đầy đủ, không hỏi server thêm, quay lại còn nguyên kết quả", async ({}, testInfo) => {
@@ -400,7 +401,7 @@ test("soạn CV và thư từ một tin: màn dán tin điền sẵn mô tả đ
   await expect(an.getByRole("heading", { name: "Tin tuyển dụng" })).toBeVisible();
   await expect(an.getByPlaceholder("Dán tin tuyển dụng ở đây")).toHaveValue(`${PLAIN.title}\nHaus GmbH · Berlin\n\n${full}`);
   // Có đủ mô tả thì AI đọc luôn, đúng một lượt; lời gọi duy nhất rời máy là tới AI của người dùng.
-  await expect(an.getByRole("alert")).toHaveText("AI trả lời không dùng được."); // AI giả của spec này không biết đọc tin: vẫn còn chữ và nút Đọc tin
+  await expect(an.getByRole("alert")).toHaveText("AI trả lời lỗi. Bấm Thử lại."); // AI giả của spec này không biết đọc tin: vẫn còn chữ và nút Đọc tin
   await expect(an.getByText("Đã điền mô tả. Xem lại rồi bấm Đọc tin.")).toBeVisible();
   await expect(an.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", `${BASE}/plain`);
   await expect(an.getByRole("button", { name: "Đọc tin" })).toBeEnabled();
