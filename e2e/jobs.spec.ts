@@ -43,7 +43,9 @@ test.describe("hồ sơ Tìm việc", () => {
     // Chuyển ô khi bàn phím đã mở, rồi bàn phím cao thêm: ô đang gõ luôn cách mép bàn phím một khoảng, không chỉ lúc bàn phím vừa hiện.
     const size = an.viewportSize()!;
     const gap = (label: string) => an.getByLabel(label).evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom);
-    await an.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // app đo xong bề ngang mới, thì màn thấp đi mới là bàn phím
+    // App phải đo xong bề ngang này trước, thì màn thấp đi mới là bàn phím (không phải xoay máy). Máy chậm báo đổi cỡ trễ, nên tự báo một lần rồi chờ khung hình đo.
+    await expect.poll(() => an.evaluate(() => [innerWidth, innerHeight, visualViewport!.width])).toEqual([size.width, size.height, size.width]);
+    await an.evaluate(() => new Promise((done) => { visualViewport!.dispatchEvent(new Event("resize")); requestAnimationFrame(() => requestAnimationFrame(done)); }));
     await an.getByLabel("Địa chỉ AI").focus();
     await an.setViewportSize({ ...size, height: 420 });
     await expect(an.locator("html")).toHaveClass(/keyboard/);
