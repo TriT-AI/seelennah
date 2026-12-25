@@ -92,15 +92,17 @@ function locked<T>(action: () => Promise<T>): Promise<T> {
   return next;
 }
 
-export const saveVault = (vault: Vault): Promise<void> => locked(() => write("data", vault));
+// Đã xóa sạch máy: việc còn chạy dở (AI đang viết, thẻ đang học) không được ghi lại gì cho tới khi có người đăng nhập.
+let wiped = false;
+export const saveVault = (vault: Vault): Promise<void> => locked(() => { wiped = false; return write("data", vault); });
 /** Dữ liệu riêng khác, để mục riêng cho vault khỏi phải ghi lại mỗi lần. */
 type SecretName = "study" | "jobs-work";
 export const loadSecret = <T>(name: SecretName): Promise<T | null> => read<T>(name);
-export const saveSecret = (name: SecretName, value: unknown): Promise<void> => locked(() => write(name, value));
+export const saveSecret = (name: SecretName, value: unknown): Promise<void> => locked(async () => { if (!wiped) await write(name, value); });
 /** Đọc, sửa, ghi trong một lượt khóa: hai việc chạy song song (thư và CV) không ghi đè mất phần của nhau. */
 export const updateSecret = <T>(name: SecretName, change: (value: T | null) => T): Promise<void> =>
-  locked(async () => write(name, change(await read<T>(name))));
-export const clearVault = (): Promise<unknown> => locked(() => run("readwrite", (s) => s.clear()));
+  locked(async () => { if (!wiped) await write(name, change(await read<T>(name))); });
+export const clearVault = (): Promise<unknown> => locked(() => { wiped = true; return run("readwrite", (s) => s.clear()); });
 
 /** Sửa trên bản mới nhất đang lưu, không dựa vào bản cũ trong bộ nhớ. */
 export const updateVault = (change: (vault: Vault) => Vault): Promise<Vault> =>
