@@ -1,4 +1,5 @@
-// Server cho iPhone giả lập: proxy đứng trước `npm run preview:test`, chỉ thay MỘT thứ là AI (POST /api/ai trả lời soạn sẵn).
+// Server cho iPhone giả lập: proxy đứng trước `npm run preview:test`, chỉ thay HAI thứ ở ngoài app: AI (POST /api/ai) và nguồn tin
+// tuyển dụng (POST /api/jobs/search) trả lời soạn sẵn.
 // Vì sao là proxy: app và Worker chạy đúng bản sẽ phát hành, không có cửa sau hay cờ test nào trong code thật.
 // Chỉ nghe ở máy này (127.0.0.1). Mọi dữ liệu ở đây là giả.
 import { readFileSync } from "node:fs";
@@ -38,6 +39,18 @@ const REPLIES = {
   }),
 };
 
+REPLIES.scores = (_, messages) => {
+  const ids = [...new Set(messages.map((m) => m.content).join("\n").match(/\ba\d+\b/g))];
+  return { scores: ids.map((ad, i) => ({ ad, score: 40 + i * 11, reasons: ["Dùng TypeScript và SQL, đúng kỹ năng của bạn.", "Tiếng Đức B1 là đủ."] })) };
+};
+
+const TEXT = "Wir suchen eine erfahrene Person für unser Backend-Team. Du entwickelst und betreibst Zahlungsdienste mit TypeScript, Node.js und PostgreSQL. Du arbeitest eng mit Produkt und Design zusammen und übernimmst Verantwortung für den Betrieb. Voraussetzung sind gute Deutschkenntnisse (B1) und mindestens drei Jahre Erfahrung.";
+const ADS = [
+  ["Senior Backend Developer (m/w/d) Zahlungsverkehr", "Beispiel GmbH"], ["Backend Engineer TypeScript", "Muster Software AG"], ["Fullstack-Entwickler (all genders)", "Haus GmbH"],
+  ["Node.js Developer", "Wolke Labs UG"], ["Software Engineer Payments", "Kasse Digital GmbH"],
+].map(([title, company], i) => ({ id: `arbeitnow:${i + 1}`, source: "arbeitnow", title, company, location: "Berlin", remote: i % 2 === 0, url: `https://www.arbeitnow.com/jobs/companies/x/${i + 1}`, posted: new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10), tags: ["IT"], text: TEXT.slice(0, 200) }));
+const search = () => JSON.stringify({ ads: ADS, sources: [{ source: "arbeitnow", state: "fresh", fetchedAt: Date.now() }], full: Object.fromEntries(ADS.map((ad) => [ad.id, `${ad.title} bei ${ad.company}. ${TEXT}`])) });
+
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function fakeAi(req, res) {
   let raw = "";
@@ -60,6 +73,7 @@ const cert = (name) => readFileSync(new URL(`../test-results/cert/${name}`, impo
 const TLS = { ca: cert("ca.pem"), servername: "localhost" };
 const server = createServer({ key: cert("site.key"), cert: cert("site.pem") }, (req, res) => {
   if (req.method === "POST" && req.url === "/api/ai") return void fakeAi(req, res).catch(() => res.destroy());
+  if (req.method === "POST" && req.url === "/api/jobs/search") return void req.resume().on("end", () => res.writeHead(200, { "Content-Type": "application/json" }).end(search()));
   const up = request({ ...TLS, host: "127.0.0.1", port: UP, method: req.method, path: req.url, headers: req.headers }, (from) => {
     res.writeHead(from.statusCode, from.headers);
     from.pipe(res);

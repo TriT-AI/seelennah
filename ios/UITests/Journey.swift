@@ -61,11 +61,16 @@ final class Journey: Phone {
         shot("ma-khoi-phuc", web)
         tap(web, "Đã cất", until: find(web, "Để sau", .button))
         shot("doi-may", web)
-        tap(web, "Bật") // quét passkey lần nữa, lấy khóa PRF
-        // iOS đôi khi từ chối ngay mà không hiện bảng; app mời thử lại, nên bấm lại một lần như người dùng. Báo cáo có ghi.
-        if !confirmPasskey("bat") {
-            tap(web, "Bật")
-            confirmPasskey("bat-lai")
+        tap(web, "Bật")
+        // Khóa PRF đã lấy lúc tạo passkey thì vào thẳng. Máy không trả khóa lúc tạo thì app quét lần hai, và iOS đôi khi
+        // từ chối ngay mà không hiện bảng: bấm lại một lần như người dùng.
+        if find(web, "Chào An").waitForExistence(timeout: 15) { print("PRF LUC TAO: có, không quét lần hai") }
+        else {
+            print("PRF LUC TAO: không, phải quét lần hai")
+            if !confirmPasskey("bat") {
+                tap(web, "Bật")
+                confirmPasskey("bat-lai")
+            }
         }
         see(web, "Chào An", within: 120)
         shot("man-chinh", web)
@@ -73,11 +78,23 @@ final class Journey: Phone {
 
     func test3_Jobs() {
         web.activate()
-        tap(web, "Việc", until: find(web, "Địa chỉ AI"))
+        // Người mới: mở tab, gõ chức danh, bấm Tìm là thấy tin. Chưa ai hỏi AI hay CV.
+        tap(web, "Việc", until: find(web, "Chức danh muốn tìm"))
+        XCTAssert(find(web, "Học", .button).isHittable, "thanh tab nằm ngoài màn")
         shot("tim-viec", web)
-        // AI, token và CV đều là giả; proxy test trả lời thay AI.
+        fill("Chức danh muốn tìm", "Backend Developer")
+        tap(web, "Tìm", until: find(web, "5 tin"))
+        shot("tin", web)
+        tap(web, "Senior Backend Developer")
+        see(web, "Mô tả")
+        shot("chi-tiet-tin", web)
+        // Soạn mới cần hồ sơ. AI, token và CV đều là giả; proxy test trả lời thay AI.
+        tap(web, "Soạn CV và thư cho tin này")
+        see(web, "Kết nối AI")
+        shot("noi-ai", web)
+        tap(web, "Nơi khác", .any)
         fill("Địa chỉ AI", "https://ai.example.test/v1")
-        fill("Token", "sk-test-FAKE-1234")
+        fill("Khóa API", "sk-test-FAKE-1234")
         fill("Tên model", "test-model")
         tap(web, "Thử kết nối")
         // iOS 27 tưởng token là mật khẩu và mời lưu. Từ chối như người cẩn thận, và ghi vào báo cáo.
@@ -90,22 +107,25 @@ final class Journey: Phone {
         see(web, "Nội dung CV", within: 60)
         shot("cv-trong", web)
         fill("Nội dung CV", "Backend-Entwickler bei Nordpay GmbH in Berlin von 2021 bis heute: Zahlungssystem für 2 Mio. Nutzer betrieben. TypeScript und SQL.")
-        tap(web, "Lưu CV")
+        reach("Lưu và để AI đọc")
         see(web, "Lưu và tiếp tục", within: 90)
         shot("ho-so", web)
-        tap(web, "Lưu và tiếp tục")
+        reach("Lưu và tiếp tục")
         fill("Câu trả lời của bạn", "Toi giu he thong thanh toan chay on dinh.")
         tap(web, "Trả lời")
         see(web, "Đúng", .button, within: 60)
         shot("the-chuyen", web)
-        tap(web, "Đúng")
-        see(web, "Soạn hồ sơ ứng tuyển", within: 60)
-        shot("tong-quan", web)
+        reach("Đúng")
+        // Xong hồ sơ thì quay lại đúng tin, AI đọc luôn.
+        let done = find(web, "Xong", .button)
+        if done.waitForExistence(timeout: 15) { done.tap() }
+        see(web, "Họ cần gì", within: 60)
+        shot("ho-can-gi-lan-dau", web)
     }
 
     func test4_Write() {
         web.activate()
-        tap(web, "Soạn hồ sơ ứng tuyển")
+        tap(web, "Quay lại", until: find(web, "Thông tin liên hệ", .button))
         tap(web, "Thông tin liên hệ")
         fill("Họ tên", "An Nguyen")
         fill("Đường và số nhà", "Musterstr. 1")
@@ -113,31 +133,51 @@ final class Journey: Phone {
         fill("Email", "an@example.org")
         fill("Điện thoại", "+49 30 1234567")
         shot("lien-he", web)
-        tap(web, "Lưu")
-        tap(web, "Soạn cho một tin mới")
-        fill("Tin tuyển dụng", "Backend-Entwickler bei Beispiel GmbH. TypeScript und SQL. Erfahrung mit Zahlungen. Kleines Team.")
-        tap(web, "Đọc tin")
+        reach("Lưu")
+        see(web, "Thông tin liên hệ", .button)
+        shot("soan-ho-so", web)
+        tap(web, "Quay lại", until: find(web, "Mô tả"))
+        tap(web, "Quay lại", until: find(web, "Xếp theo độ hợp", .button))
+        reach("Xếp theo độ hợp")
+        see(web, "Hợp nhất", within: 60)
+        sleep(2)
+        shot("tin-theo-diem", web)
+
+        // Từ một tin tới Đã nộp.
+        reach("Senior Backend Developer")
+        see(web, "Mô tả")
+        shot("chi-tiet-co-diem", web)
+        tap(web, "Soạn CV và thư cho tin này")
         // Nút bật/tắt (aria-pressed) là Switch với iOS, không phải Button.
         see(web, "Đúng", .switch, within: 60)
         shot("ho-can-gi", web)
-        tap(web, "Đúng", .switch)
-        tap(web, "Tiếp")
-        see(web, "Dùng chuyện này", .button, within: 60)
+        reach("Đúng", .switch)
+        reach("Tiếp")
+        see(web, "Viết với chuyện này", .button, within: 60)
         shot("chon-chuyen", web)
-        tap(web, "Dùng chuyện này")
-        tap(web, "Viết thư và CV")
+        reach("Viết với chuyện này")
         sleep(2)
         shot("dang-viet", web)
-        see(web, "Đã xem xong, lưu", .button, within: 120)
+        let next = find(web, "Xem chỗ cần kiểm tra", .button), save = find(web, "Đã xem xong, lưu", .button)
+        for _ in 0..<120 where !next.exists && !save.exists { sleep(1) }
         shot("xem-lai", web)
+        var spots = 0
+        while next.exists, spots < 30 {
+            next.tap()
+            spots += 1
+            sleep(1)
+            if spots == 1 { shot("xem-lai-cho-dau", web) }
+        }
+        print("CHO XEM: \(spots) chỗ cần kiểm tra")
+        shot("xem-lai-het", web)
         tap(web, "Đã xem xong, lưu")
-        see(web, "Thư (PDF)", .button, within: 60)
+        see(web, "Chia sẻ cả hai", .button, within: 60)
+        sleep(4)
         shot("xuat-file", web)
-        tap(web, "Thư (PDF)")
-        tap(web, "Chia sẻ hoặc lưu", within: 60)
-        // Bảng chia sẻ thật của iOS, với file PDF thật do app tạo trên máy.
-        let save = NSPredicate(format: "label BEGINSWITH %@", "Save to Files")
-        let found = [web, home].contains { $0.descendants(matching: .any).matching(save).firstMatch.waitForExistence(timeout: 20) }
+        tap(web, "Chia sẻ cả hai")
+        // Bảng chia sẻ thật của iOS, với hai file PDF thật do app tạo trên máy.
+        let files = NSPredicate(format: "label BEGINSWITH %@", "Save to Files")
+        let found = [web, home].contains { $0.descendants(matching: .any).matching(files).firstMatch.waitForExistence(timeout: 20) }
         shot("bang-chia-se", web)
         XCTAssert(found, "bảng chia sẻ của iOS không hiện")
     }
@@ -152,7 +192,6 @@ final class Journey: Phone {
         icon.tap()
         confirmPasskey("mo-khoa") // app khóa khi mở lại: quét Face ID như người dùng
         tap(web, "Tôi mời", within: 90)
-        tap(web, "Tạo mã mời")
         let code = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "SN1.")).firstMatch
         XCTAssert(code.waitForExistence(timeout: 30), "không đọc được mã mời")
         shot("ma-moi", web)
@@ -190,6 +229,28 @@ final class Journey: Phone {
         tap(web, "Học")
         sleep(3)
         shot("hoc-tieng-duc", web)
+    }
+
+    /// Đăng xuất phải ra được màn chào (từng treo ở đây), rồi chỉ passkey là đọc lại được tin:
+    /// khóa PRF lấy lúc tạo và lúc quét phải là một.
+    func test6_SignOut() {
+        web.activate()
+        tap(web, "Chat", until: find(web, "Cài đặt", .button))
+        tap(web, "Cài đặt", until: find(web, "Đăng xuất", .button))
+        see(web, "Đọc tin ở máy mới")
+        reach("Đăng xuất")
+        sleep(2)
+        shot("hoi-dang-xuat", web)
+        tap(web, "Đăng xuất")
+        see(web, "Tôi đã có tài khoản", .button, within: 30)
+        sleep(3)
+        XCTAssertFalse(find(web, "Bạn đã bị đăng xuất").exists, "tự đăng xuất mà khóa còn trên máy")
+        shot("da-dang-xuat", web)
+        tap(web, "Tôi đã có tài khoản", until: find(web, "Passkey", .button))
+        tap(web, "Passkey")
+        confirmPasskey("vao-lai")
+        see(web, "Yêu bạn", .staticText, within: 60)
+        shot("doc-lai-tin", web)
     }
 
     /// Sai “người ấy” (ios/partner.mjs) làm một việc và đợi xong.

@@ -49,7 +49,7 @@ if (dir) {
   const log = read("xcode.log");
   const tests = [...log.matchAll(/Test Case '-\[UITests\.\w+ (\w+)\]' (passed|failed)/g)].map(([, name, how]) => `- ${how === "passed" ? "✅" : "❌"} ${name}`);
   const errors = [...log.matchAll(/^.*?(\w+\.swift:\d+): error: (.*)$/gm)].map(([, at, what]) => `- \`${at}\` ${what}`);
-  const notes = [...log.matchAll(/^(CHAM HUT|TRANG CHET|PASSKEY không|LUU MAT KHAU).*$/gm)].map(([line]) => `- ${line}`);
+  const notes = [...log.matchAll(/^(CHAM HUT|TRANG CHET|PASSKEY không|LUU MAT KHAU|PRF LUC TAO|CHO XEM).*$/gm)].map(([line]) => `- ${line}`);
   const screens = readdirSync(dir).filter((f) => f.endsWith(".txt")).sort().flatMap((f) => [...new Set(check(read(f)))].map((what) => `- ${f.replace(".txt", ".png")}: ${what}`));
   const sizes = readdirSync(dir).filter((f) => f.endsWith(".txt")).sort().flatMap((f) => { const s = size(read(f)); return s ? [`| ${f.replace(".txt", "")} | ${s.screens} | ${s.taps} |`] : []; });
   const part = (title, lines, none) => `## ${title}\n\n${lines.length ? lines.join("\n") : none}\n`;
