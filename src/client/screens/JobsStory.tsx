@@ -50,7 +50,7 @@ export function JobsStory({ jobs, ai, draft, qa, onBack }: Props) {
   }
 
   return (
-    <form className="page jobs" onSubmit={(e) => { e.preventDefault(); if (pick !== null) void jobs.run(() => jobs.saveDraft(setStory(draft, pick))); }}>
+    <form className="page jobs" onSubmit={(e) => { e.preventDefault(); if (pick !== null) void jobs.run(() => jobs.replaceDraft(draft, setStory(draft, pick))); }}>
       <Header title="Chọn chuyện" onBack={onBack} />
       <div className="stack">
         <p>Chuyện nào của bạn chứng minh được bạn giải được việc họ cần?</p>

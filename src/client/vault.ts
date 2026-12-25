@@ -94,8 +94,12 @@ function locked<T>(action: () => Promise<T>): Promise<T> {
 
 export const saveVault = (vault: Vault): Promise<void> => locked(() => write("data", vault));
 /** Dữ liệu riêng khác, để mục riêng cho vault khỏi phải ghi lại mỗi lần. */
-export const loadSecret = <T>(name: "study"): Promise<T | null> => read<T>(name);
-export const saveSecret = (name: "study", value: unknown): Promise<void> => locked(() => write(name, value));
+type SecretName = "study" | "jobs-work";
+export const loadSecret = <T>(name: SecretName): Promise<T | null> => read<T>(name);
+export const saveSecret = (name: SecretName, value: unknown): Promise<void> => locked(() => write(name, value));
+/** Đọc, sửa, ghi trong một lượt khóa: hai việc chạy song song (thư và CV) không ghi đè mất phần của nhau. */
+export const updateSecret = <T>(name: SecretName, change: (value: T | null) => T): Promise<void> =>
+  locked(async () => write(name, change(await read<T>(name))));
 export const clearVault = (): Promise<unknown> => locked(() => run("readwrite", (s) => s.clear()));
 
 /** Sửa trên bản mới nhất đang lưu, không dựa vào bản cũ trong bộ nhớ. */

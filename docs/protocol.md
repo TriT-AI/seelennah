@@ -96,10 +96,11 @@ Hồ sơ của một người (CV, câu trả lời, cài đặt AI) được m�
 | `drafts` | Mục lục bản soạn: `id`, vị trí, công ty, lúc sửa |
 | `draft:<id>` | Một bản soạn: thị trường (`market: "de"`), ngôn ngữ, tin tuyển dụng, giả thuyết, chuyện đã chọn, thư, CV. `id` là 16 byte ngẫu nhiên, 22 ký tự base64url. Info HKDF là `seelennah/jobs-slot/v1:draft:<id>`. Tối đa 20 bản. |
 | `tracker` | Các tin đã lưu và trạng thái: quan tâm, đã nộp, bỏ qua |
+| `written` | Thư và CV AI đã viết xong mà không còn là bản đang dùng (đổi ngôn ngữ, đổi chuyện, viết lại, thử độ ấm khác), kèm id bản soạn, để dùng lại khi công việc không đổi. Đầy 31.000 byte thì bỏ bản cũ nhất. Xóa bản soạn thì các mục của nó cũng bị xóa. |
 
 Đọc ô `tracker` có hai tầng: cấu trúc sai (không phải `{items: [...]}`, khóa lạ, quá 60 mục, `id` trùng, hay quá 30.000 byte) thì ô "không đọc được" và không bị ghi đè; còn **một mục hỏng riêng lẻ** (link sai khuôn, host nguồn không còn nằm trong danh sách cho phép, trường sai) thì chỉ mục đó bị bỏ và đếm vào `store.dropped.tracker`. Mục bị bỏ mất thật ở lần ghi ô kế tiếp, nên giao diện phải báo cho người dùng. Lý do: nếu không, đổi danh sách host sẽ khóa cả ô vĩnh viễn.
 
-Mỗi người tối đa 32 ô (app dùng 8 ô cố định, cộng tối đa 20 bản soạn: 28 trên 32 ô, còn 4 ô trống) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
+Mỗi người tối đa 32 ô (app dùng 9 ô cố định, cộng tối đa 20 bản soạn: 29 trên 32 ô, còn 3 ô trống) và tổng 400.000 ký tự `box` trên mọi ô. Hai trần này chặn một tài khoản lấp đầy D1 (gói miễn phí 500 MB cho cả database).
 
 ### API ô
 
@@ -135,7 +136,7 @@ Vì URL do người dùng nhập, server có thể bị lợi dụng để gọi
 - Không có query hay hash.
 - Chặt hơn các điều trên (`isAllowedAiUrl`): chuỗi thô dài tối đa 500 ký tự, chỉ gồm ASCII nhìn thấy được (không khoảng trắng hay ký tự điều khiển), và **trước khi phân tích** không được chứa `%`, `\`, `?`, `#` hay `..`. Đuôi tên miền phải là chữ (hoặc `xn--…`), nên `intranet` và mọi dạng số đều bị chặn. Đường dẫn chỉ gồm chữ, số, `_`, `.`, `/`, `-`. Giới hạn đã biết: tên miền công khai mà DNS trỏ về địa chỉ nội bộ **không** bị chặn, vì `fetch` của Workers không ghim được DNS.
 
-Yêu cầu: `{url, token, model, messages, stream?: true, format?: {name, schema}}`. Trường khác bị bỏ.
+Yêu cầu: `{url, token, model, messages, stream?: true, format?: {name, schema}, run?: {id, key}}`. Trường khác bị bỏ.
 
 Thân yêu cầu tối đa 400 KB, quá thì `413 too_large` (các API khác 64 KB). Đủ cho 60.000 ký tự lời nhắn ở trường hợp tốn byte nhất cộng khuôn 8.000 ký tự. Trần này đặt **sau** khi đăng nhập: người lạ bị `401` mà server không đọc thân.
 
@@ -154,9 +155,39 @@ Khi gọi:
 - Không theo chuyển hướng (redirect): chuyển hướng là cách vượt kiểm tra URL.
 - Không `stream`: hết 60 giây thì hủy. Phản hồi của nhà cung cấp tối đa 256 KB.
 - Có `stream`: nhà cung cấp im lặng 90 giây thì cắt, cả lượt tối đa 240 giây (tính cả các lượt thử lại; lượt không stream chỉ chịu hạn tổng, không chịu hạn im lặng). Tối đa 4 MB byte thô, 256 KB chữ (tính theo UTF-8), 64 KB một dòng; vượt là `ai_too_big`. Trả JSON thường thì vẫn trần 256 KB.
-- Máy ngắt kết nối thì server hủy luôn lượt gọi ra ngoài.
+- Không có `run`: máy ngắt kết nối thì server hủy luôn lượt gọi ra ngoài. Có `run`: xem "Giữ hộ lượt AI".
 - Tối đa 20 lượt mỗi phút mỗi người.
 - Lỗi của nhà cung cấp chỉ được phân loại rồi báo lại, **không chép nguyên văn**, vì nó có thể chứa token hay nội dung của người dùng.
+
+### Giữ hộ lượt AI
+
+Điện thoại mất mạng hay khóa màn hình thì kết nối đứt, và câu trả lời đã trả tiền mất theo. Yêu cầu có `run: {id, key}` thì lượt gọi chạy trong Durable Object `AiRunDO` (mỗi người một instance, tên = `userId` lấy từ phiên), không phụ thuộc kết nối của máy.
+
+- `id`: 16 byte ngẫu nhiên, 22 ký tự base64url, do máy đặt. **Cùng `id` thì nối vào lượt đang có**, không gọi AI lần hai: máy không biết yêu cầu đầu có tới không vẫn gửi lại được an toàn.
+- `key`: khóa công khai X25519 (32 byte) của `HKDF-SHA256(jobKey, info "seelennah/ai-run-box/v1")`. Khóa bí mật không rời máy. Khóa không niêm phong được (điểm bậc thấp) thì `400 invalid`.
+- Phản hồi luôn là `200 text/event-stream`, thêm dòng chú thích `:` lúc mở và mỗi 15 giây khi AI im lặng. Lỗi của AI đến dưới dạng sự kiện `{"error": mã}`. Lượt đã xong thì chỉ có một sự kiện `{"box": hộp}`.
+
+| API | Việc |
+|---|---|
+| `GET /api/ai/runs/:id?from=N` | Nối lại, từ ký tự thứ N. **Không bao giờ gọi AI**. Không còn lượt đó thì 404, máy tự gửi lại yêu cầu (tối đa một lần). |
+| `DELETE /api/ai/runs/:id` | Hủy (dừng AI) hoặc báo đã nhận (xóa hộp). Mất kết nối không còn nghĩa là hủy, nên phải có lệnh riêng. |
+
+**Hộp kết quả.** Cùng cách niêm phong ECIES với hộp "Việc mới": `eph_pub(32) || nonce(12) || AES-256-GCM`, khóa = `HKDF(shared, salt = eph_pub || key, info "seelennah/ai-run/v1")`, AAD = `["seelennah/ai-run/v1", userId, id]`. Nội dung đệm tới lũy thừa của 2, nhỏ nhất 8.192 byte, nên độ dài hộp chỉ cho biết khoảng. Nhãn khác hộp "Việc mới" nên hai loại không mở lẫn nhau được.
+
+**Cái gì nằm ở đâu.**
+
+| | Bộ nhớ của instance | Đĩa |
+|---|---|---|
+| Yêu cầu (CV, câu trả lời), token, URL | Tới khi lượt xong, tối đa 240 giây | Không bao giờ |
+| Chữ AI đang viết | Tới khi lượt xong | Không bao giờ |
+| Kết quả đã xong | Không | Chỉ hộp niêm phong, tới khi máy nhận, tối đa 1 giờ |
+| Số mili giây đã dùng hôm nay | Có | Có, tới hết ngày |
+
+Instance chết giữa chừng (deploy, khởi động lại) thì lượt đó mất. Cố ý **không** lưu yêu cầu và token để server tự chạy lại: máy gửi lại đúng lượt ấy.
+
+**Trần.** 4 lượt cùng lúc, 8 hộp chờ nhận, 60 phút giữ hộ mỗi người mỗi ngày (UTC), 60 lượt nối lại hay xóa mỗi phút (`RUN_LIMIT`). Hết 60 phút thì server chuyển tiếp thẳng như không có `run`. Đăng xuất, xóa dữ liệu Tìm việc và xóa tài khoản đều dừng mọi lượt và xóa mọi hộp.
+
+**Tiến độ trong máy.** Bản tốt nhất đã đúng khuôn, số lượt đã gọi, băm SHA-256 của lời nhắn, và một số ngẫu nhiên sinh ra `id` các lượt nằm trong IndexedDB, mã hóa AES-256-GCM bằng khóa trình duyệt không cho xuất ra (cùng chỗ với vault). Không có token, lời nhắn hay CV gốc. Giữ tối đa 14 ngày; xóa khi lưu xong, khi xóa bản soạn, khi đăng xuất.
 
 ### Soạn hồ sơ và xuất file
 
@@ -358,6 +389,10 @@ Người kia đốt hết hạn mức của họ thì hạn mức của mình v�
 - Người ấy đồng hành: các nút gửi bị chặn khi phòng chưa đồng bộ xong hoặc tab đã bị thay thế (`gatedSend`, `src/client/companion.ts`), giống ô soạn tin. Gửi lúc chưa đồng bộ thì bộ đếm `n` của mình trùng tin cũ và hai máy cùng báo "bị sửa" mãi; tab đã bị thay thế thì tự nối lại sau ít giây và đá tab đang dùng.
 - Người ấy đồng hành: thông báo đẩy vẫn chỉ nói "Bạn có tin nhắn mới", và server không phân biệt bản nháp với tin thường qua thông báo. Tin mang hai trường trở lên (ví dụ `miss` cùng `draft`) cũng chỉ hiện câu chung đó, giống trong app.
 - Tìm việc: server thấy trong bộ nhớ mọi thứ máy gửi tới AI (CV, câu trả lời, hồ sơ, bản soạn), token, và câu trả lời của AI trên đường về (`POST /api/ai`). Người deploy phát tán code đã sửa có thể ghi lại chúng.
+- Giữ hộ lượt AI: yêu cầu, token và chữ AI viết ở trong bộ nhớ server tới khi lượt xong (tối đa 4 phút) dù máy đã ngắt; trước đây ngắt là hết. Người có quyền vào D1 hay kho của Durable Object chỉ thấy hộp niêm phong. Người deploy code đã sửa thì vẫn đọc được bộ nhớ, như mọi lượt `POST /api/ai`.
+- Giữ hộ lượt AI: server tự niêm phong được hộp giả (chỉ cần khóa công khai). Không cho nó thêm quyền gì: câu trả lời của AI vốn đi qua server, và máy luôn kiểm khuôn, nguồn và số liệu như với mọi câu trả lời.
+- Giữ hộ lượt AI: phiên đăng nhập bị thay (đăng nhập ở máy khác) không dừng lượt đang chạy; nó tự hết sau tối đa 4 phút.
+- Giữ hộ lượt AI: 60 phút mỗi người là khoảng 460 trong 13.000 GB-s Durable Object miễn phí mỗi ngày, nên khoảng 28 tài khoản cố phá cùng lúc vẫn làm hết phần chung với chat. Chưa đo trên Cloudflare thật.
 - Tìm việc: server biết người này có dùng Tìm việc, số ô và cỡ ô (làm tròn 1 KB).
 - Tìm việc: server biết tên máy chủ AI người dùng chọn, lúc gọi và cỡ của từng lượt gọi AI.
 - Tìm việc: nhà cung cấp AI thấy mọi thứ gửi cho nó.

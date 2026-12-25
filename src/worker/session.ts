@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { randomBytes, sha256, toBase64Url, utf8 } from "../crypto/encoding";
+import { wipeRuns } from "./aiRuns";
 import type { AppEnv } from "./types";
 
 const COOKIE = "__Host-session";
@@ -31,6 +32,7 @@ export async function endSession(c: Context<AppEnv>, userId: string): Promise<vo
     c.env.DB.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").bind(userId),
   ]);
   await disconnect(c, userId);
+  await wipeRuns(c.env, userId); // lượt AI đang giữ hộ không được chạy tiếp cho người đã đăng xuất
   clearSessionCookie(c);
 }
 

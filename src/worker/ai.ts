@@ -1,15 +1,16 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { AI_MAX_CONTENT, AI_MAX_MESSAGES, AI_MAX_TOTAL } from "../jobs/limits";
 import type { Message } from "../jobs/prompts";
 import { AiStreamError, failureOf, readText } from "./aiStream";
 import { readCapped } from "./capped";
-import { isObject, matches, readBody } from "./input";
-import { aiLimit } from "./security";
+import { validBoxKey } from "./boxKey";
+import { isObject, matches, PATTERN, readBody } from "./input";
+import { aiLimit, runLimit } from "./security";
 import { requireUser } from "./session";
 import type { AppEnv } from "./types";
 
-type AiError = "ai_auth" | "ai_busy" | "ai_failed" | "ai_timeout" | "ai_too_big" | "invalid_url";
+export type AiError = "ai_auth" | "ai_busy" | "ai_failed" | "ai_timeout" | "ai_too_big" | "invalid_url";
 
 const MAX_URL = 500;
 const MAX_REPLY = 256 * 1024;
@@ -57,7 +58,7 @@ export function isAllowedAiUrl(value: string, ownHost: string): boolean {
 const normalise = (host: string) => host.toLowerCase().replace(/\.$/, "");
 
 export type AiFormat = { name: string; schema: Record<string, unknown> };
-type AiInput = { url: string; token: string; model: string; messages: Message[]; maxTokens?: number; format?: AiFormat };
+export type AiInput = { url: string; token: string; model: string; messages: Message[]; maxTokens?: number; format?: AiFormat };
 
 /**
  * Gửi tới nhà cung cấp. Chỉ gọi sau khi `isAllowedAiUrl` đã nhận URL.
@@ -145,19 +146,24 @@ export async function callAi(
   }
 }
 
+type StreamOptions = { idleMs?: number; totalMs?: number; signal?: AbortSignal };
+/** Một bước của câu trả lời đang tới; `done` hay `error` là bước cuối. */
+export type AiStep = { t: string } | { done: true } | { error: AiError };
+export type AiPieces = { next: () => Promise<AiStep>; cancel: () => void };
+
 /**
- * Như `callAi` nhưng trả chữ dần dần, thành các sự kiện `data: {...}` của ta. Lỗi xảy ra trước khi có chữ thì trả
- * `{ error }` để route còn đặt được mã HTTP. Không ghi, không log.
+ * Như `callAi` nhưng trả chữ dần dần. Lỗi xảy ra trước khi có chữ thì trả `{ error }`. Không ghi, không log.
+ * Dùng chung cho hai đường: chuyển thẳng cho máy đang chờ (`streamAi`) và giữ hộ (`AiRunDO`).
  *
- * Hai hẹn giờ: `idleMs` là bên AI im lặng (chỉ đếm lúc đang chờ họ), `totalMs` là cả lượt. `signal` là máy của người
- * dùng ngắt kết nối; hủy luồng trả về cũng vậy. Cả ba đều hủy lệnh gọi ra ngoài.
+ * Hai hẹn giờ: `idleMs` là bên AI im lặng (chỉ đếm lúc đang chờ họ), `totalMs` là cả lượt. `signal` là người gọi hủy.
+ * Cả ba đều hủy lệnh gọi ra ngoài.
  */
-export async function streamAi(
+export async function readAi(
   input: AiInput,
   ownHost: string,
   send: typeof fetch = fetch,
-  { idleMs = IDLE_MS, totalMs = TOTAL_MS, signal: client }: { idleMs?: number; totalMs?: number; signal?: AbortSignal } = {},
-): Promise<{ body: ReadableStream<Uint8Array> } | { error: AiError }> {
+  { idleMs = IDLE_MS, totalMs = TOTAL_MS, signal: client }: StreamOptions = {},
+): Promise<AiPieces | { error: AiError }> {
   if (!isAllowedAiUrl(input.url, ownHost)) return { error: "invalid_url" };
 
   const abort = new AbortController();
@@ -185,7 +191,7 @@ export async function streamAi(
   };
 
   let pieces: AsyncGenerator<string, void>;
-  let first: IteratorResult<string, void>;
+  let first: IteratorResult<string, void> | null;
   try {
     const res = await postChat(input, send, abort.signal, true, waiting);
     if (!res.ok) {
@@ -199,35 +205,53 @@ export async function streamAi(
     return { error: classify(error) };
   }
 
-  const encoder = new TextEncoder();
-  const event = (value: object) => encoder.encode(`data: ${JSON.stringify(value)}\n\n`);
-  let next: IteratorResult<string, void> | null = first;
+  return {
+    async next() {
+      try {
+        const step = first ?? (await pieces.next());
+        first = null;
+        if (!step.done) return { t: step.value };
+        finish();
+        return { done: true };
+      } catch (error) {
+        finish();
+        return { error: classify(error) };
+      }
+    },
+    // Hủy tín hiệu thì reader bên trong bị hủy, lệnh `read()` đang chờ trả về ngay.
+    cancel() {
+      finish();
+      abort.abort();
+      void pieces.return().catch(() => {});
+    },
+  };
+}
+
+const encoder = new TextEncoder();
+/** Một sự kiện SSE của ta. */
+export const event = (value: object) => encoder.encode(`data: ${JSON.stringify(value)}\n\n`);
+
+/** `readAi` gói thành các sự kiện `data: {...}` cho máy đang chờ. Máy ngắt thì hủy luôn lệnh gọi ra ngoài. */
+export async function streamAi(
+  input: AiInput,
+  ownHost: string,
+  send: typeof fetch = fetch,
+  options: StreamOptions = {},
+): Promise<{ body: ReadableStream<Uint8Array> } | { error: AiError }> {
+  const ai = await readAi(input, ownHost, send, options);
+  if ("error" in ai) return ai;
   let cancelled = false;
   return {
     body: new ReadableStream<Uint8Array>({
       async pull(controller) {
-        let out: Uint8Array, last = true;
-        try {
-          const step = next ?? (await pieces.next());
-          next = null;
-          last = step.done === true;
-          out = event(step.done ? { done: true } : { t: step.value });
-        } catch (error) {
-          out = event({ error: classify(error) });
-        }
+        const step = await ai.next();
         if (cancelled) return;
-        controller.enqueue(out);
-        if (last) {
-          finish();
-          controller.close();
-        }
+        controller.enqueue(event(step));
+        if (!("t" in step)) controller.close();
       },
-      // Máy ngắt: hủy tín hiệu thì reader bên trong bị hủy, lệnh `read()` đang chờ trả về ngay.
       cancel() {
         cancelled = true;
-        finish();
-        abort.abort();
-        void pieces.return().catch(() => {});
+        ai.cancel();
       },
     }),
   };
@@ -256,22 +280,60 @@ function parseFormat(value: unknown): AiFormat | null | undefined {
   return JSON.stringify(value.schema).length <= MAX_SCHEMA ? { name: value.name, schema: value.schema } : null;
 }
 
+/** `run`: máy muốn server giữ hộ lượt này. `undefined`: không xin. `null`: gửi sai. Khóa phải niêm phong được thật (từ chối điểm bậc thấp). */
+async function parseRun(value: unknown, userId: string): Promise<{ id: string; key: string } | null | undefined> {
+  if (value === undefined) return undefined;
+  if (!isObject(value) || !matches(value.id, PATTERN.runId) || !(await validBoxKey(value.key, userId))) return null;
+  return { id: value.id, key: value.key as string };
+}
+
+const runsOf = (c: Context<AppEnv>) => c.env.AI_RUNS.getByName(c.get("userId"));
+
 export const ai = new Hono<AppEnv>()
   // Hạn mức theo người dùng nên phải sau `requireUser`, và chạy trước mọi lệnh gọi ra ngoài.
   .use("/ai", requireUser, aiLimit, bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: "too_large" }, 413) }))
+  .use("/ai/runs/*", requireUser, runLimit)
   .post("/ai", async (c) => {
-    const { url, token, model, messages: rawMessages, format: rawFormat, stream } = await readBody(c);
+    const { url, token, model, messages: rawMessages, format: rawFormat, stream, run: rawRun } = await readBody(c);
     const messages = parseMessages(rawMessages);
     const format = parseFormat(rawFormat);
     if (typeof url !== "string" || !matches(token, /^[\x21-\x7E]{8,512}$/) || !matches(model, /^[\w.:\/-]{1,100}$/) || !messages || format === null) {
       return c.json({ error: "invalid" }, 400);
     }
+    const userId = c.get("userId");
+    const run = await parseRun(rawRun, userId);
+    if (run === null) return c.json({ error: "invalid" }, 400);
     const input = { url, token, model, messages, format };
     const host = new URL(c.req.url).hostname;
+    if (run) {
+      // Kiểm URL ở đây chỉ để trả 400 ngay; `readAi` trong Durable Object vẫn tự kiểm lại.
+      if (!isAllowedAiUrl(url, host)) return c.json({ error: "invalid_url" }, 400);
+      const res = await runsOf(c).open(userId, run.id, 0, { input, ownHost: host, key: run.key });
+      if (res.status !== 429 || (await res.clone().json<{ error?: string }>()).error !== "hold_full") return relay(res);
+      // Hết phần giữ hộ của hôm nay: vẫn phục vụ, nhưng chuyển tiếp thẳng như trước (đứt là mất lượt này), không tốn Durable Object.
+    }
     // callAi và streamAi tự kiểm URL (isAllowedAiUrl) trước khi gọi ra ngoài; URL bị chặn thì trả 400 invalid_url.
     const result = stream === true ? await streamAi(input, host, fetch, { signal: c.req.raw.signal }) : await callAi(input, host);
     if ("body" in result) return c.body(result.body, 200, { "Content-Type": "text/event-stream; charset=utf-8" });
     if ("text" in result) return c.json({ text: result.text });
     if (result.error === "invalid_url") return c.json({ error: result.error }, 400);
     return c.json({ error: result.error }, result.error === "ai_timeout" ? 504 : 502);
+  })
+
+  /** Nối lại một lượt đang giữ hộ, từ ký tự thứ `from`. Không bao giờ tự gọi AI: lượt không còn thì 404, máy tự gửi lại yêu cầu. */
+  .get("/ai/runs/:id", async (c) => {
+    const id = c.req.param("id"), from = c.req.query("from") ?? "0";
+    if (!matches(id, PATTERN.runId) || !/^\d{1,6}$/.test(from)) return c.json({ error: "invalid" }, 400);
+    return relay(await runsOf(c).open(c.get("userId"), id, Number(from)));
+  })
+
+  /** Hủy lượt đang chạy, hoặc báo đã nhận kết quả. Cả hai đều xóa mọi thứ server còn giữ. Không có gì để xóa cũng 200. */
+  .delete("/ai/runs/:id", async (c) => {
+    const id = c.req.param("id");
+    if (!matches(id, PATTERN.runId)) return c.json({ error: "invalid" }, 400);
+    await runsOf(c).end(id);
+    return c.json({ ok: true });
   });
+
+/** Dựng lại Response: header của câu trả lời từ Durable Object không sửa được, mà `apiHeaders` cần thêm header. */
+const relay = (res: Response) => new Response(res.body, { status: res.status, headers: res.headers });

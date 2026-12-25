@@ -42,22 +42,28 @@ export function newDraft(ad: string, extra: string, now: number, id: string = ne
   };
 }
 
+/** `read`: AI đã đọc xong tin này nhưng chưa ghi được. Bấm lại với đúng chữ đó thì ghi tiếp, không gọi AI nữa. */
+export type Pending = { id: string | null; read?: { ad: string; extra: string; reading: AdReading } };
+
 /**
  * Tạo bản soạn từ tin đã dán: AI đọc, rồi mới ghi. `pending.id` sống suốt màn dán tin: ghi hỏng giữa chừng (ô bản soạn đã lên
  * server, mục lục chưa) rồi bấm lại thì VẪN là id đó, ghi đè đúng ô đó. Nếu mỗi lần bấm sinh id mới, ô lần trước nằm lại trên
  * server không có trong mục lục, chiếm một trong 32 ô và không màn nào xóa được. Ghi xong thì quên id: lần sau là bản mới.
  */
 export async function createFromAd(
-  pending: { id: string | null }, ad: string, extra: string, now: number,
+  pending: Pending, ad: string, extra: string, now: number,
   read: (draft: Draft) => Promise<AdReading | null>, save: (draft: Draft) => Promise<void>,
 ): Promise<Draft> {
   const draft = newDraft(ad, extra, now, pending.id ?? undefined);
-  const reading = await read(draft);
+  const known = pending.read?.ad === draft.ad && pending.read.extra === draft.extra ? pending.read.reading : null;
+  const reading = known ?? (await read(draft));
   if (!reading) throw userError("AI trả lời lỗi. Bấm Thử lại.");
   const made = withReading(draft, reading, now);
+  pending.read = { ad: draft.ad, extra: draft.extra, reading };
   pending.id = made.id; // nhớ TRƯỚC khi ghi: ghi hỏng thì lần bấm sau dùng lại
   await save(made);
   pending.id = null;
+  delete pending.read;
   return made;
 }
 

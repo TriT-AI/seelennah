@@ -3,6 +3,7 @@ import { type Contact, type Draft, type DraftIndex, MAX_DRAFTS, parseContact, pa
 import type { Analysis, Qa } from "../jobs/prompts";
 import { parseLeanProfile } from "../jobs/profile";
 import { readTracker, type Tracker } from "../jobs/tracker";
+import { parseWritten, type Written } from "../jobs/written";
 import { api } from "./api";
 import { ApiError, errorText, userError } from "./errors";
 import { ensureJobKey } from "./jobKey";
@@ -18,6 +19,8 @@ export type JobData = {
   /** Mục lục bản soạn. Từng bản nằm ở ô `draft:<id>` riêng, và ở `JobStore.drafts`. */
   drafts?: DraftIndex;
   tracker?: Tracker;
+  /** Thư và CV đã viết xong nhưng không còn là bản đang dùng, để dùng lại khi công việc không đổi (src/jobs/written.ts). */
+  written?: Written;
 };
 /**
  * `unreadable`: ô cố định không mở được. `drafts`: các bản soạn đọc được (theo id). `unreadableDrafts`: id có trong mục lục
@@ -36,7 +39,7 @@ export type JobStore = {
   missingDrafts: string[];
 };
 
-const NAMES: FixedSlotName[] = ["ai", "cv", "answers", "profile", "settings", "contact", "drafts", "tracker"];
+const NAMES: FixedSlotName[] = ["ai", "cv", "answers", "profile", "settings", "contact", "drafts", "tracker", "written"];
 const emptyStore = (): JobStore => ({ data: {}, unreadable: [], dropped: {}, orphans: 0, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
 const draftName = (id: string): JobSlotName => `draft:${id}`;
 
@@ -102,6 +105,7 @@ const SHAPES: { [K in FixedSlotName]: (value: unknown) => JobData[K] | undefined
   contact: (v) => parseContact(v) ?? undefined,
   drafts: (v) => parseDraftIndex(v) ?? undefined,
   tracker: (v) => readTracker(v)?.tracker,
+  written: (v) => parseWritten(v) ?? undefined,
 };
 
 async function getKey() {
@@ -244,6 +248,32 @@ async function staleError(userId: string, key: Key, state: Known, name: string):
   return new StaleJobsError(store);
 }
 
+/** Giây chờ trước mỗi lần ghi lại khi MẠNG hỏng. Máy chủ đã trả lời (kể cả từ chối) thì không thử lại. */
+const RETRY_S = [0.4, 1.2];
+
+/**
+ * Ghi hộp, mạng hỏng thì thử lại: thứ đang ghi có thể là bản AI vừa viết xong và đã trả tiền.
+ * Mất mạng có hai kiểu mà máy không phân biệt được: yêu cầu chưa tới, hoặc đã ghi xong mà hồi âm bị mất. Kiểu sau thì lần thử lại
+ * nhận `stale` vì chính mình. Nên lúc đó so hộp trên server với hộp vừa gửi (mỗi lần niêm phong ra một hộp khác nhau): trùng là của mình.
+ */
+async function putBox(slot: string, box: string, version: number): Promise<number> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return (await api<{ version: number }>("PUT", `/jobs/slots/${slot}`, { box, version })).version;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.code !== "stale" || tries === 0) throw error;
+        const { slots } = await api<{ slots: Row[] }>("GET", "/jobs/slots");
+        const mine = slots.find((row) => row.slot === slot && row.box === box);
+        if (!mine) throw error;
+        return mine.version;
+      }
+      if (tries >= RETRY_S.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_S[tries]! * 1000));
+    }
+  }
+}
+
 /** Niêm phong và ghi MỘT ô với version đang biết. Dùng chung cho ô cố định, ô bản soạn và mục lục. */
 async function writeSlot(userId: string, key: Key, name: JobSlotName, value: unknown): Promise<void> {
   const state = await stateOf(userId, key);
@@ -257,7 +287,7 @@ async function writeSlot(userId: string, key: Key, name: JobSlotName, value: unk
     throw userError("Không lưu được. Thử lại nhé.");
   }
   try {
-    const { version } = await api<{ version: number }>("PUT", `/jobs/slots/${slot}`, { box, version: state.versions[name] ?? 0 });
+    const version = await putBox(slot, box, state.versions[name] ?? 0);
     state.versions[name] = version;
     state.highest[name] = version;
   } catch (error) {
@@ -314,12 +344,12 @@ export async function saveDraft(userId: string, draft: Draft): Promise<JobStore>
  * Chỉ hai ô này, vì CV, hồ sơ, AI... có lối ra riêng (khóa cả màn, xóa hết). Xóa mục lục thì các ô `draft:<id>` cũ không còn
  * cách với tới (id nằm trong mục lục); chúng vẫn chiếm chỗ cho tới khi "Xóa dữ liệu Tìm việc".
  */
-export async function discardUnreadable(userId: string, name: "contact" | "drafts" | "tracker" | `draft:${string}`): Promise<JobStore> {
+export async function discardUnreadable(userId: string, name: "contact" | "drafts" | "tracker" | "written" | `draft:${string}`): Promise<JobStore> {
   const key = await getKey();
   const state = await stateOf(userId, key);
   if (!state.unreadable.includes(name)) throw userError("Chỉ xóa được ô đang không đọc được.");
   // Chỉ các ô phụ có lối ra này. CV, hồ sơ, AI... khóa cả màn, và lối ra của chúng là xóa hết.
-  if (name !== "contact" && name !== "drafts" && name !== "tracker" && !name.startsWith("draft:")) throw userError("Chỉ xóa được ô đang không đọc được.");
+  if (name !== "contact" && name !== "drafts" && name !== "tracker" && name !== "written" && !name.startsWith("draft:")) throw userError("Chỉ xóa được ô đang không đọc được.");
   if (needsReload.get(userId)?.has(name)) throw userError("Máy khác vừa đổi dữ liệu. Tải lại rồi thử.");
   const version = state.versions[name];
   if (version !== undefined) {

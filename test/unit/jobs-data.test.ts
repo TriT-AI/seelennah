@@ -17,6 +17,8 @@ const fake = vi.hoisted(() => ({
   keyError: null as Error | null,
   putError: null as Error | null,
   getError: null as Error | null,
+  /** Số lần PUT tới mà mạng hỏng: "before" là chưa tới server, "after" là đã ghi nhưng mất hồi âm. */
+  drop: { left: 0, when: "before" as "before" | "after" },
   deleteError: null as Error | null,
 }));
 
@@ -43,6 +45,8 @@ vi.mock("../../src/client/api", () => {
     }
     if (method === "PUT" && path.startsWith("/jobs/slots/")) {
       if (fake.putError) throw fake.putError;
+      const lost = fake.drop.left > 0 && fake.drop.left-- > 0;
+      if (lost && fake.drop.when === "before") throw new TypeError("mạng");
       const slot = path.slice("/jobs/slots/".length);
       const row = rows.find((r) => r.slot === slot);
       if (!row && body!.version !== 0) throw new (await latest())(409, "stale");
@@ -50,6 +54,7 @@ vi.mock("../../src/client/api", () => {
       if (!row && rows.length >= 200) throw new (await latest())(409, "full");
       if (row) Object.assign(row, { box: body!.box, version: row.version + 1 });
       else rows.push({ slot, box: body!.box, version: 1 });
+      if (lost) throw new TypeError("mất hồi âm");
       return { version: (row?.version ?? 1) };
     }
     if (method === "DELETE" && path === "/jobs/slots") {
@@ -421,6 +426,27 @@ test("lỗi mạng/server khi ghi: lời chung, không lộ mã lỗi hay nội 
     expect(err).toMatchObject({ name: "UserError" });
     expect(err.message).not.toMatch(/sk-leak/);
   }
+});
+
+test.each(["before", "after"] as const)("mạng chớp lúc ghi (%s): tự ghi lại, không báo nhầm là máy khác đổi", async (when) => {
+  const { loadJobs, saveJob } = await openApp();
+  await loadJobs("u1");
+  fake.drop = { left: 1, when };
+  await saveJob("u1", "cv", "bản vừa trả tiền");
+  await saveJob("u1", "cv", "sửa tiếp"); // version vẫn đúng sau khi mất hồi âm
+  expect((await loadJobs("u1")).data.cv).toBe("sửa tiếp");
+});
+
+test("mạng chớp đúng lúc máy KHÁC cũng ghi: vẫn là stale, không nhận nhầm hộp của máy kia là của mình", async () => {
+  const { loadJobs, saveJob, isStale } = await openApp();
+  await loadJobs("u1");
+  await saveJob("u1", "cv", "một");
+  fake.drop = { left: 1, when: "before" };
+  const pending = saveJob("u1", "cv", "của máy này").catch((e) => e);
+  const slot = await jobSlot(fake.jobKey!, "cv");
+  Object.assign(rowOf(slot), { box: await sealJobSlot(fake.jobKey!, "u1", slot, "của máy kia"), version: 2 });
+  expect(isStale(await pending)).toBe(true);
+  expect(await openJobSlot(fake.jobKey!, "u1", slot, rowOf(slot).box)).toBe("của máy kia");
 });
 
 test("tải ô: lỗi request thì ném userError (không lộ mã), khóa không lấy được thì ném lỗi của khóa", async () => {
