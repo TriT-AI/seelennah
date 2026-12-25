@@ -4,7 +4,7 @@ import { type Ask, AskScreen } from "../Ask";
 import type { Companion } from "../companion";
 import { forgetKept } from "../kept";
 import { KEY_ELSEWHERE } from "../jobKey";
-import { type Goal, lockedBy, missingFor, stepOf, WIPE_BLIND, WIPE_TEXT } from "../jobsFlow";
+import { type Goal, lockedBy, missingFor, reanalyze, stepOf, WIPE_BLIND, WIPE_TEXT } from "../jobsFlow";
 import { type AutoStatus, disableAuto, getAutoStatus } from "../jobsAuto";
 import { track } from "../../jobs/tracker";
 import { localDay, type Seed } from "../jobsList";
@@ -132,14 +132,14 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
     if (mode === "inbox") return <JobsInbox jobs={jobs} userId={userId} tracker={data.tracker} onCount={setInboxCount} onBack={close} onCompose={setSeed} />;
     if (!data.ai || !data.cv || !data.profile) return null; // bước còn thiếu đang phủ lên trên
     if (mode === "auto" && auto) return <JobsAuto ai={data.ai} profile={data.profile.profile} status={auto} onStatus={(next) => { setAuto(next); if (!next.enabled) setInboxCount(null); }} onBack={close} />;
-    if (mode === "drafts" && step === "done") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={close} companion={companion} onTell={() => setEdits(["ask"])} />;
+    if (mode === "drafts" && step === "done") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={close} companion={companion} onTell={() => setEdits(["ask"])} active={setup === null} />;
     return null;
   };
 
   return (
     <Tabbed tabs={!ask && !mode && !seed && !setup && !opened ? tabs : null}>
-      <div hidden={ask !== null || mode !== null || seed !== null || setup !== null}>
-        <JobsSearch key={wiped} jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} info={info}
+      <div className="layer" hidden={ask !== null || mode !== null || seed !== null || setup !== null}>
+        <JobsSearch key={wiped} userId={userId} jobs={jobs} ai={data.ai} profile={data.profile} tracker={data.tracker} info={info}
           rank={want === "rank" && !setup} onRank={() => { setInfo(null); setWant("rank"); }} onRanked={() => setWant(null)}
           onChangeAi={() => setEdits(["ai"])} onCompose={setSeed} trackerBad={trackerBad} opened={opened} onOpen={setOpened}>
           {(autoError || (auto?.enabled && step !== "done" && step !== "ask")) && (
@@ -164,7 +164,7 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
       {mode && <div hidden={ask !== null || seed !== null || setup !== null}>{modeScreen()}</div>}
       {seed && !missing && data.ai && data.cv && data.profile && (
         <div hidden={ask !== null || setup !== null}>
-          <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={() => setSeed(null)} companion={companion} seed={seed} onTell={() => setEdits(["ask"])} onApplied={onApplied} />
+          <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={() => setSeed(null)} companion={companion} seed={seed} onTell={() => setEdits(["ask"])} onApplied={onApplied} active={setup === null} />
         </div>
       )}
       {setup && <div hidden={ask !== null}>{setupScreen(setup)}</div>}
@@ -188,7 +188,7 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
     // Sửa CV khi đã có hồ sơ: CV đổi thì hồ sơ cũ không còn khớp, nên phân tích lại (người dùng vẫn được xem và sửa trước khi lưu).
     if (view === "cv" || data.cv === undefined || data.cv.trim() === "") {
       return <JobsCv key={jobs.revision} jobs={jobs} initial={data.cv} analyzed={data.profile !== undefined} onBack={back}
-        onDone={(changed) => (own && changed && data.profile ? setEdits((all) => [...all.slice(0, -1), "analyze"]) : done())} />;
+        onDone={(changed) => (own && changed && data.profile ? setEdits(reanalyze) : done())} />;
     }
     if (!data.profile || view === "analyze") return <JobsProfile key="analyze" jobs={jobs} ai={data.ai} cv={data.cv} onBack={back} onDone={done} onEditCv={() => open("cv")} onChangeAi={() => open("ai")} />;
     if (view === "profile") return <JobsProfile jobs={jobs} ai={data.ai} cv={data.cv} existing={data.profile} onBack={back} onDone={done} />;

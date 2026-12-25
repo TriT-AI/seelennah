@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { AD_HOSTS, type JobAd } from "../../src/jobs/ads";
 import { track, type Tracker } from "../../src/jobs/tracker";
-import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay, mergeInbox, rankAds, scoreNotice, seedFor, sourceCredit, sourceNote, visibleAds } from "../../src/client/jobsList";
+import { adLink, droppedNote, formatPosted, groupTracked, isSeedAd, itemAd, localDay, mergeInbox, rankAds, scoreNotice, seedFor, sourceCredit, sourceNote, visibleAds } from "../../src/client/jobsList";
 
 const ad = (n: number, over: Partial<JobAd> = {}): JobAd => ({
   id: `arbeitnow:job-${n}`, source: "arbeitnow", title: `Entwickler ${n}`, company: "Haus GmbH", location: "Berlin", remote: false,
@@ -215,4 +215,11 @@ describe("rankAds", () => {
     expect(ids(ads)).toBe("1234");
   });
   test("tin 0 điểm vẫn đứng trên tin chưa chấm", () => expect(ids(rankAds(ads, new Map([["arbeitnow:job-4", { score: 0 }]]), "fit"))).toBe("4123"));
+});
+
+test("isSeedAd: sửa chữ của tin thì vẫn là tin đó, dán tin khác vào thì không", () => {
+  const seed = seedFor(ad(1), "Mô tả đầy đủ của tin.");
+  expect(isSeedAd(seed.ad, seed)).toBe(true);
+  expect(isSeedAd(`  ENTWICKLER\n1 gesucht.\nBản đầy đủ dán từ tin gốc.`, seed)).toBe(true);
+  expect(isSeedAd("Kellner im Café Muster", seed)).toBe(false);
 });

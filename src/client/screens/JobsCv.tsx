@@ -37,7 +37,7 @@ export function JobsCv({ jobs, initial = "", analyzed, onBack, onDone }: Props) 
       <Header title="CV của bạn" onBack={onBack} />
       <div className="stack">
         <p>Chọn file PDF, .txt, .md hoặc dán chữ. File đọc ngay trên máy bạn.</p>
-        <button type="button" className="secondary" disabled={jobs.busy} onClick={() => picker.current?.click()}><Icon name="open" />{jobs.busy ? "Đang đọc…" : "Chọn file"}</button>
+        <button type="button" className="secondary" disabled={jobs.busy} onClick={() => picker.current?.click()}><Icon name="file" />{jobs.busy ? "Đang đọc…" : "Chọn file"}</button>
         {fromPdf && <p className="note" role="status"><Icon name="check" />Đã lấy chữ từ PDF. Đọc lại và sửa trước khi lưu.</p>}
         <label>
           <span className="visually-hidden">Nội dung CV</span>

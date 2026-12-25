@@ -15,7 +15,7 @@ import { JobsFit } from "./JobsFit";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; profile: LeanProfile; count: number; drafts: Record<string, Draft>; seed?: Seed; onBack: () => void; onCreated: (id: string) => void };
+type Props = { jobs: Jobs; ai: AiConfig; profile: LeanProfile; count: number; drafts: Record<string, Draft>; seed?: Seed; onBack: () => void; onCreated: (id: string, ad: string) => void };
 
 /** Dán tin tuyển dụng. AI của bạn đọc nó; chỉ khi đọc đúng khuôn thì mới tạo bản soạn. */
 export function JobsAd({ jobs, ai, profile, count, drafts, seed, onBack, onCreated }: Props) {
@@ -33,7 +33,7 @@ export function JobsAd({ jobs, ai, profile, count, drafts, seed, onBack, onCreat
     // Chỉ ghi sau khi đọc được: đọc hỏng thì không để lại gì.
     const made = await createFromAd(pending.current, ad, extra, Date.now(),
       async (draft) => parseAdReading(await call.ask(ai, readAdMessages(draft.ad, draft.extra), adReadingSchema)), jobs.saveDraft);
-    onCreated(made.id);
+    onCreated(made.id, ad);
   }));
 
   // Từ một tin có đủ mô tả thì đọc luôn: người dùng vừa bấm Soạn, cạnh câu "Tin này sẽ gửi tới AI của bạn". Đúng một lần.
@@ -69,7 +69,7 @@ export function JobsAd({ jobs, ai, profile, count, drafts, seed, onBack, onCreat
         {same && !jobs.busy && (
           <section className="card stack" aria-label="Bản đã có">
             <p className="jobs__text">Bạn đã soạn cho tin này{same.letter && same.cv ? ", có cả thư và CV" : same.letter ? ", đã có thư" : same.cv ? ", đã có CV" : ""}. Mở lại thì không phải gọi AI.</p>
-            <button type="button" onClick={() => onCreated(same.id)}>Mở bản đã có</button>
+            <button type="button" onClick={() => onCreated(same.id, ad)}>Mở bản đã có</button>
           </section>
         )}
         <JobsFit ad={ad} profile={profile} />

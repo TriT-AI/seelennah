@@ -28,13 +28,15 @@ export function JobsTracker({ jobs, tracker, dropped, onBack, onCompose, compani
   const [confirm, setConfirm] = useState(false);
 
   const move = (item: TrackerItem, status: TrackStatus) => jobs.run(async () => {
-    await jobs.save("tracker", track(tracker, itemAd(item), status, today));
-    undo.offer(item.id, `Đã chuyển sang ${STATUS_LABEL[status]}.`);
+    const next = track(tracker, itemAd(item), status, today);
+    await jobs.save("tracker", next);
+    undo.offer(item.id, `Đã chuyển sang ${STATUS_LABEL[status]}.`, next);
   });
   const remove = (item: TrackerItem) => jobs.run(async () => {
     if (!tracker) return;
-    await jobs.save("tracker", untrack(tracker, item.id));
-    undo.offer(item.id, "Đã xóa khỏi danh sách.");
+    const next = untrack(tracker, item.id);
+    await jobs.save("tracker", next);
+    undo.offer(item.id, "Đã xóa khỏi danh sách.", next);
   });
 
   if (companion && win && confirm) {

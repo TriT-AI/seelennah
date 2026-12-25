@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { errorText } from "../../src/client/errors";
 import type { JobData } from "../../src/client/jobs";
 import {
-  MAX_ANSWER_UI, MAX_FILE, SKIPPED, cleanAnswer, clipToBudget, cvState, formatCount, hasRoom, isTooBig, lockedBy, maskToken, missingFor, WIPE_BLIND, WIPE_TEXT, readCvFile, roomLeft, stepOf, withAnswer,
+  MAX_ANSWER_UI, MAX_FILE, SKIPPED, cleanAnswer, clipToBudget, cvState, formatCount, hasRoom, isTooBig, lockedBy, maskToken, missingFor, WIPE_BLIND, WIPE_TEXT, readCvFile, reanalyze, roomLeft, stepOf, withAnswer,
 } from "../../src/client/jobsFlow";
 import { MAX_JSON_BYTES, jobSlot, sealJobSlot } from "../../src/crypto/jobs";
 import { MAX_CV, MAX_TURNS } from "../../src/jobs/prompts";
@@ -255,4 +255,9 @@ test("M9: câu xác nhận xóa nói đủ những gì bị xóa: bản soạn v
     expect(text).toContain("thông tin liên hệ");
     expect(text).toContain("Không khôi phục được");
   }
+});
+
+test("reanalyze: sửa CV từ màn phân tích thì về đúng màn đó, không chồng hai lớp giống nhau", () => {
+  expect(reanalyze(["cv"])).toEqual(["analyze"]);
+  expect(reanalyze(["analyze", "cv"])).toEqual(["analyze"]);
 });

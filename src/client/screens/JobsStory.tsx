@@ -14,10 +14,10 @@ import { JobsBrief } from "./JobsDetail";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; cv: string; profile: LeanProfile; draft: Draft; qa: Qa[]; onBack: () => void; onTell: () => void; /** Báo TRƯỚC khi lưu chuyện: lưu xong thì màn viết có chạy luôn không. */ onWrite: (now: boolean) => void };
+type Props = { jobs: Jobs; ai: AiConfig; cv: string; profile: LeanProfile; draft: Draft; qa: Qa[]; onBack: () => void; onTell: () => void; /** Báo TRƯỚC khi lưu chuyện: lưu xong thì màn viết có chạy luôn không. */ onWrite: (now: boolean) => void; /** false: đang bị màn kể chuyện che, đừng gọi AI. */ active: boolean };
 
 /** Chọn MỘT chuyện thật làm bằng chứng. AI đề xuất, bạn đổi được. */
-export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack, onTell, onWrite }: Props) {
+export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack, onTell, onWrite, active }: Props) {
   const usable = storyCandidates(qa).map((i) => ({ item: qa[i]!, i }));
   const [pick, setPick] = useState<number | null>(storyValid(draft, qa) ? draft.story : null);
   const [reason, setReason] = useState<string | null>(null);
@@ -34,10 +34,10 @@ export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack, onTell, on
   }));
 
   useEffect(() => {
-    if (asked.current || pick !== null || usable.length === 0) return; // StrictMode chạy hiệu ứng hai lần: chỉ hỏi AI một lần
+    if (!active || asked.current || pick !== null || usable.length === 0) return; // StrictMode chạy hiệu ứng hai lần: chỉ hỏi AI một lần
     asked.current = true;
     void suggest();
-  }, [usable.length === 0]);
+  }, [usable.length === 0, active]);
 
   if (usable.length === 0) {
     return (

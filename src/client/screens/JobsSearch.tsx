@@ -24,7 +24,7 @@ const REGION_LABEL: Record<string, string> = { [ANYWHERE]: "Cả nước Đức"
 
 type Query = { title?: string; region?: string; remoteOnly?: boolean };
 type Props = {
-  jobs: Jobs; ai: AiConfig | undefined; profile: Analysis | undefined; tracker: Tracker | undefined; info: string | null;
+  userId: string; jobs: Jobs; ai: AiConfig | undefined; profile: Analysis | undefined; tracker: Tracker | undefined; info: string | null;
   /** Vừa làm xong hồ sơ vì đã bấm xếp theo độ hợp: chạy luôn, rồi báo `onRanked`. */
   rank: boolean; onRank: () => void; onRanked: () => void;
   /** Lối ra khi AI hỏng mãi: Thử lại không bao giờ được. */
@@ -42,17 +42,19 @@ type Props = {
  * Gốc của tab Việc: tìm tin, chưa cần hồ sơ. Chỉ chức danh, nơi và cờ từ xa đi tới server; kỹ năng, lương... ở lại máy.
  * Có hồ sơ thì chức danh và nơi được điền sẵn, tới khi người dùng tự sửa.
  */
-export function JobsSearch({ jobs, ai, profile, tracker, info, rank, onRank, onRanked, onChangeAi, onCompose, trackerBad, opened, onOpen, children }: Props) {
+export function JobsSearch({ userId, jobs, ai, profile, tracker, info, rank, onRank, onRanked, onChangeAi, onCompose, trackerBad, opened, onOpen, children }: Props) {
   const choices = profile ? queryChoices(profile.profile) : { titles: [], regions: [], remoteOnly: false };
-  // Giữ trong bộ nhớ (kept) để sang Chat rồi quay lại vẫn còn danh sách. Không ghi xuống máy.
-  const [typed, setTyped] = useKept<Query>("jobs.query", "", () => ({}));
-  const [result, setResult] = useKept<SearchResult | null>("jobs.result", "", () => null);
+  // Giữ trong bộ nhớ (kept) để sang Chat rồi quay lại vẫn còn danh sách. Không ghi xuống máy, và gắn với đúng tài khoản này.
+  const [typed, setTyped] = useKept<Query>("jobs.query", userId, () => ({}));
+  const [result, setResult] = useKept<SearchResult | null>("jobs.result", userId, () => null);
   // Điểm theo `id` tin (không theo vị trí): bấm "Bỏ qua" làm tin biến mất khỏi danh sách và dồn vị trí, điểm không được lệch sang tin khác.
-  const [scores, setScores] = useKept<Map<string, Score>>("jobs.scores", "", () => new Map());
-  const [order, setOrder] = useKept<AdOrder>("jobs.order", "", () => "fit");
+  const [scores, setScores] = useKept<Map<string, Score>>("jobs.scores", userId, () => new Map());
+  const [order, setOrder] = useKept<AdOrder>("jobs.order", userId, () => "fit");
   const undo = useUndo(jobs, tracker);
   const title = typed.title ?? choices.titles[0] ?? "";
-  const region = typed.region ?? choices.regions[0] ?? ANYWHERE;
+  const regions = [...new Set([ANYWHERE, EU, ...choices.regions])];
+  // Nơi đã chọn mà hồ sơ không còn thì bỏ: không được lọc theo một nơi không hiện trên màn.
+  const region = typed.region !== undefined && regions.includes(typed.region) ? typed.region : choices.regions[0] ?? ANYWHERE;
   const remoteOnly = typed.remoteOnly ?? choices.remoteOnly;
   const set = (patch: Query) => setTyped({ ...typed, ...patch });
   const [scoreFailed, setScoreFailed] = useState(false);
@@ -117,10 +119,11 @@ export function JobsSearch({ jobs, ai, profile, tracker, info, rank, onRank, onR
     const same = tracker?.items.find((item) => item.id === ad.id)?.status === status;
     // "Đã nộp" là bản ghi quan trọng: chạm lại (kể cả chạm đôi) không được xóa nó. Muốn xóa thì dùng "Xóa khỏi danh sách" ở màn Theo dõi.
     if (same && status === "applied") return;
-    await jobs.save("tracker", same && tracker ? untrack(tracker, ad.id) : track(tracker, ad, status, today));
+    const next = same && tracker ? untrack(tracker, ad.id) : track(tracker, ad, status, today);
+    await jobs.save("tracker", next);
     if (status !== "skipped") return undo.clear();
     // Tin bỏ qua biến khỏi danh sách: về danh sách, và cho lấy lại ngay.
-    undo.offer(ad.id, "Đã bỏ qua tin.");
+    undo.offer(ad.id, "Đã bỏ qua tin.", next);
     onOpen(null);
   });
 
@@ -128,12 +131,14 @@ export function JobsSearch({ jobs, ai, profile, tracker, info, rank, onRank, onR
 
   const shown = rankAds(view.ads, scores, order); // không xếp lại lúc AI đang viết điểm: thẻ nhảy dưới ngón tay
   const detail = view.ads.find((ad) => ad.id === opened);
+  // Tin đang mở biến khỏi danh sách (bỏ qua ở máy khác): báo màn cha, không thì thanh tab ẩn mãi.
+  useEffect(() => { if (opened !== null && !detail) onOpen(null); }, [opened, detail === undefined]);
 
   return (
     <>
     {detail && <JobsAdDetail jobs={jobs} ad={detail} full={result?.full?.[detail.id]} today={today} score={scores.get(detail.id)} locked={trackerBad}
       onStatus={(status) => void mark(detail, status)} onCompose={() => onCompose(seedFor(detail, result?.full?.[detail.id]))} onBack={() => onOpen(null)} />}
-    <div hidden={detail !== undefined}>
+    <div className="layer" hidden={detail !== undefined}>
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); if (query) void search(); }}>
       <Header title="Tìm việc" />
       <div className="stack">
@@ -156,7 +161,7 @@ export function JobsSearch({ jobs, ai, profile, tracker, info, rank, onRank, onR
           <div role="radiogroup" aria-labelledby="jobs-pick-region" className="jobs__field">
             <b id="jobs-pick-region">Nơi làm việc</b>
             <div className="jobs__chips">
-              {[...new Set([ANYWHERE, EU, ...choices.regions])].map((r, i) => (
+              {regions.map((r, i) => (
                 <label key={i} className="jobs__chip">
                   <input type="radio" name="jobs-region" checked={region === r} onChange={() => set({ region: r })} />
                   <span>{REGION_LABEL[r] ?? r}</span>

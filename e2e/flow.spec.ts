@@ -880,11 +880,24 @@ test("đăng xuất, đăng nhập lại cần mã", async () => {
   await expect(an.getByText("Anh nhớ em BIMATDAYNE")).toBeVisible();
 });
 
-async function signOut(page: Page) {
+async function signOut(page: Page, hold = true) {
   await page.getByRole("button", { name: "Cài đặt" }).click();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
+  // Ghi lại nếu câu báo hiện dù chỉ thoáng qua: tự bấm Đăng xuất mà bị báo như có người khác vào là dọa người dùng.
+  await page.evaluate(() => {
+    const seen = () => { if (document.body.textContent!.includes("Bạn đã bị đăng xuất")) (window as any).scared = true; };
+    new MutationObserver(seen).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  // Phòng chat bị đóng trước khi câu trả lời Đăng xuất về tới máy (mạng chậm): lúc đó khóa còn nguyên, nhưng không được coi là bị đuổi.
+  if (hold) await page.route("**/api/auth/logout", async (route) => {
+    const response = await route.fetch();
+    await new Promise((done) => setTimeout(done, 400));
+    await route.fulfill({ response });
+  }, { times: 1 });
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await expect(page.getByRole("button", { name: "Tôi đã có tài khoản" })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => "scared" in window)).toBe(false);
 }
 
 test("bật passkey cho máy mới: đọc lại tin cũ không cần mã, PRF không rời máy", async () => {
@@ -948,7 +961,7 @@ test("đã có passkey mà bấm tạo mới: vào lại tài khoản cũ", asyn
   const back = new Promise<void>((done) => { bothBack = done; });
   const count = (r: Response) => { if (r.url().endsWith("/api/me") && r.status() === 401 && --left === 0) bothBack(); };
   an.on("response", count);
-  await signOut(an);
+  await signOut(an, false); // test này tự giữ câu trả lời
   await back;
   an.off("response", count);
   await an.unrouteAll();

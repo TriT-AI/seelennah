@@ -135,6 +135,12 @@ export function mergeInbox(jobs: readonly { id: string; ad: JobAd; score: number
  */
 export type Seed = { ad: string; note: string; link: string | null; complete: boolean; job: JobAd };
 
+/** Chữ trong ô có còn là tin đã bấm Soạn không. Người dùng có thể đã dán tin khác vào: lúc đó đừng hỏi "Đã nộp?" cho tin cũ. */
+export function isSeedAd(text: string, seed: Seed): boolean {
+  const flat = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+  return flat(text).includes(flat(seed.job.title));
+}
+
 export function seedFor(ad: JobAd, full?: string): Seed {
   const text = draftSeed(ad, full);
   const cut = text.endsWith("…") || full?.endsWith("…") === true;

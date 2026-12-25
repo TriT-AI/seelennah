@@ -6,7 +6,7 @@ import type { Companion } from "../companion";
 import { draftStatus, hasTwin } from "../draftBrief";
 import { draftStep } from "../draftFlow";
 import type { AiConfig, JobStore } from "../jobs";
-import type { Seed } from "../jobsList";
+import { isSeedAd, type Seed } from "../jobsList";
 import type { Jobs } from "../useJobs";
 import { JobsAd } from "./JobsAd";
 import { JobsContact } from "./JobsContact";
@@ -20,18 +20,19 @@ import { JobsUnreadable } from "./JobsUnreadable";
 import { JobsWrite } from "./JobsWrite";
 import { Header } from "./Welcome";
 
-type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "detail"; id: string } | { k: "edit"; id: string; review?: true };
-type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed; /** Mở màn kể chuyện khi chưa có chuyện nào để viết. */ onTell: () => void; /** Xem JobsExport: hỏi "Đã nộp chưa?" cho tin đang soạn trong phiên này. */ onApplied?: () => Promise<void> };
+type View = { k: "list" } | { k: "contact" } | { k: "ad"; /** Tự bấm "Soạn cho một tin mới": ô trống, không điền tin đã mở trước đó. */ blank?: true } | { k: "detail"; id: string } | { k: "edit"; id: string; review?: true };
+type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed; /** Mở màn kể chuyện khi chưa có chuyện nào để viết. */ onTell: () => void; /** Xem JobsExport: hỏi "Đã nộp chưa?" cho tin đang soạn trong phiên này. */ onApplied?: () => Promise<void>; /** false: màn kể chuyện hay nối AI đang phủ lên trên. */ active: boolean };
 
 const dateOf = (ms: number) => new Date(ms).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Soạn hồ sơ: danh sách bản soạn và các bước của một bản (đọc tin, giả thuyết, chuyện, viết, xem lại, xuất). */
-export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed, onTell, onApplied }: Props) {
+export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed: given, onTell, onApplied, active }: Props) {
   // Danh sách bản soạn không đọc được thì không tạo thêm được: rơi về danh sách để người dùng thấy cảnh báo.
-  const [view, setView] = useState<View>(() => (seed && !store.unreadable.includes("drafts") ? { k: "ad" } : { k: "list" }));
+  const [view, setView] = useState<View>(() => (given && !store.unreadable.includes("drafts") ? { k: "ad" } : { k: "list" }));
   const [ask, setAsk] = useState<Ask | null>(null);
   const [writing, setWriting] = useState<string | null>(null); // bản vừa bấm "Viết với chuyện này": màn viết chạy luôn một lần
   const [fromSeed, setFromSeed] = useState<string | null>(null); // bản soạn của đúng tin trong `seed`
+  const seed = view.k === "ad" && view.blank ? undefined : given;
   const qa = store.data.answers?.qa ?? [];
   const items = [...(store.data.drafts?.items ?? [])].sort((a, b) => b.updatedAt - a.updatedAt); // bản vừa làm nằm trên
   const list = () => setView({ k: "list" });
@@ -51,7 +52,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
 
   if (view.k === "contact" && contactBad) return <JobsUnreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
   if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
-  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} drafts={store.drafts} seed={seed} onBack={seed ? onBack : list} onCreated={(id) => { if (seed) setFromSeed(id); setView({ k: "edit", id }); }} />;
+  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} drafts={store.drafts} seed={seed} onBack={seed ? onBack : list} onCreated={(id, text) => { if (seed && isSeedAd(text, seed)) setFromSeed(id); setView({ k: "edit", id }); }} />;
 
   const remove = (id: string, label: string) => setAsk({
     title: "Xóa bản soạn?", text: `Bản soạn “${label}” bị xóa ở server và máy này. Không khôi phục được.`, action: "Xóa bản soạn",
@@ -74,7 +75,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
     const back = list;
     const key = `${draft.id}:${jobs.revision}`;
     if (step === "ad" || step === "guess") return <JobsGuess key={key} jobs={jobs} draft={draft} profile={profile.profile} onBack={back} />;
-    if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} cv={cv} profile={profile.profile} draft={draft} qa={qa} onBack={back} onTell={onTell} onWrite={(now) => setWriting(now ? draft.id : null)} />;
+    if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} cv={cv} profile={profile.profile} draft={draft} qa={qa} onBack={back} active={active} onTell={onTell} onWrite={(now) => setWriting(now ? draft.id : null)} />;
     if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} start={writing === draft.id} onStarted={() => setWriting(null)} />;
     if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} contact={store.data.contact} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;
     return (
@@ -114,7 +115,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
         {contactBad && <p className="warning" role="alert">Không đọc được liên hệ. Mở “Thông tin liên hệ” để nhập lại.</p>}
         {!store.data.contact && !contactBad && <p className="warning" role="status">Điền thông tin liên hệ trước khi xuất file.</p>}
         <div className="actions">
-          <button type="button" disabled={indexBad || items.length >= MAX_DRAFTS} onClick={() => setView({ k: "ad" })}>Soạn cho một tin mới</button>
+          <button type="button" disabled={indexBad || items.length >= MAX_DRAFTS} onClick={() => setView({ k: "ad", blank: true })}>Soạn cho một tin mới</button>
           <button type="button" className="secondary" onClick={() => setView({ k: "contact" })}>Thông tin liên hệ</button>
         </div>
         {items.length >= MAX_DRAFTS && <p className="hint">Đã có {MAX_DRAFTS} bản soạn. Xóa bớt bản cũ để soạn thêm.</p>}

@@ -94,7 +94,11 @@ function locked<T>(action: () => Promise<T>): Promise<T> {
 
 // Đã xóa sạch máy: việc còn chạy dở (AI đang viết, thẻ đang học) không được ghi lại gì cho tới khi có người đăng nhập.
 let wiped = false;
-export const saveVault = (vault: Vault): Promise<void> => locked(() => { wiped = false; return write("data", vault); });
+export const saveVault = (vault: Vault): Promise<void> => locked(() => {
+  wiped = false;
+  localStorage.removeItem("wipe-pending"); // vault mới thay hẳn vault cũ, không còn gì phải xóa nốt (leave.ts)
+  return write("data", vault);
+});
 /** Dữ liệu riêng khác, để mục riêng cho vault khỏi phải ghi lại mỗi lần. */
 type SecretName = "study" | "jobs-work";
 export const loadSecret = <T>(name: SecretName): Promise<T | null> => read<T>(name);

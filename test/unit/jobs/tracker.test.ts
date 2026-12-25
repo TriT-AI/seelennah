@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { JobAd } from "../../../src/jobs/ads";
-import { MAX_TRACKED, MAX_TRACKER_BYTES, parseTracker, readTracker, track, untrack, type Tracker, type TrackStatus, restoreItem } from "../../../src/jobs/tracker";
+import { MAX_TRACKED, MAX_TRACKER_BYTES, parseTracker, readTracker, track, untrack, type Tracker, type TrackStatus, restoreItem, sameItem } from "../../../src/jobs/tracker";
 
 // Mối đe dọa: bảng theo dõi là dữ liệu mã hóa của chính người dùng, nhưng vẫn là dữ liệu KHÔNG đáng tin khi đọc lại
 // (máy khác, bản cũ, lỗi). Hai điều không được xảy ra:
@@ -270,6 +270,13 @@ describe("readTracker (đọc dữ liệu của server: mục hỏng bị bỏ, 
 });
 
 describe("restoreItem: hoàn tác một tin", () => {
+  test("sameItem: tin đã đổi tiếp ở màn khác thì không còn là tin lúc mời hoàn tác", () => {
+    const after = track(undefined, ad(1), "skipped", "2030-01-01"), id = after.items[0]!.id;
+    expect(sameItem(after, track(after, ad(2), "applied", "2030-01-01"), id)).toBe(true);
+    expect(sameItem(after, track(after, ad(1), "applied", "2030-01-01"), id)).toBe(false);
+    expect(sameItem(after, undefined, id)).toBe(false);
+    expect(sameItem(undefined, { items: [] }, id)).toBe(true);
+  });
   test("tin mới lưu thì bỏ khỏi bảng; tin đã có thì về đúng trạng thái, ngày và chỗ cũ", () => {
     const before = build(["interested", "applied", "interested"]);
     expect(restoreItem(track(before, ad(50), "skipped", "2030-01-01"), before, "arbeitnow:job-50")).toEqual(before);

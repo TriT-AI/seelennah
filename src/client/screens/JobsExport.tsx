@@ -44,10 +44,16 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
   const ready = KINDS.filter(({ kind }) => contact && blockers[kind].length === 0);
 
   const make = () => jobs.run(async () => {
+    let problem: unknown = null;
     for (const { kind } of ready) {
-      const file = await draftFile(kind, "pdf", draft, contact);
-      setPdfs((all) => ({ ...all, [kind]: file })); // một bên hỏng thì bên kia vẫn có
+      try {
+        const file = await draftFile(kind, "pdf", draft, contact);
+        setPdfs((all) => ({ ...all, [kind]: file }));
+      } catch (error) {
+        problem ??= error; // một bên hỏng (thư quá một trang) thì bên kia vẫn phải có
+      }
     }
+    if (problem) throw problem;
   });
   const started = useRef(false);
   useEffect(() => {

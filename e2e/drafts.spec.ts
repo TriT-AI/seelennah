@@ -636,3 +636,40 @@ test("từ một tin tới Đã nộp: mỗi chạm là một quyết định, A
   await heading(page, "Đã nộp (1)");
   await page.context().close();
 });
+
+test("chưa có chuyện: kể xong mới gọi AI chọn; thư không vừa khổ thì CV vẫn ra được file", async ({ browser }) => {
+  const { page, fake } = await phone(browser);
+  await signUp(page, "Tí Chưa Kể");
+  const ad = { id: "arbeitnow:ke", source: "arbeitnow", title: "Backend-Entwickler", company: "Beispiel GmbH", location: "Berlin", remote: false, url: "https://www.arbeitnow.com/jobs/companies/x/ke", posted: "2026-12-01", tags: [], text: "Trích." };
+  await page.route("**/api/jobs/search", (route) => route.fulfill({ json: { ads: [ad], sources: [{ source: "arbeitnow", state: "fresh", fetchedAt: Date.now() }], full: { [ad.id]: AD } } }));
+  await readyProfile(page, { aiUrl: AI_URL, token: TOKEN, model: "model-gia", cv: CV, answers: [] });
+  await page.getByRole("button", { name: "Soạn hồ sơ ứng tuyển" }).click();
+  await page.getByRole("button", { name: "Thông tin liên hệ" }).click();
+  await page.getByLabel("Họ tên").fill(NAME);
+  for (const wide of ["Đường và số nhà", "Mã bưu chính và thành phố"]) await page.getByLabel(wide).fill("W".repeat(80)); // khối người gửi của thư không chứa nổi; CV thì xuống dòng được
+  await page.getByRole("button", { name: "Lưu" }).click();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  await page.getByRole("button", { name: "Tìm", exact: true }).click();
+  await page.getByRole("button", { name: ad.title }).click();
+  await page.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await page.getByRole("button", { name: "Đúng", exact: true }).first().click();
+  await page.getByRole("button", { name: "Tiếp", exact: true }).click();
+  await page.getByRole("button", { name: "Kể chuyện" }).click();
+  await heading(page, "Câu hỏi thứ 1");
+  await page.getByLabel("Câu trả lời của bạn").fill(ANSWERS[0]!);
+  await page.getByRole("button", { name: "Trả lời" }).click();
+  await heading(page, "Câu hỏi thứ 2"); // màn chọn chuyện đang bị che không được chen vào lượt hỏi
+  expect(fake.count("story")).toBe(0);
+  await page.getByRole("button", { name: "Đủ rồi" }).click();
+  await expect(page.getByText("AI đề xuất vì: Chuyện này cụ thể nhất.")).toBeVisible();
+  expect(fake.count("story")).toBe(1);
+
+  await page.getByRole("button", { name: "Viết với chuyện này" }).click();
+  await heading(page, "Xem lại");
+  await finishReview(page);
+  await expect(page.getByRole("alert").filter({ hasText: "quá dài cho đầu thư" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Xem trước CV" })).toBeVisible();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Chia sẻ CV" }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^Lebenslauf_.*\.pdf$/);
+  await page.context().close();
+});

@@ -269,6 +269,43 @@ test("Quan tâm một tin, Bỏ qua tin khác; tải lại vẫn còn, tin bỏ 
   await an.getByRole("button", { name: "Quay lại" }).click();
 });
 
+test("Hoàn tác không được xóa 'Đã nộp' ghi sau đó ở màn khác", async ({ browser }) => {
+  const { page } = await phone(browser, true, IP_BASE + 40);
+  await signUp(page, "Ha Hoan Tac");
+  await fakeSearch(page);
+  await openJobs(page);
+  await page.getByLabel("Chức danh muốn tìm").fill("Backend");
+  await searchButton(page).click();
+  await openAd(page, PLAIN.title as string);
+  await page.getByRole("button", { name: "Bỏ qua" }).click();
+  const undo = page.getByRole("button", { name: "Hoàn tác" }).locator("visible=true");
+  await expect(undo).toBeVisible();
+  await page.getByRole("button", { name: "Đang theo dõi (1)" }).click();
+  await card(page, PLAIN.title as string).getByText("Thêm").click();
+  await card(page, PLAIN.title as string).getByRole("button", { name: "Đã nộp" }).click();
+  await expect(page.getByRole("heading", { name: "Đã nộp (1)" })).toBeVisible();
+  await back(page);
+  await expect(page.getByRole("button", { name: "Đang theo dõi (1)" })).toBeVisible();
+  await expect(undo).toHaveCount(0);
+
+  // Phiên hết hạn, người khác tạo tài khoản trên cùng máy mà app chưa tải lại: không thấy gì của người trước.
+  await page.context().clearCookies();
+  await tab(page, "Chat").click();
+  await page.getByRole("button", { name: /^Tôi mời/ }).click();
+  await page.getByRole("button", { name: "Quay lại" }).click(); // về trang chủ là hỏi lại server, và nhận 401
+  // Máy ảo tự chọn passkey cũ ngay khi app gợi ý; người thật thì phải chạm. Tắt gợi ý để đóng vai người không chạm.
+  await page.evaluate(() => { PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false); });
+  await page.getByRole("button", { name: "Bắt đầu" }).click();
+  await page.getByLabel("Tên gọi").fill("Nguoi Khac");
+  await page.getByRole("button", { name: "Tạo bằng passkey" }).click();
+  await page.getByRole("button", { name: "Đã cất" }).click();
+  await page.getByRole("button", { name: "Để sau" }).click();
+  await openJobs(page);
+  await expect(page.getByLabel("Chức danh muốn tìm")).toHaveValue("");
+  await expect(page.getByText(PLAIN.title as string)).toHaveCount(0);
+  await page.context().close();
+});
+
 test("dò server: không tiêu đề, công ty hay link nào của tin đã theo dõi", async () => {
   const { text, count } = await slotsOf(an);
   expect(count).toBeGreaterThanOrEqual(5); // ai, cv, hồ sơ, câu trả lời, tracker

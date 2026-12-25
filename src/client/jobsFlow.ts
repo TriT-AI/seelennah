@@ -159,3 +159,9 @@ export const STALE_NOTE = "Máy khác vừa đổi. Đây là bản mới nhất
 
 /** Token đã lưu chỉ hiện đuôi 4 ký tự; token ngắn thì không hiện gì. */
 export const maskToken = (token: string): string => `••••${token.length >= 8 ? token.slice(-4) : ""}`;
+
+/** Sửa CV xong thì phân tích lại. Đã có bước phân tích bên dưới thì về đó, đừng chồng thêm: lưu xong mà màn không đổi thì như bị hỏng. */
+export const reanalyze = <T extends string>(edits: T[]): (T | "analyze")[] => {
+  const below = edits.slice(0, -1);
+  return below.at(-1) === "analyze" ? below : [...below, "analyze"];
+};

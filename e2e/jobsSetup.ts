@@ -140,9 +140,12 @@ export async function layout(page: Page, testInfo: TestInfo, step: string, schem
         .filter((el) => el.getBoundingClientRect().height < 44).map((el) => `${label(el)} (${Math.round(el.getBoundingClientRect().height)}px)`);
       const fields = [...document.querySelectorAll("input:not([type=checkbox]):not([type=file]), textarea, select")].filter(shown)
         .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map(label);
-      return { scrollWidth: document.documentElement.scrollWidth, small, fields };
+      // Thanh tab phải nằm trọn trong màn. Playwright tự cuộn tới nút rồi mới bấm, nên bấm được chưa chứng minh là người dùng thấy nó.
+      const bar = document.querySelector(".tabbar")?.getBoundingClientRect();
+      const tabs = bar && bar.height > 0 ? Math.round(bar.bottom) - innerHeight : 0;
+      return { scrollWidth: document.documentElement.scrollWidth, small, fields, tabs };
     });
-    expect(found, `${step} ${scheme} ${width}px`).toEqual({ scrollWidth: width, small: [], fields: [] });
+    expect(found, `${step} ${scheme} ${width}px`).toEqual({ scrollWidth: width, small: [], fields: [], tabs: 0 });
     await page.screenshot({ path: testInfo.outputPath(`${step}-${scheme}-${width}.png`), fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });

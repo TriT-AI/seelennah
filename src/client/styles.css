@@ -256,8 +256,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 }
 .stage { --orb: 40px; position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .stage .orbs { --orb: 40px; }
-.stage .orb--mix { background: linear-gradient(135deg, var(--warm), var(--cool)); --glow: color-mix(in srgb, var(--warm), var(--cool)); }
-.orb--on { box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 60%, transparent); }
+.stage .orb--on { box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 60%, transparent); }
 .stage:active .orbs { scale: 0.96; }
 .stage__row { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; white-space: nowrap; }
 .stage__row h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--f); line-height: 24px; letter-spacing: -0.01em; }
@@ -414,8 +413,7 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 .hero__pair .orbs { --orb: 38px; }
 .hero__pair .orbs__line { display: none; }
 .hero__pair .orb--off, .hero__pair .orb + .orb--off { opacity: 0.35; }
-.hero__pair .orb--mix { background: linear-gradient(135deg, var(--warm), var(--cool)); --glow: color-mix(in srgb, var(--warm), var(--cool)); }
-.orb--on { box-shadow: 0 0 12px color-mix(in srgb, var(--glow) 60%, transparent); }
+.hero__pair .orb--on { box-shadow: 0 0 12px color-mix(in srgb, var(--glow) 60%, transparent); }
 .hero__say { font-weight: 600; }
 .hero__more { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .hero__more button { min-height: 48px; }
@@ -516,7 +514,10 @@ button.study__listen { font-size: calc(var(--f) * 1.12); color: var(--muted); }
 .untabbed { display: contents; }
 .tabbed { height: var(--height); display: flex; flex-direction: column; background: var(--bg); }
 .tabbed > .page, .tabbed > .chat { flex: 1; min-height: 0; height: auto; }
-.tabbed > .page { padding-bottom: 16px; }
+.tabbed > .page, .tabbed .layer > .page { padding-bottom: 16px; }
+/* Màn có nhiều lớp chồng nhau (tab Việc): lớp bọc phải co theo như chính màn, không thì nó cao hết máy và đẩy thanh tab ra ngoài. */
+.tabbed .layer:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tabbed .layer > .page { flex: 1; min-height: 0; height: auto; }
 .tabbed .composer { padding-bottom: 8px; }
 .tabbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: none; padding: 2px 8px env(safe-area-inset-bottom); background: var(--top); box-shadow: 0 -0.5px 0 var(--line); }
 .tabbar button { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 50px; padding: 4px; border-radius: 16px; background: none; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 1.1; }

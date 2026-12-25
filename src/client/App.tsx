@@ -3,6 +3,8 @@ import { FaceIdScreen } from "./FaceId";
 import { newRecoveryCode, saveEverywhere, signInSettled, syncWithBackup } from "./account";
 import { type Me, api } from "./api";
 import { ApiError } from "./errors";
+import { forgetKept } from "./kept";
+import { finishLeaving, leavingSettled } from "./leave";
 import { setSharing } from "./location";
 import { isLocked, setOwners, subscribe } from "./lock";
 import { Icon } from "./Icon";
@@ -50,10 +52,18 @@ export function App() {
     let me: Me;
     try {
       await signInSettled();
+      await finishLeaving().catch(() => undefined);
       saved = await loadVault();
       me = await api<Me>("GET", "/me");
     } catch (error) {
       const signedOut = error instanceof ApiError && error.status === 401;
+      if (signedOut) {
+        forgetKept(); // người đăng nhập tiếp theo có thể là người khác
+        // Tự bấm Đăng xuất: phòng chat bị đóng và gọi tới đây trước khi khóa kịp xóa. Chờ xong mới biết máy còn khóa không,
+        // không thì hiện nhầm "Bạn đã bị đăng xuất".
+        await leavingSettled();
+        saved = await loadVault().catch(() => null);
+      }
       // Đang chat mà rớt mạng thì cứ ở lại, để không mất tin đang gửi dở.
       return setView((now) => (signedOut ? { at: "welcome", hasVault: saved !== null } : now.at === "main" ? now : { at: "offline" }));
     }
