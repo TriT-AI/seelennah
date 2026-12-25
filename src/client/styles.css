@@ -79,6 +79,10 @@ button.link { background: none; color: inherit; text-decoration: underline; padd
 input, textarea { font-size: max(16px, var(--f)); /* nhỏ hơn 16px là Safari tự phóng to */ }
 input, textarea { width: 100%; min-height: 54px; padding: 14px 18px; background: var(--surface); border: 1px solid transparent; resize: none;
   scroll-margin-block: 64px 16px; /* cuộn tới ô nhập thì chừa thanh tiêu đề ở trên và một khoảng với bàn phím ở dưới */ }
+/* Ô cao theo chữ (AutoText): bản sao vô hình và ô thật nằm chồng nhau, cùng kiểu chữ và lề, nên cùng chiều cao. */
+.autotext { display: grid; min-width: 0; font-weight: 400; }
+.autotext > textarea, .autotext::after { grid-area: 1 / 1; min-width: 0; overflow: hidden; }
+.autotext::after { content: attr(data-text); visibility: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; min-height: 54px; padding: 14px 18px; border: 1px solid transparent; font-size: max(16px, var(--f)); }
 label { display: grid; gap: 8px; font-weight: 700; }
 label input, label textarea { font-weight: 400; }
 .mono { font-family: ui-monospace, Menlo, monospace; }

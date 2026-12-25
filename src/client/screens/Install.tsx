@@ -72,17 +72,17 @@ function AddToHome({ ua }: { ua: string }) {
   // Mỗi bản Safari xếp nút một khác. Không đọc được bản thì coi là iOS 26.
   // iOS 27 (thấy trên iPhone giả lập 27.3): menu nằm bên trái ô địa chỉ, và “Thêm vào MH chính” nấp sau “Xem thêm”.
   const [pointer, steps]: [string, [IconName, string][]] = major !== null && major >= 27
-    ? ["left", [["page", "Bấm nút bên trái địa chỉ"], ["share", "Chia sẻ"], ["more", "Xem thêm"], ["add", "Thêm vào MH chính"]]]
+    ? ["left", [["page", "Bấm nút bên trái địa chỉ"], ["share", "Chia sẻ"], ["down", "Xem thêm"], ["add", "Thêm vào MH chính"], ["check", "Thêm"]]]
     : major === null || major === 26
-      ? ["right", [["more", "Bấm ⋯ bên dưới"], ["share", "Chia sẻ"], ["add", "Thêm vào MH chính"]]]
-      : ["center", [["share", "Bấm Chia sẻ bên dưới"], ["add", "Thêm vào MH chính"]]];
+      ? ["right", [["more", "Bấm ⋯ bên dưới"], ["share", "Chia sẻ"], ["add", "Thêm vào MH chính"], ["check", "Thêm"]]]
+      : ["center", [["share", "Bấm Chia sẻ bên dưới"], ["add", "Thêm vào MH chính"], ["check", "Thêm"]]];
 
   return (
     <main className="page install">
       <div className="intro">
         <Orbs big />
         <h1>Cài Seelennah</h1>
-        <p>{steps.length} chạm, khoảng 10 giây</p>
+        <p>{steps.length} chạm, chưa tới một phút</p>
       </div>
       <ol className="steps">
         {steps.map(([icon, text], i) => <Step key={text} n={i + 1} icon={icon}>{text}</Step>)}

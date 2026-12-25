@@ -26,11 +26,11 @@ test.describe("trong Zalo", () => {
 test.describe("Safari iOS 26", () => {
   test.use({ userAgent: SAFARI_26 });
 
-  test("3 bước", async ({ page }) => {
+  test("4 bước", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Cài Seelennah" })).toBeVisible();
-    await expect(page.getByText("3 chạm, khoảng 10 giây")).toBeVisible();
-    await expect(page.getByRole("listitem")).toContainText(["Bấm ⋯ bên dưới", "Chia sẻ", "Thêm vào MH chính"]);
+    await expect(page.getByText("4 chạm, chưa tới một phút")).toBeVisible();
+    await expect(page.getByRole("listitem")).toContainText(["Bấm ⋯ bên dưới", "Chia sẻ", "Thêm vào MH chính", "Thêm"]);
     await expect(page.getByRole("button", { name: "Bắt đầu" })).toHaveCount(0);
   });
 });
@@ -38,10 +38,10 @@ test.describe("Safari iOS 26", () => {
 test.describe("Safari iOS 18", () => {
   test.use({ userAgent: SAFARI_18 });
 
-  test("2 bước", async ({ page }) => {
+  test("3 bước", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByText("2 chạm, khoảng 10 giây")).toBeVisible();
-    await expect(page.getByRole("listitem")).toContainText(["Bấm Chia sẻ bên dưới", "Thêm vào MH chính"]);
+    await expect(page.getByText("3 chạm, chưa tới một phút")).toBeVisible();
+    await expect(page.getByRole("listitem")).toContainText(["Bấm Chia sẻ bên dưới", "Thêm vào MH chính", "Thêm"]);
     await expect(page.getByText("Bấm ⋯ bên dưới")).toHaveCount(0);
   });
 });

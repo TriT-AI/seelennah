@@ -294,6 +294,15 @@ test.describe("soạn hồ sơ", () => {
     await expect(an.getByText("(und nur dort)")).toHaveCount(0);
     await expect(an.getByText("Số này không có trong CV hay câu trả lời.")).toBeVisible();
     await layout(an, testInfo, "review");
+    // Người dùng ký vào thư: mọi ô phải thấy hết chữ, kể cả đoạn dài gấp đôi bình thường (lỗi cũ: tối đa 14 dòng, mất cuối đoạn).
+    const long = an.getByLabel("Mở đầu"), opening = await long.inputValue();
+    await long.fill("Verantwortungsübernahme im Team und sauberer Code. ".repeat(18));
+    for (const width of [375, 440]) {
+      await an.setViewportSize({ width, height: 844 });
+      expect(await an.locator(".autotext textarea").evaluateAll((all) => all.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => (el as HTMLTextAreaElement).value.slice(0, 40)))).toEqual([]);
+    }
+    await an.setViewportSize({ width: 390, height: 844 });
+    await long.fill(opening);
     await sameRow(an, ...["Trang trọng", "Ấm áp", "Gần gũi"].map((name) => an.getByRole("button", { name })));
   });
 
@@ -345,7 +354,7 @@ test.describe("soạn hồ sơ", () => {
   test("danh sách và Chi tiết: nhận ra công việc mà không phải nhớ; chữ của tin chỉ là chữ", async ({}, testInfo) => {
     await an.getByRole("button", { name: "Quay lại" }).click();
     await heading(an, "Soạn hồ sơ");
-    const card = an.locator(".jobs__list > li").first();
+    const card = an.locator(".jobs__drafts > li").first();
     await expect(card).toContainText("Beispiel GmbH");
     await expect(card).toContainText("Cần: TypeScript");
     await expect(card).toContainText("Đã xem lại, xuất được file");

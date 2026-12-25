@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { LESSON_ART } from "../../../src/client/lessonArt";
 import { deck } from "../../../src/study/decks/de";
 import { parseLessons } from "../../../src/study/parse";
 import { pluralChoices } from "../../../src/study/plural";
@@ -60,4 +61,8 @@ test("danh từ viết hoa", () => expect(cards.filter((c) => c.article && !/^[A
 test("dòng viết sai thì báo ngay lúc chạy test", () => {
   expect(() => parseLessons("de", [], "# a | A | a\nid | từ | | nghĩa | ví dụ")).toThrow("thẻ sai");
   expect(() => parseLessons("de", [], "# a | A | a\nid | từ | | | ví dụ | nghĩa")).toThrow("thẻ sai");
+});
+
+test("bài nào cũng có hình, và không hình nào thừa", () => {
+  expect(Object.keys(LESSON_ART).sort()).toEqual(deck.lessons.map((lesson) => lesson.id).sort());
 });

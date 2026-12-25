@@ -8,6 +8,7 @@ import { isBlocking } from "../../jobs/truth";
 import type { WriteInput } from "../../jobs/writePrompts";
 import { discarded, findLetter, type WrittenItem } from "../../jobs/written";
 import { AiWaiting, useAiWait } from "../AiWait";
+import { AutoText } from "../AutoText";
 import {
   addCvEntry, addCvItem, clearWriting, cvBytes, editCvField, editParagraph, LANG_LABEL, markReviewed, removeCvEntry, removeCvItem, RULE_TEXT, saveReason,
   segments, setCompany, setCvDate, setLang, setRole, SOURCE_LABEL,
@@ -118,7 +119,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, contact, onBack, 
   const cvText = (field: string, label: string, value: string, source: Source) => (
     <label key={field}>
       {label}
-      <textarea rows={Math.min(8, Math.max(2, Math.ceil(value.length / 28)))} value={value} onChange={(e) => setWork(editCvField(work, field, e.target.value))} />
+      <AutoText value={value} onChange={(e) => setWork(editCvField(work, field, e.target.value))} />
       <SourceNote source={source} />
     </label>
   );
@@ -146,7 +147,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, contact, onBack, 
         {letter && work.letter && (
           <section className="card stack" aria-label="Thư">
             <h2>Thư</h2>
-            <div className="jobs__row" role="group" aria-label="Độ ấm của thư">
+            <div className="jobs__row jobs__row--fit" role="group" aria-label="Độ ấm của thư">
               {WARMTH.map(([w, label]) => (
                 <button key={w} type="button" className={work.letter?.warmth === w ? "" : "secondary"} disabled={jobs.busy} onClick={() => choose(w)}>{label}</button>
               ))}
@@ -172,7 +173,7 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, contact, onBack, 
                 <div key={i} className="stack">
                   <label>
                     {PARAGRAPH[p.kind] ?? p.kind}
-                    <textarea rows={Math.min(14, Math.max(4, Math.ceil(p.text.length / 28)))} value={p.text} onChange={(e) => setWork(editParagraph(work, i, e.target.value))} />
+                    <AutoText value={p.text} onChange={(e) => setWork(editParagraph(work, i, e.target.value))} />
                   </label>
                   <SourceNote source={shown.source} />
                   {own.some((x) => x.text !== "") && <Marked text={p.text} issues={own} />}

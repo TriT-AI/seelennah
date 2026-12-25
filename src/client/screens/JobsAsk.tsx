@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { droppedStory, fallbackStory, interview, MAX_TURNS, storyEntry, storyNumbersUnknown, TARGET_STORIES } from "../../jobs/interview";
 import { type Analysis, parseTurn, type Qa, questionMessages, type Story } from "../../jobs/prompts";
 import { turnSchema } from "../../jobs/schemas";
+import { AutoText } from "../AutoText";
 import { AiWaiting, useAiWait } from "../AiWait";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
@@ -116,7 +117,7 @@ export function JobsAsk({ jobs, ai, cv, profile, answers, onBack, onDone, onChan
               <>
                 {FIELDS.map(([key, label]) => (
                   <label key={key}>{label}
-                    <textarea rows={key === "title" ? 1 : 3} maxLength={key === "title" ? 80 : 400} value={edit[key]} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} />
+                    <AutoText rows={key === "title" ? 1 : 3} maxLength={key === "title" ? 80 : 400} value={edit[key]} onChange={(e) => setEdit({ ...edit, [key]: e.target.value })} />
                   </label>
                 ))}
                 <div className="jobs__row">

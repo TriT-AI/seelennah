@@ -85,7 +85,7 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onC
       <div className="stack">
         <section className="card jobs__lean">
           {choices.titles.length > 0 && (
-            <div role="radiogroup" aria-labelledby="jobs-pick-title" className="jobs__group">
+            <div role="radiogroup" aria-labelledby="jobs-pick-title" className="jobs__field">
               <b id="jobs-pick-title">Chức danh trong hồ sơ</b>
               <div className="jobs__chips">
                 {choices.titles.map((t, i) => (
@@ -101,7 +101,7 @@ export function JobsSearch({ jobs, ai, profile, tracker, onBack, onChangeAi, onC
             Chức danh muốn tìm
             <input value={title} maxLength={MAX_QUERY} onChange={(e) => setTitle(e.target.value)} placeholder="ví dụ Backend Developer" autoComplete="off" />
           </label>
-          <div role="radiogroup" aria-labelledby="jobs-pick-region" className="jobs__group">
+          <div role="radiogroup" aria-labelledby="jobs-pick-region" className="jobs__field">
             <b id="jobs-pick-region">Nơi làm việc</b>
             <div className="jobs__chips">
               {[...new Set([ANYWHERE, EU, ...choices.regions])].map((r, i) => (

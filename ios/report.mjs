@@ -5,9 +5,23 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 const dir = process.argv[2];
 const LINE = /^( *)(\w+)(?: \(Main\))?, 0x\w+, \{\{([-\d.]+), ([-\d.]+)\}, \{([-\d.]+), ([-\d.]+)\}\}(.*)$/;
 
+const parse = (tree) => tree.split("\n").map((line) => LINE.exec(line)).filter(Boolean)
+  .map(([, pad, type, x, y, w, h, rest]) => ({ depth: pad.length, type, x: +x, y: +y, w: +w, h: +h, rest, label: /label: '([^']*)'/.exec(rest)?.[1] ?? "" }));
+
+/** Màn dài bằng mấy màn hình, và có bao nhiêu chỗ bấm: con số để so trước và sau khi sửa. Cây có cả phần nằm dưới mép. */
+export function size(tree) {
+  const nodes = parse(tree);
+  const screen = nodes.find((n) => n.type === "Window");
+  const start = nodes.findIndex((n) => n.type === "WebView");
+  if (!screen || start < 0) return null;
+  const end = nodes.findIndex((n, i) => i > start && n.depth <= nodes[start].depth);
+  const seen = nodes.slice(start, end < 0 ? undefined : end).filter((n) => n.label && n.h > 0 && n.w > 0 && /^(Button|Switch|Link|StaticText|TextField|SecureTextField|TextView|Image)$/.test(n.type));
+  if (seen.length === 0) return null;
+  return { screens: Math.round((Math.max(...seen.map((n) => n.y + n.h)) / screen.h) * 10) / 10, taps: seen.filter((n) => /^(Button|Switch|Link)$/.test(n.type)).length };
+}
+
 export function check(tree) {
-  const nodes = tree.split("\n").map((line) => LINE.exec(line)).filter(Boolean)
-    .map(([, pad, type, x, y, w, h, rest]) => ({ depth: pad.length, type, x: +x, y: +y, w: +w, h: +h, rest, label: /label: '([^']*)'/.exec(rest)?.[1] ?? "" }));
+  const nodes = parse(tree);
   const screen = nodes.find((n) => n.type === "Window");
   const start = nodes.findIndex((n) => n.type === "WebView");
   if (!screen || start < 0) return [];
@@ -37,6 +51,7 @@ if (dir) {
   const errors = [...log.matchAll(/^.*?(\w+\.swift:\d+): error: (.*)$/gm)].map(([, at, what]) => `- \`${at}\` ${what}`);
   const notes = [...log.matchAll(/^(CHAM HUT|TRANG CHET|PASSKEY không|LUU MAT KHAU).*$/gm)].map(([line]) => `- ${line}`);
   const screens = readdirSync(dir).filter((f) => f.endsWith(".txt")).sort().flatMap((f) => [...new Set(check(read(f)))].map((what) => `- ${f.replace(".txt", ".png")}: ${what}`));
+  const sizes = readdirSync(dir).filter((f) => f.endsWith(".txt")).sort().flatMap((f) => { const s = size(read(f)); return s ? [`| ${f.replace(".txt", "")} | ${s.screens} | ${s.taps} |`] : []; });
   const part = (title, lines, none) => `## ${title}\n\n${lines.length ? lines.join("\n") : none}\n`;
-  writeFileSync(`${dir}/BAO-CAO.md`, ["# iPhone giả lập\n", part("Hành trình", tests, "Chưa hành trình nào chạy: xem server.log và xcode.log."), part("Lỗi", errors, "Không."), part("Chuyện lạ dọc đường", notes, "Không."), part("Chỗ cần nhìn ảnh", screens, "Máy không thấy gì lạ. Vẫn phải xem ảnh.")].join("\n"));
+  writeFileSync(`${dir}/BAO-CAO.md`, ["# iPhone giả lập\n", part("Hành trình", tests, "Chưa hành trình nào chạy: xem server.log và xcode.log."), part("Lỗi", errors, "Không."), part("Chuyện lạ dọc đường", notes, "Không."), part("Chiều dài", sizes.length ? ["| Màn | Dài (màn hình) | Chỗ bấm |", "|---|---|---|", ...sizes] : [], "Chưa có màn nào."), part("Chỗ cần nhìn ảnh", screens, "Máy không thấy gì lạ. Vẫn phải xem ảnh.")].join("\n"));
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MAX_HYPOTHESES, MAX_HYPOTHESIS, type Draft } from "../../jobs/draft";
 import { mentionsAi } from "../../jobs/adPrompts";
+import { AutoText } from "../AutoText";
 import { addHypothesis, LANG_LABEL, setHypothesis, setLang } from "../draftFlow";
 import type { Lang } from "../../jobs/writing";
 import type { Jobs } from "../useJobs";
@@ -53,7 +54,7 @@ export function JobsGuess({ jobs, draft, profile, onBack }: Props) {
             {editing?.i === i ? (
               <>
                 <label><span className="visually-hidden">Sửa giả thuyết</span>
-                  <textarea rows={3} maxLength={MAX_HYPOTHESIS} value={editing.text} onChange={(e) => setEditing({ i, text: e.target.value })} />
+                  <AutoText rows={3} maxLength={MAX_HYPOTHESIS} value={editing.text} onChange={(e) => setEditing({ i, text: e.target.value })} />
                 </label>
                 <div className="actions">
                   <button type="button" onClick={() => { setWork(setHypothesis(work, i, { text: editing.text, status: "confirmed" })); setEditing(null); }}>Lưu và xác nhận</button>

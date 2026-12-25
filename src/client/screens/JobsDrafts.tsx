@@ -118,7 +118,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
         {items.length >= MAX_DRAFTS && <p className="hint">Đã có {MAX_DRAFTS} bản soạn. Xóa bớt bản cũ để soạn thêm.</p>}
         {items.length === 0 && <p className="hint">Dán tin tuyển dụng, AI viết thư và CV khớp tin.</p>}
         <JobsProblem jobs={jobs} />
-        <ul className="jobs__list">
+        <ul className="jobs__drafts">
           {items.map((item) => {
             const label = item.role || "Chưa rõ vị trí";
             const broken = store.unreadableDrafts.includes(item.id);
