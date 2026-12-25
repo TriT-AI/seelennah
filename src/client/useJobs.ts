@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Draft } from "../jobs/draft";
+import { addWritten, discarded, withoutDraft, type WrittenItem } from "../jobs/written";
 import { deleteDraft, discardUnreadable, forgetDraft, type JobData, type JobStore, loadJobs, saveDraft, saveJob, sweepOrphans, wipeJobs } from "./jobs";
 import { STALE_NOTE } from "./jobsFlow";
 import { freshAfterStale } from "./jobsStale";
 import { errorText } from "./errors";
 import { useAction } from "./useAction";
+import { forgetWork } from "./work";
 
 /** Ô phụ không đọc được mà người dùng được phép xóa (xem discardUnreadable). */
 export type DiscardName = Parameters<typeof discardUnreadable>[1];
 
 export type Jobs = {
+  userId: string;
   /** Null khi đang tải hoặc tải hỏng (xem `loadError`). */
   store: JobStore | null;
   loadError: string | null;
@@ -24,6 +27,10 @@ export type Jobs = {
   save: <K extends keyof JobData>(name: K, value: Exclude<JobData[K], undefined>) => Promise<void>;
   /** Lưu một bản soạn (ô bản soạn rồi mục lục). Xử lý `stale` như `save`. */
   saveDraft: (draft: Draft) => Promise<void>;
+  /** Lưu bản soạn mà thư hay CV đã viết bị bỏ đi: cất phần bị bỏ vào kho TRƯỚC, để lấy lại được khi công việc không đổi. */
+  replaceDraft: (before: Draft, after: Draft) => Promise<void>;
+  /** Cất bản AI vừa viết xong vào kho. */
+  keep: (items: WrittenItem[]) => Promise<void>;
   deleteDraft: (id: string) => Promise<void>;
   /** Bỏ khỏi mục lục một bản mà server không còn ô. */
   forgetDraft: (id: string) => Promise<void>;
@@ -108,7 +115,21 @@ export function useJobs(userId: string): Jobs {
     [onStale],
   );
   const saveDraftBound = useCallback((draft: Draft) => mutate(() => saveDraft(userId, draft)), [userId, mutate]);
-  const deleteDraftBound = useCallback((id: string) => mutate(() => deleteDraft(userId, id)), [userId, mutate]);
+  // Kho không đọc được (khóa khác, bản app mới hơn) thì bỏ qua chứ không ghi đè và không chặn việc chính; màn xem lại có báo.
+  const written = store?.data.written, writtenBad = store?.unreadable.includes("written") ?? true;
+  const keep = useCallback(async (items: WrittenItem[]) => {
+    if (items.length > 0 && !writtenBad) await save("written", addWritten(written, items));
+  }, [save, written, writtenBad]);
+  const replaceDraft = useCallback(async (before: Draft, after: Draft) => {
+    await keep(discarded(before, after));
+    await saveDraftBound(after);
+  }, [keep, saveDraftBound]);
+  // Xóa bản soạn là xóa mọi thứ viết cho công việc đó: bản trong kho và phần viết dở trong máy cũng đi theo.
+  const deleteDraftBound = useCallback(async (id: string) => {
+    if (written?.items.some((item) => item.draft === id) && !writtenBad) await save("written", withoutDraft(written, id));
+    await mutate(() => deleteDraft(userId, id));
+    await forgetWork(userId, id);
+  }, [userId, mutate, save, written, writtenBad]);
   const forgetDraftBound = useCallback((id: string) => mutate(() => forgetDraft(userId, id)), [userId, mutate]);
 
   const discard = useCallback((name: DiscardName) => mutate(() => discardUnreadable(userId, name)), [userId, mutate]);
@@ -117,9 +138,10 @@ export function useJobs(userId: string): Jobs {
 
   const wipe = useCallback(async () => {
     await wipeJobs();
+    await forgetWork(userId);
     setLoadError(null); // xóa được gọi cả từ màn lỗi "khóa ở máy khác": không còn ô nào thì lần sau tạo khóa mới là đúng
     setStore({ data: {}, unreadable: [], dropped: {}, orphans: 0, drafts: {}, unreadableDrafts: [], missingDrafts: [] });
-  }, []);
+  }, [userId]);
 
-  return { store, loadError, busy: action.busy, error: action.cause !== null && action.cause === staleError.current ? null : action.error, notice: stale ? STALE_NOTE : null, revision, run, save, saveDraft: saveDraftBound, deleteDraft: deleteDraftBound, forgetDraft: forgetDraftBound, discard, sweep, wipe, reload };
+  return { userId, store, loadError, busy: action.busy, error: action.cause !== null && action.cause === staleError.current ? null : action.error, notice: stale ? STALE_NOTE : null, revision, run, save, saveDraft: saveDraftBound, replaceDraft, keep, deleteDraft: deleteDraftBound, forgetDraft: forgetDraftBound, discard, sweep, wipe, reload };
 }

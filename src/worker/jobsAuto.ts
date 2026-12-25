@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { parseKek, sealAuto, sealInbox } from "../crypto/autoBox";
-import { type Bytes, fromBase64Url, toBase64Url, utf8 } from "../crypto/encoding";
+import { parseKek, sealAuto } from "../crypto/autoBox";
+import type { Bytes } from "../crypto/encoding";
 import { parseLeanProfile } from "../jobs/profile";
 import { queryPairs } from "../jobs/search";
 import { isAllowedAiUrl } from "./ai";
 import { dayOf } from "./autoSchedule";
-import { matches, PATTERN, readBody } from "./input";
+import { validBoxKey } from "./boxKey";
+import { matches, readBody } from "./input";
 import { autoLimit, inboxLimit } from "./security";
 import { requireUser } from "./session";
 import type { AppEnv, Bindings } from "./types";
@@ -63,19 +64,6 @@ WHERE EXISTS (SELECT 1 FROM jobs_auto WHERE user_id = ?1)
 ON CONFLICT (user_id) DO UPDATE SET
   sealed = excluded.sealed, kek_version = excluded.kek_version, box_public_key = excluded.box_public_key,
   own_host = excluded.own_host, daily_cap = excluded.daily_cap, status = 'on', last_error = NULL, fail_count = 0`;
-
-/** Khóa công khai đúng 32 byte, đúng cách viết duy nhất, và niêm phong thử được (từ chối điểm bậc thấp, nơi mọi người đoán được khóa hộp). */
-export async function validBoxKey(value: unknown, userId: string): Promise<Bytes | null> {
-  if (!matches(value, PATTERN.key)) return null;
-  const bytes = fromBase64Url(value);
-  if (bytes.length !== 32 || toBase64Url(bytes) !== value) return null;
-  try {
-    await sealInbox(bytes, userId, "probe-0123456789ab", utf8("x"));
-  } catch {
-    return null;
-  }
-  return bytes;
-}
 
 /**
  * Tắt Tự động của MỘT người: xóa hàng và mọi hộp, rồi gỡ báo thức. Dùng chung cho `DELETE /jobs/auto`, `DELETE /jobs/slots` (xóa hết

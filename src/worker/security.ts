@@ -44,6 +44,16 @@ export const aiLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 
 /**
+ * Hạn mức nối lại và xóa lượt AI đang giữ hộ, theo NGƯỜI DÙNG. Tách khỏi `aiLimit`: mạng chập chờn thì máy nối lại nhiều lần, và việc đó
+ * không được ăn vào phần gọi AI. Vẫn phải có trần, vì mỗi lần là một request Durable Object, chung hạn mức 100.000/ngày với chat.
+ */
+export const runLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.RUN_LIMIT.limit({ key: c.get("userId") });
+  if (!success) return c.json({ error: "slow_down" }, 429);
+  await next();
+};
+
+/**
  * Hạn mức tìm tin theo NGƯỜI DÙNG, cùng khuôn `aiLimit`. Đặt sau `requireUser`, trước mọi lệnh gọi ra ngoài. Khóa là
  * `userId` (không phải truy vấn, không phải IP): bộ đếm không bao giờ nhìn thấy người đó tìm gì.
  */

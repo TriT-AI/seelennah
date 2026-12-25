@@ -4,7 +4,8 @@
 	"main": "src/worker/index.ts",
 	"compatibility_date": "2026-12-01",
 	// Từ ngày 2026-11-17, `request.signal` hủy khi người dùng đóng tab (cờ enable_request_signal thành mặc định, khai thêm
-	// thì workerd báo lỗi), nên lượt gọi AI ra ngoài (tiền của họ) dừng theo. Đừng lùi ngày dưới mốc đó.
+	// thì workerd báo lỗi), nên lượt gọi AI KHÔNG xin giữ hộ (tiền của họ) dừng theo. Đừng lùi ngày dưới mốc đó.
+	// Từ 2026-10-01, Durable Object còn việc mạng đang chờ thì không bị đẩy khỏi bộ nhớ (tối đa 15 phút): `AiRunDO` cần điều này.
 	// Không lưu log request, để không vô tình giữ dữ liệu của người dùng.
 	"observability": {
 		"enabled": false
@@ -58,6 +59,11 @@
 			{
 				"name": "JOB_AUTO",
 				"class_name": "JobAutoDO"
+			},
+			// Giữ hộ lượt AI đang chạy để mất mạng không mất bài: mỗi người một instance, tên = userId.
+			{
+				"name": "AI_RUNS",
+				"class_name": "AiRunDO"
 			}
 		]
 	},
@@ -79,6 +85,12 @@
 			"tag": "v3",
 			"new_sqlite_classes": [
 				"JobAutoDO"
+			]
+		},
+		{
+			"tag": "v4",
+			"new_sqlite_classes": [
+				"AiRunDO"
 			]
 		}
 	],
@@ -105,6 +117,15 @@
 			"namespace_id": "1003",
 			"simple": {
 				"limit": 20,
+				"period": 60
+			}
+		},
+		// Nối lại hay xóa lượt AI đang giữ hộ, theo người dùng: không gọi AI, nhưng mỗi lượt là một request Durable Object.
+		{
+			"name": "RUN_LIMIT",
+			"namespace_id": "1008",
+			"simple": {
+				"limit": 60,
 				"period": 60
 			}
 		},

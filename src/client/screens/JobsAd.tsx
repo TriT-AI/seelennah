@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import { MAX_DRAFTS, MAX_EXTRA_BYTES, textBytes, tidy } from "../../jobs/draft";
+import { type Draft, MAX_DRAFTS, MAX_EXTRA_BYTES, textBytes, tidy } from "../../jobs/draft";
 import { parseAdReading, readAdMessages } from "../../jobs/adPrompts";
 import { adReadingSchema } from "../../jobs/schemas";
+import { draftForAd } from "../../jobs/written";
 import { AiWaiting, useAiWait } from "../AiWait";
-import { adState, createFromAd } from "../draftFlow";
+import { adState, createFromAd, type Pending } from "../draftFlow";
 import type { AiConfig } from "../jobs";
 import { formatCount } from "../jobsFlow";
 import type { Seed } from "../jobsList";
@@ -13,16 +14,17 @@ import { JobsFit } from "./JobsFit";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; profile: LeanProfile; count: number; seed?: Seed; onBack: () => void; onCreated: (id: string) => void };
+type Props = { jobs: Jobs; ai: AiConfig; profile: LeanProfile; count: number; drafts: Record<string, Draft>; seed?: Seed; onBack: () => void; onCreated: (id: string) => void };
 
 /** Dán tin tuyển dụng. AI của bạn đọc nó; chỉ khi đọc đúng khuôn thì mới tạo bản soạn. */
-export function JobsAd({ jobs, ai, profile, count, seed, onBack, onCreated }: Props) {
+export function JobsAd({ jobs, ai, profile, count, drafts, seed, onBack, onCreated }: Props) {
   const [ad, setAd] = useState(seed?.ad ?? "");
   const [extra, setExtra] = useState("");
-  const pending = useRef<{ id: string | null }>({ id: null }); // id của bản đang tạo: giữ qua các lần bấm lại (xem createFromAd)
+  const pending = useRef<Pending>({ id: null }); // id của bản đang tạo: giữ qua các lần bấm lại (xem createFromAd)
   const wait = useAiWait();
   const state = adState(ad);
   const extraBytes = textBytes(tidy(extra));
+  const same = draftForAd(drafts, ad);
   const full = count >= MAX_DRAFTS;
 
   const read = () => jobs.run(() => wait.run(async (call) => {
@@ -48,6 +50,12 @@ export function JobsAd({ jobs, ai, profile, count, seed, onBack, onCreated }: Pr
         <p className={state.problem ? "error" : "hint"} role={state.problem ? "alert" : undefined}>
           {formatCount(state.bytes)}/{formatCount(9000)} byte{state.problem && ` · ${state.problem}`}
         </p>
+        {same && !jobs.busy && (
+          <section className="card stack" aria-label="Bản đã có">
+            <p className="jobs__text">Bạn đã soạn cho tin này{same.letter && same.cv ? ", có cả thư và CV" : same.letter ? ", đã có thư" : same.cv ? ", đã có CV" : ""}. Mở lại thì không phải gọi AI.</p>
+            <button type="button" onClick={() => onCreated(same.id)}>Mở bản đã có</button>
+          </section>
+        )}
         <JobsFit ad={ad} profile={profile} />
         <p className="hint">LinkedIn: chụp màn hình, giữ tay lên chữ trong ảnh để chép.</p>
         <label>

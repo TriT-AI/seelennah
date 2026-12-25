@@ -25,6 +25,8 @@ const KEY = 32;
 const TAG = 16;
 const AUTO_TAG = "seelennah/jobs-auto/v1";
 export const INBOX_TAG = "seelennah/jobs-inbox/v1";
+/** Kết quả một lượt AI mà server giữ hộ (docs/protocol.md, "Giữ hộ lượt AI"). Nhãn riêng: hộp loại này không mở được như hộp loại kia. */
+export const RUN_TAG = "seelennah/ai-run/v1";
 /**
  * Nội dung hộp được đệm tới đúng cỡ này trước khi mã hóa. Không đệm thì độ dài hộp rò độ dài `score` và `reasons`,
  * và ai chỉ ĐỌC D1 (có sẵn `job_cache` công khai) thu hẹp được tin nào đã khớp. Mọi hộp dài đúng 8.252 byte = 11.003 ký tự (< trần 11.100).
@@ -35,8 +37,8 @@ const INBOX_PLAIN_OLD = 2048;
 
 /** AAD của `sealed`: gắn bản mã với đúng người và đúng phiên bản KEK. */
 const autoAad = (userId: string, version: number) => JSON.stringify([AUTO_TAG, userId, version]);
-/** AAD của hộp: gắn bản mã với đúng người và đúng id hộp. */
-export const inboxAad = (userId: string, id: string) => JSON.stringify([INBOX_TAG, userId, id]);
+/** AAD của hộp: gắn bản mã với đúng loại hộp, đúng người và đúng id hộp. */
+export const boxAad = (tag: string, userId: string, id: string) => JSON.stringify([tag, userId, id]);
 
 /**
  * Đệm ISO/IEC 7816-4: nội dung, `0x80`, rồi `0x00` cho đủ `INBOX_PLAIN`. Đây chỉ là cách định khuôn dữ liệu, không phải thuật toán mã hóa.
@@ -53,10 +55,38 @@ export function padInbox(plain: Uint8Array): Bytes {
 /** Ngược của `padInbox`. Nghiêm ngặt: sai cỡ hay sai dấu `0x80` là hộp hỏng, không đoán. */
 export function unpadInbox(padded: Uint8Array): Bytes {
   if (padded.length !== INBOX_PLAIN && padded.length !== INBOX_PLAIN_OLD) throw new Error("bad_padding");
+  return strip(padded);
+}
+
+function strip(padded: Uint8Array): Bytes {
   let end = padded.length;
   while (end > 0 && padded[end - 1] === 0) end--;
   if (end === 0 || padded[end - 1] !== 0x80) throw new Error("bad_padding");
   return padded.slice(0, end - 1);
+}
+
+const RUN_MIN = 8192;
+/** Trần chữ của một lượt AI (cùng số với MAX_TEXT ở aiStream.ts) cộng chỗ cho dấu đệm. */
+const RUN_MAX = 512 * 1024;
+
+/**
+ * Đệm kết quả lượt AI tới lũy thừa của 2 (nhỏ nhất 8 KB). Chữ AI trả về dài ngắn rất khác nhau nên không đệm về một cỡ duy nhất
+ * như hộp "Việc mới"; kẻ đọc được kho của Durable Object chỉ còn biết "trong khoảng 8 KB", "8 tới 16 KB"..., không biết độ dài thật.
+ */
+export function padRun(plain: Uint8Array): Bytes {
+  let size = RUN_MIN;
+  while (size < plain.length + 1) size *= 2;
+  if (size > RUN_MAX) throw new Error("payload_too_big");
+  const out = new Uint8Array(size);
+  out.set(plain);
+  out[plain.length] = 0x80;
+  return out;
+}
+
+export function unpadRun(padded: Uint8Array): Bytes {
+  const size = padded.length;
+  if (size < RUN_MIN || size > RUN_MAX || (size & (size - 1)) !== 0) throw new Error("bad_padding");
+  return strip(padded);
 }
 
 const aesKey = (raw: Bytes, usage: "encrypt" | "decrypt") =>
@@ -81,8 +111,8 @@ export async function gcmOpen(key: Bytes, nonceAndCipher: Uint8Array, aad: strin
 }
 
 /** Khóa AES của hộp: HKDF(shared, salt = ephPub || recipientPub, info). Máy người dùng dùng đúng hàm này. */
-export const inboxKey = (shared: Bytes, ephPub: Bytes, recipientPub: Bytes): Promise<Bytes> =>
-  hkdf(shared, INBOX_TAG, KEY, concat(ephPub, recipientPub));
+export const boxKey = (tag: string, shared: Bytes, ephPub: Bytes, recipientPub: Bytes): Promise<Bytes> =>
+  hkdf(shared, tag, KEY, concat(ephPub, recipientPub));
 
 // --- sealed: bí mật của người bật Tự động, mã hóa bằng khóa dẫn xuất từ KEK ---
 
@@ -131,10 +161,17 @@ export async function openAuto(kek: Bytes, userId: string, version: number, seal
 
 // --- hộp "Việc mới": ECIES (X25519 + HKDF + AES-256-GCM) ---
 
+// Đệm trước: quá cỡ thì ném TRƯỚC khi tốn công ECDH.
+export const sealInbox = async (recipientPublic: Bytes, userId: string, id: string, plain: Uint8Array): Promise<string> =>
+  sealBox(INBOX_TAG, recipientPublic, userId, id, padInbox(plain));
+
+/** Niêm phong kết quả một lượt AI cho đúng người đã gọi nó. */
+export const sealRun = async (recipientPublic: Bytes, userId: string, id: string, plain: Uint8Array): Promise<string> =>
+  sealBox(RUN_TAG, recipientPublic, userId, id, padRun(plain));
+
 /** Server chỉ cần khóa CÔNG KHAI để niêm phong, nên ghi được hộp mà không đọc lại được. */
-export async function sealInbox(recipientPublic: Bytes, userId: string, id: string, plain: Uint8Array): Promise<string> {
+async function sealBox(tag: string, recipientPublic: Bytes, userId: string, id: string, padded: Bytes): Promise<string> {
   if (recipientPublic.length !== KEY) throw new Error("bad_public_key");
-  const padded = padInbox(plain); // quá cỡ thì ném TRƯỚC khi tốn công ECDH
   const recipient = await crypto.subtle.importKey("raw", recipientPublic, { name: "X25519" }, false, []);
   // Cặp khóa tạm mới cho mỗi hộp; khóa bí mật tạm bị bỏ ngay khi hàm xong. `extractable: false` để nó không xuất ra được
   // (khóa CÔNG KHAI luôn xuất được bất kể cờ này, nên vẫn lấy `ephPub` ở dưới).
@@ -147,8 +184,8 @@ export async function sealInbox(recipientPublic: Bytes, userId: string, id: stri
   // nên ai cũng đoán được khóa. Nền tảng (Node, workerd) thường tự ném ở `deriveBits` trước dòng này; giữ dòng này làm lớp phòng thủ thứ hai
   // phòng nền tảng khác không ném. Từ chối.
   if (shared.every((b) => b === 0)) throw new Error("low_order_point");
-  const key = await inboxKey(shared, ephPub, recipientPublic);
-  return toBase64Url(concat(ephPub, await gcmSeal(key, padded, inboxAad(userId, id))));
+  const key = await boxKey(tag, shared, ephPub, recipientPublic);
+  return toBase64Url(concat(ephPub, await gcmSeal(key, padded, boxAad(tag, userId, id))));
 }
 
 // --- KEK ---

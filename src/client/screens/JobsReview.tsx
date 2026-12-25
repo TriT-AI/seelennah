@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { type CvBody, type Draft, type Letter, MAX_CV_BYTES, type Source, type Warmth } from "../../jobs/draft";
 import { type Ask, checkedCv, checkedLetter, cvIssues, letterIssues, writeLetter } from "../../jobs/drafting";
 import type { Issue } from "../../jobs/lint";
@@ -6,6 +6,7 @@ import type { Qa } from "../../jobs/prompts";
 import type { LeanProfile } from "../../jobs/profile";
 import { isBlocking } from "../../jobs/truth";
 import type { WriteInput } from "../../jobs/writePrompts";
+import { discarded, findLetter, type WrittenItem } from "../../jobs/written";
 import { AiWaiting, useAiWait } from "../AiWait";
 import {
   addCvEntry, addCvItem, clearWriting, cvBytes, editCvField, editParagraph, LANG_LABEL, markReviewed, removeCvEntry, removeCvItem, RULE_TEXT, saveReason,
@@ -15,6 +16,7 @@ import { isLang, type Lang } from "../../jobs/writing";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import type { Jobs } from "../useJobs";
+import { workMemo } from "../work";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
@@ -55,7 +57,10 @@ function Problems({ issues, source }: { issues: Issue[]; source: (field: string)
  */
 export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }: Props) {
   const [work, setWork] = useState(draft); // bản đang sửa; chỉ lưu khi bấm nút lưu
-  const [preview, setPreview] = useState<{ warmth: Warmth; letter: Letter } | null>(null);
+  const [preview, setPreview] = useState<{ warmth: Warmth; letter: Letter; old?: true } | null>(null);
+  const [replaced, setReplaced] = useState<WrittenItem[]>([]); // thư bị bản xem trước thay chỗ: cất vào kho lúc lưu
+  const memo = useMemo(() => workMemo(jobs.userId, `preview.${draft.id}`), [jobs.userId, draft.id]);
+  const written = jobs.store?.data.written;
   const [lang, setLangChoice] = useState<Lang>(draft.lang);
   const [redo, setRedo] = useState(false); // đang hỏi lại trước khi bỏ CV để viết lại
   const wait = useAiWait();
@@ -67,26 +72,38 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
   const dirty = work !== draft;
 
   const generate = (warmth: Warmth) => jobs.run(() => wait.run(async (call) => {
-    const ask: Ask = (messages, format) => call.ask(ai, messages, format);
-    const out = await writeLetter(ask, input({ ...work, warmth }), warmth);
+    const ask: Ask = async (messages, format, part, turn) => call.ask(ai, messages, format, undefined, await memo.runId(part, turn));
+    const out = await writeLetter(ask, input({ ...work, warmth }), warmth, memo);
     call.signal.throwIfAborted(); // hủy giữa lượt viết lại: writeLetter trả bản trước đó, không dùng nó
     if (!out) throw userError("AI viết chưa đạt. Thử lại.");
     setPreview({ warmth, letter: out.letter }); // chỉ xem trước: chưa đè lên thư đang có
+    // Đã trả tiền thì giữ, kể cả khi người dùng bấm Bỏ: lần sau chọn lại độ ấm này là có ngay.
+    if (work.story !== null) await jobs.keep([{ draft: work.id, lang: work.lang, at: Date.now(), part: "letter", story: work.story, value: out.letter }]);
+    await memo.clear("letter");
   }));
+  /** Độ ấm này đã từng viết cho công việc này thì đưa ra xem luôn, không gọi AI. */
+  const choose = (warmth: Warmth) => {
+    const old = warmth === work.letter?.warmth ? null : findLetter(written, work, warmth);
+    if (old) setPreview({ warmth, letter: old, old: true });
+    else void generate(warmth);
+  };
   const adopt = () => {
     if (!preview) return;
+    setReplaced([...replaced, ...discarded(work, { ...work, letter: null })]);
     setWork({ ...work, warmth: preview.warmth, letter: preview.letter, updatedAt: Date.now(), reviewedAt: null });
     setPreview(null);
   };
 
   // Đổi ngôn ngữ thì thư và CV đã viết bị bỏ (giữ lại là xuất ra file sai ngôn ngữ), và phải viết lại.
-  const rewriteIn = () => jobs.run(() => jobs.saveDraft(setLang(draft, lang)));
+  const rewriteIn = () => jobs.run(() => jobs.replaceDraft(current(), setLang(draft, lang)));
 
   const reason = saveReason(work);
   const canSave = reason === null;
-  const saveAndFinish = () => { if (canSave) void jobs.run(async () => { await jobs.saveDraft(markReviewed(work)); onSaved?.(); }); };
+  // Bản bị thay được cất kèm chỗ vừa sửa tay, nếu chỗ sửa đó lưu được.
+  const current = () => (saveReason(work) === null ? work : draft);
+  const saveAndFinish = () => { if (canSave) void jobs.run(async () => { await jobs.keep(replaced); await jobs.saveDraft(markReviewed(work)); onSaved?.(); }); };
   // Bỏ CV (giữ thư) để AI viết lại: dùng khi CV sai nhiều quá, sửa tay không đáng. Chỗ đã sửa chưa lưu cũng bỏ.
-  const rewriteCv = () => jobs.run(() => jobs.saveDraft(clearWriting(draft, "cv")));
+  const rewriteCv = () => jobs.run(() => jobs.replaceDraft({ ...draft, cv: current().cv }, clearWriting(draft, "cv")));
 
   const cvText = (field: string, label: string, value: string, source: Source) => (
     <label key={field}>
@@ -114,16 +131,17 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
             <h2>Thư</h2>
             <div className="jobs__row" role="group" aria-label="Độ ấm của thư">
               {WARMTH.map(([w, label]) => (
-                <button key={w} type="button" className={work.letter?.warmth === w ? "" : "secondary"} disabled={jobs.busy} onClick={() => void generate(w)}>{label}</button>
+                <button key={w} type="button" className={work.letter?.warmth === w ? "" : "secondary"} disabled={jobs.busy} onClick={() => choose(w)}>{label}</button>
               ))}
             </div>
             <AiWaiting wait={wait} label="AI đang viết lại thư…" parts={[{ keys: ["need"], title: "Yêu cầu bạn đáp ứng" }, { keys: ["text"] }]} />
             {preview && (
               <div className="card stack" aria-label="Bản thư mới để xem trước">
-                <p className="hint">Bản xem trước ({WARMTH.find(([w]) => w === preview.warmth)?.[1]}). Chưa thay thư của bạn.</p>
+                <p className="hint">Bản xem trước ({WARMTH.find(([w]) => w === preview.warmth)?.[1]}). {preview.old ? "Đã viết trước đó, không gọi AI. " : ""}Chưa thay thư của bạn.</p>
                 {preview.letter.paragraphs.map((p, i) => <p key={i} className="jobs__text">{p.text}</p>)}
                 <div className="actions">
                   <button type="button" onClick={adopt}>Dùng bản này</button>
+                  {preview.old && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => { setPreview(null); void generate(preview.warmth); }}>Viết bản mới</button>}
                   <button type="button" className="plain" onClick={() => setPreview(null)}>Bỏ</button>
                 </div>
               </div>
@@ -211,9 +229,9 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
             {!redo && <button type="button" className="secondary" disabled={jobs.busy} onClick={() => setRedo(true)}>Viết lại CV</button>}
             {redo && (
               <div className="card stack" role="group" aria-label="Xác nhận viết lại CV">
-                <p className="hint">AI viết lại từ CV gốc. Mọi chỗ đã sửa trong CV bị bỏ; thư giữ nguyên.</p>
+                <p className="hint">AI viết lại từ CV gốc. CV hiện tại được cất lại để dùng khi cần; thư giữ nguyên.</p>
                 <div className="actions">
-                  <button type="button" disabled={jobs.busy} onClick={() => void rewriteCv()}>Bỏ CV và viết lại</button>
+                  <button type="button" disabled={jobs.busy} onClick={() => void rewriteCv()}>Viết lại CV mới</button>
                   <button type="button" className="plain" onClick={() => setRedo(false)}>Không</button>
                 </div>
               </div>
@@ -230,11 +248,12 @@ export function JobsReview({ jobs, ai, cv, qa, profile, draft, onBack, onSaved }
           </label>
           {lang !== draft.lang && (
             <>
-              <p className="hint">Thư và CV hiện có sẽ bị bỏ (kể cả chỗ bạn đã sửa) và AI viết lại bằng {LANG_LABEL[lang].toLowerCase()}.</p>
-              <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void rewriteIn()}>Viết lại bằng ngôn ngữ này</button>
+              <p className="hint">Thư và CV hiện có được cất lại. Bạn cần viết bằng {LANG_LABEL[lang].toLowerCase()}, hoặc dùng lại bản {LANG_LABEL[lang].toLowerCase()} đã viết nếu có.</p>
+              <button type="button" className="secondary" disabled={jobs.busy} onClick={() => void rewriteIn()}>Đổi sang ngôn ngữ này</button>
             </>
           )}
         </section>
+        {jobs.store?.unreadable.includes("written") && <p className="warning" role="status">Máy này không đọc được kho bản đã viết, nên bản bị thay sẽ không được cất.</p>}
         <JobsProblem jobs={jobs} />
         <button type="submit" disabled={jobs.busy || preview !== null || !canSave}>Đã xem xong, lưu</button>
         {reason === "title" && <p className="error" role="alert">Chưa lưu được: có mục thiếu chức danh hay bằng cấp.</p>}

@@ -47,7 +47,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
 
   if (view.k === "contact" && contactBad) return <JobsUnreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
   if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
-  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} seed={seed} onBack={seed ? onBack : list} onCreated={(id) => setView({ k: "edit", id })} />;
+  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} drafts={store.drafts} seed={seed} onBack={seed ? onBack : list} onCreated={(id) => setView({ k: "edit", id })} />;
 
   if (view.k === "edit") {
     const draft = store.drafts[view.id];

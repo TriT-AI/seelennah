@@ -2,21 +2,26 @@
 import { useEffect, useRef, useState } from "react";
 import type { Message } from "../jobs/prompts";
 import type { Format } from "../jobs/schemas";
-import { askAi } from "./ai";
+import { askAi, LEFT } from "./ai";
 import { type PreviewKey, previewLines } from "./aiPreview";
+import { newRun, newRunId } from "./aiRun";
 import type { AiConfig } from "./jobs";
 
 export type AiCall = {
   /** Đã bấm Hủy hay đã rời màn: người gọi kiểm trước khi lưu hay đổi màn. */
   signal: AbortSignal;
-  /** `channel`: khi hai lời gọi chạy cùng lúc, mỗi bên một ô xem trước. */
-  ask: (config: AiConfig, messages: Message[], format?: Format, channel?: string) => Promise<string>;
+  /**
+   * `channel`: khi hai lời gọi chạy cùng lúc, mỗi bên một ô xem trước. `runId`: id cố định do người gọi giữ, để rời màn hay tắt app
+   * rồi quay lại vẫn nhận được đúng lượt này. Không có thì rời màn là hủy.
+   */
+  ask: (config: AiConfig, messages: Message[], format?: Format, channel?: string, runId?: string) => Promise<string>;
 };
 
 export function useAiWait() {
   const [since, setSince] = useState<number | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [cancelled, setCancelled] = useState(false);
+  const [cut, setCut] = useState(false); // mất kết nối, đang nối lại
   const control = useRef<AbortController | null>(null);
   const mounted = useRef(true);
 
@@ -25,7 +30,7 @@ export function useAiWait() {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      queueMicrotask(() => { if (!mounted.current) control.current?.abort(); });
+      queueMicrotask(() => { if (!mounted.current) control.current?.abort(LEFT); });
     };
   }, []);
 
@@ -35,11 +40,14 @@ export function useAiWait() {
     control.current = controller;
     setTexts({});
     setCancelled(false);
+    setCut(false);
     setSince(Date.now());
     const call: AiCall = {
       signal: controller.signal,
-      ask: (config, messages, format, channel = "main") => askAi(config, messages, {
+      ask: async (config, messages, format, channel = "main", runId) => askAi(config, messages, {
         ...(format && { format }),
+        run: (await newRun(runId ?? newRunId(), runId !== undefined)) ?? undefined,
+        onLink: (connected) => setCut(!connected),
         signal: controller.signal,
         // askAi đã giãn nhịp (tối đa một lần mỗi 100 ms), nên mẩu dồn dập không làm đơ màn và nút Hủy.
         onText: (text) => setTexts((all) => ({ ...all, [channel]: text })),
@@ -55,7 +63,7 @@ export function useAiWait() {
     }
   };
 
-  return { since, texts, cancelled, run, cancel: () => control.current?.abort() };
+  return { since, texts, cancelled, cut, run, cancel: () => control.current?.abort() };
 }
 
 export type AiWaitState = ReturnType<typeof useAiWait>;
@@ -83,6 +91,7 @@ export function AiWaiting({ wait, label, parts = [] }: { wait: AiWaitState; labe
     <div className="card jobs__wait">
       <p role="status">{label}</p>
       <Seconds since={wait.since} />
+      {wait.cut && <p className="warning" role="status">Mất kết nối, đang nối lại. AI vẫn viết tiếp trên server.</p>}
       {/* type="button": khung này nằm trong form. */}
       <button type="button" className="secondary" onClick={wait.cancel}>Hủy</button>
       {any && <p className="hint">Bản nháp đang viết, chưa kiểm</p>}

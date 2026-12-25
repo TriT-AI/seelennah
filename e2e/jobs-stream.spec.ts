@@ -12,7 +12,7 @@ const IP_BASE = 230; // dải địa chỉ mạng giả riêng
 const HOSTILE = "<img src=x onerror=window.__pwned=1>";
 const DRAFT = "Bản nháp đang viết, chưa kiểm";
 
-type Streamed = { body: { format?: { name: string }; stream?: boolean }; aborted: boolean; send: (text: string) => void; done: () => void };
+type Streamed = { body: { format?: { name: string }; stream?: boolean; run?: { id: string } }; aborted: boolean; send: (text: string) => void; done: () => void };
 type Fake = { on: boolean; calls: Streamed[] };
 
 const stubStream = () => {
@@ -251,4 +251,39 @@ test("viết lại thư: xem chữ đang tới, Hủy thì thư cũ còn nguyên
   await expect(an.getByText("Bản xem trước (")).toHaveCount(0);
   await expect(an.getByLabel("Mở đầu")).toHaveValue(old);
   expect(await versions()).toEqual(before);
+});
+
+test("đang viết CV thì rời màn: lượt AI được để chạy tiếp, quay lại nối đúng lượt đó; bản CV cũ vẫn dùng lại được", async ({}, testInfo) => {
+  const ended: string[] = [];
+  an.on("request", (r) => { if (r.method() === "DELETE" && r.url().includes("/api/ai/runs/")) ended.push(r.url().split("/").at(-1)!); });
+  const runId = (i: number) => an.evaluate((n) => (window as unknown as { __ai: Fake }).__ai.calls[n]!.body.run!.id, i);
+
+  await an.getByRole("button", { name: "Viết lại CV" }).click();
+  await an.getByRole("button", { name: "Viết lại CV mới" }).click();
+  await heading("Viết hồ sơ");
+  await expect(an.getByRole("button", { name: "Dùng lại CV đã viết" })).toBeVisible();
+  await layout(an, testInfo, "write-reuse", "light");
+  await an.getByRole("button", { name: "Viết CV" }).click();
+  await call(17);
+  const id = await runId(17);
+  await send(17, '{"headline":{"text":"CV dở');
+  await expect(waiting().getByText("CV dở")).toBeVisible();
+  await an.getByRole("button", { name: "Quay lại" }).click();
+  await aborted(17);
+  expect(ended).not.toContain(id); // không bảo server dừng
+
+  await an.getByRole("button", { name: "Mở" }).first().click();
+  await expect(an.getByText("Lần trước chưa viết xong.")).toBeVisible();
+  await layout(an, testInfo, "write-resume", "light");
+  await an.getByRole("button", { name: "Viết tiếp" }).click();
+  await call(18);
+  expect(await runId(18)).toBe(id);
+  await cancel();
+  await aborted(18);
+  await expect.poll(() => ended).toContain(id); // bấm Hủy thì phải bảo server dừng
+
+  const calls = await count();
+  await an.getByRole("button", { name: "Dùng lại CV đã viết" }).click();
+  await heading("Xem lại");
+  expect(await count()).toBe(calls);
 });

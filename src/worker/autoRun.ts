@@ -9,7 +9,8 @@ import { matchAds, queryPairs, type SearchQuery, type SourceStatus } from "../jo
 import { callAi as defaultCallAi } from "./ai";
 import { dayOf, nextRunAt } from "./autoSchedule";
 import { matches } from "./input";
-import { autoConfig, MAX_CAP, validBoxKey } from "./jobsAuto";
+import { validBoxKey } from "./boxKey";
+import { autoConfig, MAX_CAP } from "./jobsAuto";
 import { arbeitnow } from "./sources/arbeitnow";
 import type { Bindings } from "./types";
 

@@ -369,7 +369,7 @@ test.describe("soạn hồ sơ", () => {
     await an.getByRole("button", { name: "Xem lại bản soạn" }).click();
     await heading(an, "Xem lại");
     await an.getByLabel("Ngôn ngữ của thư và CV").selectOption("en");
-    await an.getByRole("button", { name: "Viết lại bằng ngôn ngữ này" }).click();
+    await an.getByRole("button", { name: "Đổi sang ngôn ngữ này" }).click();
     await heading(an, "Viết hồ sơ");
     await an.getByRole("button", { name: "Viết thư và CV" }).click();
     await heading(an, "Xem lại");
@@ -381,6 +381,26 @@ test.describe("soạn hồ sơ", () => {
     const document = strFromU8(unzipSync(await done(await download))["word/document.xml"]!);
     expect(document).toContain("Kind regards");
     expect(document).not.toContain("Mit freundlichen");
+  });
+
+  test("đổi về tiếng Đức rồi lại tiếng Anh: dùng lại bản đã viết, không gọi AI", async () => {
+    let asked = 0;
+    const watch = (r: { url(): string; method(): string }) => { if (r.method() === "POST" && new URL(r.url()).pathname === "/api/ai") asked++; };
+    an.on("request", watch);
+    for (const [lang, name] of [["de", "tiếng Đức"], ["en", "tiếng Anh"]] as const) {
+      await an.getByRole("button", { name: "Xem lại bản soạn" }).click();
+      await an.getByLabel("Ngôn ngữ của thư và CV").selectOption(lang);
+      await an.getByRole("button", { name: "Đổi sang ngôn ngữ này" }).click();
+      await heading(an, "Viết hồ sơ");
+      await expect(an.getByText(`bằng ${name}`)).toBeVisible();
+      await an.getByRole("button", { name: "Dùng lại thư và CV đã viết" }).click();
+      await heading(an, "Xem lại");
+      await expect(an.getByLabel("Ngôn ngữ của thư và CV")).toHaveValue(lang);
+      await an.getByRole("button", { name: "Đã xem xong, lưu" }).click();
+      await heading(an, "Xuất file");
+    }
+    an.off("request", watch);
+    expect(asked).toBe(0);
   });
 
   test("dò server: không có chữ nào của tin, tên, CV, thư hay token", async () => {
