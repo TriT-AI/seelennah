@@ -83,12 +83,12 @@ test("readCvFile: dấu BOM đầu file bị bỏ", async () => {
   expect(await readCvFile(file(["﻿Xin chào"], "cv.txt"))).toBe("Xin chào");
 });
 
-test("readCvFile: PDF và Word nhận câu báo riêng", async () => {
-  const text = "Chưa đọc được PDF, Word. Hãy dán chữ.";
-  expect(await rejects(file(["%PDF-1.4"], "cv.pdf", "application/pdf"))).toBe(text);
+test("readCvFile: Word nhận câu báo riêng; PDF quá 5 MB hay rỗng bị chặn trước khi nạp bộ đọc", async () => {
+  const text = "Chưa đọc được Word. Lưu thành PDF hoặc dán chữ.";
+  expect(await rejects(file([new Uint8Array(5 * 1024 * 1024 + 1)], "cv.pdf", "application/pdf"))).toBe("PDF quá 5 MB. Hãy dán chữ.");
+  expect(await rejects(file([], "CV.PDF"))).toBe("File rỗng.");
   expect(await rejects(file(["x"], "cv.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))).toBe(text);
   expect(await rejects(file(["x"], "cv.doc", "application/msword"))).toBe(text);
-  expect(await rejects(file(["x"], "CV.PDF"))).toBe(text);
 });
 
 test("readCvFile: loại khác bị từ chối, kể cả đổi đuôi giả", async () => {
