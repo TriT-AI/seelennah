@@ -14,10 +14,10 @@ import { JobsBrief } from "./JobsDetail";
 import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
-type Props = { jobs: Jobs; ai: AiConfig; cv: string; profile: LeanProfile; draft: Draft; qa: Qa[]; onBack: () => void };
+type Props = { jobs: Jobs; ai: AiConfig; cv: string; profile: LeanProfile; draft: Draft; qa: Qa[]; onBack: () => void; onTell: () => void };
 
 /** Chọn MỘT chuyện thật làm bằng chứng. AI đề xuất, bạn đổi được. */
-export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack }: Props) {
+export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack, onTell }: Props) {
   const usable = storyCandidates(qa).map((i) => ({ item: qa[i]!, i }));
   const [pick, setPick] = useState<number | null>(storyValid(draft, qa) ? draft.story : null);
   const [reason, setReason] = useState<string | null>(null);
@@ -34,18 +34,18 @@ export function JobsStory({ jobs, ai, cv, profile, draft, qa, onBack }: Props) {
   }));
 
   useEffect(() => {
-    if (asked.current || pick !== null) return; // StrictMode chạy hiệu ứng hai lần: chỉ hỏi AI một lần
+    if (asked.current || pick !== null || usable.length === 0) return; // StrictMode chạy hiệu ứng hai lần: chỉ hỏi AI một lần
     asked.current = true;
     void suggest();
-  }, []);
+  }, [usable.length === 0]);
 
   if (usable.length === 0) {
     return (
       <main className="page jobs">
         <Header title="Chọn chuyện" onBack={onBack} />
         <div className="stack">
-          <p>Chưa có chuyện nào. Vào “Hỏi thêm” ở Tìm việc trước.</p>
-          <button type="button" className="secondary" onClick={onBack}>Quay lại</button>
+          <p>Chưa có chuyện nào để làm bằng chứng. Kể một chuyện rồi viết tiếp.</p>
+          <button type="button" onClick={onTell}>Kể chuyện</button>
         </div>
       </main>
     );

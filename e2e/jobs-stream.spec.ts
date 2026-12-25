@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
-import { type FakeAi, layout, phone, toOverview } from "./jobsSetup";
+import { type FakeAi, back, layout, openMe, phone, toOverview } from "./jobsSetup";
 
 // Màn chờ AI khi chữ đang tới. `page.route` chỉ trả được cả thân một lần, nên ở đây thay `fetch` của riêng /api/ai bằng một
 // luồng SSE do test bơm từng mẩu: nhìn được lúc đang viết dở, bấm Hủy giữa chừng, và thấy app có ngắt lời gọi thật không.
@@ -79,6 +79,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test("thử kết nối: đồng hồ, Hủy thì ngắt và không lưu gì", async ({}, testInfo) => {
+  await openMe(an);
   await an.getByRole("button", { name: "Đổi AI" }).click();
   const before = await versions();
   await an.getByRole("button", { name: "Thử kết nối" }).click();
@@ -94,13 +95,13 @@ test("thử kết nối: đồng hồ, Hủy thì ngắt và không lưu gì", a
   await an.getByRole("button", { name: "Thử kết nối" }).click();
   await call(1);
   await answer(1, "ok");
-  await heading("Tìm việc");
+  await heading("Hồ sơ của bạn");
 });
 
 test("phân tích CV: chữ độc chỉ là chữ; rời màn thì ngắt lời gọi", async ({}, testInfo) => {
   await an.getByRole("button", { name: "Sửa CV" }).click();
   await an.getByLabel("Nội dung CV").fill("CV mới của Vy: TypeScript.");
-  await an.getByRole("button", { name: "Lưu CV" }).click();
+  await an.getByRole("button", { name: "Lưu và để AI đọc" }).click();
   expect((await call(2)).format).toBe("analysis");
   await send(2, `{"summary": "Tóm tắt dở ${HOSTILE}`);
   await inert(HOSTILE);
@@ -110,13 +111,13 @@ test("phân tích CV: chữ độc chỉ là chữ; rời màn thì ngắt lời
   const before = await versions();
   await an.getByRole("button", { name: "Quay lại" }).click();
   await aborted(2);
-  await heading("Tìm việc");
+  await heading("Hồ sơ của bạn");
   await expect(an.getByRole("alert")).toHaveCount(0);
   expect(await versions()).toEqual(before);
 });
 
 test("hỏi thêm: thấy câu hỏi đang viết, Hủy rồi Thử lại", async () => {
-  await an.getByRole("button", { name: "Hỏi thêm" }).click();
+  await an.getByRole("button", { name: "Kể thêm chuyện" }).click();
   expect((await call(3)).format).toBe("question_turn");
   await send(3, '{"question": "Bạn tự hào');
   await inert("Bạn tự hào");
@@ -136,16 +137,14 @@ test("chấm tin: điểm từng tin hiện khi tới, Hủy thì bỏ, chỉ b�
     url: `https://www.arbeitnow.com/jobs/companies/haus/${id}`, posted: new Date().toISOString().slice(0, 10), tags: [], text: "Mô tả.",
   });
   await an.route("**/api/jobs/search", (route) => route.fulfill({ json: { ads: [ad("mot"), ad("hai")], sources: [{ source: "arbeitnow", state: "fresh", fetchedAt: Date.now() }] } }));
-  await an.getByRole("button", { name: "Tìm việc hợp" }).click();
+  await back(an);
   await an.getByRole("button", { name: "Tìm", exact: true }).click();
   const first = an.locator("article", { has: an.getByRole("heading", { name: "Tin mot" }) });
   const second = an.locator("article", { has: an.getByRole("heading", { name: "Tin hai" }) });
-  await an.getByRole("button", { name: "Chấm bằng AI" }).click();
+  await an.getByRole("button", { name: "Xếp theo độ hợp" }).click();
   expect((await call(5)).format).toBe("scores");
   await send(5, `{"scores":[{"ad":"a1","score":81,"reasons":["${HOSTILE}"]},{"ad":"a2","sco`);
   await expect(first.getByText("Điểm AI (chưa kiểm): 81/100")).toBeVisible();
-  await expect(first.getByText(HOSTILE)).toBeVisible();
-  await expect(first.locator("img")).toHaveCount(0);
   await expect(second.getByText("Điểm AI")).toHaveCount(0);
   await expect(an.getByText("AI đang chấm: 1/2 tin đã có điểm")).toBeVisible();
   await expect(an.getByText(DRAFT)).toBeVisible();
@@ -153,12 +152,15 @@ test("chấm tin: điểm từng tin hiện khi tới, Hủy thì bỏ, chỉ b�
   await cancel();
   await aborted(5);
   await expect(an.getByText("Điểm AI")).toHaveCount(0);
-  await an.getByRole("button", { name: "Chấm bằng AI" }).click();
+  await an.getByRole("button", { name: "Xếp theo độ hợp" }).click();
   await call(6);
-  await answer(6, JSON.stringify({ scores: [{ ad: "a1", score: 70, reasons: [] }, { ad: "a2", score: 40, reasons: [] }] }));
+  await answer(6, JSON.stringify({ scores: [{ ad: "a1", score: 70, reasons: [HOSTILE] }, { ad: "a2", score: 40, reasons: [] }] }));
   await expect(first.getByText("Điểm AI: 70/100")).toBeVisible();
   await expect(second.getByText("Điểm AI: 40/100")).toBeVisible();
-  await an.getByRole("button", { name: "Quay lại" }).click();
+  await first.getByRole("button", { name: "Tin mot" }).click();
+  await expect(an.getByText(HOSTILE)).toBeVisible(); // lý do của AI cũng chỉ là chữ
+  await expect(first.locator("img")).toHaveCount(0);
+  await back(an);
 });
 
 const paragraphs = readFileSync("test/unit/jobs/fixtures/letter-de.txt", "utf8").trim().split(/\n\s*\n/).map((p) => p.replace(" Ab dem 1. April könnte ich bei Ihnen anfangen.", ""));
@@ -170,14 +172,19 @@ const CV_JSON = JSON.stringify({ headline: null, experience: [], education: [], 
 
 test("soạn hồ sơ: đọc tin, chọn chuyện, thư và CV hiện cùng lúc; Hủy giữa chừng không ghi phần dở", async ({}, testInfo) => {
   // Cần một câu trả lời để làm "chuyện".
-  await an.getByRole("button", { name: "Hỏi thêm" }).click();
+  await openMe(an);
+  await an.getByRole("button", { name: "Kể thêm chuyện" }).click();
   await call(7);
   await answer(7, JSON.stringify({ question: "Kể một chuyện?", done: null }));
   await an.getByLabel("Câu trả lời của bạn").fill("Ở Nordpay tôi giữ hệ thống thanh toán cho 2 Mio. người dùng không sập.");
   await an.getByRole("button", { name: "Trả lời" }).click();
   await call(8);
   await answer(8, JSON.stringify({ question: null, done: true }));
-  await heading("Tìm việc");
+  // AI báo đủ thì nói ra và chờ bấm, không tự rời màn.
+  await expect(an.getByText("Đủ rồi. AI không cần hỏi thêm.")).toBeVisible();
+  await an.getByRole("button", { name: "Xong" }).click();
+  await heading("Hồ sơ của bạn");
+  await back(an);
 
   await an.getByRole("button", { name: "Soạn hồ sơ ứng tuyển" }).click();
   await an.getByRole("button", { name: "Soạn cho một tin mới" }).click();

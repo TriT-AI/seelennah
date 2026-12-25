@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { AD_HOSTS, type JobAd } from "../../src/jobs/ads";
 import { track, type Tracker } from "../../src/jobs/tracker";
-import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay, mergeInbox, scoreNotice, seedFor, snippet, sourceCredit, sourceNote, visibleAds } from "../../src/client/jobsList";
+import { adLink, droppedNote, formatPosted, groupTracked, itemAd, localDay, mergeInbox, rankAds, scoreNotice, seedFor, sourceCredit, sourceNote, visibleAds } from "../../src/client/jobsList";
 
 const ad = (n: number, over: Partial<JobAd> = {}): JobAd => ({
   id: `arbeitnow:job-${n}`, source: "arbeitnow", title: `Entwickler ${n}`, company: "Haus GmbH", location: "Berlin", remote: false,
@@ -26,24 +26,6 @@ describe("visibleAds", () => {
     const out = visibleAds(ads, track(undefined, ad(1), "applied", "2026-12-01"));
     expect(out.ads[0]).toEqual({ ...ad(1), status: "applied" });
     expect(ads[0]).not.toHaveProperty("status");
-  });
-});
-
-describe("snippet", () => {
-  test("ngắn hơn giới hạn thì giữ nguyên, dài hơn thì cắt và thêm …", () => {
-    expect(snippet("abc", 5)).toBe("abc");
-    expect(snippet("abcde", 5)).toBe("abcde");
-    expect(snippet("abcdef", 5)).toBe("abcde…");
-  });
-  test("không cắt đôi emoji hay ký tự ngoài BMP", () => {
-    const out = snippet("😀😀😀😀", 3);
-    expect(out).toBe("😀😀😀…");
-    expect(snippet("a👨‍👩‍👧b", 2)).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
-    for (let n = 0; n < 8; n++) expect(snippet("😀a😀b😀c", n)).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
-  });
-  test("max 0 hay âm thì không ném", () => {
-    expect(snippet("abc", 0)).toBe("…");
-    expect(snippet("abc", -3)).toBe("…");
   });
 });
 
@@ -217,4 +199,16 @@ test("mergeInbox giữ mô tả đầy đủ, kể cả khi hộp thắng không
   const job = (id: string, score: number, full?: string) => ({ id, ad: { id: "arbeitnow:a" } as JobAd, score, reasons: [], createdAt: 1, ...(full && { full }) });
   expect(mergeInbox([job("1", 10, "cũ"), job("2", 90)])[0]!.full).toBe("cũ");
   expect(mergeInbox([job("1", 10), job("2", 90, "mới")])[0]!.full).toBe("mới");
+});
+
+describe("rankAds", () => {
+  const ads = [ad(1), ad(2), ad(3), ad(4)];
+  const scores = new Map([["arbeitnow:job-2", { score: 40 }], ["arbeitnow:job-3", { score: 87 }], ["arbeitnow:job-4", { score: 40 }]]);
+  const ids = (list: JobAd[]) => list.map((a) => a.id.at(-1)).join("");
+  test("điểm cao trước, hòa thì giữ thứ tự, chưa chấm thì xuống cuối", () => expect(ids(rankAds(ads, scores, "fit"))).toBe("3241"));
+  test("mới nhất: đúng thứ tự nguồn; không sửa mảng đầu vào", () => {
+    expect(ids(rankAds(ads, scores, "new"))).toBe("1234");
+    expect(ids(ads)).toBe("1234");
+  });
+  test("tin 0 điểm vẫn đứng trên tin chưa chấm", () => expect(ids(rankAds(ads, new Map([["arbeitnow:job-4", { score: 0 }]]), "fit"))).toBe("4123"));
 });

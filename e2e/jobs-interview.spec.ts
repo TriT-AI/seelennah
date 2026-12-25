@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { ANALYSIS, connectAi, cvBox, layout, phone, signUp } from "./jobsSetup";
+import { ANALYSIS, connectAi, cvBox, layout, phone, signUp, startSetup } from "./jobsSetup";
 import { sameRow } from "./layout";
 import { openApp } from "./phone";
 
@@ -30,11 +30,12 @@ test.beforeAll(async ({ browser }) => {
   });
   await signUp(an, "An Kể Chuyện");
   await openApp(an, "Tìm việc");
+  await startSetup(an);
   await connectAi(an);
   await cvBox(an).fill("Lập trình viên backend.");
-  await an.getByRole("button", { name: "Lưu CV" }).click();
+  await an.getByRole("button", { name: "Lưu và để AI đọc" }).click();
   await an.getByRole("button", { name: "Lưu và tiếp tục" }).click();
-  await expect(an.getByRole("heading", { name: "Hỏi thêm" })).toBeVisible();
+  await expect(an.getByRole("heading", { name: "Kể chuyện" })).toBeVisible();
 });
 
 const say = async (text: string) => {
@@ -69,7 +70,7 @@ test("tấn công: AI bịa số vào thẻ chuyện thì không xác nhận đ�
   queue.push(ask(3));
   await card().getByRole("button", { name: "Đúng" }).click();
   await expect(talk().getByText("Chuyện: Báo cáo nhanh")).toBeVisible();
-  await progress("Chuyện 1/3 · lượt 2/12");
+  await progress("Chuyện 2 trong 3");
 });
 
 test("tấn công: AI cứ hỏi mãi thì sau 3 lượt app tự dựng thẻ từ lời người dùng; bỏ thẻ không bị đòi tóm lại", async () => {
@@ -80,7 +81,7 @@ test("tấn công: AI cứ hỏi mãi thì sau 3 lượt app tự dựng thẻ t
   await expect(an.getByLabel("Câu trả lời của bạn")).toHaveCount(0);
   await card().getByRole("button", { name: "Bỏ" }).click();
   await expect(an.getByRole("heading", { name: /^Câu hỏi số/ })).toBeVisible();
-  await progress("Chuyện 1/3 · lượt 5/12");
+  await progress("Chuyện 2 trong 3");
 });
 
 test("đủ 3 chuyện thì dừng, không gọi AI nữa; muốn kể thêm thì tự bấm", async () => {
@@ -98,5 +99,5 @@ test("đủ 3 chuyện thì dừng, không gọi AI nữa; muốn kể thêm th�
   await expect(an.getByRole("heading", { name: /^Câu hỏi số/ })).toBeVisible();
   expect(calls).toBe(before + 1);
   await an.getByRole("button", { name: "Đủ rồi" }).click();
-  await expect(an.getByText("Đã kể 3/3 chuyện, 6/12 lượt.")).toBeVisible();
+  await expect(an.getByText("Đủ chuyện để viết thư.")).toBeVisible();
 });

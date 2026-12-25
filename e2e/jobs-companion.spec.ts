@@ -196,23 +196,22 @@ test("ghép cặp, rồi bắt khung WebSocket của An từ lúc này", async (
 
 test("T4: tin vui chỉ hiện khi hôm nay có đơn đã nộp (Quan tâm chưa đủ)", async () => {
   await readyProfile(an, { aiUrl: AI_URL, token: TOKEN, model: "model-gia", cv: CV, answers: ANSWERS });
-  await an.getByRole("button", { name: "Tìm việc hợp" }).click();
   await an.getByRole("button", { name: "Tìm", exact: true }).click();
   const card = an.locator("article", { has: an.getByRole("heading", { name: FIRM_AD.title }) });
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Quan tâm" }).click();
-  await an.getByRole("button", { name: "Quay lại" }).click();
   await an.getByRole("button", { name: /^Đang theo dõi/ }).click();
   await heading(an, "Đang theo dõi");
   await expect(an.getByRole("heading", { name: FIRM_AD.title })).toBeVisible();
   // Có tin theo dõi, chưa nộp đơn nào: không có nút.
   await expect(an.getByRole("button", { name: `Báo tin vui cho ${BINH}` })).toHaveCount(0);
-  await an.getByRole("group", { name: "Đổi trạng thái" }).getByRole("button", { name: "Đã nộp" }).click();
+  await an.getByRole("button", { name: "Đánh dấu đã nộp" }).click();
   await expect(an.getByRole("button", { name: `Báo tin vui cho ${BINH}` })).toBeVisible();
   // Đổi lại về Quan tâm thì hết đơn đã nộp hôm nay, và nút biến mất.
+  await an.getByText("Thêm", { exact: true }).click();
   await an.getByRole("group", { name: "Đổi trạng thái" }).getByRole("button", { name: "Quan tâm" }).click();
   await expect(an.getByRole("button", { name: `Báo tin vui cho ${BINH}` })).toHaveCount(0);
-  await an.getByRole("group", { name: "Đổi trạng thái" }).getByRole("button", { name: "Đã nộp" }).click();
+  await an.getByRole("button", { name: "Đánh dấu đã nộp" }).click();
   await expect(an.getByRole("button", { name: `Báo tin vui cho ${BINH}` })).toBeVisible();
 });
 

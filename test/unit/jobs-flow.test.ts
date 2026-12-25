@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { errorText } from "../../src/client/errors";
 import type { JobData } from "../../src/client/jobs";
 import {
-  MAX_ANSWER_UI, MAX_FILE, SKIPPED, cleanAnswer, clipToBudget, cvState, formatCount, hasRoom, isTooBig, lockedBy, maskToken, WIPE_BLIND, WIPE_TEXT, readCvFile, roomLeft, stepOf, withAnswer,
+  MAX_ANSWER_UI, MAX_FILE, SKIPPED, cleanAnswer, clipToBudget, cvState, formatCount, hasRoom, isTooBig, lockedBy, maskToken, missingFor, WIPE_BLIND, WIPE_TEXT, readCvFile, roomLeft, stepOf, withAnswer,
 } from "../../src/client/jobsFlow";
 import { MAX_JSON_BYTES, jobSlot, sealJobSlot } from "../../src/crypto/jobs";
 import { MAX_CV, MAX_TURNS } from "../../src/jobs/prompts";
@@ -38,6 +38,16 @@ test("stepOf: đi từng bước theo dữ liệu đang có", () => {
   expect(stepOf({ ai: AI, cv: "CV", profile: PROFILE as never })).toBe("ask");
   expect(stepOf({ ai: AI, cv: "CV", profile: PROFILE as never, answers: { qa: [], done: false } })).toBe("ask");
   expect(stepOf({ ai: AI, cv: "CV", profile: PROFILE as never, answers: { qa: [], done: true } })).toBe("done");
+});
+
+test("missingFor: tìm tin không đòi gì; xếp tin dừng ở hồ sơ; soạn thư đòi đủ", () => {
+  const full = { ai: AI, cv: "CV", profile: PROFILE as never };
+  expect(missingFor({}, null)).toBeNull();
+  expect(missingFor({}, "profile")).toBe("ai");
+  expect(missingFor({ ai: AI }, "written")).toBe("cv");
+  expect(missingFor(full, "profile")).toBeNull();
+  expect(missingFor(full, "written")).toBe("ask");
+  expect(missingFor({ ...full, answers: { qa: [], done: true } }, "written")).toBeNull();
 });
 
 test("stepOf: thiếu ô trước thì dừng ở ô đó dù ô sau đã có (CV rỗng hoặc chỉ khoảng trắng là chưa có CV)", () => {

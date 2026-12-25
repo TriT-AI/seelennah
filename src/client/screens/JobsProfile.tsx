@@ -70,7 +70,7 @@ function Editor({ jobs, start, editing, onBack, onDone }: { jobs: Jobs; start: A
 
   return (
     <form className="page jobs" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-      <Header title={editing ? "Sửa hồ sơ" : "Hồ sơ của bạn"} onBack={onBack} />
+      <Header title={editing ? "Sửa hồ sơ" : "Kiểm tra hồ sơ"} onBack={onBack} />
       <div className="stack">
         {!editing && <p className="hint">AI tóm từ CV. Sửa chỗ sai rồi lưu.</p>}
         <label>

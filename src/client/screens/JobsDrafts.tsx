@@ -21,12 +21,12 @@ import { JobsWrite } from "./JobsWrite";
 import { Header } from "./Welcome";
 
 type View = { k: "list" } | { k: "contact" } | { k: "ad" } | { k: "detail"; id: string } | { k: "edit"; id: string; review?: true };
-type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed };
+type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed; /** Mở màn kể chuyện khi chưa có chuyện nào để viết. */ onTell: () => void };
 
 const dateOf = (ms: number) => new Date(ms).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Soạn hồ sơ: danh sách bản soạn và các bước của một bản (đọc tin, giả thuyết, chuyện, viết, xem lại, xuất). */
-export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed }: Props) {
+export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed, onTell }: Props) {
   // Danh sách bản soạn không đọc được thì không tạo thêm được: rơi về danh sách để người dùng thấy cảnh báo.
   const [view, setView] = useState<View>(() => (seed && !store.unreadable.includes("drafts") ? { k: "ad" } : { k: "list" }));
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -72,7 +72,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
     const back = list;
     const key = `${draft.id}:${jobs.revision}`;
     if (step === "ad" || step === "guess") return <JobsGuess key={key} jobs={jobs} draft={draft} profile={profile.profile} onBack={back} />;
-    if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} cv={cv} profile={profile.profile} draft={draft} qa={qa} onBack={back} />;
+    if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} cv={cv} profile={profile.profile} draft={draft} qa={qa} onBack={back} onTell={onTell} />;
     if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} />;
     if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} contact={store.data.contact} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;
     return (

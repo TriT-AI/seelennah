@@ -90,7 +90,7 @@ export function JobsInbox({ jobs, userId, tracker, onCount, onBack, onCompose }:
                     <b>Điểm AI: {entry.score}/100</b>
                     {entry.reasons.length > 0 && <ul>{entry.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul>}
                   </div>
-                  <SourceCredit source={ad.source} />
+                  <SourceCredit sources={[ad.source]} />
                   <button type="button" disabled={jobs.busy} onClick={() => onCompose(seedFor(ad, entry.full))}>{COMPOSE}</button>
                   <div className="jobs__row" role="group" aria-label="Theo dõi tin này">
                     <button type="button" disabled={jobs.busy} onClick={() => void decide(entry, "interested")}>{STATUS_LABEL.interested}</button>

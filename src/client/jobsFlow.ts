@@ -16,6 +16,15 @@ export function stepOf(data: JobData): Step {
   return "done";
 }
 
+/** Việc đang làm cần hồ sơ tới đâu: `profile` để xếp tin và chạy Tự động, `written` (có cả chuyện đã kể) để soạn thư. */
+export type Goal = "profile" | "written";
+/** Bước còn thiếu cho việc đó, hoặc null khi đã đủ (hay chưa có việc nào cần). Tìm tin không cần gì, nên không có `goal`. */
+export function missingFor(data: JobData, goal: Goal | null): Exclude<Step, "done"> | null {
+  const step = stepOf(data);
+  if (goal === null || step === "done" || (goal === "profile" && step === "ask")) return null;
+  return step;
+}
+
 /**
  * Ô không đọc được nào thì khóa cả màn Tìm việc. `contact`, `drafts` (mục lục) và `tracker` thì không: chúng chỉ phục vụ Soạn hồ sơ
  * hay Đang theo dõi, có lối ra riêng ở đó (discardUnreadable), nên CV, hồ sơ và AI vẫn dùng được.

@@ -8,10 +8,10 @@ import { JobsProblem } from "./JobsProblem";
 import { Header } from "./Welcome";
 
 /** `onDone(changed)`: `changed` là CV khác bản đã lưu trước đó. */
-type Props = { jobs: Jobs; initial?: string; onBack?: () => void; onDone: (changed: boolean) => void };
+type Props = { jobs: Jobs; initial?: string; /** Đã có hồ sơ: CV không đổi thì AI không đọc lại. */ analyzed: boolean; onBack?: () => void; onDone: (changed: boolean) => void };
 
 /** Dán hoặc chọn file CV. Lưu rồi sang bước phân tích. */
-export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
+export function JobsCv({ jobs, initial = "", analyzed, onBack, onDone }: Props) {
   const [text, setText] = useKept("jobs.cv", initial, () => initial);
   const picker = useRef<HTMLInputElement>(null);
   const state = cvState(text);
@@ -45,7 +45,7 @@ export function JobsCv({ jobs, initial = "", onBack, onDone }: Props) {
         <button type="button" className="secondary" disabled={jobs.busy} onClick={() => picker.current?.click()}>Chọn file .txt hoặc .md</button>
         <JobsProblem jobs={jobs} />
         {isTooBig(jobs.error) && <p className="hint">Chữ có dấu tốn chỗ hơn. Rút ngắn CV rồi lưu lại.</p>}
-        <button type="submit" disabled={jobs.busy || !state.canSave}>Lưu CV</button>
+        <button type="submit" disabled={jobs.busy || !state.canSave}>{analyzed && text === initial ? "Lưu CV" : "Lưu và để AI đọc"}</button>
       </div>
     </form>
   );
