@@ -461,8 +461,9 @@ function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing,
       <div className="stage__row">
       <h1>{partner}</h1>
       {children}
-      <button type="button" className="stage__label" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}>
-        {!sharing ? <><Icon name="pin" />Bật khoảng cách</>
+      <button type="button" className="stage__label" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}
+        aria-label={sharing ? undefined : "Bật khoảng cách"}>
+        {!sharing ? <><Icon name="pin" />Khoảng cách</> /* chữ ngắn: chỗ này chung hàng với tên người ấy, tên không được bị cắt vì nó */
           // Chưa tải xong thì chưa biết, đừng nói là người ấy chưa bật.
           : !ready ? <><span className="stage__dots" aria-hidden="true">•••</span><span className="visually-hidden">Đang tải…</span></>
           : !theirs ? <><Icon name="pin" /><span className="visually-hidden">Bạn đang chia sẻ</span><small>Người ấy chưa bật</small></>
