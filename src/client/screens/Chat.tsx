@@ -239,7 +239,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         )}
         {playing && <PrankPlay prank={playing} partner={partner} onClose={(revenge) => { setPlaying(null); if (revenge) setSheet("revenge"); }} />}
         {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
-        {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
+        {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Chạm để gửi. Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
           onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}
           onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
         {picked && <PhotoSheet file={picked} partner={partner} onClose={() => setPicked(null)}
@@ -461,9 +461,8 @@ function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing,
       <div className="stage__row">
       <h1>{partner}</h1>
       {children}
-      <button type="button" className="stage__label" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}
-        aria-label={sharing ? undefined : "Bật khoảng cách"}>
-        {!sharing ? <><Icon name="pin" />Khoảng cách</>
+      <button type="button" className="stage__label" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}>
+        {!sharing ? <><Icon name="pin" />Bật khoảng cách</>
           // Chưa tải xong thì chưa biết, đừng nói là người ấy chưa bật.
           : !ready ? <><span className="stage__dots" aria-hidden="true">•••</span><span className="visually-hidden">Đang tải…</span></>
           : !theirs ? <><Icon name="pin" /><span className="visually-hidden">Bạn đang chia sẻ</span><small>Người ấy chưa bật</small></>

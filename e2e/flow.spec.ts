@@ -73,10 +73,9 @@ test("ghép cặp, hai bên thấy cùng bốn hình", async ({ baseURL }) => {
   await an.getByRole("button", { name: /^Tôi mời/ }).click();
   // Người ấy chưa có app: gửi địa chỉ app, tuyệt đối không kèm mã mời.
   await an.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined, configurable: true }));
-  await an.getByRole("button", { name: "Gửi link cài app" }).click();
+  await an.getByRole("button", { name: "Người ấy chưa có app? Gửi link" }).click();
   await expect(an.getByRole("button", { name: "Đã sao chép link" })).toBeVisible();
   expect(await an.evaluate(() => navigator.clipboard.readText())).toBe(`Cài Seelennah để nhắn riêng với mình nhé 💛 ${baseURL}`);
-  await an.getByRole("button", { name: "Tạo mã mời" }).click();
   await expect(an.getByRole("img", { name: "Mã QR mời ghép cặp" })).toBeVisible();
   await expect(an.getByText(/Còn (10:00|9:\d\d)/)).toBeVisible();
   const code = (await an.getByTestId("invite-code").textContent())!;
@@ -216,7 +215,8 @@ test("quậy màn hình: dọn sạch thì được trả đũa; đang gõ thì 
 
   // Người nhận tắt: tin vẫn tới, không có gì tự bày ra, nhưng vẫn mở xem được.
   await binh.getByRole("button", { name: "Quậy máy An Bí Danh" }).click();
-  await binh.getByRole("button", { name: "Máy này: cho quậy" }).click();
+  await binh.getByRole("switch", { name: "Cho An Bí Danh quậy máy này", checked: true }).click();
+  await expect(binh.getByText("An Bí Danh không biết bạn đã tắt.")).toBeVisible();
   await binh.getByRole("button", { name: "Đóng" }).click();
   await an.getByRole("button", { name: "Quậy máy Bình Bí Danh" }).click();
   await throwPrank(an, "Muỗi", 100);
@@ -234,7 +234,7 @@ test("quậy màn hình: dọn sạch thì được trả đũa; đang gõ thì 
   }
   await onBinh.getByRole("button", { name: "Thôi, hòa nhé" }).click();
   await binh.getByRole("button", { name: "Quậy máy An Bí Danh" }).click();
-  await binh.getByRole("button", { name: "Máy này: đang tạm nghỉ" }).click();
+  await binh.getByRole("switch", { name: "Cho An Bí Danh quậy máy này", checked: false }).click();
   await binh.getByRole("button", { name: "Đóng" }).click();
 });
 
@@ -895,7 +895,7 @@ test("bật passkey cho máy mới: đọc lại tin cũ không cần mã, PRF k
   await an.getByRole("button", { name: "Cài đặt" }).click();
   await an.getByRole("button", { name: "Đọc tin ở máy mới bằng passkey" }).click();
   await an.getByRole("button", { name: "Bật", exact: true }).click();
-  await expect(an.getByText("Passkey đọc được tin ở máy mới.")).toBeVisible();
+  await expect(an.getByText("Đọc tin ở máy mớiĐã bật")).toBeVisible();
   await an.getByRole("button", { name: "Quay lại" }).click();
   await signOut(an); // xóa sạch khóa trên máy, giống một máy mới
   await haveAccount(an, "Passkey");

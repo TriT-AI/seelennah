@@ -192,6 +192,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .row { width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 14px; min-height: 56px; padding: 6px 12px; border-radius: 20px; background: none; color: inherit; font-weight: 500; text-align: left; }
 .row > .svg:first-child { box-sizing: content-box; padding: 8px; border-radius: 13px; background: var(--soft); font-size: calc(var(--f) * 0.88); }
 .row > .svg:last-child:not(:first-child) { margin-left: auto; color: var(--muted); font-size: calc(var(--f) * 0.8); }
+.row__state { margin-left: auto; color: var(--muted); }
 .row--danger { color: var(--danger); }
 .switch { margin-left: auto; flex: none; width: 50px; height: 30px; border-radius: 15px; padding: 3px; background: var(--soft); transition: background 0.2s; }
 .switch::after { content: ""; display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); transition: transform 0.25s var(--spring); }
@@ -209,6 +210,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .orb + .orb b { translate: calc((1 - min(1, var(--gap) * 3)) * var(--orb) * 0.2); }
 .orb--warm { background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--warm) 72%, #fff), var(--warm)); --glow: var(--warm); }
 .orb--cool { background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--cool) 72%, #fff), var(--cool)); --glow: var(--cool); }
+.orb--mix { background: linear-gradient(135deg, var(--warm), var(--cool)); --glow: color-mix(in srgb, var(--warm), var(--cool)); }
 .orb--on { box-shadow: 0 0 calc(var(--orb) * 0.45) color-mix(in srgb, var(--glow) 60%, transparent); animation: breathe 4s ease-in-out infinite; }
 .orb--on + .orb--on { animation-delay: -2s; }
 .orb + .orb--off { opacity: 0.45; }
@@ -254,7 +256,8 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 }
 .stage { --orb: 40px; position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .stage .orbs { --orb: 40px; }
-.stage .orb--on { box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 60%, transparent); }
+.stage .orb--mix { background: linear-gradient(135deg, var(--warm), var(--cool)); --glow: color-mix(in srgb, var(--warm), var(--cool)); }
+.orb--on { box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 60%, transparent); }
 .stage:active .orbs { scale: 0.96; }
 .stage__row { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; white-space: nowrap; }
 .stage__row h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--f); line-height: 24px; letter-spacing: -0.01em; }
@@ -411,7 +414,8 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 .hero__pair .orbs { --orb: 38px; }
 .hero__pair .orbs__line { display: none; }
 .hero__pair .orb--off, .hero__pair .orb + .orb--off { opacity: 0.35; }
-.hero__pair .orb--on { box-shadow: 0 0 12px color-mix(in srgb, var(--glow) 60%, transparent); }
+.hero__pair .orb--mix { background: linear-gradient(135deg, var(--warm), var(--cool)); --glow: color-mix(in srgb, var(--warm), var(--cool)); }
+.orb--on { box-shadow: 0 0 12px color-mix(in srgb, var(--glow) 60%, transparent); }
 .hero__say { font-weight: 600; }
 .hero__more { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .hero__more button { min-height: 48px; }

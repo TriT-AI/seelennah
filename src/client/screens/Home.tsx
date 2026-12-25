@@ -85,7 +85,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
         </Header>
         <FaceIdPrompt me={me} onOpen={() => push(() => setScreen("settings"))} />
         <div className="intro">
-          <Orbs big gap={0.2} left={{ tone: "warm", name: vault.name }} right={{ tone: "cool", name: "?", state: "empty" }} />
+          <Orbs big gap={0.2} left={{ tone: "mix", name: vault.name }} right={{ tone: "cool", name: "?", state: "empty" }} />
           {!me.room && <p className="hint">Ghép với người ấy</p>}
         </div>
         <div className="stack">
@@ -109,6 +109,7 @@ export function HomeScreen({ vault, me, reload, onNewCode }: Props) {
                 : <button type="button" disabled={busy} onClick={() => run(async () => { await api("POST", `/pair/${pair.id}/restore`); await reload(); })}>
                     {pair.theyWantRestore ? "Người ấy muốn quay lại. Đồng ý" : "Khôi phục"}
                   </button>}
+              {vault.rooms[pair.id] && !pair.iWantRestore && !pair.theyWantRestore && <p className="hint">Cần người ấy đồng ý.</p>}
               {pair.iWantRestore && (
                 <button type="button" className="plain" disabled={busy} onClick={() => run(async () => { await api("POST", `/pair/${pair.id}/withdraw`); await reload(); })}>Thôi không khôi phục</button>
               )}

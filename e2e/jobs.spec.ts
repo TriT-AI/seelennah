@@ -388,7 +388,6 @@ test("đầu màn chat đối xứng, thanh tab Chat/Học/Việc ở đáy", as
   await signUp(cu, "Cụ Bí Danh");
   await signUp(dung, name);
   await cu.getByRole("button", { name: /^Tôi mời/ }).click();
-  await cu.getByRole("button", { name: "Tạo mã mời" }).click();
   const code = (await cu.getByTestId("invite-code").textContent())!;
   await dung.getByRole("button", { name: /^Tôi được mời/ }).click();
   await dung.getByLabel("Hoặc dán mã").fill(code);

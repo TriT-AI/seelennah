@@ -60,7 +60,7 @@ export function WelcomeScreen({ hasVault, onSignedUp, onSignedIn }: Props) {
       })}>
         <p className="hint">Người ấy sẽ thấy tên này.</p>
         <label>Tên gọi
-          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="nickname webauthn" />
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={40} autoComplete="nickname webauthn" autoFocus />
         </label>
         {hasVault && <p className="warning">Tạo mới sẽ xóa khóa tài khoản trên máy. Dùng lại cần mã khôi phục.</p>}
         {problem}

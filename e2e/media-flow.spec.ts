@@ -39,7 +39,6 @@ test.beforeAll(async ({ browser }) => {
     await keepCode(page);
   }
   await an.getByRole("button", { name: /^Tôi mời/ }).click();
-  await an.getByRole("button", { name: "Tạo mã mời" }).click();
   const code = (await an.getByTestId("invite-code").textContent())!;
   await binh.getByRole("button", { name: /^Tôi được mời/ }).click();
   await binh.getByLabel("Hoặc dán mã").fill(code);
