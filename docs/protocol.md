@@ -31,6 +31,13 @@ Server chỉ giữ `wrappedKey`. Trình duyệt để kết quả PRF chung gói
 
 **Đánh đổi:** ai chiếm được nơi đồng bộ passkey (iCloud, Google) sẽ mở được bản sao. Vì vậy người dùng phải tự bật.
 
+**Lấy bí mật lúc tạo passkey.** Khi tạo tài khoản, app xin kết quả PRF ngay trong lần tạo passkey, để bấm "Bật" không phải quét lần hai. Xin sớm không có nghĩa là bật sớm:
+
+- Câu trả lời tạo passkey cũng chứa bí mật PRF như câu trả lời đăng nhập, nên cũng phải xóa trước khi gửi.
+- Bí mật chỉ nằm trong bộ nhớ của tab, không ghi vào vault hay `localStorage`. Chưa bấm "Bật" thì không tạo `wrappedKey` và không gửi gì.
+- Bấm "Để sau", app bị khóa, đăng xuất, hoặc đã dùng xong: ghi đè bằng 0 rồi bỏ. Đây là giảm rủi ro chứ không phải bảo đảm: trình duyệt có thể còn bản chép riêng.
+- Máy không trả bí mật lúc tạo, hoặc server đòi xác nhận lại (phiên quá 5 phút): quét passkey như cách cũ.
+
 ## Ghép cặp
 
 `s` = 32 byte ngẫu nhiên trong mã mời, **server không bao giờ thấy**. Mã mời = `SN1.<id>.<s>`. `MAC(x)` = BLAKE2b-256 có khóa `s`.

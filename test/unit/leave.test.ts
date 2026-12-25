@@ -7,6 +7,7 @@ const never = () => new Promise<never>(() => undefined);
 let clear: () => Promise<unknown>, push: () => Promise<void>, logout: () => Promise<unknown>;
 vi.mock("../../src/client/vault", () => ({ clearVault: () => { steps.push("xóa khóa"); return clear(); } }));
 vi.mock("../../src/client/push", () => ({ disablePush: () => { steps.push("tắt thông báo"); return push(); } }));
+vi.mock("../../src/client/account", () => ({ forgetFreshPrf: () => undefined }));
 vi.mock("../../src/client/kept", () => ({ forgetKept: () => { steps.push("quên nháp"); } }));
 vi.mock("../../src/client/api", () => ({ api: (method: string, path: string) => { steps.push(`${method} ${path}`); return logout(); } }));
 const { endSession, leave } = await import("../../src/client/leave");

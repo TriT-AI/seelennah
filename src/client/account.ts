@@ -4,7 +4,7 @@ import { deriveRecovery, generateRecoveryCode, parseRecoveryCode, signRecovery }
 import { unwrapBackupKey, wrapBackupKey } from "../crypto/wrap";
 import { type Me, api } from "./api";
 import { ApiError, userError } from "./errors";
-import { setOwners, unlocked } from "./lock";
+import { isLocked, setOwners, subscribe, unlocked } from "./lock";
 import { type LoginOptions, type RegistrationOptions, createPasskey, scanPasskey, stopScan } from "./passkey";
 import { syncPush } from "./push";
 import { type Vault, loadVault, saveVault, updateVault } from "./vault";
@@ -12,6 +12,22 @@ import { type Vault, loadVault, saveVault, updateVault } from "./vault";
 type Flow<T> = { flowId: string; options: T };
 /** Một lần quét Face ID đã được server chấp nhận. */
 type Scan = { userId: string; id: string; prf: Bytes | null; wrappedKey: string | null };
+
+/**
+ * Bí mật PRF có sẵn từ lúc tạo passkey, để bấm "Bật" không phải quét lần hai. Chỉ nằm ở đây, trong bộ nhớ:
+ * chưa bấm "Bật" thì chưa có gì được khóa bằng nó và chưa có gì gửi đi (docs/protocol.md).
+ */
+let fresh: { userId: string; id: string; prf: Bytes; timer: ReturnType<typeof setTimeout> } | null = null;
+const FRESH_MS = 5 * 60_000; // bằng hạn "vừa đăng nhập" của server: quá hạn thì đằng nào cũng phải quét lại
+
+/** Bỏ bí mật đang giữ, ghi đè bằng 0. Gọi khi từ chối, dùng xong, hết hạn, hay app bị khóa. */
+export function forgetFreshPrf(): void {
+  if (!fresh) return;
+  clearTimeout(fresh.timer);
+  fresh.prf.fill(0);
+  fresh = null;
+}
+subscribe(() => { if (isLocked()) forgetFreshPrf(); });
 
 let pending: Promise<unknown> = Promise.resolve();
 /**
@@ -50,8 +66,9 @@ function withExtra<T extends { backupExtra?: Record<string, unknown> }>({ backup
 }
 
 export async function signUp(name: string): Promise<{ vault: Vault; code: string }> {
+  forgetFreshPrf();
   const { flowId, options } = await api<Flow<RegistrationOptions>>("POST", "/auth/signup/options", {});
-  const response = await createPasskey(options, name);
+  const { response, prf } = await createPasskey(options, name);
   const code = await generateRecoveryCode();
   const keys = await deriveRecovery(await parseRecoveryCode(code));
   const { userId } = await api<{ userId: string }>("POST", "/auth/signup/verify", {
@@ -61,6 +78,7 @@ export async function signUp(name: string): Promise<{ vault: Vault; code: string
   await saveVault(vault);
   setOwners([response.id]);
   unlocked();
+  if (prf) fresh = { userId, id: response.id, prf, timer: setTimeout(forgetFreshPrf, FRESH_MS) };
   return { vault, code };
 }
 
@@ -94,18 +112,40 @@ export async function unlockWithFaceId(): Promise<void> {
 
 /** Cất khóa mở bản sao lên server, khóa bằng passkey, để máy mới chỉ cần Face ID. */
 export async function enableFaceId(): Promise<void> {
+  if (fresh && (await enableWithFresh(fresh))) return;
   const { prf, id } = await confirmIdentity();
   try {
     if (!prf) throw userError("Máy này chưa hỗ trợ. Vẫn dùng mã khôi phục.");
-    const me = await api<Me>("GET", "/me");
-    const saved = await loadVault();
-    const synced = saved && (await syncWithBackup(saved, me));
-    if (!synced) throw staleVault();
-    const wrappedKey = await wrapBackupKey(prf, fromBase64Url(synced.backupKey), me.userId, id);
-    await api("PUT", "/passkeys/key", { id, wrappedKey, version: me.backupVersion });
+    await storeWrappedKey(await api<Me>("GET", "/me"), prf, id);
   } finally {
+    prf?.fill(0);
     await syncPush(); // xác nhận Face ID tạo phiên mới, nên phải đăng ký lại thông báo
   }
+}
+
+/** Vừa tạo tài khoản: đã có bí mật thì khỏi quét. Trả về false nếu phải quét; mất mạng thì ném lỗi và giữ lại để thử tiếp. */
+async function enableWithFresh({ userId, id, prf }: NonNullable<typeof fresh>): Promise<boolean> {
+  const me = await api<Me>("GET", "/me");
+  let done = me.userId === userId;
+  if (done) {
+    // Dùng bản chép: app bị khóa giữa chừng thì bản gốc bị ghi đè bằng 0, và 0 là khóa ai cũng đoán được.
+    const copy = prf.slice();
+    if (fresh?.prf !== prf) return false;
+    done = await storeWrappedKey(me, copy, id).then(() => true, (error) => {
+      if (error instanceof ApiError && error.code === "reauth") return false;
+      throw error;
+    }).finally(() => copy.fill(0));
+  }
+  forgetFreshPrf();
+  return done;
+}
+
+async function storeWrappedKey(me: Me, prf: Bytes, id: string): Promise<void> {
+  const saved = await loadVault();
+  const synced = saved && (await syncWithBackup(saved, me));
+  if (!synced) throw staleVault();
+  const wrappedKey = await wrapBackupKey(prf, fromBase64Url(synced.backupKey), me.userId, id);
+  await api("PUT", "/passkeys/key", { id, wrappedKey, version: me.backupVersion });
 }
 
 /**
@@ -208,7 +248,8 @@ export async function recover(code: string): Promise<Vault> {
 /** Tạo passkey trên máy này và thu hồi các passkey cũ. */
 export async function replacePasskey(name: string): Promise<void> {
   const { flowId, options } = await api<Flow<RegistrationOptions>>("POST", "/passkeys/options");
-  const response = await createPasskey(options, name);
+  const { response, prf } = await createPasskey(options, name);
+  prf?.fill(0); // ở đây chưa ai bấm "Bật"
   await api("POST", "/passkeys/verify", { flowId, response });
   setOwners([response.id]);
 }

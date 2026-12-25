@@ -904,6 +904,29 @@ test("bật passkey cho máy mới: đọc lại tin cũ không cần mã, PRF k
   expect(sent.join()).not.toContain('"prf"'); // tìm tên trường: chữ ký ngẫu nhiên đôi khi chứa sẵn ba chữ "prf"
 });
 
+test("tài khoản mới bấm Bật: không quét lần hai, và passkey đó mở được tin trên máy sạch", async ({ browser }) => {
+  const page = await newPhone(browser, { latitude: 21.0285, longitude: 105.8542 });
+  const sent: string[] = [];
+  page.on("request", (r) => sent.push(r.postData() ?? ""));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Bắt đầu" }).click();
+  await page.getByLabel("Tên gọi").fill("Mới Tinh");
+  await page.getByRole("button", { name: "Tạo bằng passkey" }).click();
+  await page.getByRole("button", { name: "Đã cất" }).click();
+  await expect(page.getByRole("heading", { name: "Đổi máy, vẫn đọc được tin" })).toBeVisible();
+  expect(sent.some((body) => body.includes("wrappedKey"))).toBe(false); // chưa bấm thì chưa gửi gì
+  // Từ đây Face ID luôn từ chối: vẫn bật được nghĩa là không có lần quét nào.
+  await faceId(page, false);
+  await page.getByRole("button", { name: "Bật", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Chào Mới Tinh" })).toBeVisible();
+  expect(sent.some((body) => body.includes("wrappedKey"))).toBe(true);
+  expect(sent.join()).not.toContain('"prf"');
+  await faceId(page, true);
+  await signOut(page);
+  await haveAccount(page, "Passkey"); // bí mật lúc tạo và lúc quét phải là một, nếu không thì phải nhập mã
+  await expect(page.getByRole("heading", { name: "Chào Mới Tinh" })).toBeVisible();
+});
+
 test("đã có passkey mà bấm tạo mới: vào lại tài khoản cũ", async () => {
   // Đăng xuất làm hai lần tải lại chạy cùng lúc: phòng chat bị server đóng, và nút Đăng xuất sau khi xóa khóa.
   // Lần của phòng chat đọc khóa lúc chưa xóa. Cho nó về sau cùng: màn chào vẫn phải theo lần mới hơn,

@@ -1,3 +1,4 @@
+import { forgetFreshPrf } from "./account";
 import { api } from "./api";
 import { ApiError, userError } from "./errors";
 import { forgetKept } from "./kept";
@@ -25,6 +26,7 @@ export const endSession = (): Promise<unknown> =>
  */
 export async function leave(end: () => Promise<unknown>): Promise<void> {
   await end();
+  forgetFreshPrf();
   await within(5_000, clearVault(), fail("Chưa xóa được khóa trên máy này. Thử lại, hoặc đóng hẳn app rồi mở lại."));
   forgetKept();
   await within<unknown>(2_000, disablePush().catch(() => undefined), () => undefined);

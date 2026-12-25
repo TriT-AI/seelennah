@@ -21,8 +21,11 @@ test("tách bí mật PRF khỏi phần gửi server", async () => {
   expect(response.clientExtensionResults).toEqual({});
 });
 
-test("lúc tạo passkey cũng không gửi kết quả PRF", async () =>
-  expect((await createPasskey({ user: {} } as never, "An")).clientExtensionResults).toEqual({}));
+test("lúc tạo passkey cũng tách bí mật PRF khỏi phần gửi server", async () => {
+  const { response, prf } = await createPasskey({ user: {} } as never, "An");
+  expect(prf).toEqual(secret);
+  expect(response.clientExtensionResults).toEqual({});
+});
 
 test("đăng nhập: không request nào chứa PRF", async () => {
   // Uint8Array đọc được khi chuyển thành JSON, nên lộ là thấy ngay.
