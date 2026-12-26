@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { JobAd } from "../../jobs/ads";
 import { interview } from "../../jobs/interview";
 import { type Ask, AskScreen } from "../Ask";
 import type { Companion } from "../companion";
@@ -121,9 +122,10 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
     run: async () => { await jobs.discard("tracker"); setAsk(null); },
   });
 
-  // Chia sẻ hồ sơ xong thì hỏi "Đã nộp chưa?". Chỉ biết tin nào vì nó đang mở trong phiên này; bản soạn không giữ mối nối đó.
-  const sent = seed && !trackerBad && data.tracker?.items.find((item) => item.id === seed.job.id)?.status !== "applied" ? seed.job : null;
-  const onApplied = sent ? () => jobs.save("tracker", track(data.tracker, sent, "applied", localDay(new Date()))) : undefined;
+  // Chia sẻ hồ sơ xong thì hỏi "Đã nộp chưa?" cho tin gốc của bản soạn đó.
+  const appliedFor = (ad: JobAd) => (trackerBad || data.tracker?.items.find((item) => item.id === ad.id)?.status === "applied"
+    ? undefined
+    : () => jobs.save("tracker", track(data.tracker, ad, "applied", localDay(new Date()))));
 
   const modeScreen = () => {
     if (mode === "me") return <JobsMe jobs={jobs} data={data} step={step} talk={interview(data.answers?.qa ?? [])} onEdit={(edit) => setEdits([edit])} onBuild={() => setWant("build")} onWipe={() => askWipe(WIPE_TEXT)} onBack={close} />;
@@ -132,7 +134,7 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
     if (mode === "inbox") return <JobsInbox jobs={jobs} userId={userId} tracker={data.tracker} onCount={setInboxCount} onBack={close} onCompose={setSeed} />;
     if (!data.ai || !data.cv || !data.profile) return null; // bước còn thiếu đang phủ lên trên
     if (mode === "auto" && auto) return <JobsAuto ai={data.ai} profile={data.profile.profile} status={auto} onStatus={(next) => { setAuto(next); if (!next.enabled) setInboxCount(null); }} onBack={close} />;
-    if (mode === "drafts" && step === "done") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={close} companion={companion} onTell={() => setEdits(["ask"])} active={setup === null} />;
+    if (mode === "drafts" && step === "done") return <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={close} companion={companion} onTell={() => setEdits(["ask"])} appliedFor={appliedFor} active={setup === null} />;
     return null;
   };
 
@@ -164,7 +166,7 @@ export function JobsScreen({ userId, tabs, companion }: Props) {
       {mode && <div hidden={ask !== null || seed !== null || setup !== null}>{modeScreen()}</div>}
       {seed && !missing && data.ai && data.cv && data.profile && (
         <div hidden={ask !== null || setup !== null}>
-          <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={() => setSeed(null)} companion={companion} seed={seed} onTell={() => setEdits(["ask"])} onApplied={onApplied} active={setup === null} />
+          <JobsDrafts jobs={jobs} store={store} ai={data.ai} cv={data.cv} profile={data.profile} onBack={() => setSeed(null)} companion={companion} seed={seed} onTell={() => setEdits(["ask"])} appliedFor={appliedFor} active={setup === null} />
         </div>
       )}
       {setup && <div hidden={ask !== null}>{setupScreen(setup)}</div>}

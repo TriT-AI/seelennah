@@ -79,7 +79,7 @@ export function JobsBrief({ made = false, ...props }: BriefProps & { made?: bool
   );
 }
 
-export function JobsDetail({ onOpen, onDelete, onBack, ...props }: BriefProps & { onOpen: () => void; onDelete: () => void; onBack: () => void }) {
+export function JobsDetail({ onOpen, onDelete, onBack, link, ...props }: BriefProps & { /** Tin gốc, đã qua `adLink`. */ link: string | null; onOpen: () => void; onDelete: () => void; onBack: () => void }) {
   const { draft, qa } = props;
   return (
     <main className="page jobs">
@@ -97,6 +97,7 @@ export function JobsDetail({ onOpen, onDelete, onBack, ...props }: BriefProps & 
           {(draft.letter || draft.cv) && <p className="hint">Nguồn từng câu nằm dưới mỗi ô ở màn Xem lại.</p>}
         </section>
         <button type="button" onClick={onOpen}>Mở bản soạn</button>
+        {link && <a className="jobs__open" href={link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Mở tin gốc</a>}
         <button type="button" className="danger" onClick={onDelete}>Xóa bản soạn này</button>
       </div>
     </main>

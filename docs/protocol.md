@@ -135,7 +135,7 @@ Hồ sơ của một người (CV, câu trả lời, cài đặt AI) được m�
 | `cv` | Chữ CV đầy đủ |
 | `answers` | Câu trả lời bộ câu hỏi hồ sơ |
 | `profile` | Tóm tắt và hồ sơ gọn do AI tạo, người dùng đã sửa |
-| `settings` | Cài đặt phần Tìm việc |
+| `settings` | `{origins?: [...]}`: tin gốc của từng bản soạn (`draft`, `id`, `source`, `title`, `company`, `location`, `url`), để mở lại bản soạn vẫn tới được chỗ nộp. Tối đa 20 mục, 30.000 byte. Khi đọc, mục hỏng hay link sai host bị bỏ riêng, ô vẫn đọc được. Xóa bản soạn thì mục của nó cũng bị xóa. Không để trong `draft:<id>` vì bản app cũ từ chối trường lạ ở đó. |
 | `contact` | Họ tên, địa chỉ, email, điện thoại do người dùng tự gõ, để in phần đầu thư và đầu CV |
 | `drafts` | Mục lục bản soạn: `id`, vị trí, công ty, lúc sửa |
 | `draft:<id>` | Một bản soạn: thị trường (`market: "de"`), ngôn ngữ, tin tuyển dụng, giả thuyết, chuyện đã chọn, thư, CV. `id` là 16 byte ngẫu nhiên, 22 ký tự base64url. Info HKDF là `seelennah/jobs-slot/v1:draft:<id>`. Tối đa 20 bản. |

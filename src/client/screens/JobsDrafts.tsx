@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { MAX_DRAFTS } from "../../jobs/draft";
+import type { JobAd } from "../../jobs/ads";
+import { addOrigin, originOf } from "../../jobs/origin";
 import type { Analysis } from "../../jobs/prompts";
 import { type Ask, AskScreen } from "../Ask";
 import type { Companion } from "../companion";
 import { draftStatus, hasTwin } from "../draftBrief";
 import { draftStep } from "../draftFlow";
 import type { AiConfig, JobStore } from "../jobs";
-import { isSeedAd, type Seed } from "../jobsList";
+import { adLink, isSeedAd, type Seed } from "../jobsList";
 import type { Jobs } from "../useJobs";
 import { JobsAd } from "./JobsAd";
 import { JobsContact } from "./JobsContact";
@@ -21,12 +23,12 @@ import { JobsWrite } from "./JobsWrite";
 import { Header } from "./Welcome";
 
 type View = { k: "list" } | { k: "contact" } | { k: "ad"; /** Tự bấm "Soạn cho một tin mới": ô trống, không điền tin đã mở trước đó. */ blank?: true } | { k: "detail"; id: string } | { k: "edit"; id: string; review?: true };
-type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed; /** Mở màn kể chuyện khi chưa có chuyện nào để viết. */ onTell: () => void; /** Xem JobsExport: hỏi "Đã nộp chưa?" cho tin đang soạn trong phiên này. */ onApplied?: () => Promise<void>; /** false: màn kể chuyện hay nối AI đang phủ lên trên. */ active: boolean };
+type Props = { jobs: Jobs; store: JobStore; ai: AiConfig; cv: string; profile: Analysis; onBack: () => void; companion?: Companion | null; /** Mở thẳng màn dán tin, điền sẵn từ một tin đã tìm được. */ seed?: Seed; /** Mở màn kể chuyện khi chưa có chuyện nào để viết. */ onTell: () => void; /** Cách ghi "Đã nộp" cho tin gốc của một bản soạn; `undefined` khi không ghi được hay đã ghi rồi. */ appliedFor: (ad: JobAd) => (() => Promise<void>) | undefined; /** false: màn kể chuyện hay nối AI đang phủ lên trên. */ active: boolean };
 
 const dateOf = (ms: number) => new Date(ms).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Soạn hồ sơ: danh sách bản soạn và các bước của một bản (đọc tin, giả thuyết, chuyện, viết, xem lại, xuất). */
-export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed: given, onTell, onApplied, active }: Props) {
+export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, seed: given, onTell, appliedFor, active }: Props) {
   // Danh sách bản soạn không đọc được thì không tạo thêm được: rơi về danh sách để người dùng thấy cảnh báo.
   const [view, setView] = useState<View>(() => (given && !store.unreadable.includes("drafts") ? { k: "ad" } : { k: "list" }));
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -36,6 +38,19 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
   const qa = store.data.answers?.qa ?? [];
   const items = [...(store.data.drafts?.items ?? [])].sort((a, b) => b.updatedAt - a.updatedAt); // bản vừa làm nằm trên
   const list = () => setView({ k: "list" });
+  // Ưu tiên bản đã lưu; `seed` đỡ cho lúc chưa ghi được (mất mạng) hay bản soạn làm từ trước khi app biết nhớ tin gốc.
+  const origin = (id: string): JobAd | null => originOf(store.data.settings?.origins, id) ?? (fromSeed === id && given ? given.job : null);
+  const created = async (id: string, text: string) => {
+    if (seed && isSeedAd(text, seed)) {
+      setFromSeed(id);
+      const origins = store.data.settings?.origins ?? [];
+      if (originOf(origins, id)?.url !== seed.job.url) {
+        // Chỉ là đường tắt: ghi hỏng thì bản soạn vẫn dùng được, phiên này vẫn có link.
+        await jobs.save("settings", { origins: addOrigin(origins, id, seed.job, items.map((item) => item.id)) }).catch(() => undefined);
+      }
+    }
+    setView({ k: "edit", id });
+  };
   const indexBad = store.unreadable.includes("drafts");
   const contactBad = store.unreadable.includes("contact");
   // Ô hỏng: lối ra là xóa đúng ô đó (sau khi hỏi), không ghi đè. Xem discardUnreadable.
@@ -52,7 +67,7 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
 
   if (view.k === "contact" && contactBad) return <JobsUnreadable what="thông tin liên hệ" onDiscard={() => discard("contact")} onBack={list} />;
   if (view.k === "contact") return <JobsContact key={jobs.revision} jobs={jobs} saved={store.data.contact} onBack={list} onDone={list} />;
-  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} drafts={store.drafts} seed={seed} onBack={seed ? onBack : list} onCreated={(id, text) => { if (seed && isSeedAd(text, seed)) setFromSeed(id); setView({ k: "edit", id }); }} />;
+  if (view.k === "ad") return <JobsAd jobs={jobs} ai={ai} profile={profile.profile} count={items.length} drafts={store.drafts} seed={seed} onBack={seed ? onBack : list} onCreated={created} />;
 
   const remove = (id: string, label: string) => setAsk({
     title: "Xóa bản soạn?", text: `Bản soạn “${label}” bị xóa ở server và máy này. Không khôi phục được.`, action: "Xóa bản soạn",
@@ -62,8 +77,9 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
   if (view.k === "detail") {
     const draft = store.drafts[view.id];
     if (!draft) return <Missing onBack={list} />;
+    const from = origin(draft.id);
     return (
-      <JobsDetail draft={draft} cv={cv} qa={qa} profile={profile.profile} onBack={list}
+      <JobsDetail link={from && adLink(from)} draft={draft} cv={cv} qa={qa} profile={profile.profile} onBack={list}
         onOpen={() => setView({ k: "edit", id: draft.id })} onDelete={() => remove(draft.id, draft.role || "Chưa rõ vị trí")} />
     );
   }
@@ -78,8 +94,9 @@ export function JobsDrafts({ jobs, store, ai, cv, profile, onBack, companion, se
     if (step === "story") return <JobsStory key={key} jobs={jobs} ai={ai} cv={cv} profile={profile.profile} draft={draft} qa={qa} onBack={back} active={active} onTell={onTell} onWrite={(now) => setWriting(now ? draft.id : null)} />;
     if (step === "write") return <JobsWrite key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} onBack={back} start={writing === draft.id} onStarted={() => setWriting(null)} />;
     if (step === "review") return <JobsReview key={key} jobs={jobs} ai={ai} cv={cv} qa={qa} profile={profile.profile} draft={draft} contact={store.data.contact} onBack={back} onSaved={() => setView({ k: "edit", id: draft.id })} />;
+    const from = origin(draft.id);
     return (
-      <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile} companion={companion} onApplied={fromSeed === draft.id ? onApplied : undefined}
+      <JobsExport key={key} jobs={jobs} draft={draft} contact={store.data.contact} cv={cv} qa={qa} profile={profile.profile} companion={companion} link={from && adLink(from)} onApplied={from ? appliedFor(from) : undefined}
         onBack={back} onContact={() => setView({ k: "contact" })} onReview={() => setView({ k: "edit", id: draft.id, review: true })} />
     );
   }
