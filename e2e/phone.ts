@@ -17,6 +17,15 @@ export const openApp = async (page: Page, app: "Học tiếng Đức" | "Tìm vi
   await tab(page, app === "Tìm việc" ? "Việc" : "Học").click();
 };
 
+/** Mở bảng "+" ở ô soạn; có `name` thì bấm luôn dòng đó. */
+export const more = async (page: Page, name?: "Lời nhớ" | "Đổi lời nhớ" | "Quậy máy") => {
+  await page.getByRole("button", { name: "Thêm", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Thêm" });
+  await expect(sheet).toBeVisible();
+  if (name) await sheet.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  return sheet;
+};
+
 /** Đi qua từng chỗ cần kiểm tra ở màn Xem lại rồi lưu. Trả về số chỗ đã đi qua. */
 export async function finishReview(page: Page): Promise<number> {
   const next = page.getByRole("button", { name: /^Xem chỗ cần kiểm tra/ }), save = page.getByRole("button", { name: "Đã xem xong, lưu" });

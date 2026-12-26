@@ -391,7 +391,7 @@ async function expectTabs(page: Page, width: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 }
 
-test("đầu màn chat đối xứng, thanh tab Chat/Học/Việc ở đáy", async ({ browser }, testInfo) => {
+test("đầu màn chat canh trái, thanh tab Chat/Học/Việc ở đáy", async ({ browser }, testInfo) => {
   const cu = (await phone(browser, false)).page;
   const dung = (await phone(browser, false)).page;
   const name = "Nguyễn Thị Thùy Linh";
@@ -422,16 +422,36 @@ test("đầu màn chat đối xứng, thanh tab Chat/Học/Việc ở đáy", as
       expect(await cu.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-      // Đối xứng: cụm ảnh đại diện nằm giữa màn, chỗ trống bên trái rộng bằng nút bên phải.
-      expect(Math.abs(stageBox!.x + stageBox!.width / 2 - width / 2), `tâm cụm ảnh đại diện ở ${width}px`).toBeLessThanOrEqual(2);
+      // Hai vòng tròn sát mép trái như ảnh đại diện ở app khác, rồi tới tên.
+      const orbs = (await cu.locator(".stage .orbs").boundingBox())!;
+      expect(orbs.x, `mép trái ở ${width}px`).toBeLessThanOrEqual(24);
+      expect(stageBox!.x + stageBox!.width).toBeLessThanOrEqual(settingsBox!.x);
 
-      // Tên nằm giữa hai nút, không đè lên nút nào, và nếu bị cắt thì cắt bằng dấu "…" chứ không mất hẳn.
+      // Tên không đè lên nút nào, và nếu bị cắt thì cắt bằng dấu "…" chứ không mất hẳn.
       const title = cu.locator(".stage h1");
       const titleBox = (await title.boundingBox())!;
-      expect(titleBox.x).toBeGreaterThanOrEqual(width - settingsBox!.x);
+      expect(titleBox.x).toBeGreaterThanOrEqual(orbs.x + orbs.width);
       expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(settingsBox!.x);
       expect(titleBox.width).toBeGreaterThanOrEqual(100);
       if (!(await title.evaluate((el) => el.scrollWidth <= el.clientWidth))) expect(await title.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+
+      // Nhãn khoảng cách dễ chạm dù chữ nhỏ; và lúc mất mạng có thêm chữ thì vẫn không tràn.
+      const tall = await cu.locator(".stage__label").evaluate((el) => {
+        const { x, y, width: w, height: h } = el.getBoundingClientRect();
+        return Array.from({ length: 80 }, (_, i) => y + h / 2 - 40 + i).filter((at) => el.contains(document.elementFromPoint(x + w / 2, at))).length;
+      });
+      expect(tall, `vùng chạm khoảng cách ở ${width}px`).toBeGreaterThanOrEqual(44);
+      const show = (state: string) => cu.evaluate((value) => {
+        Object.defineProperty(document, "visibilityState", { value, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+      await show("hidden");
+      await expect(cu.locator(".stage [role=status]")).toHaveText("Đang nối…");
+      const label = (await cu.locator(".stage__label").boundingBox())!;
+      expect(label.x + label.width).toBeLessThanOrEqual(settingsBox!.x);
+      expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await show("visible");
+      await expect(cu.locator(".stage [role=status]")).toHaveText(/Đang mở app|Không hoạt động/);
       if (width === 375) await cu.screenshot({ path: testInfo.outputPath(`chat-header-${scheme}-375.png`), clip: { x: 0, y: 0, width, height: 120 } });
 
       await expectTabs(cu, width);

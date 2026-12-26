@@ -7,7 +7,7 @@ type Props = { tab: Tab; onPick: (tab: Tab) => void; unread?: number; streak?: n
 /** Thanh tab như app iPhone: ba mục ở đáy màn, đổi ngay không trượt. Ẩn khi đang gõ (CSS `.keyboard`). */
 export function TabBar({ tab, onPick, unread = 0, streak = 0 }: Props) {
   const items = [
-    { id: "chat", icon: "heart", text: "Chat", badge: unread, label: unread ? `Chat, ${unread} tin mới` : "Chat" },
+    { id: "chat", icon: "chat", text: "Chat", badge: unread, label: unread ? `Chat, ${unread} tin mới` : "Chat" },
     { id: "study", icon: "study", text: "Học", badge: streak, label: streak ? `Học, chuỗi ${streak} ngày` : "Học" },
     { id: "jobs", icon: "briefcase", text: "Việc", badge: 0, label: "Việc" },
   ] as const;
