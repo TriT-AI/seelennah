@@ -3,6 +3,7 @@ import { dayOf, runOf } from "../../study/days";
 import type { DraftShare, Win } from "../../jobs/share";
 import { type Companion, cheeredDays, feedbackStart, gatedSend } from "../companion";
 import type { Me } from "../api";
+import { emojiOnly } from "../emoji";
 import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
 import { CUSTOM, MISS, type Miss, cleanPhrase, missText, saveMiss, savedMiss } from "../miss";
@@ -484,6 +485,7 @@ type ListProps = {
   onFeedback: (share: DraftShare) => void; onCheer: (win: Win) => void; onPrank: (prank: Prank) => void;
 };
 
+const bigEmoji = (m: Message) => !(m.miss || m.draft || m.win || m.cheer || m.photo || m.link || m.prank) && m.text !== null && emojiOnly(m.text);
 const keyOf = (m: Message) => m.from + m.id;
 const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
 
@@ -563,7 +565,7 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
           return (
             <div key={keyOf(m)} data-key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"}`}>
               {newDay && <p className="messages__day">{day(m.at)}</p>}
-              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""} ${m.photo ? "bubble--photo" : ""} ${m.link ? "bubble--link" : ""}`}>
+              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""} ${m.photo ? "bubble--photo" : ""} ${m.link ? "bubble--link" : ""} ${bigEmoji(m) ? "bubble--emoji" : ""}`}>
                 <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
                 {m.photo
                   ? <PhotoBody m={m} room={room} mine={mine} gone={gone.includes(m.photo.id)} onOpen={onPhoto} />
