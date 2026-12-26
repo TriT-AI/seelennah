@@ -21,6 +21,15 @@ test("gói có đủ mọi sticker, mỗi hình một bản động và một b�
   }
 });
 
+// Bản gốc của 🎂 mở đầu bằng khung trống: dải gợi ý hiện ra một nút không có gì.
+test("không sticker nào mở đầu bằng khung trống", () => {
+  for (const [name, data] of unpackAudio(bytes())) {
+    if (name.endsWith(" still")) continue;
+    const first = new TextDecoder("latin1").decode(data).indexOf("ANMF");
+    expect(new DataView(data.buffer, data.byteOffset).getUint32(first + 4, true), name).toBeGreaterThan(500);
+  }
+});
+
 test("chỉ tải một lần dù nhiều nơi cùng gọi; hình ra dạng data: vì CSP không cho blob:", async () => {
   const fetch = vi.fn(async () => new Response(bytes()));
   vi.stubGlobal("fetch", fetch);

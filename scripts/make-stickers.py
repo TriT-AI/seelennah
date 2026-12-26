@@ -30,6 +30,9 @@ def make(emoji: str) -> tuple[str, bytes, bytes]:
             frames.append(image.convert("RGBA").resize((SIZE, SIZE), Image.LANCZOS))
             times.append(0)
         times[-1] += image.info["duration"]
+    # 🎂 gốc có khung trống ở đầu và cuối vòng: bỏ, để không lúc nào hiện ra một nút không có gì.
+    kept = [(frame, time) for frame, time in zip(frames, times) if sum(frame.getchannel("A").histogram()[128:]) > SIZE * SIZE // 50]
+    frames, times = [frame for frame, _ in kept], [time for _, time in kept]
     moving, still = io.BytesIO(), io.BytesIO()
     frames[0].save(moving, "WEBP", save_all=True, append_images=frames[1:], duration=times, loop=0, quality=QUALITY, method=6)
     frames[int(len(frames) * STILL.get(emoji, 0.5))].save(still, "WEBP", quality=75, method=6)
