@@ -340,11 +340,20 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
 .keyboard .composer { padding-bottom: 8px; }
 .composer textarea { min-height: 50px; padding: 12px 18px; border-radius: 25px; max-height: 132px; }
+.composer__box { position: relative; flex: 1; min-width: 0; display: grid; }
+.composer .composer__box textarea { padding-right: 52px; }
 .composer button { width: 50px; min-height: 50px; padding: 0; border-radius: 50%; font-size: calc(var(--f) * 1.18); flex: none; }
 .composer button[type="submit"] { background: var(--mine); color: var(--ink); }
 /* Con trỏ nhấp nháy đã cho biết đang gõ ở đâu; viền dày của trình duyệt trông như lỗi. */
 .composer textarea:focus-visible { outline: none; border-color: var(--mine); }
 .composer .composer__more { background: var(--surface); color: var(--text); font-size: calc(var(--f) * 1.4); }
+.composer .composer__sticker { position: absolute; right: 0; bottom: 0; background: none; color: var(--muted); font-size: calc(var(--f) * 1.4); }
+.sticker { display: grid; place-items: center; width: 88px; height: 88px; font-size: 68px; line-height: 1; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sticker-btn { padding: 4px; min-height: 0; border-radius: 18px; background: none; }
+.sticker-strip { display: flex; gap: 4px; padding: 4px 12px 0; animation: pop 0.25s var(--spring); }
+.sticker-strip .sticker { width: 52px; height: 52px; font-size: 40px; }
+.sticker-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; max-height: 50vh; overflow-y: auto; justify-items: center; }
+.sticker-grid .sticker { width: 52px; height: 52px; font-size: 40px; }
 .held { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 12px; padding: 0 6px 0 18px; border-radius: 22px; background: var(--surface); font-size: calc(var(--f) * 0.88); animation: pop 0.35s var(--spring); }
 .held span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .held button { flex: none; min-height: 44px; padding: 0 12px; color: var(--text); text-decoration: underline; }

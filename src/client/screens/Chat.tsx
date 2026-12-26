@@ -21,10 +21,13 @@ import { useHour, useStudy } from "../study";
 import { useAction } from "../useAction";
 import { type Vault, updateVault } from "../vault";
 import { PHOTO_TEXT } from "../../chat/media";
+import { MAX_HINTS, stickerOf } from "../../chat/stickers";
+import { hintsOn, loadStickers } from "../stickerPack";
 import { useLinkPreview } from "../useLinkPreview";
 import { LinkCardBody, LinkStrip, type Opened, PhotoBody, PhotoSheet, PhotoViewer } from "./ChatMedia";
 import { MoreSheet } from "./ChatMore";
 import { CheerSheet, ShareBody } from "./ChatShare";
+import { StickerArt, StickerSheet, StickerStrip } from "./ChatSticker";
 import { SettingsScreen } from "./Settings";
 import { StudyScreen, todayFor } from "./Study";
 import { Form, Header } from "./Welcome";
@@ -71,6 +74,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   }, [connection]);
 
   useEffect(() => connection.rename(vault.name), [connection, vault.name]);
+  useEffect(loadStickers, []); // luôn tải, kể cả khi đã tắt gợi ý: không để việc tải nói lên điều gì
 
   const state = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
   const location = useLocationSharing(connection, room.id);
@@ -83,7 +87,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   useEffect(() => connection.setRun(run), [connection, run?.from, run?.to]);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
-  const [sheet, setSheet] = useState<"none" | "more" | "distance" | "miss" | "changeMiss" | "tampered" | "prank" | "revenge">("none");
+  const [sheet, setSheet] = useState<"none" | "more" | "sticker" | "distance" | "miss" | "changeMiss" | "tampered" | "prank" | "revenge">("none");
   const [phrase, setPhrase] = useState(vault.missPhrase ?? "");
   const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
   const [tooBig, setTooBig] = useState(false); // tin vừa soạn quá lớn để gửi (`sendText` ném `too_big`): trả lại ô soạn và báo
@@ -142,6 +146,13 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   // Rời màn chat thì không còn thấy nút Hoàn tác: gửi luôn lời nhớ đang giữ.
   const away = tab !== "chat" || settings || askLocation || writing !== "no";
   useEffect(() => { if (away) connection.releaseHeld(); }, [away, connection]);
+
+  const [quiet, setQuiet] = useState(""); // chữ lúc vừa gửi sticker: thôi gợi ý tới khi chữ đổi
+  const sendSticker = (emoji: string, whole = false) => {
+    void send(emoji, {}).catch(() => undefined);
+    if (whole) setDraft("");
+    else setQuiet(draft);
+  };
 
   const sendMiss = (miss: Miss, custom = phrase) => {
     const fresh = location.point && theirs && Date.now() - theirs.t < FRESH_MS;
@@ -213,7 +224,9 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
           <div className="held" role="status"><span>Sắp gửi “{state.held}”</span><button type="button" className="plain" onClick={() => connection.undoHeld()}>Hoàn tác</button></div>
         )}
         <LinkStrip preview={preview} sending={linking} />
-        <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} />
+        {ready && status !== "replaced" && preview.state === "none" && draft !== quiet && hintsOn() && <StickerStrip text={draft} onSend={sendSticker} />}
+        <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} onSticker={() => setSheet("sticker")} />
+        {sheet === "sticker" && <StickerSheet onClose={() => setSheet("none")} onSend={(emoji) => { setSheet("none"); sendSticker(emoji); }} />}
         {sheet === "more" && (
           <MoreSheet partner={partner} line={chosen && missLine(chosen, phrase)} held={state.held !== null} onClose={() => setSheet("none")}
             onPhoto={(file) => { setSheet("none"); setPicked(file); }}
@@ -480,7 +493,9 @@ type ListProps = {
   onFeedback: (share: DraftShare) => void; onCheer: (win: Win) => void; onPrank: (prank: Prank) => void;
 };
 
-const bigEmoji = (m: Message) => !(m.miss || m.draft || m.win || m.cheer || m.photo || m.link || m.prank) && m.text !== null && emojiOnly(m.text);
+/** Chữ của tin thường; tin mang thẻ hay lời nhớ thì `null`. */
+const plainText = (m: Message) => (m.miss || m.draft || m.win || m.cheer || m.photo || m.link || m.prank ? null : m.text);
+const stickerIn = (m: Message) => stickerOf(plainText(m) ?? "");
 const keyOf = (m: Message) => m.from + m.id;
 const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
 
@@ -506,6 +521,8 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
   const lastMine = last?.from === me && last.state === "sending";
   // Tin đã có lúc mở danh sách thì không nảy lên như tin mới tới.
   const cheered = cheeredDays(messages, me);
+  // Người kia gửi hàng trăm sticker thì cũng chỉ vài hình mới nhất chuyển động, không làm nóng máy này.
+  const moving = new Set(messages.filter(stickerIn).slice(-MAX_HINTS).map(keyOf));
   const old = useRef<Set<string>>(null);
   old.current ??= new Set(messages.map(keyOf));
 
@@ -554,16 +571,18 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
         {messages.map((m, i) => {
           const newDay = i === 0 || day(messages[i - 1]!.at) !== day(m.at);
           const mine = m.from === me;
+          const sticker = stickerIn(m);
           const next = messages[i + 1];
           // Tin liền nhau của một người thì gộp lại, chỉ tin cuối mới hiện giờ.
           const end = !next || next.from !== m.from || next.at - m.at > GROUP_MS || day(next.at) !== day(m.at);
           return (
             <div key={keyOf(m)} data-key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"}`}>
               {newDay && <p className="messages__day">{day(m.at)}</p>}
-              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""} ${m.photo ? "bubble--photo" : ""} ${m.link ? "bubble--link" : ""} ${bigEmoji(m) ? "bubble--emoji" : ""}`}>
+              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""} ${m.photo ? "bubble--photo" : ""} ${m.link ? "bubble--link" : ""} ${sticker || emojiOnly(plainText(m) ?? "") ? "bubble--emoji" : ""}`}>
                 <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
                 {m.photo
                   ? <PhotoBody m={m} room={room} mine={mine} gone={gone.includes(m.photo.id)} onOpen={onPhoto} />
+                  : sticker ? <StickerArt emoji={sticker} moving={moving.has(keyOf(m))} />
                   : <ShareBody m={m} mine={mine} cheered={cheered} onFeedback={onFeedback} onCheer={onCheer} onPrank={onPrank} />}
                 {m.link && <LinkCardBody m={m} room={room} gone={m.link.photo !== undefined && gone.includes(m.link.photo.id)} />}
               </div>
@@ -584,9 +603,9 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
   );
 }
 
-type ComposerProps = { text: string; setText: (text: string) => void; disabled: boolean; sending: boolean; onSend: (text: string) => void; onMore: () => void };
+type ComposerProps = { text: string; setText: (text: string) => void; disabled: boolean; sending: boolean; onSend: (text: string) => void; onMore: () => void; onSticker: () => void };
 
-function Composer({ text, setText, disabled, sending, onSend, onMore }: ComposerProps) {
+function Composer({ text, setText, disabled, sending, onSend, onMore, onSticker }: ComposerProps) {
   const area = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
@@ -605,10 +624,13 @@ function Composer({ text, setText, disabled, sending, onSend, onMore }: Composer
     <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
       {/* Luôn ở đây, kể cả lúc đang gõ: nút tự biến mất thì ô nhập nhảy và người dùng phải tìm lại. */}
       <button type="button" className="composer__more" aria-label="Thêm" disabled={disabled} onClick={onMore}><Icon name="plus" /></button>
+      <div className="composer__box">
       <textarea ref={area} value={text} readOnly={sending} rows={1} maxLength={MAX_LENGTH} placeholder="Nhắn gì đó…" aria-label="Tin nhắn mới" onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !("ontouchstart" in window)) { e.preventDefault(); send(); }
         }} />
+      <button type="button" className="composer__sticker" aria-label="Chọn sticker" disabled={disabled} onClick={onSticker}><Icon name="smile" /></button>
+      </div>
       {/* Giữ bàn phím không bị đóng khi bấm gửi. */}
       <button type="submit" aria-label="Gửi" aria-busy={sending} disabled={disabled || !text.trim()} onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>
     </form>

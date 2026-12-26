@@ -440,7 +440,7 @@ test("nút ở chỗ quen: đầu màn chỉ có Cài đặt, ô nhập không n
   await box.fill("a");
   const typing = (await box.boundingBox())!;
   expect([typing.x, typing.width]).toEqual([empty.x, empty.width]);
-  await expect(an.locator(".composer").getByRole("button")).toHaveCount(2);
+  await expect(an.locator(".composer").getByRole("button")).toHaveCount(3); // Thêm, Chọn sticker, Gửi
   await box.fill("");
   await an.locator(".stage h1").click();
   await an.locator(".stage .orbs").click();
@@ -449,7 +449,9 @@ test("nút ở chỗ quen: đầu màn chỉ có Cài đặt, ô nhập không n
   await expect(an.getByRole("dialog")).toHaveCount(0);
 
   await say(an, "🥰");
-  await expect(binh.locator(".bubble--emoji")).toContainText("🥰");
+  await expect(binh.locator(".bubble--emoji img")).toHaveAttribute("alt", "🥰");
+  await say(an, "🍕🍕");
+  await expect(binh.locator(".bubble--emoji").last()).toContainText("🍕🍕"); // không có trong bộ sticker: emoji to
   await shot(an, "chat-1-emoji");
   await more(an);
   await an.waitForTimeout(500);

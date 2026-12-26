@@ -15,6 +15,7 @@ URL = "https://fonts.gstatic.com/s/e/notoemoji/latest/{}/512.webp"
 SIZE = 160
 STEP = 3  # lấy một khung trong ba
 QUALITY = 50
+STILL = {"😘": 0.7, "🤣": 0.0}  # khung đứng yên lấy ở giữa, trừ hai hình mà ở giữa không nhận ra
 
 
 def make(emoji: str) -> tuple[str, bytes, bytes]:
@@ -31,7 +32,7 @@ def make(emoji: str) -> tuple[str, bytes, bytes]:
         times[-1] += image.info["duration"]
     moving, still = io.BytesIO(), io.BytesIO()
     frames[0].save(moving, "WEBP", save_all=True, append_images=frames[1:], duration=times, loop=0, quality=QUALITY, method=6)
-    frames[len(frames) // 2].save(still, "WEBP", quality=75, method=6)
+    frames[int(len(frames) * STILL.get(emoji, 0.5))].save(still, "WEBP", quality=75, method=6)
     return emoji, moving.getvalue(), still.getvalue()
 
 
