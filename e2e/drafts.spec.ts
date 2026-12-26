@@ -3,7 +3,7 @@ import { type Browser, type Download, type Page, type Request, expect, test } fr
 import { strFromU8, unzipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
 import { layout, sameRow } from "./layout";
-import { finishReview, haveAccount, keepCode, newPhone, readyProfile } from "./phone";
+import { finishReview, haveAccount, keepCode, newPhone, openApp, readyProfile } from "./phone";
 
 // Hành trình Soạn hồ sơ: dán tin, xác nhận giả thuyết, chọn chuyện, viết thư và CV, xem lại, xuất PDF và DOCX, và những điều
 // server không bao giờ được thấy. AI là một hàm giả chặn trong trình duyệt (page.route), nhận ra từng loại lượt gọi qua một
@@ -436,6 +436,7 @@ test.describe("soạn hồ sơ", () => {
     await expect.poll(() => files.length).toBe(2);
     an.off("download", got);
     expect(files.map((d) => d.suggestedFilename().split("_")[0])).toEqual(["Anschreiben", "Lebenslauf"]);
+    await expect(an.getByRole("link", { name: /Mở tin gốc/ })).toHaveCount(0); // tin tự dán: app không biết link, không đoán từ chữ của tin
     await expect(an.getByRole("group", { name: "Đã nộp chưa?" })).toHaveCount(0); // không soạn từ một tin trong danh sách thì không biết tin nào mà hỏi
     const file = await done(files[0]!);
     const cvPdf = await PDFDocument.load(await done(files[1]!), { updateMetadata: false });
@@ -619,7 +620,12 @@ test("từ một tin tới Đã nộp: mỗi chạm là một quyết định, A
   const spots = await finishReview(page);
   actions.push("Đã xem xong, lưu");
   await heading(page, "Xuất file");
+  const link = (name: string) => page.getByRole("link", { name, exact: true });
+  await expect(link("Mở tin gốc")).toHaveAttribute("href", ad.url); // thấy được cả trước khi chia sẻ
   await tapOn("Chia sẻ cả hai");
+  // Có file rồi thì việc kế tiếp là nộp ở tin gốc: nút nằm trong tầm mắt, không phải cuộn đi tìm.
+  await expect(link("Mở tin gốc để nộp")).toBeInViewport({ ratio: 1 });
+  for (const [name, value] of [["href", ad.url], ["target", "_blank"], ["rel", "noopener noreferrer"], ["referrerpolicy", "no-referrer"]] as const) await expect(link("Mở tin gốc để nộp")).toHaveAttribute(name, value);
   await layout(page, testInfo, "export-applied");
   // Bấm "Chưa nộp" thì không ghi gì; chia sẻ lại thì hỏi lại.
   await page.getByRole("button", { name: "Chưa nộp" }).click();
@@ -634,6 +640,43 @@ test("từ một tin tới Đã nộp: mỗi chạm là một quyết định, A
   for (const name of ["Soạn hồ sơ", "Chi tiết tin", "Tìm việc"]) { await page.getByRole("button", { name: "Quay lại" }).click(); await heading(page, name); }
   await page.getByRole("button", { name: "Đang theo dõi (1)" }).click();
   await heading(page, "Đã nộp (1)");
+  await page.context().close();
+});
+
+test("mở lại bản soạn ở phiên khác: vẫn tới được tin gốc và ghi được Đã nộp; tin tự dán thì không có link nào", async ({ browser }, testInfo) => {
+  const { page } = await phone(browser);
+  await signUp(page, "Mai Nộp Sau");
+  const ad = { id: "arbeitnow:sau", source: "arbeitnow", title: "Backend-Entwickler", company: "Beispiel GmbH", location: "Berlin", remote: false, url: "https://www.arbeitnow.com/jobs/companies/x/sau", posted: "2026-12-01", tags: [], text: "Trích." };
+  await page.route("**/api/jobs/search", (route) => route.fulfill({ json: { ads: [ad], sources: [{ source: "arbeitnow", state: "fresh", fetchedAt: Date.now() }], full: { [ad.id]: AD } } }));
+  await readyProfile(page, { aiUrl: AI_URL, token: TOKEN, model: "model-gia", cv: CV, answers: ANSWERS });
+  await page.getByRole("button", { name: "Soạn hồ sơ ứng tuyển" }).click();
+  await page.getByRole("button", { name: "Thông tin liên hệ" }).click();
+  await page.getByLabel("Họ tên").fill(NAME);
+  await page.getByRole("button", { name: "Lưu" }).click();
+  await page.getByRole("button", { name: "Quay lại" }).click();
+  await page.getByRole("button", { name: "Tìm", exact: true }).click();
+  await page.getByRole("button", { name: ad.title }).click();
+  await page.getByRole("button", { name: "Soạn CV và thư cho tin này" }).click();
+  await page.getByRole("button", { name: "Đúng", exact: true }).first().click();
+  await page.getByRole("button", { name: "Tiếp", exact: true }).click();
+  await page.getByRole("button", { name: "Viết với chuyện này" }).click();
+  await heading(page, "Xem lại");
+  await finishReview(page);
+  await heading(page, "Xuất file");
+  const stored = (await slotsOf(page)).text;
+  for (const secret of ["Beispiel", "arbeitnow", ad.url]) expect(stored, secret).not.toContain(secret); // link chỉ tới server dạng bản mã
+
+  await page.reload();
+  await openApp(page, "Tìm việc");
+  await page.getByRole("button", { name: "Soạn hồ sơ ứng tuyển" }).click();
+  await page.getByRole("button", { name: "Chi tiết" }).click();
+  await expect(page.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", ad.url);
+  await page.getByRole("button", { name: "Mở bản soạn" }).click();
+  await page.getByRole("button", { name: "Chia sẻ cả hai" }).click();
+  await expect(page.getByRole("link", { name: "Mở tin gốc để nộp" })).toHaveAttribute("href", ad.url);
+  await layout(page, testInfo, "export-reopened");
+  await page.getByRole("button", { name: "Đã nộp", exact: true }).click();
+  await expect(page.getByText("Đã ghi vào Đang theo dõi.")).toBeVisible();
   await page.context().close();
 });
 
