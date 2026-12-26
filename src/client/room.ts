@@ -46,6 +46,8 @@ export type Snapshot = {
   partnerRun: Run | null;
   /** Ảnh mình vừa xóa trong lần mở app này. */
   gone: readonly string[];
+  /** Chữ của tin đang giữ lại trên máy, còn rút lại được. */
+  held: string | null;
 };
 type Wire = { seq: number; id: string; from: string; at: number; box: string };
 type Options = {
@@ -62,6 +64,10 @@ type Options = {
 };
 
 const ACK_TIMEOUT_MS = 10_000;
+/** Giữ tin trên máy bao lâu trước khi gửi, để người dùng kịp rút lại. */
+export const HOLD_MS = 4_000;
+/** Ẩn app mà còn tin đang gửi thì chờ hồi âm tối đa bao lâu rồi mới ngắt. */
+const LINGER_MS = 2_000;
 
 /** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong miss, draft, win, cheer, photo, link, prank. */
 export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; link?: LinkCard; prank?: Prank };
@@ -180,9 +186,12 @@ export class Room {
   private sentRun = ""; // đã gửi gì trong lần nối mạng này
   private paged = false; // lần nối mạng này đã nhận trang đầu, nên biết server đang giữ gì
   private partnerRunAt = -Infinity;
+  private heldTimer = 0;
+  private heldExtra: Extra = {};
+  private lingerTimer = 0; // khác 0: app đã ẩn, đang chờ gửi nốt rồi mới ngắt
   private snapshot: Snapshot = {
     status: "connecting", ready: false, messages: [], hasMore: false, tampered: false, limited: false,
-    partnerOnline: false, partnerName: null, partnerLocation: null, myRun: null, partnerRun: null, gone: [],
+    partnerOnline: false, partnerName: null, partnerLocation: null, myRun: null, partnerRun: null, gone: [], held: null,
   };
 
   constructor(private options: Options) {
@@ -206,6 +215,7 @@ export class Room {
 
   stop() {
     this.stopped = true;
+    this.undoHeld(); // phòng không còn mở ở đây nữa: không gửi vào phòng cũ
     this.unwatch();
     window.removeEventListener("online", this.reconnect);
     this.disconnect();
@@ -214,10 +224,25 @@ export class Room {
   private unwatch = () => {};
 
   private onActive = () => {
-    // Ẩn hoặc khóa app thì ngắt, để server biết mà gửi thông báo.
-    if (!isActive()) this.disconnect();
-    else if (!this.ws) this.connect();
+    if (isActive()) {
+      this.stopLingering();
+      if (!this.ws) this.connect();
+      return;
+    }
+    // Ẩn hoặc khóa app thì ngắt, để server biết mà gửi thông báo. Nhưng tin vừa bấm gửi phải đi trước đã: ngắt ngay thì nó kẹt
+    // trong máy tới lần mở app sau. Trong lúc chờ, tin tới vẫn không được xác nhận (`got`), nên thông báo không bị mất.
+    this.releaseHeld();
+    if (this.lingerTimer) return;
+    if (this.ws?.readyState !== WebSocket.OPEN || !this.sending()) return this.disconnect();
+    this.lingerTimer = window.setTimeout(() => this.disconnect(), LINGER_MS);
   };
+
+  private sending = () => [...this.messages.values()].some((m) => m.state === "sending");
+
+  private stopLingering() {
+    clearTimeout(this.lingerTimer);
+    this.lingerTimer = 0;
+  }
 
   private reconnect = () => {
     if (this.stopped) return;
@@ -226,6 +251,7 @@ export class Room {
   };
 
   private disconnect() {
+    this.stopLingering();
     this.reset();
     clearTimeout(this.timer);
     const ws = this.ws;
@@ -276,6 +302,8 @@ export class Room {
       if (this.ws !== ws) return;
       this.reset();
       this.ws = null;
+      this.stopLingering();
+      if (event.code === 4001) this.undoHeld(); // tab khác đang dùng phòng này: gửi từ đây sẽ trùng số thứ tự
       this.update({ status: event.code === 4001 ? "replaced" : "offline", partnerOnline: false });
       if (event.code === 4001 || this.stopped) return;
       this.retries++;
@@ -357,6 +385,7 @@ export class Room {
         if (this.synced) this.cursor = Math.max(this.cursor, input.seq);
         this.refresh();
         if (this.dropBox(input.id)) this.pump();
+        if (this.lingerTimer && !this.sending()) this.disconnect();
         return;
       }
       case "loc":
@@ -502,6 +531,7 @@ export class Room {
   async sendText(text: string, extra: Extra = {}, id: string = crypto.randomUUID(), resend = true): Promise<void> {
     const now = new Date();
     const clean = checkExtra(extra, dayOf(now));
+    if (resend) this.releaseHeld(); // bấm trước thì tới trước
     const n = this.highest(this.options.userId) + 1;
     const content = { n, text, ...clean };
     if (boxLength(content) > MAX_BOX_LENGTH) throw new Error("too_big");
@@ -515,6 +545,30 @@ export class Room {
       if (this.boxes.size === 1) this.pump();
     });
     await this.sealing;
+  }
+
+  /**
+   * Giữ tin trên máy `HOLD_MS` rồi mới gửi. Rút lại lúc đang giữ nghĩa là chưa có gì rời máy; gửi rồi mới xóa thì server đã có bản
+   * mã, và người ấy có thể đã thấy trên màn hình khóa.
+   */
+  hold(text: string, extra: Extra = {}) {
+    this.releaseHeld();
+    this.heldExtra = extra;
+    this.heldTimer = window.setTimeout(() => this.releaseHeld(), HOLD_MS);
+    this.update({ held: text });
+  }
+
+  undoHeld() {
+    clearTimeout(this.heldTimer);
+    if (this.snapshot.held !== null) this.update({ held: null });
+  }
+
+  /** Gửi luôn tin đang giữ, nếu có. Bỏ `held` trước khi gửi, nên gọi chồng nhau cũng chỉ gửi một lần. */
+  releaseHeld() {
+    const text = this.snapshot.held;
+    if (text === null) return;
+    this.undoHeld();
+    void this.sendText(text, this.heldExtra).catch(() => undefined);
   }
 
   private photos = new Map<string, Promise<Bytes>>(); // ảnh đã mở, chỉ trong bộ nhớ

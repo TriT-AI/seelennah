@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { toBase64Url } from "../../src/crypto/encoding";
 import { openBox, sealBox, sealPhoto } from "../../src/crypto/message";
 import { lockNow, unlocked } from "../../src/client/lock";
-import { boxLength, Room } from "../../src/client/room";
+import { boxLength, HOLD_MS, Room } from "../../src/client/room";
 import { prankText } from "../../src/client/prank";
 import { CHEERS, cheerText, MAX_BOX_LENGTH, winText } from "../../src/jobs/share";
 
@@ -189,6 +189,7 @@ const mine = async (id: string, n: number, text: string) => ({ id, box: await se
 function reopen(outbox: { id: string; box: string }[]) {
   const saved: { id: string; box: string }[][] = [];
   const room = new Room({ roomId: "r", key: toBase64Url(key), userId: "an", partnerId: "binh", name: "An", seen: {}, onSeen: () => {}, onClosed: () => {}, outbox, onOutbox: (list) => saved.push(list) });
+  rooms.push(room);
   room.start();
   const ws = sockets.at(-1)!;
   ws.onopen!();
@@ -830,4 +831,89 @@ test("gửi prank: server chỉ thấy bản mã; prank hỏng bị chặn trư�
   expect(JSON.stringify(sent)).not.toMatch(/prank|meo/);
   const content: any = await openBox(key, { room: "r", from: "an", id: sent.id, kind: "msg" }, sent.box);
   expect(content.prank).toEqual(prank);
+});
+
+// ---------- Giữ lại vài giây trước khi gửi ----------
+// Mối đe dọa: chạm nhầm là gửi đi điều không rút lại được. Gửi rồi mới xóa thì server đã có bản mã, và người ấy có thể đã thấy trên
+// màn hình khóa. Vì vậy rút lại phải nghĩa là chưa có gì rời máy.
+async function ready() {
+  const opened = reopen([]);
+  opened.ws.reply(page("latest", []));
+  await settle();
+  return opened;
+}
+const MISS = { miss: "ban" } as const;
+const texts = (room: Room) => room.getSnapshot().messages.map((m) => [m.text, m.n]);
+
+test("tấn công: rút lại trong lúc giữ thì không khung nào rời máy, cũng không nằm lại trong máy", async () => {
+  const { room, ws, saved } = await ready();
+  room.hold("Nhớ bạn quá 💗", MISS);
+  expect(room.getSnapshot().held).toBe("Nhớ bạn quá 💗");
+  await vi.advanceTimersByTimeAsync(HOLD_MS - 1);
+  room.undoHeld();
+  await vi.advanceTimersByTimeAsync(60_000);
+  await settle();
+  expect(ws.count("msg")).toBe(0);
+  expect(room.getSnapshot().held).toBeNull();
+  expect(texts(room)).toEqual([]);
+  expect(saved).toEqual([]);
+});
+
+test("hết giờ giữ thì gửi đúng một lần; rút lại lúc đó đã muộn", async () => {
+  const { room, ws } = await ready();
+  room.hold("nhớ", MISS);
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  room.undoHeld();
+  await settle();
+  expect(ws.count("msg")).toBe(1);
+  expect(room.getSnapshot().held).toBeNull();
+  expect(texts(room)).toEqual([["nhớ", 1]]);
+  expect(room.getSnapshot().messages[0]!.miss).toBe(true);
+});
+
+test("gửi tin khác lúc đang giữ: tin đang giữ đi trước, số thứ tự liền nhau", async () => {
+  const { room } = await ready();
+  room.hold("nhớ", MISS);
+  await room.sendText("chữ");
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  await settle();
+  expect(texts(room)).toEqual([["nhớ", 1], ["chữ", 2]]);
+});
+
+test("ẩn hay khóa app lúc đang giữ: gửi xong rồi mới ngắt, không để tin kẹt tới lần mở sau", async () => {
+  const { room, ws } = await ready();
+  room.hold("nhớ", MISS);
+  lockNow();
+  await settle();
+  expect(ws.readyState).toBe(1);
+  expect(ws.count("msg")).toBe(1);
+  ws.reply({ t: "msg", m: await wire(1) }); // tin tới lúc này: không xác nhận, để server vẫn gửi thông báo
+  await settle();
+  expect(ws.count("got")).toBe(0);
+  ws.reply({ t: "ack", id: ws.sent.find((m) => m.t === "msg").id, seq: 2, at: 2 });
+  await settle();
+  expect(ws.readyState).toBe(3);
+});
+
+test("ẩn app mà server im lặng: vẫn ngắt sau 2 giây; quay lại kịp thì không bị ngắt", async () => {
+  const { room, ws } = await ready();
+  room.hold("nhớ", MISS);
+  lockNow();
+  await vi.advanceTimersByTimeAsync(1_000);
+  unlocked();
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(ws.readyState).toBe(1);
+  expect(sockets).toHaveLength(1);
+  lockNow();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(ws.readyState).toBe(3);
+});
+
+test("phòng đóng lúc đang giữ: bỏ, không gửi vào phòng cũ", async () => {
+  const { room, ws } = await ready();
+  room.hold("nhớ", MISS);
+  room.stop();
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  await settle();
+  expect(ws.count("msg")).toBe(0);
 });
