@@ -227,6 +227,27 @@ final class Journey: Phone {
         sleep(1)
         shot("chat-emoji-to", web)
 
+        // Gõ từ khóa thì dải sticker hiện, chạm là gửi, bàn phím vẫn mở. Nút ☺ mở cả bộ.
+        box.tap()
+        sleep(1)
+        box.typeText("vui")
+        see(web, "Gửi sticker Vui", .button, within: 10)
+        sleep(1)
+        shot("chat-dai-sticker", web)
+        tap(web, "Gửi sticker Vui")
+        partner(["do": "wait", "text": "😄"])
+        XCTAssert(web.keyboards.firstMatch.exists, "gửi sticker mà bàn phím đóng mất")
+        XCTAssertFalse(find(web, "Gửi sticker Vui", .button).exists, "gửi rồi mà dải còn đó")
+        shot("chat-sticker-da-gui", web)
+        tap(web, "Chọn sticker", until: find(web, "Gửi sticker Trái tim", .button))
+        sleep(1)
+        shot("chat-bang-sticker", web)
+        tap(web, "Gửi sticker Trái tim")
+        partner(["do": "wait", "text": "❤️"])
+        hideKeyboard()
+        sleep(1)
+        shot("chat-sticker-hai-tin", web)
+
         // Lời nhớ nằm trong bảng "+", và rút lại được trong 4 giây.
         tap(web, "Thêm")
         sleep(1)
