@@ -1,0 +1,68 @@
+import { REACTIONS } from "../../chat/marks";
+import { PHOTO_TEXT, tidyLine } from "../../chat/media";
+import { Icon } from "../Icon";
+import type { Message } from "../room";
+import { Sheet } from "../Sheet";
+
+const NAMES: Record<string, string> = { "❤️": "Thương", "😂": "Cười", "😮": "Ngạc nhiên", "😢": "Buồn", "😡": "Giận", "👍": "Thích" };
+export const WITHDRAWN = "Tin đã thu hồi";
+
+/** Một dòng của tin gốc, luôn lấy từ bản trong máy này. */
+export const excerpt = (m: Message): string =>
+  m.withdrawn ? WITHDRAWN : m.text === null ? "Tin không đọc được" : m.photo ? PHOTO_TEXT : tidyLine(m.text, 80) || "…";
+
+/** Bản nháp và ảnh thì chữ của tin chỉ là lời giới thiệu, chép ra không có ích. */
+const canCopy = (m: Message) => m.text !== null && !m.photo && !m.draft;
+
+type MenuProps = { m: Message; me: string; onReact: (e: string) => void; onReply: () => void; onCopy: () => void; onClose: () => void };
+
+export function MessageMenu({ m, me, onReact, onReply, onCopy, onClose }: MenuProps) {
+  const now = m.reactions?.find((r) => r.from === me)?.e;
+  return (
+    <Sheet title="Tin nhắn" onClose={onClose}>
+      {m.state === "sent" && (
+        <div className="react" role="group" aria-label="Thả biểu tượng">
+          {REACTIONS.map((e) => <button key={e} type="button" className="plain" aria-label={NAMES[e]} aria-pressed={e === now} onClick={() => onReact(e === now ? "" : e)}>{e}</button>)}
+        </div>
+      )}
+      <div className="more">
+        {m.state === "sent" && <button type="button" className="row" onClick={onReply}><Icon name="reply" />Trả lời</button>}
+        {canCopy(m) && <button type="button" className="row" onClick={onCopy}><Icon name="copy" />Sao chép</button>}
+      </div>
+    </Sheet>
+  );
+}
+
+export function Reactions({ list, me, partner }: { list: NonNullable<Message["reactions"]>; me: string; partner: string }) {
+  const kinds = [...new Set(list.map((r) => r.e))];
+  return (
+    <span className="reactions">
+      <span className="visually-hidden">{list.map((r) => `${r.from === me ? "Bạn" : partner} thả ${NAMES[r.e]}`).join(", ")}</span>
+      <span aria-hidden="true">{kinds.join("")}{kinds.length < list.length && ` ${list.length}`}</span>
+    </span>
+  );
+}
+
+export function ReplyBar({ to, me, partner, onCancel }: { to: Message; me: string; partner: string; onCancel: () => void }) {
+  return (
+    <div className="replying">
+      <p><b>{to.from === me ? "Trả lời tin của bạn" : `Trả lời ${partner}`}</b><span>{excerpt(to)}</span></p>
+      <button type="button" className="icon" aria-label="Bỏ trả lời" onPointerDown={(e) => e.preventDefault()} onClick={onCancel}><Icon name="close" /></button>
+    </div>
+  );
+}
+
+type QuoteProps = { mine: boolean; m: Message; target: Message | undefined; hasMore: boolean; me: string; partner: string; onJump: () => void };
+
+/** Khung trích trên tin trả lời. Tin gốc phải đứng trước: mã trỏ tới tin mới hơn là bịa. */
+export function Quote({ mine, m, target, hasMore, me, partner, onJump }: QuoteProps) {
+  const found = target && (target.seq ?? Infinity) < (m.seq ?? Infinity) ? target : undefined;
+  const older = !target && hasMore;
+  return (
+    <button type="button" className={mine ? "quote quote--mine" : "quote"} disabled={!found && !older} onClick={onJump}>
+      <span className="visually-hidden">Trả lời: </span>
+      {found && <b>{found.from === me ? "Bạn" : partner}</b>}
+      <span>{found ? excerpt(found) : older ? "Tin cũ hơn" : "Không tìm thấy tin"}</span>
+    </button>
+  );
+}
