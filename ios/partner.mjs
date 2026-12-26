@@ -49,7 +49,8 @@ const ACTIONS = {
   },
   // Đợi tin của iPhone tới được máy kia: chứng minh mã hóa hai chiều, không chỉ là bong bóng hiện ở máy gửi.
   async wait({ text }) {
-    await page.getByRole("log").getByText(text).waitFor();
+    const log = page.getByRole("log");
+    await log.getByText(text).or(log.getByAltText(text, { exact: true })).first().waitFor(); // sticker là hình, chữ nằm ở alt
   },
 };
 

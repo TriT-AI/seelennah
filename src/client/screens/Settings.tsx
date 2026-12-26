@@ -12,6 +12,7 @@ import { endSession, leave } from "../leave";
 import { LocationConsent, type LocationSharing } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
 import { push } from "../nav";
+import { hintsOn, setHints } from "../stickerPack";
 import { saveLinkConsent, useLinkConsent } from "../useLinkPreview";
 
 type Props = {
@@ -28,6 +29,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
   const [askLocation, setAskLocation] = useState(false);
   const [name, setName] = useState<string | null>(null); // khác null: đang đổi tên
   const links = useLinkConsent() === "yes";
+  const [hints, setHintsShown] = useState(hintsOn);
   const [askFaceId, setAskFaceId] = useState(false);
 
   useEffect(() => {
@@ -98,6 +100,8 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
             <button type="button" className="row" aria-label="Đổi lời nhớ" onClick={pair.changeMiss}><Icon name="heart" />Lời nhớ<Icon name="next" /></button>
             <button type="button" className="row" aria-label={links ? "Tắt xem trước link" : "Bật xem trước link"}
               onClick={() => saveLinkConsent(links ? "no" : "yes")}><Icon name="open" />Xem trước link<span className={links ? "switch switch--on" : "switch"} /></button>
+            <button type="button" className="row" aria-label={hints ? "Tắt gợi ý sticker" : "Bật gợi ý sticker"}
+              onClick={() => { setHints(!hints); setHintsShown(!hints); }}><Icon name="smile" />Gợi ý sticker<span className={hints ? "switch switch--on" : "switch"} /></button>
           </section>
         )}
         <section className="rows">
@@ -132,6 +136,8 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           <p>Bật xem trước link thì máy chủ thấy link bạn gửi, đúng lúc lấy thông tin trang. Không lưu lại.</p>
           <p>Sau khi xóa, nhà cung cấp máy chủ có thể còn giữ bản mã hóa một thời gian ngắn.</p>
           <p>Người vận hành không đọc được tin, nhưng về lý thuyết có thể phát hành app bị sửa. Mã nguồn công khai để kiểm tra.</p>
+          <p>Gợi ý sticker chạy trên máy bạn. Máy chủ không biết bạn gõ hay gửi hình nào.</p>
+          <p>Hình sticker: Noto Emoji Animation của Google, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, đã thu nhỏ.</p>
         </details>
         {/* Việc khó quay lại nằm riêng ở cuối, xa các công tắc bấm hằng ngày. */}
         <section className="rows">

@@ -90,6 +90,7 @@ Tin chỉ gồm 1 đến 3 emoji thì hiện to, không có bong bóng. Tin có 
 ### Người dùng thấy gì
 
 - Gõ một từ có trong bảng thì hiện dải tối đa 5 sticker trên ô soạn. Chạm là gửi ngay. Bàn phím vẫn mở.
+- Kéo dài cho vui vẫn khớp: "hahaha", "kkkk", "vuiiii" (thêm lúc làm PR 2).
 - Ô soạn chỉ có đúng từ khóa đó thì gửi xong xóa chữ. Có chữ khác thì giữ nguyên để người dùng gửi tiếp.
 - Gửi xong dải ẩn đi, tới khi chữ trong ô thay đổi.
 - Nút ☺ trong ô soạn mở bảng đủ 27 sticker, dạng hình đứng yên.

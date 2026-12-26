@@ -31,15 +31,20 @@ jobs:
 
   # Không dùng --with-deps: nó tải 177 MB qua apt, có hôm treo 10 phút. Chromium đã đủ thư viện sẵn trên runner.
   # 10 phút: bộ chromium đã lớn tới ~4,8 phút chạy, cộng cài đặt thì vượt 5 phút và job bị hủy dù mọi test xanh (PR 55 và 57).
+  # Chia hai máy: tới PR 84 cả job đã mất 8 phút 19 giây. Job "test" chỉ xanh khi cả hai phần xanh.
   e2e-chromium:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - *checkout
       - *node
       - run: npm ci
       - run: npx playwright install --no-shell chromium
-      - run: npx playwright test --project chromium
+      - run: npx playwright test --project chromium --shard ${{ matrix.shard }}/2
 
   # WebKit thiếu nhiều thư viện, nên chạy trong image có sẵn của Playwright, đúng phiên bản trong package-lock.
   e2e-webkit:
