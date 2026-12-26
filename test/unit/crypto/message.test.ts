@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type BoxHeader, openBox, sealBox } from "../../../src/crypto/message";
+import { type BoxHeader, openBox, openPhoto, sealBox, sealPhoto } from "../../../src/crypto/message";
 
 const key = crypto.getRandomValues(new Uint8Array(32));
 const header: BoxHeader = { room: "r1", from: "an", id: "m1", kind: "msg" };
@@ -37,3 +37,19 @@ test("tin ngắn và dài vừa có cùng kích thước", async () => {
 
 test.each(["", "A", "không phải base64", "AAAA"])("rác %j bị từ chối", async (box) =>
   await expect(openBox(key, header, box)).rejects.toThrow());
+
+// Kiểm tra sâu 2026-W52: ảnh và tin dùng cùng khóa K, nên phải chắc server không lấy hộp loại này đưa ra như loại kia.
+test("server không đưa hộp ảnh ra như tin, hay hộp tin ra như ảnh (cùng khóa, cùng id)", async () => {
+  const { id, from, room } = header;
+  const photo = await sealPhoto(key, { room, from, id }, new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
+  await expect(openBox(key, header, Buffer.from(photo).toString("base64url"))).rejects.toThrow();
+  const msg = await sealBox(key, header, { n: 1, text: "a" });
+  await expect(openPhoto(key, { room, from, id }, Buffer.from(msg, "base64url"))).rejects.toThrow();
+});
+
+test("ảnh của người kia bị tráo vào tin của mình thì không mở được (AAD có người gửi)", async () => {
+  const { id, room } = header;
+  const photo = await sealPhoto(key, { room, from: "binh", id }, new Uint8Array([1, 2, 3]));
+  await expect(openPhoto(key, { room, from: "an", id }, photo)).rejects.toThrow();
+  expect(await openPhoto(key, { room, from: "binh", id }, photo)).toEqual(new Uint8Array([1, 2, 3]));
+});

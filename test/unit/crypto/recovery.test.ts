@@ -54,3 +54,21 @@ test("bản sao mở được bằng đúng khóa, không lộ nội dung", asyn
   expect(await openBackup(box, key)).toEqual(data);
   await expect(openBackup(box, new Uint8Array(32))).rejects.toThrow();
 });
+
+// Kiểm tra sâu 2026-W52: kẻ đã thấy một chữ ký khôi phục (ví dụ trong log của proxy) không dùng nó cho challenge khác được.
+test("chữ ký khôi phục chỉ đúng với challenge đã ký", async () => {
+  const keys = await deriveRecovery(await parseRecoveryCode(await generateRecoveryCode()));
+  const sig = Uint8Array.from(Buffer.from(await signRecovery(keys, "https://app.test", "abc"), "base64url"));
+  const pub = await crypto.subtle.importKey("raw", Buffer.from(keys.publicKey, "base64url"), "Ed25519", false, ["verify"]);
+  const msg = (challenge: string) => new TextEncoder().encode(`seelennah/recover/v1:https://app.test:${challenge}`);
+  expect(await crypto.subtle.verify("Ed25519", pub, sig, msg("abc"))).toBe(true);
+  expect(await crypto.subtle.verify("Ed25519", pub, sig, msg("abd"))).toBe(false);
+});
+
+test("mã khôi phục khác cho khóa ký khác: chữ ký của mã này không qua được khóa của mã kia", async () => {
+  const one = await deriveRecovery(await parseRecoveryCode(await generateRecoveryCode()));
+  const two = await deriveRecovery(await parseRecoveryCode(await generateRecoveryCode()));
+  const sig = Uint8Array.from(Buffer.from(await signRecovery(one, "https://app.test", "abc"), "base64url"));
+  const pub = await crypto.subtle.importKey("raw", Buffer.from(two.publicKey, "base64url"), "Ed25519", false, ["verify"]);
+  expect(await crypto.subtle.verify("Ed25519", pub, sig, new TextEncoder().encode("seelennah/recover/v1:https://app.test:abc"))).toBe(false);
+});
