@@ -5,10 +5,10 @@ Không phải bài bảo mật, nhưng cùng một thói quen: đoán xem trình
 ## 1. Nhấn giữ là bôi đen
 
 - **Chuyện gì:** trang web mặc định cho chọn chữ. Trong app, nhấn giữ tên người ấy, giờ gửi hay chữ trên thẻ học là chữ bị bôi đen và hiện menu Sao chép. Người dùng phải chạm thêm một lần để thoát, và cú vuốt thẻ bị cắt ngang.
-- **Thế nào:** `user-select: none` cho mọi phần tử, rồi mở lại `text` cho đúng mấy chỗ cần chép: tin nhắn, mã khôi phục, ô nhập.
+- **Thế nào:** `user-select: none` cho mọi phần tử, rồi mở lại `text` cho đúng mấy chỗ cần chép: thân bản nháp CV và thư, mã khôi phục, ô nhập. Tin nhắn từng nằm trong số này; giờ nhấn giữ tin là mở bảng của app, trong đó có nút Sao chép.
 - **Bẫy:** `user-select` không kế thừa, nên đặt ở `html` thôi thì mỗi trình duyệt hiểu một kiểu. Còn `-webkit-touch-callout` (menu khi nhấn giữ) và `-webkit-tap-highlight-color` (lớp xám khi chạm) thì kế thừa, đặt một lần ở gốc là đủ.
 - **Bẫy nữa:** quên mở lại cho `input`. Trên iPhone cũ, ô nhập nằm trong vùng `user-select: none` không gõ được chữ.
-- **Thử phá:** xóa dòng mở lại cho `.bubble p` trong `styles.css`, chạy `npm run e2e`.
+- **Thử phá:** xóa phần mở lại cho `.share__body` trong `styles.css`, chạy `npm run e2e`.
 
 ## 2. Chạm hai lần là phóng to
 

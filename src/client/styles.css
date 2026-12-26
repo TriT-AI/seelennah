@@ -42,7 +42,7 @@ html, body { height: 100%; overscroll-behavior: none; }
 /* Chạm không lóe xám, nhấn giữ không hiện menu Sao chép/Tra cứu. Hai thuộc tính này kế thừa, nên đặt một lần ở gốc. */
 html { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 /* Tin nhắn để chép lại, mã khôi phục để chép ra chỗ khác. Ô nhập phải chọn được, không thì iPhone cũ không gõ được. */
-input, textarea, .share__body p, .code, .code * { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
+input, textarea, .share__body, .code, .code * { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 /* ui-rounded: font bo tròn có sẵn trong iPhone. Đặt ở body, vì `font` phía trên ghi đè font của :root. */
 body { margin: 0; font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; font-size: var(--f); line-height: 1.45; background: var(--bg); color: var(--text); overflow: hidden; }
 h1, h2, p, ol { margin: 0; }

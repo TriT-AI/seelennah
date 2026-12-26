@@ -280,6 +280,10 @@ test("gửi bản nháp thư: người kia thấy thẻ đúng vai trò và đo�
   await card.getByText("Mở ra đọc").click();
   await expect(binh.getByTestId("draft-body")).toContainText(LETTER_FIRST_WORDS);
   await expect(binh.getByTestId("draft-body")).toContainText("Genau dort entscheidet sich");
+  // Bong bóng thường thì nhấn giữ là mở bảng của app; thân bản nháp vẫn bôi đen được từng đoạn để góp ý.
+  await expect(binh.getByTestId("draft-body")).toHaveCSS("user-select", "text");
+  await binh.getByTestId("draft-body").click({ button: "right" });
+  await expect(binh.getByRole("dialog", { name: "Tin nhắn" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Góp ý" })).toBeVisible();
   const cardText = (await card.textContent())!;
   for (const secret of Object.values(CONTACT)) expect(cardText, secret).not.toContain(secret);

@@ -257,9 +257,12 @@ test("vuốt từ mép trái để về chat từ Cài đặt; màn Học là m�
   await expect(an.getByLabel("Tin nhắn mới")).toBeVisible();
 });
 
-test("nhấn giữ: tin nhắn thì copy được, phần còn lại của màn chat thì không", async () => {
-  expect(await selectable(an, ".bubble p")).toBe(true);
-  for (const selector of [".stage h1", ".messages__row time", ".messages__day"]) expect(await selectable(an, selector)).toBe(false);
+test("tin nhắn chép được qua bảng của app; không chữ nào trên màn chat bị bôi đen khi nhấn giữ", async () => {
+  const text = await an.locator(".bubble p").last().textContent();
+  await an.locator(".bubble p").last().click({ button: "right" });
+  await an.getByRole("dialog", { name: "Tin nhắn" }).getByRole("button", { name: "Sao chép" }).click();
+  expect(await an.evaluate(() => navigator.clipboard.readText())).toBe(text);
+  for (const selector of [".bubble p", ".stage h1", ".messages__row time", ".messages__day"]) expect(await selectable(an, selector)).toBe(false);
 });
 
 test("khoảng cách, rồi tắt", async () => {
