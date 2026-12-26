@@ -38,6 +38,12 @@ Phá thử từng lớp, mỗi lần một lớp:
 - Bỏ trần 5 hình: test dồn sticker đỏ.
 - Bỏ 250 ms chờ: test "gõ ngang qua từ khóa thì dải không nháy" đỏ.
 
+## iPhone giả lập bắt được điều Chromium bỏ sót
+
+Gửi sticker xong thì bàn phím phải còn mở. Chặn `pointerdown` là đủ trên Chromium, nhưng trên iPhone bàn phím vẫn đóng. App phải tự gọi `focus()` sau khi gửi, như nút Gửi vẫn làm.
+
+Script làm hình cũng từng giữ hai khung trống của 🎂, nên có lúc dải gợi ý hiện một nút không có gì. Test giờ kiểm khung đầu của mọi hình.
+
 ## Giới hạn
 
 - Server vẫn biết giờ gửi và số tin.

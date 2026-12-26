@@ -23,7 +23,7 @@ export function StickerArt({ emoji, moving = false }: { emoji: string; moving?: 
 
 function StickerButton({ emoji, moving, onSend }: { emoji: string; moving?: boolean; onSend: (emoji: string) => void }) {
   return (
-    // Như nút Gửi: chạm vào không làm bàn phím đóng.
+    // Như nút Gửi: chặn ở đây đủ cho Android và máy tính. iPhone vẫn đóng bàn phím, nên Chat.tsx còn gọi focus() sau khi gửi từ dải.
     <button type="button" className="sticker-btn" aria-label={`Gửi sticker ${STICKERS[emoji]}`} onPointerDown={(e) => e.preventDefault()} onClick={() => onSend(emoji)}>
       <StickerArt emoji={emoji} moving={moving} />
     </button>

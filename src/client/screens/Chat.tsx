@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { dayOf, runOf } from "../../study/days";
 import type { DraftShare, Win } from "../../jobs/share";
 import { type Companion, cheeredDays, feedbackStart, gatedSend } from "../companion";
@@ -147,6 +147,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const away = tab !== "chat" || settings || askLocation || writing !== "no";
   useEffect(() => { if (away) connection.releaseHeld(); }, [away, connection]);
 
+  const area = useRef<HTMLTextAreaElement>(null);
   const [quiet, setQuiet] = useState(""); // chữ lúc vừa gửi sticker: thôi gợi ý tới khi chữ đổi
   const sendSticker = (emoji: string, whole = false) => {
     void send(emoji, {}).catch(() => undefined);
@@ -224,8 +225,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
           <div className="held" role="status"><span>Sắp gửi “{state.held}”</span><button type="button" className="plain" onClick={() => connection.undoHeld()}>Hoàn tác</button></div>
         )}
         <LinkStrip preview={preview} sending={linking} />
-        {ready && status !== "replaced" && preview.state === "none" && draft !== quiet && hintsOn() && <StickerStrip text={draft} onSend={sendSticker} />}
-        <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} onSticker={() => setSheet("sticker")} />
+        {ready && status !== "replaced" && preview.state === "none" && draft !== quiet && hintsOn() && <StickerStrip text={draft} onSend={(emoji, whole) => { sendSticker(emoji, whole); area.current?.focus(); }} />}
+        <Composer area={area} text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} onSticker={() => setSheet("sticker")} />
         {sheet === "sticker" && <StickerSheet onClose={() => setSheet("none")} onSend={(emoji) => { setSheet("none"); sendSticker(emoji); }} />}
         {sheet === "more" && (
           <MoreSheet partner={partner} line={chosen && missLine(chosen, phrase)} held={state.held !== null} onClose={() => setSheet("none")}
@@ -603,11 +604,9 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
   );
 }
 
-type ComposerProps = { text: string; setText: (text: string) => void; disabled: boolean; sending: boolean; onSend: (text: string) => void; onMore: () => void; onSticker: () => void };
+type ComposerProps = { area: RefObject<HTMLTextAreaElement | null>; text: string; setText: (text: string) => void; disabled: boolean; sending: boolean; onSend: (text: string) => void; onMore: () => void; onSticker: () => void };
 
-function Composer({ text, setText, disabled, sending, onSend, onMore, onSticker }: ComposerProps) {
-  const area = useRef<HTMLTextAreaElement>(null);
-
+function Composer({ area, text, setText, disabled, sending, onSend, onMore, onSticker }: ComposerProps) {
   useLayoutEffect(() => {
     const el = area.current!;
     el.style.height = "auto";

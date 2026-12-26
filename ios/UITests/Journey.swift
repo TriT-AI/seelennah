@@ -236,7 +236,7 @@ final class Journey: Phone {
         shot("chat-dai-sticker", web)
         tap(web, "Gửi sticker Vui")
         partner(["do": "wait", "text": "😄"])
-        XCTAssert(web.keyboards.firstMatch.exists, "gửi sticker mà bàn phím đóng mất")
+        XCTAssert(keyboardOpen(), "gửi sticker mà bàn phím đóng mất")
         XCTAssertFalse(find(web, "Gửi sticker Vui", .button).exists, "gửi rồi mà dải còn đó")
         shot("chat-sticker-da-gui", web)
         tap(web, "Chọn sticker", until: find(web, "Gửi sticker Trái tim", .button))

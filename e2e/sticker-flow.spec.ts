@@ -44,6 +44,7 @@ test("gõ “vui” là có sticker động; chạm là gửi, bàn phím vẫn 
     expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
   }
   await shot(an, "sticker-1-goi-y");
+  await box(an).blur(); // iPhone bỏ tiêu điểm khi chạm nút dù đã chặn pointerdown: app phải tự trả lại, không thì bàn phím đóng
   await strip(an).getByRole("button", { name: "Gửi sticker Nhảy" }).click();
   await expect(box(an)).toHaveValue("");
   await expect(box(an)).toBeFocused();
