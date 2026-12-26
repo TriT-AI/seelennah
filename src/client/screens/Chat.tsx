@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { dayOf, runOf } from "../../study/days";
 import type { DraftShare, Win } from "../../jobs/share";
 import { type Companion, cheeredDays, feedbackStart, gatedSend } from "../companion";
@@ -20,11 +21,14 @@ import { Sheet } from "../Sheet";
 import { useHour, useStudy } from "../study";
 import { useAction } from "../useAction";
 import { type Vault, updateVault } from "../vault";
+import type { Ref } from "../../chat/marks";
 import { PHOTO_TEXT } from "../../chat/media";
 import { MAX_HINTS, stickerOf } from "../../chat/stickers";
 import { hintsOn, loadStickers } from "../stickerPack";
 import { useLinkPreview } from "../useLinkPreview";
+import { useLongPress } from "../useLongPress";
 import { LinkCardBody, LinkStrip, type Opened, PhotoBody, PhotoSheet, PhotoViewer } from "./ChatMedia";
+import { MessageMenu, Quote, Reactions, ReplyBar, WITHDRAWN } from "./ChatMessageMenu";
 import { MoreSheet } from "./ChatMore";
 import { CheerSheet, ShareBody } from "./ChatShare";
 import { StickerArt, StickerSheet, StickerStrip } from "./ChatSticker";
@@ -106,10 +110,15 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [cheering, setCheering] = useState<Win | null>(null); // tin vui đang chọn lời động viên
   const [playing, setPlaying] = useState<Prank | null>(null);
+  const [menu, setMenu] = useState<Ref | null>(null); // đang mở bảng của tin nào
+  const [reply, setReply] = useState<Ref | null>(null); // tin soạn dở đang trả lời tin nào
+  const messageAt = (ref: Ref | null) => (ref ? state.messages.find((m) => m.id === ref.id && m.from === ref.from) : undefined);
+  const menuFor = messageAt(menu), replyTo = messageAt(reply);
+  const re = replyTo && reply ? { re: reply } : {};
   const sendPrank = (prank: Prank) => send(prankText(prank), { prank });
   // Cú quậy tự bày ra khi đang nhìn màn chat và tay đang rảnh: không cắt ngang lúc gõ, đọc bảng, hay lúc app khóa.
   const active = useSyncExternalStore(subscribe, isActive);
-  const idle = ready && active && tab === "chat" && !settings && !askLocation && writing === "no" && sheet === "none" && !cheering && !picked && !opened && !playing && !draft;
+  const idle = ready && active && tab === "chat" && !settings && !askLocation && writing === "no" && sheet === "none" && !cheering && !picked && !opened && !playing && !menu && !reply && !draft;
   useEffect(() => {
     if (!ready) return;
     const seen = seenPrank(room.id);
@@ -134,11 +143,13 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       setLinking(false);
     }
     setDraft("");
+    setReply(null);
     try {
       // Tin dài cộng thẻ có thể vượt trần hộp: bỏ thẻ, giữ tin.
-      await (link ? connection.sendText(text, { link }).catch(() => connection.sendText(text)) : connection.sendText(text));
+      await (link ? connection.sendText(text, { link, ...re }).catch(() => connection.sendText(text, re)) : connection.sendText(text, re));
     } catch {
       setDraft(text);
+      setReply(reply);
       setTooBig(true);
     }
   };
@@ -150,7 +161,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const area = useRef<HTMLTextAreaElement>(null);
   const [quiet, setQuiet] = useState(""); // chữ lúc vừa gửi sticker: thôi gợi ý tới khi chữ đổi
   const sendSticker = (emoji: string, whole = false) => {
-    void send(emoji, {}).catch(() => undefined);
+    void send(emoji, re).catch(() => undefined);
+    setReply(null);
     if (whole) setDraft("");
     else setQuiet(draft);
   };
@@ -220,13 +232,21 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         {state.limited && <p className="banner" role="alert">Đã chạm giới hạn gửi trong ngày. Tin chưa gửi vẫn được giữ, thử lại sau {quotaReset()} nhé.</p>}
         {tooBig && <p className="banner" role="alert">Tin quá dài. Rút gọn rồi gửi lại. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
         <MessageList room={connection} gone={state.gone} onPhoto={setOpened} reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
-          onFeedback={feedback} onCheer={setCheering} onPrank={setPlaying} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
+          onFeedback={feedback} onCheer={setCheering} onPrank={setPlaying} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} onMenu={setMenu} />
         {state.held !== null && (
           <div className="held" role="status"><span>Sắp gửi “{state.held}”</span><button type="button" className="plain" onClick={() => connection.undoHeld()}>Hoàn tác</button></div>
         )}
+        {replyTo && <ReplyBar to={replyTo} me={me.userId} partner={partner} onCancel={() => setReply(null)} />}
         <LinkStrip preview={preview} sending={linking} />
         {ready && status !== "replaced" && preview.state === "none" && draft !== quiet && hintsOn() && <StickerStrip text={draft} onSend={(emoji, whole) => { sendSticker(emoji, whole); area.current?.focus(); }} />}
         <Composer area={area} text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} onSticker={() => setSheet("sticker")} />
+        {menuFor && !menuFor.withdrawn && menu && ready && status !== "replaced" && (
+          <MessageMenu m={menuFor} me={me.userId} onClose={() => setMenu(null)}
+            onReact={(e) => { setMenu(null); void connection.react(menuFor, e).catch(() => undefined); }}
+            // Gỡ bảng xong mới focus được, và phải ngay trong cú chạm này thì iPhone mới mở bàn phím.
+            onReply={() => { flushSync(() => { setMenu(null); setReply(menu); }); area.current?.focus(); }}
+            onCopy={() => { setMenu(null); void navigator.clipboard.writeText(menuFor.text!).catch(() => undefined); }} />
+        )}
         {sheet === "sticker" && <StickerSheet onClose={() => setSheet("none")} onSend={(emoji) => { setSheet("none"); sendSticker(emoji); }} />}
         {sheet === "more" && (
           <MoreSheet partner={partner} line={chosen && missLine(chosen, phrase)} held={state.held !== null} onClose={() => setSheet("none")}
@@ -251,7 +271,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
           onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}
           onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
         {picked && <PhotoSheet file={picked} partner={partner} onClose={() => setPicked(null)}
-          onSend={async (image) => { const photo = await connection.uploadPhoto(image); await connection.sendText(PHOTO_TEXT, { photo }); }} />}
+          onSend={async (image) => { const photo = await connection.uploadPhoto(image); await connection.sendText(PHOTO_TEXT, { photo, ...re }); setReply(null); }} />}
         {opened && <PhotoViewer photo={opened} onClose={() => setOpened(null)} onDelete={(id) => connection.deletePhoto(id)} />}
         {cheering && <CheerSheet win={cheering} onClose={() => setCheering(null)}
           onSend={async ({ text, cheer }) => { await send(text, { cheer }); setCheering(null); }} />}
@@ -492,12 +512,13 @@ type ListProps = {
   reading: React.RefObject<Reading | null>;
   partner: string; messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void;
   onFeedback: (share: DraftShare) => void; onCheer: (win: Win) => void; onPrank: (prank: Prank) => void;
+  onMenu: (ref: Ref) => void;
 };
 
 /** Chữ của tin thường; tin mang thẻ hay lời nhớ thì `null`. */
 const plainText = (m: Message) => (m.miss || m.draft || m.win || m.cheer || m.photo || m.link || m.prank ? null : m.text);
 const stickerIn = (m: Message) => stickerOf(plainText(m) ?? "");
-const keyOf = (m: Message) => m.from + m.id;
+const keyOf = (m: Ref) => m.from + m.id;
 const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
 
 /*
@@ -510,7 +531,7 @@ const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
  */
 const fromBottom = (el: HTMLElement) => Math.max(0, -el.scrollTop);
 
-function MessageList({ room, gone, onPhoto, reading, partner, messages, me, ready, hasMore, onOlder, onRetry, onFeedback, onCheer, onPrank }: ListProps) {
+function MessageList({ room, gone, onPhoto, reading, partner, messages, me, ready, hasMore, onOlder, onRetry, onFeedback, onCheer, onPrank, onMenu }: ListProps) {
   const box = useRef<HTMLDivElement>(null);
   const saved = reading.current;
   const atBottom = useRef(saved?.atBottom ?? true);
@@ -526,6 +547,20 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
   const moving = new Set(messages.filter(stickerIn).slice(-MAX_HINTS).map(keyOf));
   const old = useRef<Set<string>>(null);
   old.current ??= new Set(messages.map(keyOf));
+
+  const byKey = useMemo(() => new Map(messages.map((m) => [keyOf(m), m])), [messages]);
+  const hold = useLongPress((bubble) => {
+    const m = byKey.get(bubble.closest<HTMLElement>("[data-key]")?.dataset.key ?? "");
+    if (m && !m.withdrawn && m.text !== null) onMenu({ from: m.from, id: m.id });
+  });
+  const [goal, setGoal] = useState(""); // tin gốc vừa được chạm tới từ khung trích
+  const jump = async (ref: Ref) => { if (await room.find(ref)) setGoal(ref.from + ref.id); };
+  useLayoutEffect(() => {
+    if (!goal) return;
+    box.current!.querySelector(`[data-key="${CSS.escape(goal)}"]`)?.scrollIntoView({ block: "center" });
+    const timer = window.setTimeout(() => setGoal(""), 1_200);
+    return () => clearTimeout(timer);
+  }, [goal]);
 
   // Quay lại từ màn khác: về đúng chỗ đang đọc.
   useLayoutEffect(() => {
@@ -565,7 +600,7 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
       // Còn một màn hình nữa là tới tin cũ nhất thì tải thêm, để cuộn tới nơi là đã có sẵn.
       if (el.scrollHeight - el.clientHeight - from < el.clientHeight && hasMore) onOlder();
     }}>
-      <div className="messages__list">
+      <div className="messages__list" {...hold}>
         {hasMore && <button type="button" className="plain" onClick={onOlder}>Xem tin cũ hơn</button>}
         {!ready && messages.length === 0 && <p className="hint messages__empty">Đang mở tin nhắn…</p>}
         {ready && messages.length === 0 && <p className="hint messages__empty">Gửi lời chào đầu tiên nhé.</p>}
@@ -577,20 +612,23 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
           // Tin liền nhau của một người thì gộp lại, chỉ tin cuối mới hiện giờ.
           const end = !next || next.from !== m.from || next.at - m.at > GROUP_MS || day(next.at) !== day(m.at);
           return (
-            <div key={keyOf(m)} data-key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"}`}>
+            <div key={keyOf(m)} data-key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"} ${goal === keyOf(m) ? "messages__row--goal" : ""}`}>
               {newDay && <p className="messages__day">{day(m.at)}</p>}
-              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""} ${m.photo ? "bubble--photo" : ""} ${m.link ? "bubble--link" : ""} ${sticker || emojiOnly(plainText(m) ?? "") ? "bubble--emoji" : ""}`}>
+              {m.re && <Quote mine={mine} m={m} target={byKey.get(keyOf(m.re))} hasMore={hasMore} me={me} partner={partner} onJump={() => void jump(m.re!)} />}
+              <div className={`bubble ${m.withdrawn ? "bubble--gone" : ""} ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""} ${m.photo ? "bubble--photo" : ""} ${m.link ? "bubble--link" : ""} ${sticker || emojiOnly(plainText(m) ?? "") ? "bubble--emoji" : ""}`}>
                 <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
-                {m.photo
-                  ? <PhotoBody m={m} room={room} mine={mine} gone={gone.includes(m.photo.id)} onOpen={onPhoto} />
+                {m.withdrawn ? <p>{WITHDRAWN}</p>
+                  : m.photo ? <PhotoBody m={m} room={room} mine={mine} gone={gone.includes(m.photo.id)} onOpen={onPhoto} />
                   : sticker ? <StickerArt emoji={sticker} moving={moving.has(keyOf(m))} />
                   : <ShareBody m={m} mine={mine} cheered={cheered} onFeedback={onFeedback} onCheer={onCheer} onPrank={onPrank} />}
                 {m.link && <LinkCardBody m={m} room={room} gone={m.link.photo !== undefined && gone.includes(m.link.photo.id)} />}
               </div>
+              {m.reactions && <Reactions list={m.reactions} me={me} partner={partner} />}
+              {!m.withdrawn && m.text !== null && <button type="button" className="secondary bubble__menu" onClick={() => onMenu({ from: m.from, id: m.id })}>Tùy chọn tin nhắn</button>}
               {m.state === "sending"
                 ? <time><Icon name="clock" /><span className="visually-hidden">Đang gửi…</span></time>
                 : <time className={end ? "" : "visually-hidden"} dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</time>}
-              {m.state === "failed" && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa gửi, thử lại</button>}
+              {(m.state === "failed" || m.reactFailed) && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa gửi, thử lại</button>}
             </div>
           );
         })}

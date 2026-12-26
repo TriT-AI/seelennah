@@ -42,7 +42,7 @@ html, body { height: 100%; overscroll-behavior: none; }
 /* Chạm không lóe xám, nhấn giữ không hiện menu Sao chép/Tra cứu. Hai thuộc tính này kế thừa, nên đặt một lần ở gốc. */
 html { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 /* Tin nhắn để chép lại, mã khôi phục để chép ra chỗ khác. Ô nhập phải chọn được, không thì iPhone cũ không gõ được. */
-input, textarea, .bubble p, .code, .code * { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
+input, textarea, .share__body, .code, .code * { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 /* ui-rounded: font bo tròn có sẵn trong iPhone. Đặt ở body, vì `font` phía trên ghi đè font của :root. */
 body { margin: 0; font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; font-size: var(--f); line-height: 1.45; background: var(--bg); color: var(--text); overflow: hidden; }
 h1, h2, p, ol { margin: 0; }
@@ -314,6 +314,31 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .share__btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; justify-self: start; min-height: 44px; margin-top: 4px; padding: 0 16px; border-radius: 22px; background: var(--surface); color: var(--text); font-size: calc(var(--f) * 0.88); font-weight: 600; }
 .share__done { margin-top: 4px; color: var(--ink); opacity: 0.7; font-size: calc(var(--f) * 0.82); }
 
+/* Nhấn giữ là mở bảng của app (useLongPress): không để iPhone nhấc link hay ảnh lên để kéo. */
+.bubble a, .bubble img { -webkit-user-drag: none; }
+.messages__row .bubble--gone { background: none; box-shadow: inset 0 0 0 1px var(--muted); color: var(--muted); font-size: calc(var(--f) * 0.88); }
+.reactions { position: relative; align-self: flex-start; margin: -8px 0 0 12px; padding: 2px 8px; border: 2px solid var(--bg); border-radius: 16px; background: var(--surface); font-size: calc(var(--f) * 0.88); line-height: 1.3; animation: pop 0.25s var(--spring); }
+.bubble--mine ~ .reactions { align-self: flex-end; margin: -8px 12px 0 0; }
+.messages__row:has(.reactions) { margin-bottom: 6px; }
+/* Đường vào cho bàn phím và VoiceOver, vốn không nhấn giữ được. */
+.bubble__menu:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.bubble__menu { align-self: flex-start; min-height: 44px; }
+.bubble--mine ~ .bubble__menu { align-self: flex-end; }
+.quote { display: flex; gap: 6px; max-width: 80%; min-height: 44px; align-items: center; align-self: flex-start; margin-bottom: 2px; padding: 6px 14px; border-radius: 16px; background: var(--surface); color: var(--muted); font-size: calc(var(--f) * 0.82); font-weight: 400; text-align: left; }
+.quote--mine { align-self: flex-end; }
+.quote b { flex: none; max-width: 40%; }
+.quote b, .quote > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote:disabled { opacity: 1; }
+.messages__row--goal .bubble { animation: goal 1.2s; }
+@keyframes goal { 25%, 60% { box-shadow: 0 0 0 4px var(--muted); } }
+.replying { display: flex; align-items: center; gap: 8px; margin: 0 12px; padding: 4px 4px 4px 18px; border-radius: 22px; background: var(--surface); font-size: calc(var(--f) * 0.82); }
+.replying p { flex: 1; min-width: 0; display: grid; line-height: 1.35; }
+.replying p > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replying span { color: var(--muted); }
+.react { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.react button { min-height: 52px; padding: 0; border-radius: 18px; font-size: calc(var(--f) * 1.7); color: var(--text); }
+.react button[aria-pressed="true"] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--muted); }
+
 .bubble a { color: inherit; text-underline-offset: 2px; }
 .bubble--photo { padding: 4px; }
 .bubble--link { width: 268px; padding: 9px 4px 4px; }
@@ -322,7 +347,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .picture { display: grid; place-items: center; aspect-ratio: var(--ratio); width: min(260px, 320px * var(--ratio)); max-width: 100%; overflow: hidden; border-radius: 18px; background: color-mix(in srgb, var(--ink) 12%, transparent); text-align: center; font-size: calc(var(--f) * 0.88); }
 .picture button { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 0; background: none; color: var(--ink); font-weight: 600; }
 .picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.bubble .linkcard { display: block; width: 260px; max-width: 100%; overflow: hidden; border-radius: 18px; background: var(--surface); color: var(--text); text-decoration: none; -webkit-touch-callout: default; }
+.bubble .linkcard { display: block; width: 260px; max-width: 100%; overflow: hidden; border-radius: 18px; background: var(--surface); color: var(--text); text-decoration: none; }
 /* Ảnh YouTube tỉ lệ 4:3 có viền đen trên dưới; khung 16:9 cắt đúng phần đó. */
 .linkcard .picture { width: 100%; aspect-ratio: 16 / 9; border-radius: 0; }
 .linkcard__text { display: grid; gap: 2px; min-width: 0; padding: 10px 14px 12px; font-size: calc(var(--f) * 0.88); line-height: 1.3; overflow-wrap: anywhere; }
