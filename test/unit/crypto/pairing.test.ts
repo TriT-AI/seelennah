@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import sodium from "libsodium-wrappers";
+import { concat, toBase64Url, utf8 } from "../../../src/crypto/encoding";
 import { EMOJI, acceptReveal, createInvite, encodeInvite, joinInvite, parseInvite, revealInvite } from "../../../src/crypto/pairing";
 
 async function run() {
@@ -77,4 +79,43 @@ test("A chỉ lộ khóa cho đúng một người: server đổi người sau k
   expect((await revealInvite("id", a, first.message)).message).toEqual(sent.message); // gửi lại vì rớt mạng thì được
   const second = await joinInvite("id", a.secret, a.commit);
   await expect(revealInvite("id", a, second.message)).rejects.toThrow();
+});
+
+// Kiểm tra sâu 2026-W52. Mọi điểm bậc thấp của đường cong 25519 (u little-endian), kể cả cách viết không chuẩn u + p.
+// Với các điểm này X25519 ra toàn 0 bất kể khóa bí mật, nên K chỉ còn phụ thuộc `s`: ai thấy mã QR là tính được K.
+const P = 2n ** 255n - 19n;
+const le = (n: bigint) => Uint8Array.from({ length: 32 }, (_, i) => Number((n >> BigInt(8 * i)) & 0xffn));
+const LOW_ORDER = [
+  0n, 1n,
+  325606250916557431795983626356110631294008115727848805560023387167927233504n,
+  39382357235489614581723060781553021112529911719440698176882885853963445705823n,
+  P - 1n, P, P + 1n,
+];
+
+test("A từ chối mọi khóa bậc thấp của B (không chỉ toàn 0), dù MAC đúng", async () => {
+  for (const u of LOW_ORDER) {
+    const a = await createInvite();
+    const b = await joinInvite("id", a.secret, a.commit, le(u));
+    await expect(revealInvite("id", a, b.message), `u = ${u}`).rejects.toThrow();
+  }
+});
+
+test("B từ chối khóa bậc thấp của A, dù cam kết và MAC đều đúng (A dùng app đã sửa)", async () => {
+  await sodium.ready;
+  for (const u of LOW_ORDER) {
+    const a = await createInvite();
+    a.publicKey = le(u);
+    a.commit = toBase64Url(sodium.crypto_generichash(32, concat(utf8("seelennah/commit/v1"), a.publicKey, a.nonce), null));
+    const b = await joinInvite("id", a.secret, a.commit);
+    const reveal = await revealInvite("id", a, b.message); // phía A vẫn tính được: privA nhân với pubB bình thường
+    await expect(acceptReveal("id", a.secret, a.commit, b, reveal.message), `u = ${u}`).rejects.toThrow();
+  }
+});
+
+test("bước 3 của lời mời này không dùng được cho lời mời khác cùng bí mật (id nằm trong MAC)", async () => {
+  const a = await createInvite();
+  const b = await joinInvite("id-1", a.secret, a.commit);
+  await expect(revealInvite("id-2", a, b.message)).rejects.toThrow();
+  const ok = await revealInvite("id-1", a, b.message);
+  await expect(acceptReveal("id-2", a.secret, a.commit, b, ok.message)).rejects.toThrow();
 });
