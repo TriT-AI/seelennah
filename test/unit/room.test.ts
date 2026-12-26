@@ -1087,10 +1087,11 @@ test("tìm tin gốc: tải lùi tới khi gặp, và dừng ở số trang đã
 // ---------- Gửi lệnh thu hồi ----------
 // Mối đe dọa: app nói "đã thu hồi" trong khi người kia vẫn đọc được. Nội dung chỉ được mất khỏi máy này khi server đã nhận lệnh kịp hạn.
 const DAY = 86_400_000;
+const justNow = () => Date.now() - 60_000; // còn trong hạn, để tin chỉ có thể được giữ lại vì server chưa nhận lệnh
 const orders = (ws: FakeSocket) => ws.sent.filter((m) => m.t === "msg");
 const secret = async (seq = 1, more: object = {}) => {
   const id = "id-an-goc";
-  return { seq, id, from: "an", at: 1_000, box: await sealBox(key, { room: "r", from: "an", id, kind: "msg" }, { n: 1, text: "bí mật", ...more }) };
+  return { seq, id, from: "an", at: justNow(), box: await sealBox(key, { room: "r", from: "an", id, kind: "msg" }, { n: 1, text: "bí mật", ...more }) };
 };
 
 test("thu hồi: server chỉ biết mã tin; nội dung còn tới khi server nhận lệnh, rồi mất hẳn", async () => {
@@ -1102,7 +1103,7 @@ test("thu hồi: server chỉ biết mã tin; nội dung còn tới khi server n
   expect(order.drop).toBe("id-an-goc");
   expect(await openBox(key, { room: "r", from: "an", id: order.id, kind: "msg" }, order.box)).toEqual({ n: 2, text: "Đã thu hồi một tin", undo: { id: "id-an-goc", n: 1 } });
   expect(now().messages).toMatchObject([{ text: "bí mật", undoing: "sending" }]);
-  ws.reply({ t: "ack", id: order.id, seq: 2, at: 2_000 });
+  ws.reply({ t: "ack", id: order.id, seq: 2, at: Date.now() });
   await settle();
   expect(now().messages).toHaveLength(1);
   expect(now().messages[0]).toMatchObject({ withdrawn: true, text: "" });
@@ -1123,7 +1124,7 @@ test("thu hồi ảnh và thẻ link thì kèm mã ảnh để server xóa cả 
 test("lệnh kẹt tới quá 24 giờ: tin còn nguyên ở máy mình và nói rõ là không thu hồi được", async () => {
   const { room, ws, now } = await load([await secret()]);
   await room.undo(now().messages[0]!);
-  ws.reply({ t: "ack", id: orders(ws)[0].id, seq: 2, at: 1_001 + DAY });
+  ws.reply({ t: "ack", id: orders(ws)[0].id, seq: 2, at: justNow() + DAY + 1 });
   await settle();
   expect(now().messages).toMatchObject([{ text: "bí mật", undoing: "late" }]);
   expect(now().tampered).toBe(false);
@@ -1135,7 +1136,7 @@ test("không thu hồi được tin của người kia, tin đã thu hồi, và 
   expect(orders(ws)).toHaveLength(0);
   await Promise.all([room.undo(now().messages[1]!), room.undo(now().messages[1]!)]);
   expect(orders(ws)).toHaveLength(1);
-  ws.reply({ t: "ack", id: orders(ws)[0].id, seq: 3, at: 3 });
+  ws.reply({ t: "ack", id: orders(ws)[0].id, seq: 3, at: Date.now() });
   await settle();
   await room.undo(now().messages[1]!);
   expect(orders(ws)).toHaveLength(1);
@@ -1160,7 +1161,7 @@ test("mất mạng lúc thu hồi, tắt app, mở lại: vẫn gửi đủ lệ
     const frame = orders(ws).at(-1);
     if (seq === 3) expect(frame).toMatchObject({ drop: "id-an-goc", photo: photo.id });
     else expect(frame.drop).toBeUndefined();
-    ws.reply({ t: "ack", id: frame.id, seq, at: 1_000 + seq });
+    ws.reply({ t: "ack", id: frame.id, seq, at: Date.now() });
     await settle();
   }
   expect(room.getSnapshot().messages.map((m) => [m.text, m.n, m.withdrawn ?? false])).toEqual([["", 1, true], ["từ máy khác", 2, false], ["tin sau", 4, false]]);
