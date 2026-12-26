@@ -88,7 +88,8 @@ label input, label textarea { font-weight: 400; }
 .mono { font-family: ui-monospace, Menlo, monospace; }
 
 .hint { color: var(--muted); font-size: calc(var(--f) * 0.88); }
-.error { color: var(--danger); }
+.error { color: var(--danger); animation: settle 0.25s var(--ease-ios); }
+@keyframes settle { from { opacity: 0; transform: translateY(-6px); } }
 /* Một dòng: hình bên trái, chữ bên phải. */
 .note { display: flex; align-items: flex-start; gap: 12px; }
 .note > .svg { color: var(--muted); }
