@@ -1,6 +1,6 @@
 # Chat: thả tim, trả lời, thu hồi tin
 
-Ngày: 2026-12-26. Trạng thái: **chờ duyệt**. Hai PR: PR 1 thả tim và trả lời, PR 2 thu hồi.
+Ngày: 2026-12-26. Trạng thái: **đã duyệt**. Hai PR: PR 1 thả tim và trả lời, PR 2 thu hồi.
 
 ## Vì sao
 

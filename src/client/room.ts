@@ -1,5 +1,6 @@
 import { isActive, subscribe } from "./lock";
 import { type LinkCard, type Photo, jpegSize, MAX_SIDE, parseLinkCard, parsePhoto } from "../chat/media";
+import { type React, type Reaction, type Ref, type Undo, parseReact, parseRef, parseUndo, reactText, reactionsOf, undone } from "../chat/marks";
 import { type Bytes, fromBase64Url, randomBytes, toBase64Url } from "../crypto/encoding";
 import { type BlobKind, type BoxHeader, openBox, openPhoto, sealBox, sealPhoto } from "../crypto/message";
 import { ApiError } from "./errors";
@@ -19,13 +20,21 @@ export type Message = {
   text: string | null; // null: không giải mã được
   n: number;
   miss?: boolean; // lời nhớ gửi bằng một chạm
-  // Ba trường dưới đây đã qua kiểm khuôn (src/jobs/share.ts, prank.ts). Mỗi tin chỉ có tối đa một trong miss, draft, win, cheer, photo, link, prank.
+  // Các trường dưới đây đã qua kiểm khuôn (src/jobs/share.ts, prank.ts, src/chat). Mỗi tin chỉ có tối đa một trong KINDS.
   draft?: DraftShare;
   win?: Win;
   cheer?: Cheer;
   photo?: Photo; // src/chat/media.ts, cũng đã kiểm khuôn
   link?: LinkCard;
   prank?: Prank;
+  re?: Ref; // đang trả lời tin nào
+  /** Biểu tượng hai người thả vào tin này, và lượt thả của mình có đang kẹt không. */
+  reactions?: Pick<Reaction, "from" | "e">[];
+  reactFailed?: true;
+  /** Người gửi đã thu hồi: không còn nội dung, chỉ còn chỗ trong danh sách. */
+  withdrawn?: true;
+  react?: React; // `react` và `undo` không hiện thành bong bóng, chỉ giữ để đếm số thứ tự
+  undo?: Undo;
   seq?: number;
   state: "sent" | "sending" | "failed";
 };
@@ -69,16 +78,20 @@ export const HOLD_MS = 4_000;
 /** Ẩn app mà còn tin đang gửi thì chờ hồi âm tối đa bao lâu rồi mới ngắt. */
 const LINGER_MS = 2_000;
 
-/** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong miss, draft, win, cheer, photo, link, prank. */
-export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; link?: LinkCard; prank?: Prank };
-const KINDS = ["miss", "draft", "win", "cheer", "photo", "link", "prank"] as const;
+/** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong KINDS; `re` chỉ đi cùng chữ, ảnh hay thẻ link. */
+export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; link?: LinkCard; prank?: Prank; react?: React; undo?: Undo; re?: Ref };
+const KINDS = ["miss", "draft", "win", "cheer", "photo", "link", "prank", "react", "undo"] as const;
+const REPLY_WITH: readonly string[] = ["photo", "link"];
+const EMPTY_PAGES = 10; // trang toàn thả tim thì tự tải tiếp, tối đa chừng này trang liền
+
+const canReply = (content: object): boolean => KINDS.every((kind) => (content as Record<string, unknown>)[kind] === undefined || REPLY_WITH.includes(kind));
 
 /**
  * Kiểm phần mở rộng trước khi gửi: hỏng thì ném lỗi, không để ra khung nào. Trả về BẢN SAO đã kiểm, dựng từ danh sách trắng
- * (miss, far, draft, win, cheer, photo, link, prank): khóa lạ của người gọi bị bỏ, và người gọi sửa đối tượng của mình sau đó cũng không đổi thứ
+ * (xem `Extra`): khóa lạ của người gọi bị bỏ, và người gọi sửa đối tượng của mình sau đó cũng không đổi thứ
  * sẽ niêm phong. `sendText` chỉ niêm phong và hiện bản này.
  */
-function checkExtra(extra: Extra, today: string): Extra {
+function checkExtra(extra: Extra, today: string, people: readonly string[]): Extra {
   if (KINDS.filter((kind) => extra[kind] !== undefined).length > 1) throw new Error("one_extra");
   const clean: Extra = {};
   if (extra.miss !== undefined) {
@@ -109,6 +122,18 @@ function checkExtra(extra: Extra, today: string): Extra {
     clean.prank = parsePrank(extra.prank) ?? undefined;
     if (!clean.prank) throw new Error("bad_prank");
   }
+  if (extra.react !== undefined) {
+    clean.react = parseReact(extra.react, people) ?? undefined;
+    if (!clean.react) throw new Error("bad_react");
+  }
+  if (extra.undo !== undefined) {
+    clean.undo = parseUndo(extra.undo) ?? undefined;
+    if (!clean.undo) throw new Error("bad_undo");
+  }
+  if (extra.re !== undefined) {
+    clean.re = parseRef(extra.re, people) ?? undefined;
+    if (!clean.re || !canReply(extra)) throw new Error("bad_reply");
+  }
   return clean;
 }
 
@@ -123,14 +148,14 @@ export function boxLength(content: unknown): number {
   return Math.ceil((bytes * 4) / 3);
 }
 
-type Shown = { text: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; link?: LinkCard; prank?: Prank };
+type Shown = { text: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; link?: LinkCard; prank?: Prank; react?: React; undo?: Undo; re?: Ref };
 
 /**
  * Thứ hiển thị cho một tin có thể có draft, win, cheer: kiểm khuôn lại từng trường và dựng chữ từ trường có cấu trúc. Máy nhận
  * dùng nó cho tin của người kia, và `sendText` dùng nó cho tin của chính mình, để "thứ tôi thấy mình đã gửi" đúng là thứ người
  * kia sẽ thấy. `today` là ngày để kiểm khuôn; `shownDay` là ngày lịch để nói "Hôm nay" hay ngày dd/mm.
  */
-function present(content: { text: string; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; link?: unknown; prank?: unknown }, today: string, shownDay: string): Shown {
+function present(content: { text: string; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; link?: unknown; prank?: unknown; react?: unknown; undo?: unknown; re?: unknown }, today: string, shownDay: string, people: readonly string[]): Shown {
   let text = content.text;
   const draft = parseDraftShare(content.draft) ?? undefined;
   const win = parseWin(content.win, today) ?? undefined;
@@ -145,7 +170,8 @@ function present(content: { text: string; draft?: unknown; win?: unknown; cheer?
     else text = phrase;
   } else if (cheer) text = cheerText(cheer, "");
   const photo = parsePhoto(content.photo), link = parseLinkCard(content.link);
-  return { text, ...(draft && { draft }), ...(win && { win }), ...(cheer && { cheer }), ...(photo && { photo }), ...(link && { link }), ...(prank && { prank }) };
+  const react = parseReact(content.react, people), undo = parseUndo(content.undo), re = canReply(content) ? parseRef(content.re, people) : null;
+  return { text, ...(draft && { draft }), ...(win && { win }), ...(cheer && { cheer }), ...(photo && { photo }), ...(link && { link }), ...(prank && { prank }), ...(react && { react }), ...(undo && { undo }), ...(re && { re }) };
 }
 
 /** Server có giấu, lặp hay đảo tin không? Mỗi người tự đánh số tin của mình, số nằm trong bản mã. */
@@ -188,6 +214,7 @@ export class Room {
   private partnerRunAt = -Infinity;
   private heldTimer = 0;
   private heldExtra: Extra = {};
+  private emptyPages = 0; // số trang liền vừa tải mà không có gì để hiện
   private lingerTimer = 0; // khác 0: app đã ẩn, đang chờ gửi nốt rồi mới ngắt
   private snapshot: Snapshot = {
     status: "connecting", ready: false, messages: [], hasMore: false, tampered: false, limited: false,
@@ -327,6 +354,10 @@ export class Room {
     return true;
   }
 
+  private get people() {
+    return [this.options.userId, this.options.partnerId];
+  }
+
   private header(from: string, id: string, kind: BoxHeader["kind"]): BoxHeader {
     return { room: this.options.roomId, from, id, kind };
   }
@@ -338,9 +369,30 @@ export class Room {
   }
 
   loadOlder() {
-    const first = this.snapshot.messages.find((m) => m.seq !== undefined)?.seq;
-    if (!first || this.loadingOlder || !this.snapshot.hasMore) return;
+    // Tính trên mọi tin, kể cả tin không hiện: trang cũ nhất toàn thả tim thì vẫn phải lùi được qua nó.
+    const first = Math.min(...[...this.messages.values()].map((m) => m.seq ?? Infinity));
+    if (!Number.isFinite(first) || this.loadingOlder || !this.snapshot.hasMore) return;
     this.loadingOlder = this.send({ t: "sync", before: first });
+  }
+
+  /** Tải lùi tới khi có tin `ref` trong máy, tối đa `pages` trang. Trả về `false` nếu không thấy. */
+  async find(ref: Ref, pages = 10): Promise<boolean> {
+    for (; !this.messages.has(`${ref.from}:${ref.id}`); pages--) if (pages === 0 || !(await this.olderPage())) return false;
+    return true;
+  }
+
+  /** `false`: không tải được thêm gì (hết tin, mất mạng, hết hạn mức). */
+  private olderPage(): Promise<boolean> {
+    const had = this.messages.size;
+    this.loadOlder();
+    if (!this.loadingOlder) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const off = this.subscribe(() => {
+        if (this.loadingOlder) return;
+        off();
+        resolve(this.messages.size > had);
+      });
+    });
   }
 
   private async handle(input: any) {
@@ -368,6 +420,8 @@ export class Room {
         this.refresh();
         if (input.dir === "after" && input.more) this.sync();
         else if (!counterKnown) this.loadOlder();
+        else if (this.snapshot.messages.length > 0) this.emptyPages = 0;
+        else if (this.emptyPages++ < EMPTY_PAGES) this.loadOlder();
         if (this.inFlight && !this.boxes.has(this.inFlight)) this.pump();
         if (this.snapshot.ready && this.synced) await this.restore();
         return;
@@ -414,8 +468,9 @@ export class Room {
   private async accept(wire: Wire) {
     let text: string | null = null, n = 0, miss = false;
     let shown: Shown | null = null;
+    // Bản mã trống thì để `text` là null như mọi tin không đọc được: chỉ lệnh thu hồi mã hóa của chính người gửi mới gỡ được (`withdraw`).
     try {
-      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; link?: unknown; prank?: unknown };
+      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; link?: unknown; prank?: unknown; react?: unknown; undo?: unknown; re?: unknown };
       if (typeof content.text === "string" && Number.isSafeInteger(content.n)) {
         text = content.text;
         n = content.n as number;
@@ -423,7 +478,7 @@ export class Room {
         if (KINDS.filter((kind) => content[kind] !== undefined).length <= 1) {
           miss = isMiss(content.miss);
           const now = new Date();
-          shown = present({ ...content, text }, dayOf(now), localDay(now));
+          shown = present({ ...content, text }, dayOf(now), localDay(now), this.people);
           text = shown.text;
         }
       }
@@ -486,12 +541,33 @@ export class Room {
 
   /** Dựng lại danh sách hiển thị và kiểm tra server có giấu tin không. */
   private refresh() {
+    this.withdraw();
     const list = [...this.messages.values()].sort((a, b) => (a.seq ?? Infinity) - (b.seq ?? Infinity) || a.n - b.n || 0);
     const stored = list.filter((m) => m.seq !== undefined);
     const tampered = this.snapshot.ready && (!this.synced ? this.snapshot.tampered : stored.some((m) => m.text === null) || hasGap(stored, this.seen));
     for (const m of stored) if (m.n > (this.seen[m.from] ?? 0)) this.seen[m.from] = m.n;
-    this.update({ messages: list, tampered });
+    const reactions = reactionsOf(list);
+    const shown = list.filter((m) => !m.react && !m.undo).map((m) => {
+      const all = m.withdrawn ? undefined : reactions.get(`${m.from}:${m.id}`);
+      const on = all?.filter((r) => r.e).map(({ from, e }) => ({ from, e }));
+      return all ? { ...m, ...(on!.length > 0 && { reactions: on }), ...(all.some((r) => r.failed) && { reactFailed: true as const }) } : m;
+    });
+    this.update({ messages: shown, tampered });
     this.options.onSeen({ ...this.seen });
+  }
+
+  /** Tin đã bị chính người gửi thu hồi: bỏ nội dung khỏi bộ nhớ, chỉ giữ chỗ và số thứ tự. */
+  private withdraw() {
+    const orders = [...this.messages.values()].filter((m) => m.undo);
+    for (const { undo } of orders) for (const from of this.people) {
+      const target = this.messages.get(`${from}:${undo!.id}`);
+      if (!target || target.withdrawn) continue;
+      const order = undone(target, orders);
+      if (!order) continue;
+      const { id, at, seq, n, photo, link } = target;
+      for (const picture of [photo, link?.photo]) if (picture) this.photos.delete(picture.id);
+      this.messages.set(`${from}:${id}`, { id, from, at, seq, n: target.text === null ? order.n : n, text: "", state: "sent", withdrawn: true });
+    }
   }
 
   private saveOutbox() {
@@ -530,13 +606,13 @@ export class Room {
   /** `resend`: tin mới do người dùng gửi thì đẩy luôn tin đang kẹt; `restore` thì không, nếu không tin đầu bị gửi lại một lần cho mỗi tin kẹt. */
   async sendText(text: string, extra: Extra = {}, id: string = crypto.randomUUID(), resend = true): Promise<void> {
     const now = new Date();
-    const clean = checkExtra(extra, dayOf(now));
+    const clean = checkExtra(extra, dayOf(now), this.people);
     if (resend) this.releaseHeld(); // bấm trước thì tới trước
     const n = this.highest(this.options.userId) + 1;
     const content = { n, text, ...clean };
     if (boxLength(content) > MAX_BOX_LENGTH) throw new Error("too_big");
     if (resend && this.boxes.size > 0) this.retry();
-    const shown = present({ ...content }, dayOf(now), localDay(now));
+    const shown = present({ ...content }, dayOf(now), localDay(now), this.people);
     this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), n, miss: clean.miss !== undefined, ...shown, state: "sending" });
     this.refresh();
     this.sealing = this.sealing.then(async () => {
@@ -545,6 +621,12 @@ export class Room {
       if (this.boxes.size === 1) this.pump();
     });
     await this.sealing;
+  }
+
+  /** Thả, đổi hoặc bỏ (`e` rỗng) biểu tượng ở một tin. Gửi như tin thường, nên server không biết đây là thả tim. */
+  async react(target: Pick<Message, "from" | "id" | "reactions">, e: string): Promise<void> {
+    const now = target.reactions?.find((r) => r.from === this.options.userId)?.e ?? "";
+    if (now !== e) await this.sendText(reactText(e), { react: { from: target.from, id: target.id, e } });
   }
 
   /**

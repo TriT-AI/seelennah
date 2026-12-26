@@ -917,3 +917,168 @@ test("phòng đóng lúc đang giữ: bỏ, không gửi vào phòng cũ", async
   await settle();
   expect(ws.count("msg")).toBe(0);
 });
+
+// ---------- Thả tim, trả lời, thu hồi ----------
+// Mối đe dọa 1: server xóa trắng một tin rồi nói là "người ấy đã thu hồi". Lời đó phải nằm trong bản mã của đúng người gửi.
+// Mối đe dọa 2: máy người kia bị sửa, thu hồi hay thả tim để hại máy này.
+const sealed = async (seq: number, content: object, from = "binh", at = seq) => {
+  const id = `id-${from}-${seq}`;
+  return { seq, id, from, at, box: await sealBox(key, { room: "r", from, id, kind: "msg" }, { text: "x", ...content }) };
+};
+const blank = async (seq: number, from = "binh") => ({ ...(await wire(seq, from)), box: "" });
+const load = async (messages: object[], more = false) => {
+  const { room, ws } = open();
+  ws.reply(page("latest", messages, more));
+  await settle();
+  return { room, ws, now: () => room.getSnapshot() };
+};
+const undo = (seq: number, target: number, n = target, from = "binh", at = seq) => sealed(seq, { n: seq, text: "Đã thu hồi một tin", undo: { id: `id-binh-${target}`, n } }, from, at);
+
+test("tấn công: server xóa trắng một tin mà không có lệnh của người gửi thì báo động", async () => {
+  const { now } = await load([await wire(1), await blank(2), await wire(3)]);
+  expect(now().tampered).toBe(true);
+});
+
+test("tấn công: lệnh thu hồi của người khác không che được tin bị xóa trắng", async () => {
+  const { now } = await load([await wire(1), await blank(2), await sealed(3, { n: 1, undo: { id: "id-binh-2", n: 2 } }, "an")]);
+  expect(now().tampered).toBe(true);
+});
+
+test("người gửi thu hồi: tin trống hiện là đã thu hồi, lệnh không hiện ra, không báo động", async () => {
+  const { now } = await load([await wire(1), await blank(2), await undo(3, 2), await wire(4)]);
+  expect(now().tampered).toBe(false);
+  expect(now().messages.map((m) => [m.seq, m.withdrawn ?? false])).toEqual([[1, false], [2, true], [4, false]]);
+});
+
+test("thu hồi khai sai số thứ tự thì chính tin đó bị báo động", async () => {
+  const { now } = await load([await wire(1), await blank(2), await undo(3, 2, 9)]);
+  expect(now().tampered).toBe(true);
+});
+
+test("server chưa chịu xóa bản mã: nội dung vẫn biến mất khỏi máy, kể cả cú quậy và ảnh", async () => {
+  const photo = { id: "A".repeat(22), w: 10, h: 10 }, prank = { kind: "meo", level: 1, back: false, fire: false };
+  const { now, ws } = await load([await sealed(1, { n: 1, text: "bí mật" }), await sealed(2, { n: 2, photo }), await sealed(3, { n: 3, prank })]);
+  expect(now().messages[2]!.prank).toEqual(prank);
+  for (const seq of [4, 5, 6]) ws.reply({ t: "msg", m: await undo(seq, seq - 3) });
+  await settle();
+  expect(now().messages).toHaveLength(3);
+  for (const m of now().messages) expect(m).toMatchObject({ withdrawn: true, text: "" });
+  expect(JSON.stringify(now())).not.toMatch(/bí mật|AAAA|meo/);
+  expect(now().tampered).toBe(false);
+});
+
+test("tấn công: thu hồi quá 24 giờ thì bỏ qua, tin vẫn đọc được", async () => {
+  const { now } = await load([await sealed(1, { n: 1, text: "cũ" }), await undo(2, 1, 1, "binh", 2 + 86_400_000)]);
+  expect(now().messages).toMatchObject([{ text: "cũ" }]);
+  expect(now().messages[0]!.withdrawn).toBeUndefined();
+});
+
+test("tấn công: thu hồi luôn cả lệnh thu hồi thì tin nó che bị báo động", async () => {
+  const { now } = await load([await wire(1), await blank(2), await blank(3), await undo(4, 3)]);
+  expect(now().tampered).toBe(true);
+});
+
+test("thả tim không thành bong bóng, đổi và bỏ được; giấu một lượt thả thì báo động", async () => {
+  const heart = (seq: number, n: number, e: string) => sealed(seq, { n, text: "Đã thả", react: { from: "an", id: "id-an-goc", e } });
+  const mine = await wire(1, "an", "id-an-goc");
+  const { now, ws } = await load([mine, await heart(2, 1, "❤️")]);
+  expect(now().messages).toHaveLength(1);
+  expect(now().messages[0]!.reactions).toEqual([{ from: "binh", e: "❤️" }]);
+  ws.reply({ t: "msg", m: await heart(3, 2, "😂") });
+  await settle();
+  expect(now().messages[0]!.reactions).toEqual([{ from: "binh", e: "😂" }]);
+  ws.reply({ t: "msg", m: await heart(4, 3, "") });
+  await settle();
+  expect(now().messages[0]!.reactions).toBeUndefined();
+  expect(now().tampered).toBe(false);
+  ws.reply({ t: "msg", m: await heart(6, 5, "👍") }); // thiếu lượt số 4
+  await settle();
+  expect(now().tampered).toBe(true);
+});
+
+test("tấn công: biểu tượng lạ hay đi kèm lời nhớ thì bỏ hết, tin hiện như tin thường", async () => {
+  const react = { from: "an", id: "id-an-goc", e: "🖕" };
+  const { now } = await load([await wire(1, "an", "id-an-goc"), await sealed(2, { n: 1, text: "một", react }), await sealed(3, { n: 2, text: "hai", miss: "em", react: { ...react, e: "❤️" } })]);
+  expect(now().messages.map((m) => m.text)).toEqual(["tin 1", "một", "hai"]);
+  expect(now().messages[0]!.reactions).toBeUndefined();
+  expect(now().messages[2]!.miss).toBe(false);
+});
+
+test("tấn công: server không phân biệt được thả tim với tin “ừ”", async () => {
+  const { room, ws, now } = await load([await wire(1)]);
+  await room.sendText("ừ");
+  await settle();
+  const plain = ws.sent.at(-1);
+  ws.reply({ t: "ack", id: plain.id, seq: 2, at: 2 });
+  await settle();
+  await room.react(now().messages[0]!, "❤️");
+  await settle();
+  const heart = ws.sent.at(-1);
+  expect(Object.keys(heart)).toEqual(Object.keys(plain));
+  expect(heart.box).toHaveLength(plain.box.length);
+  expect(await openBox(key, { room: "r", from: "an", id: heart.id, kind: "msg" }, heart.box)).toEqual({ n: 2, text: "Đã thả ❤️", react: { from: "binh", id: "id-binh-1", e: "❤️" } });
+  expect(now().messages[0]!.reactions).toEqual([{ from: "an", e: "❤️" }]);
+});
+
+test("thả đúng cái đang có thì không gửi gì; hỏng thì tin gốc báo để thử lại", async () => {
+  const { room, ws, now } = await load([await wire(1)]);
+  await room.react(now().messages[0]!, "❤️");
+  await room.react(now().messages[0]!, "❤️");
+  await settle();
+  expect(ws.count("msg")).toBe(1);
+  ws.reply({ t: "error", code: "slow_down" });
+  await settle();
+  expect(now().messages[0]!.reactFailed).toBe(true);
+  room.retry();
+  await settle();
+  expect(now().messages[0]!.reactFailed).toBeUndefined();
+  expect(ws.count("msg")).toBe(2);
+});
+
+test("trả lời: tin chỉ mang mã tin gốc, không mang chữ của nó", async () => {
+  const { room, ws, now } = await load([await sealed(1, { n: 1, text: "câu của Bình" })]);
+  await room.sendText("ừ nha", { re: { from: "binh", id: "id-binh-1" } });
+  await settle();
+  const { id, box } = ws.sent.at(-1);
+  expect(await openBox(key, { room: "r", from: "an", id, kind: "msg" }, box)).toEqual({ n: 1, text: "ừ nha", re: { from: "binh", id: "id-binh-1" } });
+  expect(now().messages[1]!.re).toEqual({ from: "binh", id: "id-binh-1" });
+});
+
+test("tấn công: trả lời kèm đoạn trích bịa, người thứ ba, hay đi với cú quậy thì bỏ phần trả lời", async () => {
+  const re = { from: "an", id: "id-an-goc" }, prank = { kind: "meo", level: 1, back: false, fire: false };
+  const { now } = await load([await wire(1, "an", "id-an-goc"), await sealed(2, { n: 1, re: { ...re, text: "An bảo ghét Bình" } }), await sealed(3, { n: 2, re: { ...re, from: "eve" } }), await sealed(4, { n: 3, re, prank }), await sealed(5, { n: 4, re })]);
+  expect(now().messages.map((m) => m.re)).toEqual([undefined, undefined, undefined, undefined, re]);
+  expect(now().messages[3]!.prank).toEqual(prank);
+});
+
+test("cả trang toàn thả tim: tự tải tiếp tới khi có tin để hiện, nhưng không quá 10 trang", async () => {
+  const heart = (seq: number, from = "binh") => sealed(seq, { n: seq, react: { from: "an", id: "id-an-goc", e: "❤️" } }, from);
+  const { ws, now } = await load([await heart(100, "an"), await heart(101)], true);
+  const asked = () => ws.sent.filter((m) => m.before).length;
+  for (let seq = 99; seq > 60; seq--) {
+    if (ws.sent.at(-1).before === seq + 1) ws.reply(page("before", [await heart(seq)], true));
+    await settle();
+  }
+  expect(asked()).toBe(10);
+  expect(now()).toMatchObject({ ready: true, messages: [], hasMore: true });
+});
+
+test("đã có tin để hiện thì thôi tự tải", async () => {
+  const { ws } = await load([await wire(100, "an"), await sealed(101, { n: 101, react: { from: "an", id: "id-an-100", e: "❤️" } })], true);
+  expect(ws.sent.filter((m) => m.before)).toHaveLength(0);
+});
+
+test("tìm tin gốc: tải lùi tới khi gặp, và dừng ở số trang đã định", async () => {
+  const { room, ws } = await load([await wire(100, "an", "id-an-100", 1), await wire(101, "binh", "id-binh-101", 101)], true);
+  const found = room.find({ from: "binh", id: "id-binh-99" });
+  ws.reply(page("before", [await wire(99)], true));
+  await settle();
+  expect(await found).toBe(true);
+  const missing = room.find({ from: "binh", id: "khong-co-dau" }, 2);
+  ws.reply(page("before", [await wire(98)], true));
+  await settle();
+  ws.reply(page("before", [await wire(97)], true));
+  await settle();
+  expect(await missing).toBe(false);
+  expect(ws.sent.filter((m) => m.before)).toHaveLength(3);
+});
