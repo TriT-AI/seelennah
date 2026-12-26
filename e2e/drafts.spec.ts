@@ -594,6 +594,7 @@ test("từ một tin tới Đã nộp: mỗi chạm là một quyết định, A
   await page.getByRole("button", { name: "Thông tin liên hệ" }).click();
   await page.getByLabel("Họ tên").fill(NAME);
   await page.getByRole("button", { name: "Lưu" }).click();
+  await heading(page, "Soạn hồ sơ"); // chờ lưu xong: bấm sớm thì "Quay lại" là của màn liên hệ
   await page.getByRole("button", { name: "Quay lại" }).click();
   await page.getByRole("button", { name: "Tìm", exact: true }).click();
   await page.getByRole("button", { name: ad.title }).click();
@@ -653,6 +654,7 @@ test("mở lại bản soạn ở phiên khác: vẫn tới được tin gốc v
   await page.getByRole("button", { name: "Thông tin liên hệ" }).click();
   await page.getByLabel("Họ tên").fill(NAME);
   await page.getByRole("button", { name: "Lưu" }).click();
+  await heading(page, "Soạn hồ sơ"); // chờ lưu xong: bấm sớm thì "Quay lại" là của màn liên hệ
   await page.getByRole("button", { name: "Quay lại" }).click();
   await page.getByRole("button", { name: "Tìm", exact: true }).click();
   await page.getByRole("button", { name: ad.title }).click();
@@ -691,6 +693,7 @@ test("chưa có chuyện: kể xong mới gọi AI chọn; thư không vừa kh�
   await page.getByLabel("Họ tên").fill(NAME);
   for (const wide of ["Đường và số nhà", "Mã bưu chính và thành phố"]) await page.getByLabel(wide).fill("W".repeat(80)); // khối người gửi của thư không chứa nổi; CV thì xuống dòng được
   await page.getByRole("button", { name: "Lưu" }).click();
+  await heading(page, "Soạn hồ sơ"); // chờ lưu xong: bấm sớm thì "Quay lại" là của màn liên hệ
   await page.getByRole("button", { name: "Quay lại" }).click();
   await page.getByRole("button", { name: "Tìm", exact: true }).click();
   await page.getByRole("button", { name: ad.title }).click();
