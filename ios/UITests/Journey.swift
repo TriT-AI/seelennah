@@ -230,10 +230,10 @@ final class Journey: Phone {
         // Nhấn giữ một tin: bảng của app hiện ra, không phải bảng bôi đen hay xem trước link của iPhone.
         let love = find(web, "Yêu bạn", .staticText)
         love.press(forDuration: 0.8)
-        see(web, "Thương", .button, within: 5)
+        see(web, "Thương", .switch, within: 5) // iOS gọi nút có aria-pressed là Switch
         sleep(1)
         shot("chat-bang-tin", web)
-        tap(web, "Thương")
+        tap(web, "Thương", .switch)
         partner(["do": "wait", "text": "An thả Thương"])
         sleep(1)
         shot("chat-tha-tim", web)
