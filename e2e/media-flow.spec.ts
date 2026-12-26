@@ -1,6 +1,6 @@
 // Hai máy thật gửi ảnh và link cho nhau. Trang ngoài thì giả ở /api/link; phần server tự đọc trang đã có test/worker/link-preview.test.ts.
 import { type Page, expect, test } from "@playwright/test";
-import { keepCode, newPhone } from "./phone";
+import { keepCode, more, newPhone } from "./phone";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
@@ -52,7 +52,7 @@ const write = (page: Page, text: string) => page.getByLabel("Tin nhắn mới").
 const send = (page: Page) => page.getByRole("button", { name: "Gửi", exact: true }).click();
 
 test("gửi ảnh: xem lại, gửi, người kia thấy; EXIF bị bỏ và server chỉ nhận bản mã", async () => {
-  await an.getByLabel("Gửi ảnh").setInputFiles({ name: "a.jpg", mimeType: "image/jpeg", buffer: await withGps(an) });
+  await (await more(an)).getByLabel("Ảnh").setInputFiles({ name: "a.jpg", mimeType: "image/jpeg", buffer: await withGps(an) });
   await expect(an.getByAltText("Ảnh sắp gửi")).toBeVisible();
   await shot(an, "1-xem-lai-anh");
   expect(sent.filter((r) => r.url.includes("/photos"))).toHaveLength(0); // chưa bấm gửi thì chưa có gì rời máy
@@ -68,7 +68,7 @@ test("gửi ảnh: xem lại, gửi, người kia thấy; EXIF bị bỏ và ser
 });
 
 test("tệp không phải ảnh thì báo, không gửi", async () => {
-  await an.getByLabel("Gửi ảnh").setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from("<svg onload=alert(1)>") });
+  await (await more(an)).getByLabel("Ảnh").setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from("<svg onload=alert(1)>") });
   await expect(an.getByRole("alert")).toContainText("Không đọc được ảnh này");
   await expect(an.getByRole("button", { name: "Gửi cho Bình" })).toBeDisabled();
   await an.getByRole("button", { name: "Đóng" }).click();
