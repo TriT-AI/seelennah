@@ -5,6 +5,7 @@ import { openBox, sealBox, sealPhoto } from "../../src/crypto/message";
 import { lockNow, unlocked } from "../../src/client/lock";
 import { boxLength, HOLD_MS, Room } from "../../src/client/room";
 import { prankText } from "../../src/client/prank";
+import type { Outgoing } from "../../src/client/vault";
 import { CHEERS, cheerText, MAX_BOX_LENGTH, winText } from "../../src/jobs/share";
 
 const key = crypto.getRandomValues(new Uint8Array(32));
@@ -186,8 +187,8 @@ test("khóa giữa chừng: ngắt kết nối và không báo đã nhận tin",
 });
 
 const mine = async (id: string, n: number, text: string) => ({ id, box: await sealBox(key, { room: "r", from: "an", id, kind: "msg" }, { n, text }) });
-function reopen(outbox: { id: string; box: string }[]) {
-  const saved: { id: string; box: string }[][] = [];
+function reopen(outbox: Outgoing[]) {
+  const saved: Outgoing[][] = [];
   const room = new Room({ roomId: "r", key: toBase64Url(key), userId: "an", partnerId: "binh", name: "An", seen: {}, onSeen: () => {}, onClosed: () => {}, outbox, onOutbox: (list) => saved.push(list) });
   rooms.push(room);
   room.start();
@@ -1081,4 +1082,100 @@ test("tìm tin gốc: tải lùi tới khi gặp, và dừng ở số trang đã
   await settle();
   expect(await missing).toBe(false);
   expect(ws.sent.filter((m) => m.before)).toHaveLength(3);
+});
+
+// ---------- Gửi lệnh thu hồi ----------
+// Mối đe dọa: app nói "đã thu hồi" trong khi người kia vẫn đọc được. Nội dung chỉ được mất khỏi máy này khi server đã nhận lệnh kịp hạn.
+const DAY = 86_400_000;
+const orders = (ws: FakeSocket) => ws.sent.filter((m) => m.t === "msg");
+const secret = async (seq = 1, more: object = {}) => {
+  const id = "id-an-goc";
+  return { seq, id, from: "an", at: 1_000, box: await sealBox(key, { room: "r", from: "an", id, kind: "msg" }, { n: 1, text: "bí mật", ...more }) };
+};
+
+test("thu hồi: server chỉ biết mã tin; nội dung còn tới khi server nhận lệnh, rồi mất hẳn", async () => {
+  const { room, ws, now } = await load([await secret()]);
+  await room.undo(now().messages[0]!);
+  await settle();
+  const [order] = orders(ws);
+  expect(Object.keys(order)).toEqual(["t", "id", "box", "drop"]);
+  expect(order.drop).toBe("id-an-goc");
+  expect(await openBox(key, { room: "r", from: "an", id: order.id, kind: "msg" }, order.box)).toEqual({ n: 2, text: "Đã thu hồi một tin", undo: { id: "id-an-goc", n: 1 } });
+  expect(now().messages).toMatchObject([{ text: "bí mật", undoing: "sending" }]);
+  ws.reply({ t: "ack", id: order.id, seq: 2, at: 2_000 });
+  await settle();
+  expect(now().messages).toHaveLength(1);
+  expect(now().messages[0]).toMatchObject({ withdrawn: true, text: "" });
+  expect(now().messages[0]!.undoing).toBeUndefined();
+  expect(JSON.stringify(now())).not.toContain("bí mật");
+  expect(now().tampered).toBe(false);
+});
+
+test("thu hồi ảnh và thẻ link thì kèm mã ảnh để server xóa cả ảnh", async () => {
+  const photo = { id: "A".repeat(22), w: 10, h: 10 };
+  for (const more of [{ photo }, { text: "xem https://vd.vn", link: { title: "Bài", photo } }]) {
+    const { room, ws, now } = await load([await secret(1, more)]);
+    await room.undo(now().messages[0]!);
+    expect(orders(ws)[0]).toMatchObject({ drop: "id-an-goc", photo: photo.id });
+  }
+});
+
+test("lệnh kẹt tới quá 24 giờ: tin còn nguyên ở máy mình và nói rõ là không thu hồi được", async () => {
+  const { room, ws, now } = await load([await secret()]);
+  await room.undo(now().messages[0]!);
+  ws.reply({ t: "ack", id: orders(ws)[0].id, seq: 2, at: 1_001 + DAY });
+  await settle();
+  expect(now().messages).toMatchObject([{ text: "bí mật", undoing: "late" }]);
+  expect(now().tampered).toBe(false);
+});
+
+test("không thu hồi được tin của người kia, tin đã thu hồi, và không gửi lệnh hai lần", async () => {
+  const { room, ws, now } = await load([await wire(1), await secret(2)]);
+  await room.undo(now().messages[0]!);
+  expect(orders(ws)).toHaveLength(0);
+  await Promise.all([room.undo(now().messages[1]!), room.undo(now().messages[1]!)]);
+  expect(orders(ws)).toHaveLength(1);
+  ws.reply({ t: "ack", id: orders(ws)[0].id, seq: 3, at: 3 });
+  await settle();
+  await room.undo(now().messages[1]!);
+  expect(orders(ws)).toHaveLength(1);
+});
+
+test("mất mạng lúc thu hồi, tắt app, mở lại: vẫn gửi đủ lệnh, tin xếp sau liền số", async () => {
+  const photo = { id: "A".repeat(22), w: 10, h: 10 }, old = await secret(1, { photo });
+  const first = reopen([]);
+  first.ws.reply(page("latest", [old]));
+  await settle();
+  await first.room.undo(first.room.getSnapshot().messages[0]!);
+  await first.room.sendText("tin sau");
+  const kept = first.saved.at(-1)!;
+  expect(kept.map(({ drop, photo }) => [drop, photo])).toEqual([["id-an-goc", photo.id], [undefined, undefined]]);
+  expect(Object.keys(kept[1]!)).toEqual(["id", "box"]);
+
+  // Máy khác đã dùng số 2, nên lệnh phải đánh số lại dưới mã mới mà không rơi mất `drop` và `photo`.
+  const { room, ws, saved } = reopen(kept);
+  ws.reply(page("latest", [old, await sealed(2, { n: 2, text: "từ máy khác" }, "an")]));
+  await settle();
+  for (const seq of [3, 4]) {
+    const frame = orders(ws).at(-1);
+    if (seq === 3) expect(frame).toMatchObject({ drop: "id-an-goc", photo: photo.id });
+    else expect(frame.drop).toBeUndefined();
+    ws.reply({ t: "ack", id: frame.id, seq, at: 1_000 + seq });
+    await settle();
+  }
+  expect(room.getSnapshot().messages.map((m) => [m.text, m.n, m.withdrawn ?? false])).toEqual([["", 1, true], ["từ máy khác", 2, false], ["tin sau", 4, false]]);
+  expect(room.getSnapshot().tampered).toBe(false);
+  expect(saved.at(-1)).toEqual([]);
+});
+
+test("lệnh bị từ chối thì báo để thử lại, tin vẫn đọc được", async () => {
+  const { room, ws, now } = await load([await secret()]);
+  await room.undo(now().messages[0]!);
+  ws.reply({ t: "error", code: "quota", id: orders(ws)[0].id });
+  await settle();
+  expect(now().messages).toMatchObject([{ text: "bí mật", undoing: "failed" }]);
+  room.retry();
+  await settle();
+  expect(orders(ws).at(-1)).toEqual(orders(ws)[0]);
+  expect(now().messages[0]!.undoing).toBe("sending");
 });

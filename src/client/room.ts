@@ -33,6 +33,8 @@ export type Message = {
   reactFailed?: true;
   /** Người gửi đã thu hồi: không còn nội dung, chỉ còn chỗ trong danh sách. */
   withdrawn?: true;
+  /** Mình đã bấm thu hồi mà tin còn đó: đang gửi lệnh, gửi hỏng, hay lệnh tới nơi khi đã quá 24 giờ. */
+  undoing?: "sending" | "failed" | "late";
   react?: React; // `react` và `undo` không hiện thành bong bóng, chỉ giữ để đếm số thứ tự
   undo?: Undo;
   seq?: number;
@@ -191,7 +193,7 @@ export class Room {
   private listeners = new Set<() => void>();
   private messages = new Map<string, Message>();
   // Tin chưa gửi xong. Gửi lần lượt từng tin, vì số thứ tự trong bản mã phải liền mạch.
-  private boxes = new Map<string, string>();
+  private boxes = new Map<string, Omit<Outgoing, "id">>();
   private restoring: Outgoing[]; // tin kẹt từ lần trước, chờ biết server có gì rồi mới gửi
   private sealing: Promise<unknown> = Promise.resolve();
   private ackTimer = 0;
@@ -547,10 +549,13 @@ export class Room {
     const tampered = this.snapshot.ready && (!this.synced ? this.snapshot.tampered : stored.some((m) => m.text === null) || hasGap(stored, this.seen));
     for (const m of stored) if (m.n > (this.seen[m.from] ?? 0)) this.seen[m.from] = m.n;
     const reactions = reactionsOf(list);
+    const undoing = new Map(list.filter((m) => m.undo && m.from === this.options.userId).map((m) => [m.undo!.id, m.state === "sent" ? "late" as const : m.state]));
     const shown = list.filter((m) => !m.react && !m.undo).map((m) => {
       const all = m.withdrawn ? undefined : reactions.get(`${m.from}:${m.id}`);
       const on = all?.filter((r) => r.e).map(({ from, e }) => ({ from, e }));
-      return all ? { ...m, ...(on!.length > 0 && { reactions: on }), ...(all.some((r) => r.failed) && { reactFailed: true as const }) } : m;
+      const asked = m.withdrawn || m.from !== this.options.userId ? undefined : undoing.get(m.id);
+      if (!all && !asked) return m;
+      return { ...m, ...(on?.length && { reactions: on }), ...(all?.some((r) => r.failed) && { reactFailed: true as const }), ...(asked && { undoing: asked }) };
     });
     this.update({ messages: shown, tampered });
     this.options.onSeen({ ...this.seen });
@@ -571,7 +576,7 @@ export class Room {
   }
 
   private saveOutbox() {
-    this.options.onOutbox?.([...this.restoring, ...[...this.boxes].map(([id, box]) => ({ id, box }))]);
+    this.options.onOutbox?.([...this.restoring, ...[...this.boxes].map(([id, rest]) => ({ id, ...rest }))]);
   }
 
   private dropBox(id: string): boolean {
@@ -583,12 +588,12 @@ export class Room {
   /** Gửi nốt tin kẹt từ lần mở app trước. Chỉ gọi khi đã tải xong tin mới nhất. */
   private async restore() {
     for (let saved = this.restoring[0]; saved; saved = this.restoring[0]) {
-      const { id, box } = saved;
+      const { id, box, photo } = saved;
       if (!this.messages.has(`${this.options.userId}:${id}`)) {
         try {
           const { n, text, ...extra } = (await openBox(this.key, this.header(this.options.userId, id, "msg"), box)) as { n: number; text: string } & Extra;
           // Số đã có tin khác dùng: có thể server từng nhận tin này rồi. Dùng id mới để số không bị lệch.
-          await this.sendText(text, extra, n > this.highest(this.options.userId) ? id : crypto.randomUUID(), false);
+          await this.sendText(text, extra, n > this.highest(this.options.userId) ? id : crypto.randomUUID(), false, photo);
         } catch {
           // Không mở được nữa thì bỏ.
         }
@@ -604,7 +609,7 @@ export class Room {
    * chặn mọi tin sau, kể cả sau khi mở lại app.
    */
   /** `resend`: tin mới do người dùng gửi thì đẩy luôn tin đang kẹt; `restore` thì không, nếu không tin đầu bị gửi lại một lần cho mỗi tin kẹt. */
-  async sendText(text: string, extra: Extra = {}, id: string = crypto.randomUUID(), resend = true): Promise<void> {
+  async sendText(text: string, extra: Extra = {}, id: string = crypto.randomUUID(), resend = true, photo?: string): Promise<void> {
     const now = new Date();
     const clean = checkExtra(extra, dayOf(now), this.people);
     if (resend) this.releaseHeld(); // bấm trước thì tới trước
@@ -616,7 +621,7 @@ export class Room {
     this.messages.set(`${this.options.userId}:${id}`, { id, from: this.options.userId, at: Date.now(), n, miss: clean.miss !== undefined, ...shown, state: "sending" });
     this.refresh();
     this.sealing = this.sealing.then(async () => {
-      this.boxes.set(id, await this.sealFor(id, "msg", content));
+      this.boxes.set(id, { box: await this.sealFor(id, "msg", content), ...(clean.undo && { drop: clean.undo.id, ...(photo && { photo }) }) });
       this.saveOutbox();
       if (this.boxes.size === 1) this.pump();
     });
@@ -627,6 +632,15 @@ export class Room {
   async react(target: Pick<Message, "from" | "id" | "reactions">, e: string): Promise<void> {
     const now = target.reactions?.find((r) => r.from === this.options.userId)?.e ?? "";
     if (now !== e) await this.sendText(reactText(e), { react: { from: target.from, id: target.id, e } });
+  }
+
+  /** Thu hồi một tin của mình. Nội dung chỉ mất khỏi máy này khi server đã nhận lệnh (`undone`). */
+  async undo({ id }: Pick<Message, "id">): Promise<void> {
+    const { userId } = this.options;
+    const target = this.messages.get(`${userId}:${id}`);
+    if (!target || target.seq === undefined || target.withdrawn || target.react || target.undo) return;
+    if ([...this.messages.values()].some((m) => m.from === userId && m.undo?.id === id)) return;
+    await this.sendText("Đã thu hồi một tin", { undo: { id, n: target.n } }, undefined, true, (target.photo ?? target.link?.photo)?.id);
   }
 
   /**
@@ -706,7 +720,7 @@ export class Room {
     const next = this.boxes.entries().next().value;
     this.inFlight = next?.[0] ?? null;
     if (!next) return;
-    this.send({ t: "msg", id: next[0], box: next[1] });
+    this.send({ t: "msg", id: next[0], ...next[1] });
     this.ackTimer = window.setTimeout(() => {
       this.failPending();
       this.reconnect();

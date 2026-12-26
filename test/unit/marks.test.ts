@@ -35,6 +35,7 @@ describe("lệnh thu hồi có hiệu lực khi nào", () => {
   test.each([
     ["người kia ra lệnh", { from: "an" }], ["quá 24 giờ", { at: 1_001 + UNDO_MS }], ["lệnh đứng trước tin", { seq: 4 }], ["trỏ tới chính nó", { seq: 5 }], ["tin khác", { undo: { id: "tin-khac", n: 5 } }],
   ])("tấn công: %s thì không có hiệu lực", (_, more) => expect(undone(target, [order(more)])).toBeNull());
+  test("lệnh chưa lên server thì chưa có hiệu lực: người ấy vẫn đang đọc được", () => expect(undone(target, [order({ seq: undefined })])).toBeNull());
   test("tin chưa lên server thì chưa có gì để thu hồi", () => expect(undone({ ...target, seq: undefined }, [order()])).toBeNull());
 });
 
