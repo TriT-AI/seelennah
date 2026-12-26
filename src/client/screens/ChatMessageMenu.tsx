@@ -1,4 +1,5 @@
-import { REACTIONS } from "../../chat/marks";
+import { useState } from "react";
+import { REACTIONS, UNDO_MS } from "../../chat/marks";
 import { PHOTO_TEXT, tidyLine } from "../../chat/media";
 import { Icon } from "../Icon";
 import type { Message } from "../room";
@@ -14,10 +15,23 @@ export const excerpt = (m: Message): string =>
 /** Bản nháp và ảnh thì chữ của tin chỉ là lời giới thiệu, chép ra không có ích. */
 const canCopy = (m: Message) => m.text !== null && !m.photo && !m.draft;
 
-type MenuProps = { m: Message; me: string; onReact: (e: string) => void; onReply: () => void; onCopy: () => void; onClose: () => void };
+/** Server và máy kia tự xét lại hạn 24 giờ; ở đây chỉ để không mời bấm một nút vô ích. */
+const canUndo = (m: Message, me: string) => m.from === me && m.state === "sent" && !m.undoing && Date.now() - m.at < UNDO_MS;
 
-export function MessageMenu({ m, me, onReact, onReply, onCopy, onClose }: MenuProps) {
+type MenuProps = { m: Message; me: string; onReact: (e: string) => void; onReply: () => void; onCopy: () => void; onUndo: () => void; onClose: () => void };
+
+export function MessageMenu({ m, me, onReact, onReply, onCopy, onUndo, onClose }: MenuProps) {
+  const [sure, setSure] = useState(false);
   const now = m.reactions?.find((r) => r.from === me)?.e;
+  if (sure) {
+    return (
+      <Sheet title="Thu hồi tin này?" onClose={onClose}>
+        <p>Tin biến mất ở cả hai máy. Người ấy có thể đã đọc.</p>
+        <button type="button" className="danger" onClick={onUndo}><Icon name="trash" />Thu hồi</button>
+        <button type="button" className="plain" onClick={() => setSure(false)}>Giữ lại</button>
+      </Sheet>
+    );
+  }
   return (
     <Sheet title="Tin nhắn" onClose={onClose}>
       {m.state === "sent" && (
@@ -28,6 +42,7 @@ export function MessageMenu({ m, me, onReact, onReply, onCopy, onClose }: MenuPr
       <div className="more">
         {m.state === "sent" && <button type="button" className="row" onClick={onReply}><Icon name="reply" />Trả lời</button>}
         {canCopy(m) && <button type="button" className="row" onClick={onCopy}><Icon name="copy" />Sao chép</button>}
+        {canUndo(m, me) && <button type="button" className="row row--danger" onClick={() => setSure(true)}><Icon name="trash" />Thu hồi</button>}
       </div>
     </Sheet>
   );

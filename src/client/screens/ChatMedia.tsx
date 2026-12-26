@@ -52,10 +52,11 @@ function Picture({ room, from, photo, alt, gone, onOpen }: { room: Room; from: s
   );
 }
 
-export type Opened = { id: string; bytes: Bytes; mine: boolean };
+/** `from`, `message`: tin mang ảnh này, để ảnh đang mở to cũng đóng lại khi tin bị thu hồi. */
+export type Opened = { id: string; bytes: Bytes; mine: boolean; from: string; message: string };
 
 export function PhotoBody({ m, room, mine, gone, onOpen }: { m: Message; room: Room; mine: boolean; gone: boolean; onOpen: (photo: Opened) => void }) {
-  return <Picture room={room} from={m.from} photo={m.photo!} alt="Ảnh" gone={gone} onOpen={(bytes) => onOpen({ id: m.photo!.id, bytes, mine })} />;
+  return <Picture room={room} from={m.from} photo={m.photo!} alt="Ảnh" gone={gone} onOpen={(bytes) => onOpen({ id: m.photo!.id, bytes, mine, from: m.from, message: m.id })} />;
 }
 
 /**

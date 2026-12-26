@@ -43,11 +43,11 @@ type Placed = { from: string; id: string; seq?: number; at: number };
 
 /**
  * Lệnh thu hồi có hiệu lực với `target`, nếu có. Máy tự xét chứ không tin là server đã xét. Hai máy cùng dùng `seq` và `at` do
- * server ghi, nên luôn ra cùng kết quả.
+ * server ghi, nên luôn ra cùng kết quả. Lệnh chưa tới server thì chưa có hiệu lực: lúc đó người kia vẫn đọc được tin.
  */
 export function undone(target: Placed, orders: readonly (Placed & { undo?: Undo })[]): Undo | null {
   if (target.seq === undefined) return null;
-  const order = orders.find((o) => o.undo?.id === target.id && o.from === target.from && (o.seq ?? Infinity) > target.seq! && o.at - target.at <= UNDO_MS);
+  const order = orders.find((o) => o.undo?.id === target.id && o.from === target.from && o.seq !== undefined && o.seq > target.seq! && o.at - target.at <= UNDO_MS);
   return order?.undo ?? null;
 }
 

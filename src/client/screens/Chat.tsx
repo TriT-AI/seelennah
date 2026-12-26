@@ -114,6 +114,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const [reply, setReply] = useState<Ref | null>(null); // tin soạn dở đang trả lời tin nào
   const messageAt = (ref: Ref | null) => (ref ? state.messages.find((m) => m.id === ref.id && m.from === ref.from) : undefined);
   const menuFor = messageAt(menu), replyTo = messageAt(reply);
+  const openedGone = opened !== null && messageAt({ from: opened.from, id: opened.message })?.withdrawn === true;
+  useEffect(() => { if (openedGone) setOpened(null); }, [openedGone]);
   const re = replyTo && reply ? { re: reply } : {};
   const sendPrank = (prank: Prank) => send(prankText(prank), { prank });
   // Cú quậy tự bày ra khi đang nhìn màn chat và tay đang rảnh: không cắt ngang lúc gõ, đọc bảng, hay lúc app khóa.
@@ -245,6 +247,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
             onReact={(e) => { setMenu(null); void connection.react(menuFor, e).catch(() => undefined); }}
             // Gỡ bảng xong mới focus được, và phải ngay trong cú chạm này thì iPhone mới mở bàn phím.
             onReply={() => { flushSync(() => { setMenu(null); setReply(menu); }); area.current?.focus(); }}
+            onUndo={() => { setMenu(null); void connection.undo(menuFor).catch(() => undefined); }}
             onCopy={() => { setMenu(null); void navigator.clipboard.writeText(menuFor.text!).catch(() => undefined); }} />
         )}
         {sheet === "sticker" && <StickerSheet onClose={() => setSheet("none")} onSend={(emoji) => { setSheet("none"); sendSticker(emoji); }} />}
@@ -625,10 +628,12 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
               </div>
               {m.reactions && <Reactions list={m.reactions} me={me} partner={partner} />}
               {!m.withdrawn && m.text !== null && <button type="button" className="secondary bubble__menu" onClick={() => onMenu({ from: m.from, id: m.id })}>Tùy chọn tin nhắn</button>}
-              {m.state === "sending"
-                ? <time><Icon name="clock" /><span className="visually-hidden">Đang gửi…</span></time>
+              {m.state === "sending" || m.undoing === "sending"
+                ? <time><Icon name="clock" /><span className={m.undoing ? "" : "visually-hidden"}>{m.undoing ? "Đang thu hồi…" : "Đang gửi…"}</span></time>
                 : <time className={end ? "" : "visually-hidden"} dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</time>}
               {(m.state === "failed" || m.reactFailed) && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa gửi, thử lại</button>}
+              {m.undoing === "failed" && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa thu hồi, thử lại</button>}
+              {m.undoing === "late" && <small className="hint bubble__note">Quá 24 giờ, không thu hồi được</small>}
             </div>
           );
         })}

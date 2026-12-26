@@ -1,7 +1,7 @@
 import { fromUtf8, utf8 } from "../crypto/encoding";
 
-/** Tin chưa gửi xong, đã mã hóa bằng khóa cặp. */
-export type Outgoing = { id: string; box: string };
+/** Tin chưa gửi xong, đã mã hóa bằng khóa cặp. `drop`, `photo`: tin và ảnh server cần xóa, chỉ có ở lệnh thu hồi. */
+export type Outgoing = { id: string; box: string; drop?: string; photo?: string };
 
 /** Dữ liệu bí mật trên máy này. Không bao giờ gửi lên server ở dạng đọc được. */
 export type Vault = {

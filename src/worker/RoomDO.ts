@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
-import { isObject, matches } from "./input";
+import { UNDO_MS } from "../chat/marks";
+import { PATTERN, isObject, matches } from "./input";
 import { notify } from "./push";
 import type { Bindings } from "./types";
 
@@ -28,6 +29,11 @@ const PHOTO_LIMITS = { count: 60, bytes: 15_000_000, room: 60_000_000 };
 
 type Peer = { user: string; partner: string; origin: string; since: number };
 type Message = { seq: number; id: string; from: string; at: number; box: string };
+/** `drop`, `photo`: tin và ảnh cần xóa, chỉ có ở lệnh thu hồi (docs/protocol.md, "Thả tim, trả lời, thu hồi"). */
+type Incoming = { id: string; box: string; drop?: string; photo?: string };
+
+const isIncoming = (v: Record<string, unknown>): v is Record<string, unknown> & Incoming =>
+  matches(v.id, MSG_ID) && matches(v.box, BOX) && (v.drop === undefined ? v.photo === undefined : matches(v.drop, MSG_ID) && (v.photo === undefined || matches(v.photo, PATTERN.photoId)));
 
 /** Phòng riêng của một cặp. Chỉ chứa bản mã; server không có khóa để đọc. */
 export class RoomDO extends DurableObject<Bindings> {
@@ -121,8 +127,8 @@ export class RoomDO extends DurableObject<Bindings> {
         if (!this.spend(peer.user, "syncs")) return reply({ t: "error", code: "quota" });
         return reply(this.page(peer, input.after as number | undefined, input.before as number | undefined));
       case "msg":
-        if (!matches(input.id, MSG_ID) || !matches(input.box, BOX)) break;
-        return this.receive(peer, input.id, input.box, reply);
+        if (!isIncoming(input)) break;
+        return this.receive(peer, input, reply);
       case "loc":
       case "profile":
       case "streak":
@@ -143,7 +149,7 @@ export class RoomDO extends DurableObject<Bindings> {
     await this.webSocketClose(ws);
   }
 
-  private receive(peer: Peer, id: string, box: string, reply: (m: object) => void) {
+  private receive(peer: Peer, { id, box, drop, photo }: Incoming, reply: (m: object) => void) {
     const sql = this.ctx.storage.sql;
     const existing = sql.exec<{ seq: number; at: number }>("SELECT seq, at FROM messages WHERE sender = ? AND id = ?", peer.user, id).toArray()[0];
     if (existing) return reply({ t: "ack", id, seq: existing.seq, at: existing.at });
@@ -153,10 +159,22 @@ export class RoomDO extends DurableObject<Bindings> {
     if (!this.spend(peer.user, "msgs", box.length)) return reply({ t: "error", code: "quota", id });
     const at = Date.now();
     const { seq } = sql.exec<{ seq: number }>("INSERT INTO messages (id, sender, at, box) VALUES (?,?,?,?) RETURNING seq", id, peer.user, at, box).one();
+    const withdrew = drop !== undefined && this.withdraw(peer.user, drop, photo, seq, at);
     reply({ t: "ack", id, seq, at });
     const message: Message = { seq, id, from: peer.user, at, box };
     const online = this.sendTo(peer.partner, { t: "msg", m: message });
-    this.ctx.waitUntil(this.alertUnlessGot(peer, seq, online));
+    if (!withdrew) this.ctx.waitUntil(this.alertUnlessGot(peer, seq, online));
+  }
+
+  /**
+   * Xóa bản mã của tin (và ảnh) mà chính người này thu hồi. `false`: không đủ điều kiện, không đụng gì. Tin mang lệnh thì đã được nhận
+   * rồi: từ chối nó làm hụt số thứ tự của các tin xếp sau.
+   */
+  private withdraw(user: string, id: string, photo: string | undefined, before: number, at: number): boolean {
+    const found = this.ctx.storage.sql.exec("UPDATE messages SET box = '' WHERE sender = ? AND id = ? AND seq < ? AND at >= ? AND box <> '' RETURNING seq", user, id, before, at - UNDO_MS).toArray();
+    if (found.length === 0) return false;
+    if (photo) this.deletePhoto(user, photo);
+    return true;
   }
 
   /**
@@ -180,6 +198,8 @@ export class RoomDO extends DurableObject<Bindings> {
     if (online) {
       await new Promise((resolve) => setTimeout(resolve, this.confirmMs));
       if ((this.got.get(peer.partner) ?? 0) >= seq) return;
+      const kept = this.ctx.storage.sql.exec<{ box: string }>("SELECT box FROM messages WHERE seq = ?", seq).toArray()[0];
+      if (!kept?.box) return; // đã thu hồi trong lúc chờ
     }
     await this.alert(peer);
   }
