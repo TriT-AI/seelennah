@@ -326,11 +326,17 @@ final class Journey: Phone {
         see(web, "Ngày bắt đầu").tap()
         sleep(2)
         shot("ngay-yeu-lich", web)
-        print("LICH", web.debugDescription)
-        web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        web.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", 1 ")).firstMatch.tap() // mùng 1 tháng này: luôn không quá hôm nay
         sleep(1)
-        shot("ngay-yeu-sau-lich", web)
-        if find(web, "Đóng", .button).exists { tap(web, "Đóng"); sleep(1) }
+        web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap() // chạm ra ngoài lịch
+        sleep(1)
+        shot("ngay-yeu-da-chon", web)
+        let day = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND value CONTAINS %@", "Ngày bắt đầu", "1")).firstMatch
+        if day.exists { XCTAssertLessThanOrEqual(day.frame.maxX, web.frame.width - 16, "ô ngày tràn mép phải") } else { XCTFail("không thấy ngày đã chọn") }
+        tap(web, "Lưu")
+        partner(["do": "love"])
+        sleep(1)
+        shot("ngay-yeu", web)
 
         // Lời nhớ nằm trong bảng "+", và rút lại được trong 4 giây.
         tap(web, "Thêm")

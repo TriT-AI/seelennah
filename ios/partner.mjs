@@ -60,6 +60,9 @@ const ACTIONS = {
     await button("Gửi câu trả lời").click();
     await page.getByText("trả lời để cùng mở").waitFor();
   },
+  async love() {
+    await page.locator(".stage__love").waitFor(); // ngày yêu đặt ở iPhone tới được máy kia
+  },
   async opened({ text }) {
     await page.getByRole("dialog").getByText(text).waitFor();
     await button("Đóng").click();

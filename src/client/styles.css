@@ -79,6 +79,9 @@ button.link { background: none; color: inherit; text-decoration: underline; padd
 input, textarea { font-size: max(16px, var(--f)); /* nhỏ hơn 16px là Safari tự phóng to */ }
 input, textarea { width: 100%; min-height: 54px; padding: 14px 18px; background: var(--surface); border: 1px solid transparent; resize: none;
   scroll-margin-block: 64px 16px; /* cuộn tới ô nhập thì chừa thanh tiêu đề ở trên và một khoảng với bàn phím ở dưới */ }
+/* iPhone vẽ ô ngày bằng kiểu riêng: cộng thêm lề vào bề ngang nên tràn mép phải, và đặt chữ ở giữa. */
+input[type="date"] { appearance: none; min-width: 0; max-width: 100%; text-align: start; }
+input[type="date"]::-webkit-date-and-time-value { text-align: start; margin: 0; }
 /* Ô cao theo chữ (AutoText): bản sao vô hình và ô thật nằm chồng nhau, cùng kiểu chữ và lề, nên cùng chiều cao. */
 .autotext { display: grid; min-width: 0; font-weight: 400; }
 .autotext > textarea, .autotext::after { grid-area: 1 / 1; min-width: 0; overflow: hidden; }
