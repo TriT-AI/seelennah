@@ -27,10 +27,11 @@ import { PHOTO_TEXT } from "../../chat/media";
 import { MAX_HINTS, stickerOf } from "../../chat/stickers";
 import { hintsOn, loadStickers } from "../stickerPack";
 import { useLinkPreview } from "../useLinkPreview";
+import { useSwipeReply } from "../swipeReply";
 import { useLongPress } from "../useLongPress";
 import { DailySheet, DailyStrip, LoveSheet, useDaily } from "./ChatDaily";
 import { LinkCardBody, LinkStrip, type Opened, PhotoBody, PhotoSheet, PhotoViewer } from "./ChatMedia";
-import { MessageMenu, Quote, Reactions, ReplyBar, WITHDRAWN } from "./ChatMessageMenu";
+import { MessageMenu, Quote, Reactions, ReplyBar, WITHDRAWN, canReplyTo } from "./ChatMessageMenu";
 import { MoreSheet } from "./ChatMore";
 import { CheerSheet, ShareBody } from "./ChatShare";
 import { StickerArt, StickerSheet, StickerStrip } from "./ChatSticker";
@@ -240,7 +241,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         {state.limited && <p className="banner" role="alert">Đã chạm giới hạn gửi trong ngày. Tin chưa gửi vẫn được giữ, thử lại sau {quotaReset()} nhé.</p>}
         {tooBig && <p className="banner" role="alert">Tin quá dài. Rút gọn rồi gửi lại. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
         <MessageList room={connection} gone={state.gone} onPhoto={setOpened} reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
-          onFeedback={feedback} onCheer={setCheering} onPrank={setPlaying} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} onMenu={setMenu} />
+          onFeedback={feedback} onCheer={setCheering} onPrank={setPlaying} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} onMenu={setMenu}
+          onReply={ready && status !== "replaced" ? (to) => { flushSync(() => setReply(to)); area.current?.focus(); } : undefined} />
         {state.held !== null && (
           <div className="held" role="status"><span>Sắp gửi “{state.held}”</span><button type="button" className="plain" onClick={() => connection.undoHeld()}>Hoàn tác</button></div>
         )}
@@ -530,6 +532,8 @@ type ListProps = {
   partner: string; messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void;
   onFeedback: (share: DraftShare) => void; onCheer: (win: Win) => void; onPrank: (prank: Prank) => void;
   onMenu: (ref: Ref) => void;
+  /** Kéo ngang một tin. Không có thì đang chưa gửi được gì. */
+  onReply: ((ref: Ref) => void) | undefined;
 };
 
 /** Chữ của tin thường; tin mang thẻ hay lời nhớ thì `null`. */
@@ -548,7 +552,7 @@ const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
  */
 const fromBottom = (el: HTMLElement) => Math.max(0, -el.scrollTop);
 
-function MessageList({ room, gone, onPhoto, reading, partner, messages, me, ready, hasMore, onOlder, onRetry, onFeedback, onCheer, onPrank, onMenu }: ListProps) {
+function MessageList({ room, gone, onPhoto, reading, partner, messages, me, ready, hasMore, onOlder, onRetry, onFeedback, onCheer, onPrank, onMenu, onReply }: ListProps) {
   const box = useRef<HTMLDivElement>(null);
   const saved = reading.current;
   const atBottom = useRef(saved?.atBottom ?? true);
@@ -570,6 +574,9 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
     const m = byKey.get(bubble.closest<HTMLElement>("[data-key]")?.dataset.key ?? "");
     if (m && !m.withdrawn && m.text !== null) onMenu({ from: m.from, id: m.id });
   });
+  const arrow = useRef<HTMLSpanElement>(null);
+  useSwipeReply(box, arrow, (key) => { const m = byKey.get(key); if (m) onReply?.({ from: m.from, id: m.id }); },
+    (key) => { const m = byKey.get(key); return onReply !== undefined && m !== undefined && canReplyTo(m); });
   const [goal, setGoal] = useState(""); // tin gốc vừa được chạm tới từ khung trích
   const jump = async (ref: Ref) => { if (await room.find(ref)) setGoal(ref.from + ref.id); };
   useLayoutEffect(() => {
@@ -653,6 +660,7 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
         })}
       </div>
     </div>
+    <span className="messages__reply" ref={arrow} aria-hidden="true"><Icon name="reply" /></span>
     {unseen && <button type="button" className="messages__new" onClick={() => {
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
       box.current!.scrollTo({ top: 0, behavior: calm ? "instant" : "smooth" });

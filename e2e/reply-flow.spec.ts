@@ -1,6 +1,7 @@
 // Thả tim và trả lời giữa hai máy thật. Điều phải giữ: server không phân biệt được chúng với tin thường, và khung trích không bao giờ
 // lấy chữ từ máy kia.
 import { type Page, expect, test } from "@playwright/test";
+import { swipe } from "./gestures";
 import { keepCode, newPhone } from "./phone";
 
 test.describe.configure({ mode: "serial" });
@@ -136,6 +137,55 @@ test("chạm nhanh, cuộn từ trên bong bóng: không mở bảng; giữ trú
   expect(an.context().pages()).toHaveLength(pages);
   await menu(an).getByRole("button", { name: "Sao chép" }).click();
   expect(await an.evaluate(() => navigator.clipboard.readText())).toBe("Quán đây https://vi.wikipedia.org/wiki/Pho");
+});
+
+/** Kéo ngang bong bóng `dx` điểm, từ giữa bong bóng. */
+const drag = async (page: Page, text: string, dx: number, dy = 0) => {
+  const at = (await row(page, text).locator(".bubble").boundingBox())!;
+  const x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await swipe(page, [x, y], [x + dx, y + dy]);
+};
+
+test("kéo tin sang phải hay sang trái là trả lời ngay, tin của ai cũng được", async () => {
+  for (const [text, dx, bar] of [["Uống trà đá luôn", 90, "Trả lời Bình"], ["Uống trà đá luôn", -90, "Trả lời Bình"], ["Phở bò hay phở gà", 90, "Trả lời tin của bạn"], ["Phở bò hay phở gà", -90, "Trả lời tin của bạn"]] as const) {
+    await drag(an, text, dx);
+    await expect(an.locator(".replying")).toHaveText(bar + text);
+    await expect(box(an)).toBeFocused();
+    await expect(menu(an)).toHaveCount(0);
+    await expect(an.locator("[data-pull]")).toHaveCount(0); // tin về lại chỗ cũ
+    await an.getByRole("button", { name: "Bỏ trả lời" }).click();
+  }
+  await drag(an, "Uống trà đá luôn", 90);
+  await expect(an.locator("[data-pull]")).toHaveCount(0); // cú bấm ngay lúc nhả tay bị chặn, xem swallowClick
+  await say(an, "Trà đá thì đi");
+  await expect(row(binh, "Trà đá thì đi").locator(".quote")).toHaveText("Trả lời: BạnUống trà đá luôn");
+});
+
+test("kéo chưa tới, cuộn dọc, hay kéo từ mép trái: không trả lời gì; đang kéo thì danh sách không trượt ngang", async () => {
+  await drag(an, "Uống trà đá luôn", 14);
+  await drag(an, "Uống trà đá luôn", 40, 120);
+  const at = (await row(an, "Uống trà đá luôn").locator(".bubble").boundingBox())!;
+  await swipe(an, [at.x + 3, at.y + 10], [at.x + 140, at.y + 12]);
+  await expect(an.locator(".replying")).toHaveCount(0);
+  const own = (await row(an, "Trà đá thì đi").locator(".bubble").boundingBox())!; // sát mép phải, kéo sang phải là ra khỏi khung
+  const x = own.x + own.width / 2;
+  await an.evaluate(([x, y]) => {
+    const target = document.elementFromPoint(x!, y!)!;
+    const fire = (type: string, dx: number) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 9, pointerType: "touch", isPrimary: true, clientX: x! + dx, clientY: y! }));
+    fire("pointerdown", 0);
+    for (const dx of [20, 50, 90]) fire("pointermove", dx);
+  }, [x, own.y + own.height / 2]);
+  await expect(an.locator("[data-pull]")).toHaveCount(1);
+  await expect(an.locator(".messages__reply")).toHaveAttribute("data-armed", "");
+  await an.mouse.move(200, own.y - 40);
+  await an.mouse.wheel(60, 0);
+  await an.waitForTimeout(300);
+  expect(await an.locator(".messages").evaluate((el) => el.scrollLeft)).toBe(0);
+  await shot(an, "vuot-1-dang-keo");
+  // Đã đủ xa mà hệ thống giành cử chỉ (cuộc gọi tới, bảng thông báo kéo xuống): không phải người dùng nhả tay.
+  await an.evaluate((x) => window.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 9, pointerType: "touch", isPrimary: true, clientX: x })), x + 90);
+  await expect(an.locator("[data-pull]")).toHaveCount(0);
+  await expect(an.locator(".replying")).toHaveCount(0);
 });
 
 test("chỉ dùng bàn phím cũng mở được bảng", async () => {

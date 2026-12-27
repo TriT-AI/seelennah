@@ -252,6 +252,17 @@ final class Journey: Phone {
         partner(["do": "wait", "text": "Minh cung vay"])
         hideKeyboard()
         shot("chat-tra-loi", web)
+        // Kéo ngang để trả lời: tin người ấy sang phải, tin mình sang trái. Bàn phím phải mở ngay khi nhả tay.
+        for (text, dx, bar) in [("Được đó!", 110.0, "Trả lời Bình"), ("Minh cung vay", -110.0, "Trả lời tin của bạn")] {
+            let from = find(web, text, .staticText).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: dx, dy: 4)), withVelocity: .default, thenHoldForDuration: 0.1)
+            see(web, bar, .staticText, within: 5)
+            sleep(2)
+            XCTAssert(keyboardOpen(), "kéo \(text) để trả lời mà bàn phím không mở")
+            shot("chat-keo-tra-loi", web)
+            tap(web, "Bỏ trả lời")
+            hideKeyboard()
+        }
         find(web, "Minh cung vay", .staticText).press(forDuration: 0.8)
         tap(web, "Thu hồi", within: 5)
         see(web, "Giữ lại", .button, within: 5)
