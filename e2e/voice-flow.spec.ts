@@ -48,6 +48,14 @@ test.beforeAll(async ({ browser }) => {
         await new Promise((r) => setTimeout(r, (window as any).slowAsk ?? 0));
         return stream;
       };
+      // Chromium trên Linux (GitHub) không ghi được AAC, và khi đó app giấu nút micro. Ở máy như vậy thì ghi MP4 bằng Opus: micro, mã hóa,
+      // đường gửi và trình phát vẫn là thật. AAC được kiểm khi chạy trên Mac và trên iPhone giả lập.
+      const Real = window.MediaRecorder, AAC = "audio/mp4;codecs=mp4a.40.2", OPUS = "audio/mp4;codecs=opus";
+      const swap = (type = "") => (type === AAC ? OPUS : type);
+      if (!Real.isTypeSupported(AAC)) window.MediaRecorder = class extends Real {
+        static override isTypeSupported(type: string) { return Real.isTypeSupported(swap(type)); }
+        constructor(stream: MediaStream, options?: MediaRecorderOptions) { super(stream, { ...options, mimeType: swap(options?.mimeType) }); }
+      };
     });
     await page.goto("/");
     await page.getByRole("button", { name: "Bắt đầu" }).click();
