@@ -1,5 +1,6 @@
 import { isActive, subscribe } from "./lock";
 import { type LinkCard, type Photo, jpegSize, MAX_SIDE, parseLinkCard, parsePhoto } from "../chat/media";
+import { type Answer, type Daily, type DailyDay, MAX_ANSWER, cleanAnswer, parseAnswer, questionFor } from "../chat/daily";
 import { type React, type Reaction, type Ref, type Undo, parseReact, parseRef, parseUndo, reactText, reactionsOf, undone } from "../chat/marks";
 import { type Bytes, fromBase64Url, randomBytes, toBase64Url } from "../crypto/encoding";
 import { type BlobKind, type BoxHeader, openBox, openPhoto, sealBox, sealPhoto } from "../crypto/message";
@@ -9,6 +10,7 @@ import type { Point } from "./distance";
 import { cleanChars } from "../jobs/frame";
 import { type Cheer, type DraftShare, MAX_BOX_LENGTH, type Win, cheerText, parseCheer, parseDraftShare, parseWin, winText } from "../jobs/share";
 import { localDay } from "./jobsList";
+import { type Love, newerLove, parseLove } from "./love";
 import { type Miss, cleanPhrase, isMiss } from "./miss";
 import { type Prank, parsePrank, prankText } from "./prank";
 import type { Outgoing } from "./vault";
@@ -59,7 +61,11 @@ export type Snapshot = {
   gone: readonly string[];
   /** Chữ của tin đang giữ lại trên máy, còn rút lại được. */
   held: string | null;
+  /** Câu hỏi mỗi ngày; `null` là chưa biết server đang có gì. */
+  daily: Daily | null;
+  love: Love | null;
 };
+type DailyWire = { day: string; mine: string | null; theirs: string | null; locked: boolean };
 type Wire = { seq: number; id: string; from: string; at: number; box: string };
 type Options = {
   roomId: string; key: string; userId: string; partnerId: string; name: string;
@@ -70,6 +76,9 @@ type Options = {
   /** Tin còn kẹt từ lần mở app trước. */
   outbox?: Outgoing[];
   onOutbox?: (outbox: Outgoing[]) => void;
+  /** Ngày yêu máy này đang giữ. */
+  love?: Love;
+  onLove?: (love: Love) => void;
   /** Phòng không còn dùng được: đã hủy ghép, bị đăng xuất… */
   onClosed: () => void;
 };
@@ -188,7 +197,7 @@ export function hasGap(list: { from: string; n: number }[], seen: Record<string,
 
 /** Kết nối tới phòng chat: mã hóa, giải mã, tự nối lại. */
 export class Room {
-  private key: Uint8Array;
+  private key: Bytes;
   private ws: WebSocket | null = null;
   private listeners = new Set<() => void>();
   private messages = new Map<string, Message>();
@@ -220,13 +229,14 @@ export class Room {
   private lingerTimer = 0; // khác 0: app đã ẩn, đang chờ gửi nốt rồi mới ngắt
   private snapshot: Snapshot = {
     status: "connecting", ready: false, messages: [], hasMore: false, tampered: false, limited: false,
-    partnerOnline: false, partnerName: null, partnerLocation: null, myRun: null, partnerRun: null, gone: [], held: null,
+    partnerOnline: false, partnerName: null, partnerLocation: null, myRun: null, partnerRun: null, gone: [], held: null, daily: null, love: null,
   };
 
   constructor(private options: Options) {
     this.key = fromBase64Url(options.key);
     this.seen = { ...options.seen };
     this.restoring = [...(options.outbox ?? [])];
+    this.snapshot.love = options.love ?? null;
   }
 
   subscribe = (listener: () => void) => {
@@ -297,6 +307,7 @@ export class Room {
     this.paged = false;
     this.sentRun = "";
     this.loadingOlder = false;
+    for (const wait of [...this.waiting.values()]) wait.fail(new ApiError(0, "daily_offline"));
   }
 
   private connect() {
@@ -413,6 +424,10 @@ export class Room {
         }
         for (const blob of input.blobs as { from: string; kind: BlobKind; box: string }[]) await this.acceptBlob(blob.from, blob.kind, blob.box);
         this.paged = true;
+        if (Array.isArray(input.daily)) {
+          const days = await Promise.all((input.daily as DailyWire[]).map(this.openDaily));
+          this.update({ daily: { skew: input.now - Date.now(), days: { ...this.snapshot.daily?.days, ...Object.fromEntries(days.map((d) => [d.day, d])) } } });
+        }
         this.shareRun();
         this.loadingOlder = false;
         this.update({ limited: false, partnerOnline: input.online, ...(input.dir !== "after" && { hasMore: input.more }) });
@@ -448,6 +463,17 @@ export class Room {
       case "profile":
       case "streak":
         return this.acceptBlob(input.from, input.t, input.box);
+      case "daily": {
+        const day = await this.openDaily(input);
+        const { skew = 0, days = {} } = this.snapshot.daily ?? {};
+        this.update({ daily: { skew, days: { ...days, [day.day]: day } } });
+        if (day.mine) this.waiting.get(day.day)?.done(day);
+        return;
+      }
+      case "daily-old":
+        return this.waiting.get("old")?.done(await Promise.all((input.days as DailyWire[]).map(this.openDaily)));
+      case "daily-error":
+        return this.waiting.get(input.day)?.fail(new ApiError(409, `daily_${input.code}`));
       case "locoff":
         return this.update({ partnerLocation: null });
       case "presence":
@@ -497,6 +523,7 @@ export class Room {
     try {
       const content = (await openBox(this.key, this.header(from, kind, kind), box)) as any;
       if (kind === "profile" && typeof content.name === "string") this.update({ partnerName: content.name.slice(0, 40) });
+      if (kind === "profile") this.keepLove(parseLove(content.love, new Date()));
       const old = this.snapshot.partnerLocation;
       if (kind === "loc" && [content.lat, content.lon, content.t].every(Number.isFinite) && content.t >= (old?.t ?? 0)) {
         this.update({ partnerLocation: content });
@@ -753,7 +780,67 @@ export class Room {
   }
 
   private sendName() {
-    void this.sealFor("profile", "profile", { name: this.options.name }).then((box) => this.send({ t: "profile", box }));
+    const { love } = this.snapshot;
+    void this.sealFor("profile", "profile", { name: this.options.name, ...(love && { love }) }).then((box) => this.send({ t: "profile", box }));
+  }
+
+  /** Đặt, đổi hay bỏ (`day` rỗng) ngày yêu. Đang mất mạng thì lần nối sau tự gửi, cùng với tên. */
+  setLove(day: string) {
+    this.keepLove({ day, t: Math.max(Date.now(), (this.snapshot.love?.t ?? 0) + 1) });
+    this.sendName();
+  }
+
+  private keepLove(love: Love | null) {
+    const newest = newerLove(this.snapshot.love, love);
+    if (!newest || newest === this.snapshot.love) return;
+    this.update({ love: newest });
+    this.options.onLove?.(newest);
+  }
+
+  private questions = new Map<string, Promise<string>>();
+  /** Mã câu hỏi của một ngày, tính bằng khóa cặp nên server không biết. */
+  question(day: string): Promise<string> {
+    if (!this.questions.has(day)) this.questions.set(day, questionFor(this.key, day));
+    return this.questions.get(day)!;
+  }
+
+  private openDaily = async ({ day, mine, theirs, locked }: DailyWire): Promise<DailyDay> => {
+    const open = async (from: string, box: string | null): Promise<Answer | "broken" | null> =>
+      box === null ? null : openBox(this.key, this.header(from, day, "daily"), box).then((content) => parseAnswer(content) ?? "broken", () => "broken" as const);
+    return { day, mine: await open(this.options.userId, mine), theirs: await open(this.options.partnerId, theirs), locked: locked === true };
+  };
+
+  // Lệnh câu hỏi đang chờ hồi âm: khóa là ngày, hoặc "old" cho lịch sử.
+  private waiting = new Map<string, { done: (result: any) => void; fail: (error: Error) => void }>();
+  private ask<T>(key: string, message: object): Promise<T> {
+    this.waiting.get(key)?.fail(new ApiError(0, "daily_offline"));
+    return new Promise<T>((resolve, reject) => {
+      const end = <V>(then: (value: V) => void) => (value: V) => {
+        clearTimeout(timer);
+        this.waiting.delete(key);
+        then(value);
+      };
+      const wait = { done: end<T>(resolve), fail: end<Error>(reject) };
+      const timer = window.setTimeout(() => wait.fail(new ApiError(0, "daily_offline")), ACK_TIMEOUT_MS);
+      this.waiting.set(key, wait);
+      if (!this.send(message)) wait.fail(new ApiError(0, "daily_offline"));
+    });
+  }
+
+  /**
+   * Gửi câu trả lời, xong khi server đã giữ. Không xếp hàng chờ như tin nhắn: người dùng còn chữ trong ô và tự bấm lại. Server giữ câu
+   * tới trước, nên kết quả trả về là câu ĐANG được giữ, có thể khác `text` nếu lần gửi trước đã tới nơi mà mất hồi âm.
+   */
+  async answerDaily(day: string, text: string): Promise<DailyDay> {
+    const clean = cleanAnswer(text);
+    if (!clean || clean.length > MAX_ANSWER) throw new Error("bad_answer");
+    const box = await sealBox(this.key, this.header(this.options.userId, day, "daily"), { q: await this.question(day), text: clean });
+    return this.ask(day, { t: "daily", day, box });
+  }
+
+  /** Những ngày cả hai đã trả lời, trước ngày `before`, mới nhất trước. */
+  olderDaily(before: string): Promise<DailyDay[]> {
+    return this.ask("old", { t: "daily-old", before });
   }
 
   stopLocation() {

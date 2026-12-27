@@ -58,7 +58,7 @@ Sau bước 3, A chỉ chấp nhận đúng pubB đã lộ khóa cho. Server đ�
 
 ## Tin nhắn, vị trí, tên, chuỗi học
 
-XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc`, `profile` hoặc `streak`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
+XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc`, `profile`, `streak` hoặc `daily`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
 
 - `msg`: `{n, text, miss?, far?, draft?, win?, cheer?, photo?, link?, prank?, react?, undo?, re?}`; `n` là bộ đếm tăng dần của người gửi. `text` luôn có, để tin vẫn hiện được trên máy cũ.
   - `miss` (lời nhớ) và `far` (khoảng cách) có từ trước. Ba trường dưới đây là của "Người ấy đồng hành" (Tìm việc, PR 5). **Mỗi tin chỉ mang một** trong `miss`, `draft`, `win`, `cheer`, `photo`, `link`, `prank`, `react`, `undo`: tin mang hai thứ trở lên thì máy nhận bỏ hết và hiện `text` như tin thường. Tất cả nằm trong bản mã của `msg`, nên server không thấy; server cũng không đổi (vẫn nhận hộp tối đa 12.000 ký tự).
@@ -73,7 +73,8 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
   - `photo`: `{id, w, h}`, xem "Ảnh". `link`: `{title, desc?, site?, photo?}`, xem "Xem trước link". Cùng luật: sai khuôn thì bỏ cả trường (`src/chat/media.ts`).
   - `react`, `re`, `undo`: xem "Thả tim, trả lời, thu hồi".
 - `loc`: `{t, lat, lon, acc}`; máy nhận bỏ qua bản có `t` cũ hơn bản đã thấy.
-- `profile`: `{name}`.
+- `profile`: `{name, love?}`. `love` là ngày yêu, `{day, t}` đúng hai khóa: `day` là ngày bắt đầu (`YYYY-MM-DD`, từ 1950-01-01 tới ngày mai) hoặc rỗng khi bỏ, `t` là lúc đặt (mili giây). Sai khuôn, hay `t` quá một ngày so với đồng hồ máy nhận, thì bỏ `love` mà vẫn nhận `name`. Hai máy cùng lấy bản có `t` lớn hơn, bằng nhau thì `day` lớn hơn. Hộp vẫn đệm lên 256 byte nên server không biết có ngày yêu hay không.
+- `daily`: `{q, text}`, xem "Câu hỏi mỗi ngày".
 - `streak`: `{t, from, to}`; ngày đầu và ngày cuối của chuỗi ngày học hiện tại, dạng `2026-12-31`, theo giờ máy người gửi.
   - Một ngày học bắt đầu lúc 4 giờ sáng, không phải nửa đêm: học lúc 0:30 ngày 12 vẫn tính cho ngày 11.
   - Không gửi từng ngày hay từ nào đã học. `from` không sớm hơn ngày máy này có khóa phòng.
@@ -94,6 +95,18 @@ Luật nằm ở `src/chat/marks.ts`. `from` là một trong hai người của 
 - Máy gửi chỉ bỏ nội dung khi server đã nhận lệnh. Lệnh kẹt quá 24 giờ mới tới nơi thì không còn hiệu lực ở cả hai máy, và người gửi thấy "Quá 24 giờ, không thu hồi được".
 - Lệnh thu hồi có hiệu lực thì không đẩy thông báo. Tin bị thu hồi trong lúc server còn chờ máy kia xác nhận thì cũng thôi đẩy.
 - App không cho thu hồi `react` hay `undo`.
+
+### Câu hỏi mỗi ngày
+
+Mối đe dọa: người ấy sửa app để đọc câu của mình rồi mới trả lời. Người ấy có `K`, nên mã hóa không chặn được; phải là **chưa có bản mã**. Server có bản mã mà không có `K`, nên nó làm trọng tài: giữ hai bản mã, đủ cả hai mới giao.
+
+- `box` là hộp loại `daily`, `id` là ngày `YYYY-MM-DD`. Ngày và người gửi nằm trong AAD. Nội dung `{q, text}`, đúng hai khóa: `q` là mã câu hỏi, `text` 1 đến 300 ký tự.
+- Máy gửi `{t:"daily", day, box}`. `day` phải là hôm nay hoặc hôm qua theo **ngày UTC của server**; `box` tối đa 2.000 ký tự. Đã có câu cho ngày đó thì giữ câu cũ, không ghi gì, và trả về câu cũ: gửi lại vô hại, và không ai sửa được sau khi đã xem.
+- Server trả `{t:"daily", day, mine, theirs, locked}`, và gửi cho người kia khung tương ứng của họ. `theirs` là `null` chừng nào người nhận khung chưa trả lời ngày đó; `locked` là `true` khi người kia đã trả lời mà mình chưa. Từ chối thì trả `{t:"daily-error", day, code}`: `closed` (ngày khác), `quota`, `room_full`.
+- Trang `sync` đầu và trang nối lại có thêm `now` (giờ server) và `daily` (khung của hôm nay và hôm qua). `{t:"daily-old", before}` trả tối đa 30 ngày đã đủ hai câu, mới nhất trước. Mọi đường đọc dùng chung một hàm (`dailyFor` trong `RoomDO`).
+- **Câu hỏi chọn trên máy.** Bộ câu nằm sẵn trong app (`src/chat/questions.ts`). Với bộ có `N` câu, ngày thứ `d` kể từ 1970: vòng `c = floor(d / N)`, xếp các câu theo `HKDF-SHA256(K, info = "seelennah/daily-order/v1:<c>:<mã câu>")` 16 byte, lấy câu thứ `d mod N`. Vì cần `K`, server có mã nguồn cũng không biết hôm nay hỏi gì.
+- Bộ câu mới phải bắt đầu áp dụng ít nhất 14 ngày sau khi phát hành, để hai máy kịp cập nhật. `q` trong bản mã cho biết người ấy trả lời câu nào; mã lạ thì hiện "Câu hỏi từ bản app mới hơn".
+- Không đẩy thông báo: máy bị khóa dựng thông báo từ *tin nhắn* mới nhất, nên có thể hiện lại một lời nhớ cũ.
 
 ### Ảnh
 
@@ -428,8 +441,8 @@ Mối đe dọa: người ấy (hay máy bị chiếm) gửi dồn tin, vị tr�
 | Loại | Trần mỗi ngày |
 |---|---|
 | Tin `msg` | 1.500 tin và 4.000.000 ký tự hộp |
-| `loc`, `profile`, `streak` | 2.000 lượt gộp lại (vị trí mỗi phút cả ngày là 1.440) |
-| `sync` | 1.000 lượt |
+| `loc`, `profile`, `streak`, `daily` | 2.000 lượt gộp lại (vị trí mỗi phút cả ngày là 1.440) |
+| `sync`, `daily-old` | 1.000 lượt gộp lại |
 
 Quá trần thì server trả `{t:"error", code:"quota", id?}` và không ghi gì. Tin server đã nhận, gửi lại, thì không tính. Máy giữ tin ở "chưa gửi" và không tự thử lại theo vòng. Ngoài ra phòng có trần dung lượng 100 MB (`sql.databaseSize`); đầy thì trả `room_full` như trần 100.000 tin.
 
@@ -444,6 +457,7 @@ Người kia đốt hết hạn mức của họ thì hạn mức của mình v�
 - Sticker: server biết máy đã tải gói hình, nhưng máy nào mở chat cũng tải nên không suy ra được ai dùng. Giờ gửi và số tin vẫn lộ như mọi tin. Tối đa 5 hình chuyển động trong danh sách tin là để máy kia không làm nóng máy này, không phải để giấu gì.
 - Thả tim: server không phân biệt được với tin ngắn, nên người ấy vẫn nhận thông báo "Bạn có tin nhắn mới". Mỗi lượt thả, đổi hay bỏ tính là một tin trong hạn mức ngày.
 - Thu hồi: người ấy có thể đã đọc, chép hay chụp màn hình; lời nhớ đã hiện trên màn hình khóa thì không gỡ được. Server biết tin nào bị thu hồi và lúc nào. Server gian có thể giữ lại một bản mã, và hai máy không có cách nào biết. Server thật cũng chưa xóa tận gốc ngay: Cloudflare cho khôi phục kho SQLite của Durable Object về bất kỳ lúc nào trong 30 ngày gần nhất, nên bản mã còn lấy lại được trong thời gian đó (bởi người có quyền vào tài khoản Cloudflare, và vẫn cần `K` mới đọc được). Hết hạn mức ngày hay phòng đầy thì lệnh thu hồi phải chờ.
+- Câu hỏi mỗi ngày: server biết ai trả lời ngày nào, lúc nào và cỡ câu trả lời (làm tròn 256 byte). **Người ấy cấu kết với server thì xem trước được** câu của mình; muốn chặn cả trường hợp này phải cam kết bằng mã băm trước, đổi lại người trả lời trước phải mở app thêm một lần. Server gian còn báo "đã trả lời" khi chưa, hay giấu một câu, mà máy không biết, vì câu trả lời không có số thứ tự.
 - Ảnh đã cất mà tin không gửi được thì nằm lại tới khi phòng bị xóa.
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
 - Hai người cùng giữ `K`, nên một người cấu kết với server có thể giả tin của người kia.

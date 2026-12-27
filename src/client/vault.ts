@@ -1,4 +1,5 @@
 import { fromUtf8, utf8 } from "../crypto/encoding";
+import type { Love } from "./love";
 
 /** Tin chưa gửi xong, đã mã hóa bằng khóa cặp. `drop`, `photo`: tin và ảnh server cần xóa, chỉ có ở lệnh thu hồi. */
 export type Outgoing = { id: string; box: string; drop?: string; photo?: string };
@@ -18,6 +19,8 @@ export type Vault = {
   codeConfirmed: boolean;
   /** Tin chưa gửi xong của mỗi phòng, để app có bị tắt cũng không mất. */
   outbox?: Record<string, Outgoing[]>;
+  /** Ngày yêu của mỗi phòng, bản mới nhất máy này biết. */
+  love?: Record<string, Love>;
   /** Lời nhớ tự viết. Để ở đây chứ không ở localStorage, vì đây là chữ riêng tư. */
   missPhrase?: string;
   /**

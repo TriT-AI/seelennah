@@ -1,6 +1,6 @@
 # Chat: câu hỏi mỗi ngày và đếm ngày yêu
 
-Ngày: 2026-12-26. Trạng thái: **chờ duyệt**. Một PR.
+Ngày: 2026-12-26. Trạng thái: **đã duyệt**. Một PR.
 
 ## Vì sao
 
