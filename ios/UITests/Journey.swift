@@ -261,6 +261,8 @@ final class Journey: Phone {
             XCTAssert(keyboardOpen(), "kéo \(text) để trả lời mà bàn phím không mở")
             shot("chat-keo-tra-loi", web)
             tap(web, "Bỏ trả lời")
+            sleep(2)
+            XCTAssert(keyboardOpen(), "bỏ trả lời mà bàn phím đóng mất")
             hideKeyboard()
         }
         find(web, "Minh cung vay", .staticText).press(forDuration: 0.8)

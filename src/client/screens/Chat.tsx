@@ -246,7 +246,11 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         {state.held !== null && (
           <div className="held" role="status"><span>Sắp gửi “{state.held}”</span><button type="button" className="plain" onClick={() => connection.undoHeld()}>Hoàn tác</button></div>
         )}
-        {replyTo && <ReplyBar to={replyTo} me={me.userId} partner={partner} onCancel={() => setReply(null)} />}
+        {replyTo && <ReplyBar to={replyTo} me={me.userId} partner={partner} onCancel={() => {
+          setReply(null);
+          // Đang gõ thì gõ tiếp: iPhone đóng bàn phím khi chạm nút. Bàn phím đang đóng thì đừng mở nó ra.
+          if (document.documentElement.classList.contains("keyboard")) area.current?.focus();
+        }} />}
         <LinkStrip preview={preview} sending={linking} />
         {ready && status !== "replaced" && preview.state === "none" && draft !== quiet && hintsOn() && <StickerStrip text={draft} onSend={(emoji, whole) => { sendSticker(emoji, whole); area.current?.focus(); }} />}
         <Composer area={area} text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} onSticker={() => setSheet("sticker")} />
