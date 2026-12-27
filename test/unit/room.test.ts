@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { toBase64Url } from "../../src/crypto/encoding";
-import { openBox, sealBox, sealPhoto } from "../../src/crypto/message";
+import { openBox, openFile, sealBox, sealFile } from "../../src/crypto/message";
 import { lockNow, unlocked } from "../../src/client/lock";
 import { boxLength, HOLD_MS, Room } from "../../src/client/room";
 import { prankText } from "../../src/client/prank";
@@ -774,7 +774,7 @@ test("tải ảnh: chỉ nhận JPEG cỡ hợp lý do đúng người gửi tin
   const { room } = open();
   const jpeg = (w: number, h: number) => Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 0, 0]);
   const serve = async (from: string, bytes: Uint8Array) => {
-    const box = await sealPhoto(key, { room: "r", from, id: PHOTO.id }, bytes);
+    const box = await sealFile(key, { room: "r", from, id: PHOTO.id, kind: "photo" }, bytes);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(box)));
   };
   await serve("an", jpeg(4, 3)); // server tráo ảnh của mình vào tin của Bình
@@ -785,6 +785,78 @@ test("tải ảnh: chỉ nhận JPEG cỡ hợp lý do đúng người gửi tin
   await expect(room.loadPhoto("binh", PHOTO.id)).rejects.toThrow("bad_photo");
   await serve("binh", jpeg(4, 3));
   expect(await room.loadPhoto("binh", PHOTO.id)).toEqual(jpeg(4, 3));
+});
+
+// ---------- Tin thoại ----------
+const VOICE = { id: "V".repeat(22), s: 3 };
+const MP4 = new TextEncoder().encode("\0\0\0\x1cftypiso5 giong noi");
+/** Server trả `bytes` như thể `from` đã cất nó với loại `kind`. */
+const serveFile = async (from: string, kind: "photo" | "voice", bytes: Uint8Array) => {
+  const box = await sealFile(key, { room: "r", from, id: VOICE.id, kind }, bytes);
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(box)));
+};
+
+test("tin thoại: nhận đúng khuôn, đi cùng trả lời được; sai khuôn hay mang hai thứ thì chỉ còn chữ", async () => {
+  const re = { from: "an", id: "tin-goc-1" };
+  const { now } = await load([
+    await sealed(1, { n: 1, voice: VOICE }), await sealed(2, { n: 2, voice: VOICE, re }),
+    await sealed(3, { n: 3, voice: { ...VOICE, s: 9e9 } }), await sealed(4, { n: 4, voice: VOICE, photo: PHOTO }), await sealed(5, { n: 5, voice: VOICE, miss: "em" }),
+  ]);
+  const list = now().messages;
+  expect([list[0]!.voice, list[1]!.voice, list[1]!.re]).toEqual([VOICE, VOICE, re]);
+  for (const m of list.slice(2)) expect([m.text, m.voice, m.photo, m.miss]).toEqual(["x", undefined, undefined, false]);
+});
+
+test("gửi tin thoại: server nhận bản mã loại voice, tin chỉ mang mã và số giây", async () => {
+  const { room, ws } = await openReady();
+  await expect(room.sendText("x", { voice: { ...VOICE, s: 0 } })).rejects.toThrow("bad_voice");
+  const post = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ ok: true }));
+  vi.stubGlobal("fetch", post);
+  const voice = await room.uploadVoice({ bytes: MP4, s: 3 });
+  const [url, init] = post.mock.calls[0]!;
+  expect(url).toBe(`/api/room/photos?id=${voice.id}`); // không có chữ nào nói đây là tin thoại
+  expect(await openFile(key, { room: "r", from: "an", id: voice.id, kind: "voice" }, init.body as Uint8Array)).toEqual(MP4);
+  await room.sendText("🎤 Tin thoại", { voice });
+  const [frame] = ws.sent.filter((m) => m.t === "msg");
+  expect(await openBox(key, { room: "r", from: "an", id: frame.id, kind: "msg" }, frame.box)).toEqual({ n: 1, text: "🎤 Tin thoại", voice });
+});
+
+test("tấn công: tráo người gửi, đưa ảnh vào chỗ tin thoại, hay đưa tệp không phải MP4 đều không phát", async () => {
+  const { room } = open();
+  await serveFile("an", "voice", MP4);
+  await expect(room.loadVoice("binh", VOICE.id)).rejects.toThrow();
+  await serveFile("binh", "photo", MP4);
+  await expect(room.loadVoice("binh", VOICE.id)).rejects.toThrow();
+  await serveFile("binh", "voice", new TextEncoder().encode("#EXTM3U\nhttps://theo-doi.vn/ip.ts"));
+  await expect(room.loadVoice("binh", VOICE.id)).rejects.toThrow("bad_voice");
+  await serveFile("binh", "voice", MP4); // hỏng rồi vẫn thử lại được
+  expect(await room.loadVoice("binh", VOICE.id)).toEqual(MP4);
+});
+
+test("tấn công: tin của Bình trỏ vào mã bản ghi của An: không lấy từ bộ nhớ ra phát như giọng Bình", async () => {
+  const { room } = await openReady();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true })));
+  const mine = await room.uploadVoice({ bytes: MP4, s: 3 });
+  expect(await room.loadVoice("an", mine.id)).toEqual(MP4);
+  const box = await sealFile(key, { room: "r", from: "an", id: mine.id, kind: "voice" }, MP4);
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(box)));
+  await expect(room.loadVoice("binh", mine.id)).rejects.toThrow();
+  await expect(room.loadPhoto("an", mine.id)).rejects.toThrow();
+});
+
+test("thu hồi tin thoại: khung mang mã bản ghi để server xóa, và máy này quên luôn", async () => {
+  const { room, ws, now } = await load([{ ...(await wire(1, "an", "id-an-0001")), at: Date.now(), box: await sealBox(key, { room: "r", from: "an", id: "id-an-0001", kind: "msg" }, { n: 1, text: "x", voice: VOICE }) }]);
+  await serveFile("an", "voice", MP4);
+  await room.loadVoice("an", VOICE.id);
+  await room.undo({ id: "id-an-0001" });
+  const frame = ws.sent.filter((m) => m.t === "msg").at(-1);
+  expect([frame.drop, frame.photo]).toEqual(["id-an-0001", VOICE.id]);
+  ws.reply({ t: "ack", id: frame.id, seq: 2, at: Date.now() });
+  await settle();
+  expect(now().messages[0]).toMatchObject({ withdrawn: true });
+  expect(now().messages[0]!.voice).toBeUndefined();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 404 })));
+  await expect(room.loadVoice("an", VOICE.id)).rejects.toThrow();
 });
 
 // ---------- Quậy màn hình: prank ----------

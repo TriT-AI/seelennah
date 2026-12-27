@@ -306,6 +306,8 @@ final class Journey: Phone {
         sleep(1)
         shot("chat-sticker-hai-tin", web)
 
+        voice(icon)
+
         // Câu hỏi mỗi ngày: Bình trả lời trước, An chỉ biết là có. An trả lời xong thì cả hai máy cùng mở.
         tap(web, "Thêm")
         tap(web, "Câu hỏi mỗi ngày", within: 10)
@@ -377,6 +379,63 @@ final class Journey: Phone {
         tap(web, "Học")
         sleep(3)
         shot("hoc-tieng-duc", web)
+    }
+
+    /// Tin thoại: micro là micro của Mac, nên chỉ kiểm bản ghi chạy được, không kiểm tiếng gì trong đó.
+    private func voice(_ icon: XCUIElement) {
+        tap(web, "Ghi tin thoại")
+        sleep(2)
+        shot("thoai-hoi-quyen", web)
+        // iOS hỏi cho app, rồi có khi hỏi thêm cho trang web. Bảng có thể thuộc app hoặc thuộc hệ thống.
+        let stop = find(web, "Dừng ghi", .button)
+        for _ in 0..<20 where !(stop.exists && stop.isEnabled) {
+            for app in [web, home] {
+                let yes = app.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "OK"])).firstMatch
+                if yes.exists { print("QUYEN MICRO:", app == web ? "web" : "he thong", yes.label); yes.tap(); sleep(1) }
+            }
+            sleep(1)
+        }
+        XCTAssert(stop.exists && stop.isEnabled, "không bắt đầu ghi được")
+        sleep(4)
+        shot("thoai-dang-ghi", web)
+        stop.tap()
+        tap(web, "Nghe lại", within: 10)
+        see(web, "Dừng phát", .button, within: 5)
+        shot("thoai-nghe-lai", web)
+        tap(web, "Gửi tin thoại")
+        see(web, "Nghe tin thoại", .button)
+        partner(["do": "hear"])
+        sleep(1)
+        shot("thoai-da-gui", web)
+
+        partner(["do": "speak"])
+        let all = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Nghe tin thoại"))
+        for _ in 0..<20 where all.count < 2 { sleep(1) }
+        XCTAssertEqual(all.count, 2, "không nhận được tin thoại của Bình")
+        all.element(boundBy: 1).tap()
+        see(web, "Dừng phát", .button, within: 5)
+        sleep(2)
+        XCTAssert(find(web, "Dừng phát", .button).exists, "tin của Bình dừng giữa chừng")
+        shot("thoai-nghe-binh", web)
+
+        // Cất máy lúc đang ghi: micro phải tắt, quay lại thì phần đã nói còn đó.
+        tap(web, "Ghi tin thoại")
+        for _ in 0..<10 where !(stop.exists && stop.isEnabled) {
+            for app in [web, home] {
+                let yes = app.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "OK"])).firstMatch
+                if yes.exists { print("QUYEN MICRO LAN HAI:", yes.label); yes.tap(); sleep(1) }
+            }
+            sleep(1)
+        }
+        sleep(2)
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        shot("thoai-cat-may", home) // chấm cam của iOS phải tắt
+        icon.tap()
+        see(web, "Nghe lại", .button, within: 10)
+        shot("thoai-quay-lai", web)
+        tap(web, "Bỏ bản ghi")
+        see(web, "Ghi tin thoại", .button, within: 5)
     }
 
     /// Đăng xuất phải ra được màn chào (từng treo ở đây), rồi chỉ passkey là đọc lại được tin:

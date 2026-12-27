@@ -23,8 +23,9 @@ import { useHour, useStudy } from "../study";
 import { useAction } from "../useAction";
 import { type Vault, updateVault } from "../vault";
 import type { Ref } from "../../chat/marks";
-import { PHOTO_TEXT } from "../../chat/media";
+import { PHOTO_TEXT, VOICE_TEXT } from "../../chat/media";
 import { MAX_HINTS, stickerOf } from "../../chat/stickers";
+import { canRecord } from "../recorder";
 import { hintsOn, loadStickers } from "../stickerPack";
 import { useLinkPreview } from "../useLinkPreview";
 import { useSwipeReply } from "../swipeReply";
@@ -35,6 +36,7 @@ import { MessageMenu, Quote, Reactions, ReplyBar, WITHDRAWN, canReplyTo } from "
 import { MoreSheet } from "./ChatMore";
 import { CheerSheet, ShareBody } from "./ChatShare";
 import { StickerArt, StickerSheet, StickerStrip } from "./ChatSticker";
+import { VoiceBody, VoiceComposer, hush, useRecorder } from "./ChatVoice";
 import { SettingsScreen } from "./Settings";
 import { StudyScreen, todayFor } from "./Study";
 import { Form, Header } from "./Welcome";
@@ -123,10 +125,12 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const openedGone = opened !== null && messageAt({ from: opened.from, id: opened.message })?.withdrawn === true;
   useEffect(() => { if (openedGone) setOpened(null); }, [openedGone]);
   const re = replyTo && reply ? { re: reply } : {};
+  const away = tab !== "chat" || settings || askLocation || writing !== "no";
+  const [recorder, rec] = useRecorder(away);
   const sendPrank = (prank: Prank) => send(prankText(prank), { prank });
   // Cú quậy tự bày ra khi đang nhìn màn chat và tay đang rảnh: không cắt ngang lúc gõ, đọc bảng, hay lúc app khóa.
   const active = useSyncExternalStore(subscribe, isActive);
-  const idle = ready && active && tab === "chat" && !settings && !askLocation && writing === "no" && sheet === "none" && !cheering && !picked && !opened && !playing && !menu && !reply && !draft && !daily.open;
+  const idle = ready && active && tab === "chat" && !settings && !askLocation && writing === "no" && sheet === "none" && !cheering && !picked && !opened && !playing && !menu && !reply && !draft && !daily.open && rec.at === "idle";
   useEffect(() => {
     if (!ready) return;
     const seen = seenPrank(room.id);
@@ -163,7 +167,6 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   };
 
   // Rời màn chat thì không còn thấy nút Hoàn tác: gửi luôn lời nhớ đang giữ.
-  const away = tab !== "chat" || settings || askLocation || writing !== "no";
   useEffect(() => { if (away) connection.releaseHeld(); }, [away, connection]);
 
   const area = useRef<HTMLTextAreaElement>(null);
@@ -253,7 +256,10 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         }} />}
         <LinkStrip preview={preview} sending={linking} />
         {ready && status !== "replaced" && preview.state === "none" && draft !== quiet && hintsOn() && <StickerStrip text={draft} onSend={(emoji, whole) => { sendSticker(emoji, whole); area.current?.focus(); }} />}
-        <Composer area={area} text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} onSticker={() => setSheet("sticker")} />
+        {rec.at === "idle" && rec.error && <p className="banner" role="alert">{rec.error} <button type="button" className="link" onClick={() => recorder.drop()}>Đã hiểu</button></p>}
+        {rec.at !== "idle" ? <VoiceComposer recorder={recorder} state={rec} disabled={!ready || status === "replaced"}
+          onSend={async (clip) => { const voice = await connection.uploadVoice(clip); await connection.sendText(VOICE_TEXT, { voice, ...re }); setReply(null); }} />
+        : <Composer onVoice={canRecord() ? () => { hush(); void recorder.start(); } : undefined} area={area} text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} onSticker={() => setSheet("sticker")} />}
         {menuFor && !menuFor.withdrawn && menu && ready && status !== "replaced" && (
           <MessageMenu m={menuFor} me={me.userId} onClose={() => setMenu(null)}
             onReact={(e) => { setMenu(null); void connection.react(menuFor, e).catch(() => undefined); }}
@@ -541,7 +547,7 @@ type ListProps = {
 };
 
 /** Chữ của tin thường; tin mang thẻ hay lời nhớ thì `null`. */
-const plainText = (m: Message) => (m.miss || m.draft || m.win || m.cheer || m.photo || m.link || m.prank ? null : m.text);
+const plainText = (m: Message) => (m.miss || m.draft || m.win || m.cheer || m.photo || m.voice || m.link || m.prank ? null : m.text);
 const stickerIn = (m: Message) => stickerOf(plainText(m) ?? "");
 const keyOf = (m: Ref) => m.from + m.id;
 const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
@@ -647,6 +653,7 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
                 <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
                 {m.withdrawn ? <p>{WITHDRAWN}</p>
                   : m.photo ? <PhotoBody m={m} room={room} mine={mine} gone={gone.includes(m.photo.id)} onOpen={onPhoto} />
+                  : m.voice ? <VoiceBody m={m} room={room} />
                   : sticker ? <StickerArt emoji={sticker} moving={moving.has(keyOf(m))} />
                   : <ShareBody m={m} mine={mine} cheered={cheered} onFeedback={onFeedback} onCheer={onCheer} onPrank={onPrank} />}
                 {m.link && <LinkCardBody m={m} room={room} gone={m.link.photo !== undefined && gone.includes(m.link.photo.id)} />}
@@ -673,9 +680,21 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
   );
 }
 
-type ComposerProps = { area: RefObject<HTMLTextAreaElement | null>; text: string; setText: (text: string) => void; disabled: boolean; sending: boolean; onSend: (text: string) => void; onMore: () => void; onSticker: () => void };
+type ComposerProps = { area: RefObject<HTMLTextAreaElement | null>; text: string; setText: (text: string) => void; disabled: boolean; sending: boolean; onSend: (text: string) => void; onMore: () => void; onSticker: () => void;
+  /** Không có thì máy này không ghi được. */
+  onVoice: (() => void) | undefined;
+};
 
-function Composer({ area, text, setText, disabled, sending, onSend, onMore, onSticker }: ComposerProps) {
+const SETTLE_MS = 600;
+
+function Composer({ area, text, setText, disabled, sending, onSend, onMore, onSticker, onVoice }: ComposerProps) {
+  const empty = !text.trim();
+  const cleared = useRef(-Infinity); // lúc nút Gửi vừa đổi thành micro
+  const typed = useRef(!empty);
+  useLayoutEffect(() => {
+    if (empty && typed.current) cleared.current = performance.now();
+    typed.current = !empty;
+  }, [empty]);
   useLayoutEffect(() => {
     const el = area.current!;
     el.style.height = "auto";
@@ -700,7 +719,11 @@ function Composer({ area, text, setText, disabled, sending, onSend, onMore, onSt
       <button type="button" className="composer__sticker" aria-label="Chọn sticker" disabled={disabled} onClick={onSticker}><Icon name="smile" /></button>
       </div>
       {/* Giữ bàn phím không bị đóng khi bấm gửi. */}
-      <button type="submit" aria-label="Gửi" aria-busy={sending} disabled={disabled || !text.trim()} onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>
+      {empty && onVoice
+        // Chạm Gửi hai lần liền thì lần sau rơi đúng vào micro: bỏ qua, không ai được bị ghi âm vì lỡ tay.
+        ? <button key="voice" type="button" className="composer__more" aria-label="Ghi tin thoại" disabled={disabled} onPointerDown={(e) => e.preventDefault()}
+            onClick={() => { if (performance.now() - cleared.current > SETTLE_MS) onVoice(); }}><Icon name="mic" /></button>
+        : <button key="send" type="submit" className="composer__go" aria-label="Gửi" aria-busy={sending} disabled={disabled || empty} onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>}
     </form>
   );
 }

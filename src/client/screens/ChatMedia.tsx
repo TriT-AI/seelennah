@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { type LinkCard, type Photo, hostOf, pieces, previewLink } from "../../chat/media";
 import type { Bytes } from "../../crypto/encoding";
 import { ApiError, errorText } from "../errors";
@@ -8,6 +8,7 @@ import { Icon } from "../Icon";
 import type { Message, Room } from "../room";
 import { Sheet } from "../Sheet";
 import type { LinkPreview } from "../useLinkPreview";
+import { useNear } from "../useNear";
 
 /** `noreferrer noopener`: trang mở ra không biết mình đến từ đâu và không điều khiển lại được app. */
 const Out = ({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) =>
@@ -17,17 +18,10 @@ const Out = ({ href, className, children }: { href: string; className?: string; 
 export const Linked = memo(({ text }: { text: string }) =>
   <>{pieces(text).map((piece, i) => (piece.href ? <Out key={i} href={piece.href}>{piece.text}</Out> : piece.text))}</>);
 
-/** Tải khi sắp cuộn tới, để mở app không kéo về cả chục ảnh cũ. Khung có sẵn cỡ từ `w`, `h`, nên ảnh hiện ra không làm nhảy danh sách. */
+/** Khung có sẵn cỡ từ `w`, `h`, nên ảnh hiện ra không làm nhảy danh sách. */
 function Picture({ room, from, photo, alt, gone, onOpen }: { room: Room; from: string; photo: Photo; alt: string; gone: boolean; onOpen?: (bytes: Bytes) => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(false);
+  const [box, near] = useNear();
   const [state, setState] = useState<{ src: string; bytes: Bytes } | "loading" | "gone" | "failed">("loading");
-
-  useEffect(() => {
-    const watch = new IntersectionObserver(([entry]) => { if (entry!.isIntersecting) setNear(true); }, { rootMargin: "300px" });
-    watch.observe(box.current!);
-    return () => watch.disconnect();
-  }, []);
 
   useEffect(() => {
     if (!near || gone || state !== "loading") return;

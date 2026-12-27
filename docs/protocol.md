@@ -60,8 +60,8 @@ Sau bước 3, A chỉ chấp nhận đúng pubB đã lộ khóa cho. Server đ�
 
 XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc`, `profile`, `streak` hoặc `daily`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
 
-- `msg`: `{n, text, miss?, far?, draft?, win?, cheer?, photo?, link?, prank?, react?, undo?, re?}`; `n` là bộ đếm tăng dần của người gửi. `text` luôn có, để tin vẫn hiện được trên máy cũ.
-  - `miss` (lời nhớ) và `far` (khoảng cách) có từ trước. Ba trường dưới đây là của "Người ấy đồng hành" (Tìm việc, PR 5). **Mỗi tin chỉ mang một** trong `miss`, `draft`, `win`, `cheer`, `photo`, `link`, `prank`, `react`, `undo`: tin mang hai thứ trở lên thì máy nhận bỏ hết và hiện `text` như tin thường. Tất cả nằm trong bản mã của `msg`, nên server không thấy; server cũng không đổi (vẫn nhận hộp tối đa 12.000 ký tự).
+- `msg`: `{n, text, miss?, far?, draft?, win?, cheer?, photo?, voice?, link?, prank?, react?, undo?, re?}`; `n` là bộ đếm tăng dần của người gửi. `text` luôn có, để tin vẫn hiện được trên máy cũ.
+  - `miss` (lời nhớ) và `far` (khoảng cách) có từ trước. Ba trường dưới đây là của "Người ấy đồng hành" (Tìm việc, PR 5). **Mỗi tin chỉ mang một** trong `miss`, `draft`, `win`, `cheer`, `photo`, `voice`, `link`, `prank`, `react`, `undo`: tin mang hai thứ trở lên thì máy nhận bỏ hết và hiện `text` như tin thường. Tất cả nằm trong bản mã của `msg`, nên server không thấy; server cũng không đổi (vẫn nhận hộp tối đa 12.000 ký tự).
   - `draft`: `{kind: "letter" | "cv", role, body}`. `kind` chỉ hai giá trị đó. `role` là tên vị trí (người gửi gõ, hoặc lấy từ phần AI đọc tin), 0 đến 80 ký tự (đếm theo code point). `body` là chữ thuần (các đoạn thư, hoặc nội dung CV), 1 đến 7.000 byte, xuống dòng bằng `\n`, không ký tự điều khiển nào khác. **Cỡ `body` đo như JSON** (`\n`, `"` và `\` tính hai byte), không đo UTF-8 thô: nếu đo thô thì 7.000 dấu xuống dòng thành 14.000 byte trong bản mã và vượt trần 12.000 ký tự của hộp. Với phép đo này và `text` của `draftIntro` (tối đa khoảng 94 ký tự), `role` 80 emoji, hộp tối đa **10.635 ký tự** (đo thật bằng `sealBox`: 7.000 + `role` + `text` + phần đệm 256 byte + nonce, tag, rồi base64). Trần của server là `MAX_BOX_LENGTH = 12.000` (`src/jobs/share.ts`, khớp `BOX` trong `src/worker/RoomDO.ts`; test đọc cả hai nơi): `sendText` đo độ dài hộp TRƯỚC khi xếp hàng và ném `too_big` nếu vượt, vì một hộp bị server từ chối sẽ đứng đầu hàng đợi và chặn mọi tin sau, kể cả sau khi mở lại app. Vì vậy `text` đi kèm bản nháp không có trần riêng mà bị giới hạn bởi trần hộp. **Không có thông tin liên hệ** (tên, địa chỉ, email, điện thoại): bộ dựng không nhận `Contact`.
   - `win`: `{day, count, streak}`. `day` dạng `YYYY-MM-DD` (ngày lịch trên máy người gửi), thật sự có trong lịch, không quá ngày mai và **không cũ hơn 7 ngày** so với máy nhận (cũ hơn thì bỏ cả trường, tin hiện bằng `text`). Chữ hiển thị nói "Hôm nay" chỉ khi `day` trùng hôm nay của máy hiện chữ, ngược lại nói ngày dd/mm. `count` là số nguyên 1 đến 99 (số đơn đã nộp trong ngày đó). `streak` là số nguyên 1 đến 999, số ngày liền có nộp đơn tính tới `day`. Không có tên công ty, tên vị trí hay link.
   - `cheer`: `{kind, day}`. `kind` là `tiepluc`, `tuhao`, `ancung` (câu chọn sẵn) hoặc `rieng` (tự viết); `day` dạng và luật như `win.day` (kể cả giới hạn 7 ngày). Câu chữ của `rieng` nằm ở `text`, máy nhận làm gọn: bỏ ký tự vô hình, gộp khoảng trắng, tối đa 60 ký tự; rỗng thì bỏ `cheer`. Câu chọn sẵn thì máy nhận tự dựng chữ từ `kind` và bỏ qua `text`.
@@ -70,7 +70,7 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
   - **Sticker** không phải trường mới: tin có `text` đúng bằng một emoji trong bảng cố định 27 hình (`STICKERS`, `src/chat/stickers.ts`) thì máy nhận tự vẽ thành hình động. Máy cũ hiện emoji thường, và hộp dài bằng hộp của tin ngắn. Hình lấy từ một gói chung cho cả bộ, tải một lần khi mở chat dù có dùng sticker hay không. Từ khóa chỉ dò trên máy.
   - Chỉ gửi khi người dùng chủ động bấm, sau một màn xác nhận nói rõ người ấy sẽ đọc được gì. Không có công tắc "luôn gửi" và không gửi ngầm.
   Tin chưa gửi xong được cất trên máy dưới dạng bản mã. Mở lại app thì chờ tải tin mới nhất rồi mới gửi. Nếu `n` đã có tin khác dùng thì đánh số lại và dùng id mới.
-  - `photo`: `{id, w, h}`, xem "Ảnh". `link`: `{title, desc?, site?, photo?}`, xem "Xem trước link". Cùng luật: sai khuôn thì bỏ cả trường (`src/chat/media.ts`).
+  - `photo`: `{id, w, h}`, xem "Ảnh". `voice`: `{id, s}`, xem "Tin thoại". `link`: `{title, desc?, site?, photo?}`, xem "Xem trước link". Cùng luật: sai khuôn thì bỏ cả trường (`src/chat/media.ts`).
   - `react`, `re`, `undo`: xem "Thả tim, trả lời, thu hồi".
 - `loc`: `{t, lat, lon, acc}`; máy nhận bỏ qua bản có `t` cũ hơn bản đã thấy.
 - `profile`: `{name, love?}`. `love` là ngày yêu, `{day, t}` đúng hai khóa: `day` là ngày bắt đầu (`YYYY-MM-DD`, từ 1950-01-01 tới ngày mai) hoặc rỗng khi bỏ, `t` là lúc đặt (mili giây). Sai khuôn, hay `t` quá một ngày so với đồng hồ máy nhận, thì bỏ `love` mà vẫn nhận `name`. Hai máy cùng lấy bản có `t` lớn hơn, bằng nhau thì `day` lớn hơn. Hộp vẫn đệm lên 256 byte nên server không biết có ngày yêu hay không.
@@ -90,7 +90,7 @@ Luật nằm ở `src/chat/marks.ts`. `from` là một trong hai người của 
 - `undo`: `{id, n}`, thu hồi tin `id` có số thứ tự `n` của **chính người gửi lệnh**. Có hiệu lực khi lệnh đứng sau tin đó và hai giờ server ghi cách nhau không quá 24 giờ. Máy nhận tự xét, không tin server đã xét.
 - `react` và `undo` không hiện thành bong bóng nhưng vẫn có số thứ tự, nên giấu chúng cũng bị phát hiện như giấu tin.
 - Tin trên server có `box` rỗng: có `undo` hợp lệ thì hiện "Tin đã thu hồi" và lấy số thứ tự từ `undo.n`. **Không có thì cảnh báo "tin bị sửa"**, vì server được xóa bản mã chứ không được nói thay người gửi.
-- Khung mang lệnh thu hồi: `{t:"msg", id, box, drop, photo?}`. `drop` là mã tin cần xóa, `photo` là mã ảnh đi kèm (ảnh của tin hay của thẻ link). Hai trường này nằm **ngoài** bản mã, vì server phải biết xóa hàng nào. Sai khuôn, hay có `photo` mà thiếu `drop`, thì cả khung bị từ chối.
+- Khung mang lệnh thu hồi: `{t:"msg", id, box, drop, photo?}`. `drop` là mã tin cần xóa, `photo` là mã tệp đi kèm (ảnh của tin, ảnh của thẻ link, hay bản ghi của tin thoại). Hai trường này nằm **ngoài** bản mã, vì server phải biết xóa hàng nào. Sai khuôn, hay có `photo` mà thiếu `drop`, thì cả khung bị từ chối.
 - Server cất tin `undo` như mọi tin, rồi **trong cùng lượt ghi** đặt `box = ''` cho tin `drop` và xóa bản mã của `photo`. Chỉ làm khi tin đó của chính người gọi, đứng trước lệnh, còn bản mã và chưa quá 24 giờ; ảnh cũng phải của chính người gọi. Không đủ điều kiện thì **vẫn nhận tin `undo`** và không xóa gì: từ chối thì số thứ tự của các tin xếp sau bị hụt và máy kia báo động giả.
 - Máy gửi chỉ bỏ nội dung khi server đã nhận lệnh. Lệnh kẹt quá 24 giờ mới tới nơi thì không còn hiệu lực ở cả hai máy, và người gửi thấy "Quá 24 giờ, không thu hồi được".
 - Lệnh thu hồi có hiệu lực thì không đẩy thông báo. Tin bị thu hồi trong lúc server còn chờ máy kia xác nhận thì cũng thôi đẩy.
@@ -122,6 +122,16 @@ Mối đe dọa: người ấy sửa app để đọc câu của mình rồi m�
 | `DELETE /api/room/photos/:id` | Người gửi xóa ảnh của mình. Bản mã mất hẳn, còn một hàng rỗng để đếm hạn mức. |
 
 Trần mỗi người mỗi ngày (UTC): 60 ảnh và 15.000.000 byte, tính cả ảnh đã xóa và ảnh nhỏ của thẻ link; quá thì `409 photo_quota`. Cả phòng tối đa 60.000.000 byte ảnh; quá thì `409 photo_full`. Trần 100 MB của phòng giữ nguyên, nên ảnh đầy vẫn còn chỗ cho tin. Mỗi người 60 lượt gọi mỗi phút (`PHOTO_LIMIT`).
+
+### Tin thoại
+
+- Đi đúng đường của ảnh: cùng API, cùng cách đệm 16.384 byte, cùng hạn mức (60 tệp mỗi ngày gồm cả ảnh và tin thoại). Khác một chỗ: AAD có loại **`"voice"`**, nên server đưa ảnh vào chỗ tin thoại hay ngược lại thì không mở được. Server không được báo đây là tin thoại, nhưng đoán được từ cỡ, và từ đó đoán độ dài tới khoảng 4 giây.
+- Tin mang `voice: {id, s}`; `s` là số giây, nguyên, 1 đến 120, chỉ để hiện trước khi tải. Máy cũ hiện `text` "🎤 Tin thoại". Có thể đi cùng `re`.
+- Ghi bằng `audio/mp4;codecs=mp4a.40.2`, vì đó là định dạng cả iPhone lẫn Chromium cùng phát được. Tối đa 120 giây và 688.000 byte trước khi đệm. Tệp có giờ ghi (`mvhd`), không có vị trí; giờ đó người nhận đã biết từ tin.
+- Máy nhận mở bằng AAD có người gửi của tin, rồi kiểm phải là MP4 (`ftyp`). Thiếu bước này thì máy kia đưa được danh sách phát HLS, và Safari sẽ đi tải các địa chỉ trong đó. Phát bằng `blob:`; CSP `media-src 'self' blob:` là lớp chặn thứ hai.
+- Tệp đã mở được nhớ theo **loại, người gửi và mã**. Nhớ chỉ theo mã thì tin của người ấy trỏ vào mã bản ghi của bạn sẽ phát giọng bạn như thể họ nói, không qua AAD.
+- Micro chỉ mở từ lúc chạm 🎤 tới lúc dừng, bỏ, rời chat, ẩn hay khóa app. Quyền tới sau khi đã bỏ thì tắt ngay. Bản ghi chưa gửi chỉ nằm trong bộ nhớ.
+- Thu hồi thì bản mã của bản ghi mất khỏi server như ảnh. Quá 24 giờ thì không xóa riêng được.
 
 ### Xem trước link
 
@@ -461,7 +471,7 @@ Người kia đốt hết hạn mức của họ thì hạn mức của mình v�
 ## Giới hạn đã biết
 
 - Xem trước link: khi đã bật, server (và người deploy bản sửa) thấy link nào do ai gửi, lúc gửi. Tên miền công khai trỏ DNS về địa chỉ nội bộ không bị chặn ở tầng này; Workers không đi vào mạng riêng.
-- Ảnh: server biết ai gửi ảnh, lúc nào, và cỡ làm tròn 16 KB. Người ấy lưu ảnh về máy thì xóa trên server không thu lại được, và máy đang mở app còn giữ bản đã tải tới khi mở lại.
+- Ảnh và tin thoại: server biết ai gửi, lúc nào, và cỡ làm tròn 16 KB (tin thoại: suy ra được độ dài, khoảng 4 giây một khối). Người ấy lưu ảnh về máy thì xóa trên server không thu lại được, và máy đang mở app còn giữ bản đã tải tới khi mở lại.
 - Sticker: server biết máy đã tải gói hình, nhưng máy nào mở chat cũng tải nên không suy ra được ai dùng. Giờ gửi và số tin vẫn lộ như mọi tin. Tối đa 5 hình chuyển động trong danh sách tin là để máy kia không làm nóng máy này, không phải để giấu gì.
 - Thả tim: server không phân biệt được với tin ngắn, nên người ấy vẫn nhận thông báo "Bạn có tin nhắn mới". Mỗi lượt thả, đổi hay bỏ tính là một tin trong hạn mức ngày.
 - Thu hồi: người ấy có thể đã đọc, chép hay chụp màn hình; lời nhớ đã hiện trên màn hình khóa thì không gỡ được. Server biết tin nào bị thu hồi và lúc nào. Server gian có thể giữ lại một bản mã, và hai máy không có cách nào biết. Server thật cũng chưa xóa tận gốc ngay: Cloudflare cho khôi phục kho SQLite của Durable Object về bất kỳ lúc nào trong 30 ngày gần nhất, nên bản mã còn lấy lại được trong thời gian đó (bởi người có quyền vào tài khoản Cloudflare, và vẫn cần `K` mới đọc được). Hết hạn mức ngày hay phòng đầy thì lệnh thu hồi phải chờ.

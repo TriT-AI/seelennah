@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { REACTIONS, UNDO_MS } from "../../chat/marks";
-import { PHOTO_TEXT, tidyLine } from "../../chat/media";
+import { PHOTO_TEXT, VOICE_TEXT, clock, tidyLine } from "../../chat/media";
 import { Icon } from "../Icon";
 import type { Message } from "../room";
 import { Sheet } from "../Sheet";
@@ -10,10 +10,10 @@ export const WITHDRAWN = "Tin đã thu hồi";
 
 /** Một dòng của tin gốc, luôn lấy từ bản trong máy này. */
 export const excerpt = (m: Message): string =>
-  m.withdrawn ? WITHDRAWN : m.text === null ? "Tin không đọc được" : m.photo ? PHOTO_TEXT : tidyLine(m.text, 80) || "…";
+  m.withdrawn ? WITHDRAWN : m.text === null ? "Tin không đọc được" : m.photo ? PHOTO_TEXT : m.voice ? `${VOICE_TEXT} ${clock(m.voice.s)}` : tidyLine(m.text, 80) || "…";
 
-/** Bản nháp và ảnh thì chữ của tin chỉ là lời giới thiệu, chép ra không có ích. */
-const canCopy = (m: Message) => m.text !== null && !m.photo && !m.draft;
+/** Bản nháp, ảnh và tin thoại thì chữ của tin chỉ là lời giới thiệu, chép ra không có ích. */
+const canCopy = (m: Message) => m.text !== null && !m.photo && !m.voice && !m.draft;
 
 /** Server và máy kia tự xét lại hạn 24 giờ; ở đây chỉ để không mời bấm một nút vô ích. */
 const canUndo = (m: Message, me: string) => m.from === me && m.state === "sent" && !m.undoing && Date.now() - m.at < UNDO_MS;
