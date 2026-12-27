@@ -36,7 +36,8 @@ function withoutStaleKeys(vault: Vault, me: Me): Vault {
   if (Object.keys(rooms).length === Object.keys(vault.rooms).length) return vault;
   const seen = Object.fromEntries(Object.entries(vault.seen).filter(([id]) => id in rooms));
   const outbox = Object.fromEntries(Object.entries(vault.outbox ?? {}).filter(([id]) => id in rooms));
-  return { ...vault, rooms, seen, outbox };
+  const love = Object.fromEntries(Object.entries(vault.love ?? {}).filter(([id]) => id in rooms));
+  return { ...vault, rooms, seen, outbox, love };
 }
 
 export function App() {

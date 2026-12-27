@@ -79,12 +79,16 @@ button.link { background: none; color: inherit; text-decoration: underline; padd
 input, textarea { font-size: max(16px, var(--f)); /* nhỏ hơn 16px là Safari tự phóng to */ }
 input, textarea { width: 100%; min-height: 54px; padding: 14px 18px; background: var(--surface); border: 1px solid transparent; resize: none;
   scroll-margin-block: 64px 16px; /* cuộn tới ô nhập thì chừa thanh tiêu đề ở trên và một khoảng với bàn phím ở dưới */ }
+/* iPhone vẽ ô ngày bằng kiểu riêng: cộng thêm lề vào bề ngang nên tràn mép phải, và đặt chữ ở giữa. */
+input[type="date"] { appearance: none; min-width: 0; max-width: 100%; text-align: start; }
+input[type="date"]::-webkit-date-and-time-value { text-align: start; margin: 0; }
 /* Ô cao theo chữ (AutoText): bản sao vô hình và ô thật nằm chồng nhau, cùng kiểu chữ và lề, nên cùng chiều cao. */
 .autotext { display: grid; min-width: 0; font-weight: 400; }
 .autotext > textarea, .autotext::after { grid-area: 1 / 1; min-width: 0; overflow: hidden; }
 .autotext::after { content: attr(data-text); visibility: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; min-height: 54px; padding: 14px 18px; border: 1px solid transparent; font-size: max(16px, var(--f)); }
 label { display: grid; gap: 8px; font-weight: 700; }
 label input, label textarea { font-weight: 400; }
+.host { color: var(--text); overflow-wrap: anywhere; }
 .mono { font-family: ui-monospace, Menlo, monospace; }
 
 .hint { color: var(--muted); font-size: calc(var(--f) * 0.88); }
@@ -261,6 +265,9 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .stage:has(.stage__label:active) .orbs { scale: 0.96; }
 .stage__text { flex: 1; min-width: 0; display: grid; }
 .stage__text h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f); line-height: 24px; letter-spacing: -0.01em; }
+.stage__name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.stage__name h1 { min-width: 0; }
+.stage__love { flex: none; white-space: nowrap; color: var(--muted); font-size: calc(var(--f) * 0.76); font-weight: 600; }
 .stage__row { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .stage__row p { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--f) * 0.76); }
 .stage__label { position: relative; flex: none; min-height: 32px; gap: 5px; padding: 0; background: none; color: var(--text); font-size: calc(var(--f) * 0.82); font-weight: 600; }
@@ -390,6 +397,13 @@ label.row:focus-within { outline: 3px solid var(--cool); outline-offset: 2px; }
 .more__pair > .plain { flex: none; min-height: 44px; padding: 0 14px; color: var(--text); text-decoration: underline; }
 .more__text { min-width: 0; overflow-wrap: anywhere; }
 .more__text small { display: block; color: var(--muted); font-weight: 500; }
+.question { font-size: calc(var(--f) * 1.18); font-weight: 650; line-height: 1.35; text-wrap: balance; }
+.said { display: grid; gap: 2px; padding: 12px 16px; border-radius: 20px; background: var(--surface); }
+.said p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.said b, .said small { color: var(--muted); font-size: calc(var(--f) * 0.82); }
+.past { display: grid; gap: 8px; padding-bottom: 12px; }
+.past > small { color: var(--muted); }
+.past .question { font-size: var(--f); }
 .choice { overflow-wrap: anywhere; }
 button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--warm), var(--cool)); color: var(--ink); }
 .preview { justify-self: end; max-width: 100%; }
@@ -399,6 +413,9 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
   width: 100%; max-width: 480px; margin: auto auto 0; border: 0; border-radius: 36px 36px 0 0; background: var(--bg); color: var(--text);
   padding: 0; animation: rise 0.4s var(--ease-ios); /* trượt trọn từ đáy như bảng của iOS, đà dừng mềm */
 }
+/* iPhone không thu trang khi bàn phím mở, nên đáy màn nằm sau bàn phím: nhấc bảng lên phần còn thấy (--height, viewport.ts), dài quá thì cuộn trong bảng. */
+.keyboard .sheet { inset-block: auto calc(100% - var(--height)); max-height: calc(var(--height) - 12px); }
+.keyboard .sheet > .stack { padding-bottom: 22px; }
 .sheet--closing { animation: sink 0.2s var(--ease-ios) forwards; }
 .sheet--closing::backdrop { animation: fade 0.2s forwards; }
 .sheet > .stack { padding: 18px 22px calc(22px + env(safe-area-inset-bottom)); }

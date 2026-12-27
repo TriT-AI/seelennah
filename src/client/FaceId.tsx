@@ -35,9 +35,9 @@ export function FaceIdScreen({ userId, onDone, fresh = false }: { userId: string
 }
 
 /** Nhắc người dùng cũ. Bỏ qua một lần thì thôi; sau đó bật trong Cài đặt. */
-export function FaceIdPrompt({ me, onOpen }: { me: Me; onOpen: () => void }) {
+export function FaceIdPrompt({ me, onOpen, otherwise = null }: { me: Me; onOpen: () => void; otherwise?: React.ReactNode }) {
   const [skipped, setSkipped] = useState(() => localStorage.getItem(SKIPPED) === me.userId);
-  if (skipped || faceIdOn(me)) return null;
+  if (skipped || faceIdOn(me)) return otherwise; // mỗi lúc chỉ nhắc một việc
   return (
     <div className="banner banner--ask">
       <Icon name="face" />

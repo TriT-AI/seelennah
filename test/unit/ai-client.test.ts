@@ -156,7 +156,7 @@ test.each([
   [504, "ai_timeout", "AI trả lời quá lâu."],
   [502, "ai_too_big", BROKEN],
   [502, "ai_failed", BROKEN],
-  [400, "invalid_url", "Địa chỉ AI chưa đúng. Dán địa chỉ gốc, ví dụ https://api.openai.com/v1."],
+  [400, "invalid_url", "AI Base URL chưa đúng. Dán địa chỉ gốc, ví dụ https://api.openai.com/v1."],
   [429, "slow_down", "Bạn gọi AI hơi nhanh. Chờ một chút."],
   [413, "too_large", "Nội dung gửi AI quá dài. Rút gọn CV hoặc câu trả lời."],
   [400, "invalid", "Yêu cầu tới AI không hợp lệ."],

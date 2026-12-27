@@ -92,8 +92,13 @@ final class Journey: Phone {
         tap(web, "Soạn CV và thư cho tin này")
         see(web, "Kết nối AI")
         shot("noi-ai", web)
+        // Nơi nào cũng đổi được địa chỉ (Azure, cổng riêng), và màn hình nói khóa sẽ tới máy chủ nào.
+        tap(web, "OpenAI", .any)
+        fill("AI Base URL", "https://ten-toi.openai.azure.com")
+        see(web, "Khóa và CV sẽ gửi tới ten-toi.openai.azure.com", .staticText)
+        shot("noi-ai-azure", web)
         tap(web, "Nơi khác", .any)
-        fill("Địa chỉ AI", "https://ai.example.test/v1")
+        fill("AI Base URL", "https://ai.example.test/v1")
         fill("Khóa API", "sk-test-FAKE-1234")
         fill("Tên model", "test-model")
         tap(web, "Thử kết nối")
@@ -287,6 +292,51 @@ final class Journey: Phone {
         hideKeyboard()
         sleep(1)
         shot("chat-sticker-hai-tin", web)
+
+        // Câu hỏi mỗi ngày: Bình trả lời trước, An chỉ biết là có. An trả lời xong thì cả hai máy cùng mở.
+        tap(web, "Thêm")
+        tap(web, "Câu hỏi mỗi ngày", within: 10)
+        see(web, "Câu trả lời của bạn", within: 10)
+        sleep(1)
+        shot("cau-hoi", web)
+        partner(["do": "answer", "text": "Muon di bien voi An"])
+        see(web, "Bình đã trả lời", .staticText)
+        XCTAssertFalse(find(web, "Muon di bien voi An", .staticText).exists, "chưa trả lời mà đã thấy câu của Bình")
+        shot("cau-hoi-binh-da-tra-loi", web)
+        let answer = web.textViews.matching(NSPredicate(format: "label BEGINSWITH %@", "Câu trả lời của bạn")).firstMatch
+        answer.tap()
+        sleep(2)
+        skipKeyboardTip()
+        answer.typeText("Minh cung muon di bien")
+        if let top = keyboardTop() { XCTAssertLessThanOrEqual(answer.frame.maxY, top, "bàn phím che ô trả lời") }
+        shot("cau-hoi-ban-phim", web)
+        hideKeyboard()
+        tap(web, "Gửi câu trả lời")
+        see(web, "Muon di bien voi An", .staticText)
+        partner(["do": "opened", "text": "Minh cung muon di bien"])
+        sleep(1)
+        shot("cau-hoi-da-mo", web)
+        tap(web, "Đóng")
+        sleep(1)
+
+        // Ngày yêu: chọn bằng bảng lịch của iPhone, số ngày hiện cạnh tên ở cả hai máy.
+        tap(web, "Thêm")
+        tap(web, "Ngày yêu", within: 10)
+        sleep(1)
+        see(web, "Ngày bắt đầu").tap()
+        sleep(2)
+        shot("ngay-yeu-lich", web)
+        web.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", 1 ")).firstMatch.tap() // mùng 1 tháng này: luôn không quá hôm nay
+        sleep(1)
+        web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap() // chạm ra ngoài lịch
+        sleep(1)
+        shot("ngay-yeu-da-chon", web)
+        let day = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND value CONTAINS %@", "Ngày bắt đầu", "1")).firstMatch
+        if day.exists { XCTAssertLessThanOrEqual(day.frame.maxX, web.frame.width - 16, "ô ngày tràn mép phải") } else { XCTFail("không thấy ngày đã chọn") }
+        tap(web, "Lưu")
+        partner(["do": "love"])
+        sleep(1)
+        shot("ngay-yeu", web)
 
         // Lời nhớ nằm trong bảng "+", và rút lại được trong 4 giây.
         tap(web, "Thêm")

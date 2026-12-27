@@ -58,7 +58,7 @@ Sau bước 3, A chỉ chấp nhận đúng pubB đã lộ khóa cho. Server đ�
 
 ## Tin nhắn, vị trí, tên, chuỗi học
 
-XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc`, `profile` hoặc `streak`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
+XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc`, `profile`, `streak` hoặc `daily`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
 
 - `msg`: `{n, text, miss?, far?, draft?, win?, cheer?, photo?, link?, prank?, react?, undo?, re?}`; `n` là bộ đếm tăng dần của người gửi. `text` luôn có, để tin vẫn hiện được trên máy cũ.
   - `miss` (lời nhớ) và `far` (khoảng cách) có từ trước. Ba trường dưới đây là của "Người ấy đồng hành" (Tìm việc, PR 5). **Mỗi tin chỉ mang một** trong `miss`, `draft`, `win`, `cheer`, `photo`, `link`, `prank`, `react`, `undo`: tin mang hai thứ trở lên thì máy nhận bỏ hết và hiện `text` như tin thường. Tất cả nằm trong bản mã của `msg`, nên server không thấy; server cũng không đổi (vẫn nhận hộp tối đa 12.000 ký tự).
@@ -73,7 +73,8 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
   - `photo`: `{id, w, h}`, xem "Ảnh". `link`: `{title, desc?, site?, photo?}`, xem "Xem trước link". Cùng luật: sai khuôn thì bỏ cả trường (`src/chat/media.ts`).
   - `react`, `re`, `undo`: xem "Thả tim, trả lời, thu hồi".
 - `loc`: `{t, lat, lon, acc}`; máy nhận bỏ qua bản có `t` cũ hơn bản đã thấy.
-- `profile`: `{name}`.
+- `profile`: `{name, love?}`. `love` là ngày yêu, `{day, t}` đúng hai khóa: `day` là ngày bắt đầu (`YYYY-MM-DD`, từ 1950-01-01 tới ngày mai) hoặc rỗng khi bỏ, `t` là lúc đặt (mili giây). Sai khuôn, hay `t` quá một ngày so với đồng hồ máy nhận, thì bỏ `love` mà vẫn nhận `name`. Hai máy cùng lấy bản có `t` lớn hơn, bằng nhau thì `day` lớn hơn. Hộp vẫn đệm lên 256 byte nên server không biết có ngày yêu hay không.
+- `daily`: `{q, text}`, xem "Câu hỏi mỗi ngày".
 - `streak`: `{t, from, to}`; ngày đầu và ngày cuối của chuỗi ngày học hiện tại, dạng `2026-12-31`, theo giờ máy người gửi.
   - Một ngày học bắt đầu lúc 4 giờ sáng, không phải nửa đêm: học lúc 0:30 ngày 12 vẫn tính cho ngày 11.
   - Không gửi từng ngày hay từ nào đã học. `from` không sớm hơn ngày máy này có khóa phòng.
@@ -94,6 +95,18 @@ Luật nằm ở `src/chat/marks.ts`. `from` là một trong hai người của 
 - Máy gửi chỉ bỏ nội dung khi server đã nhận lệnh. Lệnh kẹt quá 24 giờ mới tới nơi thì không còn hiệu lực ở cả hai máy, và người gửi thấy "Quá 24 giờ, không thu hồi được".
 - Lệnh thu hồi có hiệu lực thì không đẩy thông báo. Tin bị thu hồi trong lúc server còn chờ máy kia xác nhận thì cũng thôi đẩy.
 - App không cho thu hồi `react` hay `undo`.
+
+### Câu hỏi mỗi ngày
+
+Mối đe dọa: người ấy sửa app để đọc câu của mình rồi mới trả lời. Người ấy có `K`, nên mã hóa không chặn được; phải là **chưa có bản mã**. Server có bản mã mà không có `K`, nên nó làm trọng tài: giữ hai bản mã, đủ cả hai mới giao.
+
+- `box` là hộp loại `daily`, `id` là ngày `YYYY-MM-DD`. Ngày và người gửi nằm trong AAD. Nội dung `{q, text}`, đúng hai khóa: `q` là mã câu hỏi, `text` 1 đến 300 ký tự.
+- Máy gửi `{t:"daily", day, box}`. `day` phải là hôm nay hoặc hôm qua theo **ngày UTC của server**; `box` tối đa 2.000 ký tự. Đã có câu cho ngày đó thì giữ câu cũ, không ghi gì, và trả về câu cũ: gửi lại vô hại, và không ai sửa được sau khi đã xem.
+- Server trả `{t:"daily", day, mine, theirs, locked}`, và gửi cho người kia khung tương ứng của họ. `theirs` là `null` chừng nào người nhận khung chưa trả lời ngày đó; `locked` là `true` khi người kia đã trả lời mà mình chưa. Từ chối thì trả `{t:"daily-error", day, code}`: `closed` (ngày khác), `quota`, `room_full`.
+- Trang `sync` đầu và trang nối lại có thêm `now` (giờ server) và `daily` (khung của hôm nay và hôm qua). `{t:"daily-old", before}` trả tối đa 30 ngày đã đủ hai câu, mới nhất trước. Mọi đường đọc dùng chung một hàm (`dailyFor` trong `RoomDO`).
+- **Câu hỏi chọn trên máy.** Bộ câu nằm sẵn trong app (`src/chat/questions.ts`). Với bộ có `N` câu, ngày thứ `d` kể từ 1970: vòng `c = floor(d / N)`, xếp các câu theo `HKDF-SHA256(K, info = "seelennah/daily-order/v1:<c>:<mã câu>")` 16 byte, lấy câu thứ `d mod N`. Vì cần `K`, server có mã nguồn cũng không biết hôm nay hỏi gì.
+- Bộ câu mới phải bắt đầu áp dụng ít nhất 14 ngày sau khi phát hành, để hai máy kịp cập nhật. `q` trong bản mã cho biết người ấy trả lời câu nào; mã lạ thì hiện "Câu hỏi từ bản app mới hơn".
+- Không đẩy thông báo: máy bị khóa dựng thông báo từ *tin nhắn* mới nhất, nên có thể hiện lại một lời nhớ cũ.
 
 ### Ảnh
 
@@ -197,12 +210,20 @@ Vì URL do người dùng nhập, server có thể bị lợi dụng để gọi
 - Không có query hay hash.
 - Chặt hơn các điều trên (`isAllowedAiUrl`): chuỗi thô dài tối đa 500 ký tự, chỉ gồm ASCII nhìn thấy được (không khoảng trắng hay ký tự điều khiển), và **trước khi phân tích** không được chứa `%`, `\`, `?`, `#` hay `..`. Đuôi tên miền phải là chữ (hoặc `xn--…`), nên `intranet` và mọi dạng số đều bị chặn. Đường dẫn chỉ gồm chữ, số, `_`, `.`, `/`, `-`. Giới hạn đã biết: tên miền công khai mà DNS trỏ về địa chỉ nội bộ **không** bị chặn, vì `fetch` của Workers không ghim được DNS.
 
+**Địa chỉ nhái.** SSRF bảo vệ server. Người dùng còn một mối lo khác: ai đó đưa một "Base URL" nhìn giống OpenAI (`https://api.openai.com.la.example/v1`), và khóa cùng CV đi thẳng tới máy của họ. Server không biết địa chỉ nào là lừa, nên máy làm ba việc:
+
+- Mọi nơi (OpenAI, Gemini, OpenRouter, nơi khác) đều nhận AI Base URL riêng; bỏ trống là dùng địa chỉ mặc định. Có địa chỉ riêng thì màn hình ghi tên máy chủ sẽ nhận khóa và CV, lấy từ `new URL(...).hostname`, không phải từ chuỗi đã gõ (`https://api.openai.com@la.example` hiện là `la.example`, chữ cái lạ hiện dạng `xn--`).
+- Đổi nơi thì xóa địa chỉ đang gõ. Khóa đã lưu chỉ dùng lại khi địa chỉ không đổi.
+- Địa chỉ dán vào được dọn (`tidyAiUrl`): bỏ `/` cuối và `/chat/completions`; tài nguyên Azure (`*.openai.azure.com`, `*.services.ai.azure.com`, `*.cognitiveservices.azure.com`) đổi đường dẫn thành `/openai/v1`. Dọn không bao giờ đổi máy chủ, và không sửa một địa chỉ mà `isAllowedAiUrl` sẽ chặn.
+
+Mọi nơi đều nhận khóa qua `Authorization: Bearer`, kể cả Azure (đã thử thật 12/2026).
+
 Yêu cầu: `{url, token, model, messages, stream?: true, format?: {name, schema}, run?: {id, key}}`. Trường khác bị bỏ.
 
 Thân yêu cầu tối đa 400 KB, quá thì `413 too_large` (các API khác 64 KB). Đủ cho 60.000 ký tự lời nhắn ở trường hợp tốn byte nhất cộng khuôn 8.000 ký tự. Trần này đặt **sau** khi đăng nhập: người lạ bị `401` mà server không đọc thân.
 
 - `format` (tùy chọn) bắt AI trả lời đúng khuôn: `name` khớp `^[\w-]{1,64}$`, `schema` là một đối tượng, viết ra JSON tối đa 8.000 ký tự. Sai thì `400 invalid`, không gọi ra ngoài. Server gửi `response_format: {type: "json_schema", json_schema: {name, strict: true, schema}}`.
-- Nhà cung cấp trả 400 thì server lùi dần: (khuôn, stream) → (khuôn, không stream) → (không khuôn, không stream), bỏ nấc trùng khi yêu cầu vốn không xin khuôn hay stream; tối đa 3 lượt. Vì sao: OpenAI trả 400 cho `stream: true` với tổ chức chưa xác minh (một số model), còn nhiều nơi khác chưa hỗ trợ `response_format`. Mọi lượt chung một hạn tổng; lỗi khác 400 không thử lại. Máy xin stream mà lượt thành công không stream vẫn nhận `t` rồi `done`.
+- Nhà cung cấp trả 400 thì server lùi dần: (khuôn, stream) → (khuôn, không stream) → (không khuôn, không stream), bỏ nấc trùng khi yêu cầu vốn không xin khuôn hay stream; tối đa 3 lượt. Vì sao: OpenAI trả 400 cho `stream: true` với tổ chức chưa xác minh (một số model), còn nhiều nơi khác chưa hỗ trợ `response_format`. Mọi lượt chung một hạn tổng; lỗi khác 400 không thử lại. Lượt có trần độ dài (chỉ Tự động) ở máy chủ không phải `api.openai.com` có thêm một nấc đầu: đổi `max_tokens` thành `max_completion_tokens`, vì Azure và nhiều cổng chuyển tiếp từ chối tên cũ. Không nấc nào bỏ trần. Máy xin stream mà lượt thành công không stream vẫn nhận `t` rồi `done`.
 - Không có `stream`: trả lời `{text}` (hoặc `{error}` kèm mã HTTP). `finish_reason: "length"` là `502 ai_too_big`; `message.refusal` khác rỗng hay `content_filter` là `502 ai_failed` (trước đây phần chữ dở vẫn được trả về). `callAi` cũng là đường của Tự động, nên ở đó `ai_failed` tính vào `fail_count`, còn `ai_too_big` thì không (xem mục "Tự động").
 - Có `stream: true`: lỗi xảy ra trước khi có chữ vẫn là JSON kèm mã HTTP như trên. Được thì `200 text/event-stream`, `Cache-Control: no-store`. Mỗi sự kiện là một dòng `data: <json>` rồi một dòng trống: `{"t":"chữ"}` nhiều lần, rồi đúng một trong `{"done":true}` hay `{"error":"ai_failed"|"ai_timeout"|"ai_too_big"}`.
   - `finish_reason: "length"` thành `ai_too_big`. `refusal`, `content_filter`, lỗi giữa luồng, hay luồng đứt trước khi xong thành `ai_failed`.
@@ -399,7 +420,7 @@ Tính năng cần secret `JOBS_KEK` và `JOBS_AUTO_MAX` lớn hơn 0. Từ 2026-
 3. Mở `sealed` (KEK hiện hành hay `JOBS_KEK_OLD` theo `kek_version`). Không mở được thì tạm dừng (`last_error='kek'`). Mở được thì so `boxPublicKey`, `ownHost`, `dailyCap` trong đó với ba cột; lệch thì tạm dừng (`last_error='tampered'`) trước mọi bước sau; các bước sau chỉ dùng giá trị trong `sealed`.
 4. Lấy tin qua `JobSourceDO.adsFor` (đệm dùng chung, **không có truy vấn**, nên chỉ Arbeitnow; Adzuna cần truy vấn nên bị bỏ qua). Lọc phía server theo hồ sơ gọn (tối đa 10 cặp chức danh và nơi). Mọi nguồn lỗi (kể cả `JobSourceDO` ném lỗi vì quá tải hay hết hạn mức: coi như phần đó `down`) thì ghi `source_down` và không tính vào số lần lỗi; chưa tốn tiền AI vì còn trước bước chấm. Hồ sơ không ra cặp truy vấn nào (hàng cũ hay hàng bị sửa ngoài `PUT`) thì tạm dừng `bad_secret` thay vì chạy rỗng mãi.
 5. Bỏ tin đã thấy (bảng `seen` nằm trong storage của DO: khóa là `HMAC-SHA256` rút gọn 8 byte của `adId`, khóa HMAC = HKDF-SHA256(ikm = `JOBS_KEK` hiện hành, salt rỗng, info `seelennah/jobs-seen/v1:<userId>`, 32 byte); giữ 30 ngày, tối đa 3.000), lấy tối đa `daily_cap` tin.
-6. Cứ 10 tin một lượt gọi AI **của người dùng** (qua `callAi`, đã chặn SSRF), prompt chỉ có hồ sơ gọn và tin. Mỗi lượt đặt trần độ dài câu trả lời (tham số tùy chọn `maxTokens` của `callAi`; chỉ Tự động đặt, `POST /api/ai` thì không). Máy chủ `api.openai.com` nhận `max_completion_tokens` = 8.000, vì các model mới không nhận `max_tokens` và trần này tính cả token suy luận; máy chủ khác nhận `max_tokens` = 2.000. Vì sao cần trần: tin do người lạ viết có thể dụ AI sinh câu trả lời dài vô tận, mà người dùng trả tiền theo độ dài. Câu trả lời phải đúng khuôn (`parseScores` ở chế độ **lenient**: mục sai khuôn bị bỏ riêng, xem dưới). `ai_auth` thì tạm dừng ngay; lỗi mạng hay lỗi nhà cung cấp AI thì tăng `fail_count`, đủ 3 thì tạm dừng. **Sai khuôn thì không tính vào `fail_count`** (xem dưới).
+6. Cứ 10 tin một lượt gọi AI **của người dùng** (qua `callAi`, đã chặn SSRF), prompt chỉ có hồ sơ gọn và tin. Mỗi lượt đặt trần độ dài câu trả lời (tham số tùy chọn `maxTokens` của `callAi`; chỉ Tự động đặt, `POST /api/ai` thì không). Máy chủ `api.openai.com` nhận `max_completion_tokens` = 8.000, vì các model mới không nhận `max_tokens` và trần này tính cả token suy luận; máy chủ khác nhận `max_tokens` = 2.000, và nếu trả 400 thì được thử lại một lần với `max_completion_tokens` = 8.000. Vì sao cần trần: tin do người lạ viết có thể dụ AI sinh câu trả lời dài vô tận, mà người dùng trả tiền theo độ dài. Câu trả lời phải đúng khuôn (`parseScores` ở chế độ **lenient**: mục sai khuôn bị bỏ riêng, xem dưới). `ai_auth` thì tạm dừng ngay; lỗi mạng hay lỗi nhà cung cấp AI thì tăng `fail_count`, đủ 3 thì tạm dừng. **Sai khuôn thì không tính vào `fail_count`** (xem dưới).
 7. Mỗi tin có điểm được niêm phong thành một hộp rồi ghi một lượt, kèm dọn hộp quá 30 ngày và giữ tối đa 100 hộp mới nhất mỗi người. Mọi lần ghi sau lúc gọi AI (hộp, trạng thái, tạm dừng) ràng vào đúng bản `sealed` đã đọc lúc đầu (`AND sealed = ?`): lượt chạy kéo dài tới vài phút, mà `PUT` luôn sinh `sealed` mới, nên `sealed` khác nghĩa là người dùng đã sửa cấu hình hay tắt rồi bật lại. Khi đó không hộp nào được ghi (hộp niêm phong bằng khóa công khai cũ sẽ không mở được trên hàng mới) và số lần lỗi từ hàng cũ không đụng hàng mới; lượt trả `skipped`, không đánh dấu `seen`.
 8. Cập nhật trạng thái, đặt báo thức ngày kế.
 
@@ -428,8 +449,8 @@ Mối đe dọa: người ấy (hay máy bị chiếm) gửi dồn tin, vị tr�
 | Loại | Trần mỗi ngày |
 |---|---|
 | Tin `msg` | 1.500 tin và 4.000.000 ký tự hộp |
-| `loc`, `profile`, `streak` | 2.000 lượt gộp lại (vị trí mỗi phút cả ngày là 1.440) |
-| `sync` | 1.000 lượt |
+| `loc`, `profile`, `streak`, `daily` | 2.000 lượt gộp lại (vị trí mỗi phút cả ngày là 1.440) |
+| `sync`, `daily-old` | 1.000 lượt gộp lại |
 
 Quá trần thì server trả `{t:"error", code:"quota", id?}` và không ghi gì. Tin server đã nhận, gửi lại, thì không tính. Máy giữ tin ở "chưa gửi" và không tự thử lại theo vòng. Ngoài ra phòng có trần dung lượng 100 MB (`sql.databaseSize`); đầy thì trả `room_full` như trần 100.000 tin.
 
@@ -444,6 +465,7 @@ Người kia đốt hết hạn mức của họ thì hạn mức của mình v�
 - Sticker: server biết máy đã tải gói hình, nhưng máy nào mở chat cũng tải nên không suy ra được ai dùng. Giờ gửi và số tin vẫn lộ như mọi tin. Tối đa 5 hình chuyển động trong danh sách tin là để máy kia không làm nóng máy này, không phải để giấu gì.
 - Thả tim: server không phân biệt được với tin ngắn, nên người ấy vẫn nhận thông báo "Bạn có tin nhắn mới". Mỗi lượt thả, đổi hay bỏ tính là một tin trong hạn mức ngày.
 - Thu hồi: người ấy có thể đã đọc, chép hay chụp màn hình; lời nhớ đã hiện trên màn hình khóa thì không gỡ được. Server biết tin nào bị thu hồi và lúc nào. Server gian có thể giữ lại một bản mã, và hai máy không có cách nào biết. Server thật cũng chưa xóa tận gốc ngay: Cloudflare cho khôi phục kho SQLite của Durable Object về bất kỳ lúc nào trong 30 ngày gần nhất, nên bản mã còn lấy lại được trong thời gian đó (bởi người có quyền vào tài khoản Cloudflare, và vẫn cần `K` mới đọc được). Hết hạn mức ngày hay phòng đầy thì lệnh thu hồi phải chờ.
+- Câu hỏi mỗi ngày: server biết ai trả lời ngày nào, lúc nào và cỡ câu trả lời (làm tròn 256 byte). **Người ấy cấu kết với server thì xem trước được** câu của mình; muốn chặn cả trường hợp này phải cam kết bằng mã băm trước, đổi lại người trả lời trước phải mở app thêm một lần. Server gian còn báo "đã trả lời" khi chưa, hay giấu một câu, mà máy không biết, vì câu trả lời không có số thứ tự.
 - Ảnh đã cất mà tin không gửi được thì nằm lại tới khi phòng bị xóa.
 - Không có forward secrecy: lộ `K` là lộ cả tin cũ.
 - Hai người cùng giữ `K`, nên một người cấu kết với server có thể giả tin của người kia.

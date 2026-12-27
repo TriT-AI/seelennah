@@ -40,8 +40,16 @@ class Phone: XCTestCase {
 
     func keyboardOpen() -> Bool { web.buttons["Done"].firstMatch.exists || keyboardTop() != nil }
 
+    /// iPhone mới thỉnh thoảng phủ lời mách "vuốt để gõ" lên cả bàn phím: bấm Continue như người dùng.
+    func skipKeyboardTip() {
+        guard keyboardTop() != nil else { return }
+        let tip = find(input, "Continue")
+        if tip.exists { tip.tap(); sleep(1) }
+    }
+
     /// Bấm ✓ như người dùng: bàn phím che nút bên dưới, không đóng thì cú chạm trúng phím.
     func hideKeyboard(file: StaticString = #filePath, line: UInt = #line) {
+        skipKeyboardTip()
         let done = web.buttons["Done"].firstMatch
         if done.exists { done.tap() }
         else if let top = keyboardTop() {

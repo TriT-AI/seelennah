@@ -155,7 +155,7 @@ test("màn Tự động nói rõ server giữ gì, đúng từng chữ hồ sơ 
   await openAuto(an);
   const page = an.locator("main");
   await expect(page.getByText("Mỗi ngày server tìm tin mới, AI của bạn chấm điểm", { exact: false })).toBeVisible();
-  await expect(page.getByText("Địa chỉ AI, token, model:", { exact: false })).toBeVisible();
+  await expect(page.getByText("AI Base URL, token, model:", { exact: false })).toBeVisible();
   await expect(page.getByText("Không gửi CV, câu trả lời, tóm tắt.", { exact: false })).toBeVisible();
   await expect(page.getByText("server không đọc lại được", { exact: false })).toBeVisible();
   await expect(page.getByText("3–7 giờ sáng giờ Đức", { exact: false })).toBeVisible();

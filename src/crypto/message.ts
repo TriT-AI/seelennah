@@ -7,7 +7,7 @@ const PHOTO_BLOCK = 16_384;
 
 /** Mỗi người chỉ có một bản mới nhất của mỗi loại này. */
 export type BlobKind = "loc" | "profile" | "streak";
-export type BoxHeader = { room: string; from: string; id: string; kind: "msg" | "photo" | BlobKind };
+export type BoxHeader = { room: string; from: string; id: string; kind: "msg" | "photo" | "daily" | BlobKind };
 
 const aad = (h: BoxHeader) => JSON.stringify(["seelennah/box/v1", h.room, h.from, h.id, h.kind]);
 
