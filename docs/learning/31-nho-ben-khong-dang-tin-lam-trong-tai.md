@@ -30,6 +30,12 @@ Server biết hôm nay hai bạn trả lời lúc nào. Nếu ai cũng nhận c�
 
 Có ba lúc server gửi câu trả lời: mở phòng, có câu mới, xem ngày cũ. Nếu mỗi nơi tự kiểm "đủ hai câu chưa" thì sớm muộn một nơi quên. Nên chỉ một hàm (`dailyFor`) được đọc bảng này, và luật nằm trong hàm đó.
 
+## Tên ngày cũng là dữ liệu lạ
+
+Máy cất câu trả lời theo ngày: `days[ngày]`. Ngày đó do server gửi tới. Server gian gửi `__proto__` hay một từ khóa nội bộ của app thì sao? CodeQL chỉ ra chỗ này trước khi gộp. Giờ máy chỉ nhận chuỗi là một ngày có thật, sai thì bỏ cả khung.
+
+**Bài học:** kiểm nội dung hộp thôi chưa đủ. Nhãn dán ngoài hộp cũng do người khác viết.
+
 ## Đồng hồ của ai
 
 Máy chỉnh sai giờ có thể trả lời câu của tuần sau, hoặc sửa lại chuyện cũ. Ngày tính theo giờ UTC của server, chỉ nhận hôm nay và hôm qua. Câu đã gửi thì không ghi đè được: nếu được, bạn đọc câu của người ấy rồi sửa câu của mình.

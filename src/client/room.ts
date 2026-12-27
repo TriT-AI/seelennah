@@ -5,7 +5,7 @@ import { type React, type Reaction, type Ref, type Undo, parseReact, parseRef, p
 import { type Bytes, fromBase64Url, randomBytes, toBase64Url } from "../crypto/encoding";
 import { type BlobKind, type BoxHeader, openBox, openPhoto, sealBox, sealPhoto } from "../crypto/message";
 import { ApiError } from "./errors";
-import { type Run, dayOf, joinRuns, parseRun } from "../study/days";
+import { type Run, dayOf, isDay, joinRuns, parseRun } from "../study/days";
 import type { Point } from "./distance";
 import { cleanChars } from "../jobs/frame";
 import { type Cheer, type DraftShare, MAX_BOX_LENGTH, type Win, cheerText, parseCheer, parseDraftShare, parseWin, winText } from "../jobs/share";
@@ -425,8 +425,7 @@ export class Room {
         for (const blob of input.blobs as { from: string; kind: BlobKind; box: string }[]) await this.acceptBlob(blob.from, blob.kind, blob.box);
         this.paged = true;
         if (Array.isArray(input.daily)) {
-          const days = await Promise.all((input.daily as DailyWire[]).map(this.openDaily));
-          this.update({ daily: { skew: input.now - Date.now(), days: { ...this.snapshot.daily?.days, ...Object.fromEntries(days.map((d) => [d.day, d])) } } });
+          this.keepDays(await this.openDays(input.daily), input.now - Date.now());
         }
         this.shareRun();
         this.loadingOlder = false;
@@ -464,14 +463,14 @@ export class Room {
       case "streak":
         return this.acceptBlob(input.from, input.t, input.box);
       case "daily": {
-        const day = await this.openDaily(input);
-        const { skew = 0, days = {} } = this.snapshot.daily ?? {};
-        this.update({ daily: { skew, days: { ...days, [day.day]: day } } });
+        const [day] = await this.openDays([input]);
+        if (!day) return;
+        this.keepDays([day], this.snapshot.daily?.skew ?? 0);
         if (day.mine) this.waiting.get(day.day)?.done(day);
         return;
       }
       case "daily-old":
-        return this.waiting.get("old")?.done(await Promise.all((input.days as DailyWire[]).map(this.openDaily)));
+        return this.waiting.get("old")?.done(await this.openDays(input.days));
       case "daily-error":
         return this.waiting.get(input.day)?.fail(new ApiError(409, `daily_${input.code}`));
       case "locoff":
@@ -802,6 +801,13 @@ export class Room {
   question(day: string): Promise<string> {
     if (!this.questions.has(day)) this.questions.set(day, questionFor(this.key, day));
     return this.questions.get(day)!;
+  }
+
+  /** Tên ngày do server đặt, mà nó thành khóa của `days` và `waiting`: không phải ngày thật (`old`, `__proto__`) thì bỏ cả khung. */
+  private openDays = (days: DailyWire[]): Promise<DailyDay[]> => Promise.all(days.filter(({ day }) => isDay(day)).map(this.openDaily));
+
+  private keepDays(days: DailyDay[], skew: number) {
+    this.update({ daily: { skew, days: { ...this.snapshot.daily?.days, ...Object.fromEntries(days.map((d) => [d.day, d])) } } });
   }
 
   private openDaily = async ({ day, mine, theirs, locked }: DailyWire): Promise<DailyDay> => {

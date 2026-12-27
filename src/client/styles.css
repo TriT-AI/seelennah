@@ -410,6 +410,9 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
   width: 100%; max-width: 480px; margin: auto auto 0; border: 0; border-radius: 36px 36px 0 0; background: var(--bg); color: var(--text);
   padding: 0; animation: rise 0.4s var(--ease-ios); /* trượt trọn từ đáy như bảng của iOS, đà dừng mềm */
 }
+/* iPhone không thu trang khi bàn phím mở, nên đáy màn nằm sau bàn phím: nhấc bảng lên phần còn thấy (--height, viewport.ts), dài quá thì cuộn trong bảng. */
+.keyboard .sheet { inset-block: auto calc(100% - var(--height)); max-height: calc(var(--height) - 12px); }
+.keyboard .sheet > .stack { padding-bottom: 22px; }
 .sheet--closing { animation: sink 0.2s var(--ease-ios) forwards; }
 .sheet--closing::backdrop { animation: fade 0.2s forwards; }
 .sheet > .stack { padding: 18px 22px calc(22px + env(safe-area-inset-bottom)); }

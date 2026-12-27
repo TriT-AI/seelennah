@@ -26,6 +26,8 @@ class FakeSocket {
 }
 
 const settle = async () => { for (let i = 0; i < 60; i++) await new Promise<void>((r) => setImmediate(r)); };
+/** Đợi lệnh thứ `n` thật sự ra khỏi máy: chọn câu phải tính cả trăm mã băm, máy bận thì lâu hơn vài nhịp. */
+const asked = async (ws: FakeSocket, n = 1) => { while (ws.count("daily") < n) await new Promise<void>((r) => setImmediate(r)); };
 const page = (dir: string, messages: object[], more = false, blobs: object[] = []) => ({ t: "page", dir, messages, more, blobs, online: true });
 
 function open(more: Partial<ConstructorParameters<typeof Room>[0]> = {}) {
@@ -70,7 +72,7 @@ test("trả lời: server chỉ thấy bản mã và ngày; xong khi server đã
   ws.reply(first([]));
   await settle();
   const sent = room.answerDaily(TODAY, "  cười duyên ");
-  await settle();
+  await asked(ws);
   const frame = ws.sent.find((m) => m.t === "daily");
   expect(Object.keys(frame)).toEqual(["t", "day", "box"]);
   expect(await openBox(key, { room: "r", from: "an", id: TODAY, kind: "daily" }, frame.box)).toEqual({ q: await questionFor(key, TODAY), text: "cười duyên" });
@@ -86,7 +88,7 @@ test("mất hồi âm rồi gửi lại chữ khác: hiện câu server đang gi
   ws.reply(first([]));
   await settle();
   const sent = room.answerDaily(TODAY, "câu sửa lại");
-  await settle();
+  await asked(ws);
   ws.reply({ t: "daily", ...view(await box("an", "câu đầu"), null) });
   expect((await sent).mine).toEqual({ q: "a01", text: "câu đầu" });
   expect(now().daily!.days[TODAY]!.mine).toEqual({ q: "a01", text: "câu đầu" });
@@ -98,15 +100,15 @@ test("gửi hỏng thì báo lỗi, không treo: server từ chối, im lặng, 
   await settle();
   const code = (p: Promise<unknown>) => p.then(() => "xong", (e) => (e as ApiError).code);
   const refused = code(room.answerDaily(TODAY, "x"));
-  await settle();
+  await asked(ws);
   ws.reply({ t: "daily-error", day: TODAY, code: "closed" });
   expect(await refused).toBe("daily_closed");
   const silent = code(room.answerDaily(TODAY, "x"));
-  await settle();
+  await asked(ws, 2);
   await vi.advanceTimersByTimeAsync(10_000);
   expect(await silent).toBe("daily_offline");
   const cut = code(room.answerDaily(TODAY, "x"));
-  await settle();
+  await asked(ws, 3);
   ws.onclose!({ code: 1006 });
   expect(await cut).toBe("daily_offline");
   expect(await code(room.answerDaily(TODAY, "x"))).toBe("daily_offline");
@@ -121,6 +123,21 @@ test("tấn công: server tráo người, tráo ngày, đưa tin nhắn thườn
     await settle();
     expect(now().daily!.days[TODAY]).toMatchObject({ mine: { text: "của mình" }, theirs: "broken" });
   }
+});
+
+test("tấn công: tên ngày lạ từ server thì bỏ cả khung, không ghi vào đâu và không trả lời thay lệnh khác", async () => {
+  const { room, ws, now } = open();
+  const theirs = await box("binh", "BIMAT");
+  ws.reply(first([view(null, null, true, "__proto__"), view(null, null, true, "constructor"), view(null, null, true, "2026-02-30"), view(null, null, true)]));
+  await settle();
+  expect(Object.keys(now().daily!.days)).toEqual([TODAY]);
+  const done = vi.fn();
+  void room.olderDaily(TODAY).then(done, done);
+  for (const day of ["old", "__proto__", 5]) ws.reply({ t: "daily", ...view(await box("an", "x"), theirs), day });
+  await settle();
+  expect(done).not.toHaveBeenCalled(); // "old" là khóa nội bộ của lệnh xem lịch sử
+  expect(Object.keys(now().daily!.days)).toEqual([TODAY]);
+  expect(Object.getPrototypeOf(now().daily!.days)).toBe(Object.prototype);
 });
 
 test("đồng hồ máy chậm một ngày: nhớ độ lệch theo server; server cũ không gửi gì thì tính năng ẩn", async () => {

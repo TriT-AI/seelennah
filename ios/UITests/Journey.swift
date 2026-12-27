@@ -95,7 +95,7 @@ final class Journey: Phone {
         // Nơi nào cũng đổi được địa chỉ (Azure, cổng riêng), và màn hình nói khóa sẽ tới máy chủ nào.
         tap(web, "OpenAI", .any)
         fill("AI Base URL", "https://ten-toi.openai.azure.com")
-        see(web, "ten-toi.openai.azure.com", .staticText)
+        see(web, "Khóa và CV sẽ gửi tới ten-toi.openai.azure.com", .staticText)
         shot("noi-ai-azure", web)
         tap(web, "Nơi khác", .any)
         fill("AI Base URL", "https://ai.example.test/v1")
@@ -306,7 +306,9 @@ final class Journey: Phone {
         let answer = web.textViews.matching(NSPredicate(format: "label BEGINSWITH %@", "Câu trả lời của bạn")).firstMatch
         answer.tap()
         sleep(2)
+        skipKeyboardTip()
         answer.typeText("Minh cung muon di bien")
+        if let top = keyboardTop() { XCTAssertLessThanOrEqual(answer.frame.maxY, top, "bàn phím che ô trả lời") }
         shot("cau-hoi-ban-phim", web)
         hideKeyboard()
         tap(web, "Gửi câu trả lời")
@@ -325,6 +327,10 @@ final class Journey: Phone {
         sleep(2)
         shot("ngay-yeu-lich", web)
         print("LICH", web.debugDescription)
+        web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        sleep(1)
+        shot("ngay-yeu-sau-lich", web)
+        if find(web, "Đóng", .button).exists { tap(web, "Đóng"); sleep(1) }
 
         // Lời nhớ nằm trong bảng "+", và rút lại được trong 4 giây.
         tap(web, "Thêm")

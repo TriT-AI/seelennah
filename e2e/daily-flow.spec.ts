@@ -59,7 +59,24 @@ test("hai máy cùng một câu; trả lời trước thì người kia chỉ bi
   expect(SETS[0]!.ids.map(questionText)).toContain(asked);
   await expect(sheet(binh).locator(".question")).toHaveText(asked);
   await expect(sheet(an).getByRole("button", { name: "Gửi câu trả lời" })).toBeDisabled();
-  await sheet(an).getByLabel("Câu trả lời của bạn").fill("Thấy cười duyên <b>lắm</b>");
+  const field = sheet(an).getByLabel("Câu trả lời của bạn");
+  await field.fill("Thấy cười duyên <b>lắm</b>");
+  // Bàn phím iPhone che nửa dưới mà trang không co lại: cả bảng phải nằm trong phần còn thấy, và ô đang gõ hiện trọn.
+  const seen = await sheet(an).evaluate(async (dialog) => {
+    await Promise.all(dialog.getAnimations().map((a) => a.finished)); // bảng còn đang trượt lên thì đo sai
+    const root = document.documentElement, area = dialog.querySelector("textarea")!;
+    root.classList.add("keyboard");
+    root.style.setProperty("--height", "440px");
+    area.scrollIntoView({ block: "nearest" });
+    const at = [dialog, area].map((el) => el.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom }));
+    window.visualViewport!.dispatchEvent(new Event("resize")); // app tự đo lại
+    return at;
+  });
+  for (const { top, bottom } of seen) {
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(bottom).toBeLessThanOrEqual(440);
+  }
+  await expect(an.locator("html")).not.toHaveClass(/keyboard/);
   await shot(an, "cau-hoi-2-soan");
   await sheet(an).getByRole("button", { name: "Gửi câu trả lời" }).click();
   await expect(sheet(an)).toContainText("Chờ Bình trả lời để cùng mở.");
