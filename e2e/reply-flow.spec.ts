@@ -156,9 +156,22 @@ test("kéo tin sang phải hay sang trái là trả lời ngay, tin của ai cũ
     await an.getByRole("button", { name: "Bỏ trả lời" }).click();
   }
   await drag(an, "Uống trà đá luôn", 90);
-  await expect(an.locator("[data-pull]")).toHaveCount(0); // cú bấm ngay lúc nhả tay bị chặn, xem swallowClick
+  await expect(an.locator("[data-pull]")).toHaveCount(0); // tin về lại chỗ cũ
   await say(an, "Trà đá thì đi");
   await expect(row(binh, "Trà đá thì đi").locator(".quote")).toHaveText("Trả lời: BạnUống trà đá luôn");
+  // Kéo bắt đầu trên link: nhả tay ra không được mở nó (swallowClick). Cú bấm giả ở đây là cú trình duyệt có thể bắn ngay sau khi nhả.
+  const clicked = await an.evaluate(() => {
+    const link = [...document.querySelectorAll(".bubble a")].at(-1)!;
+    const { x, y } = link.getBoundingClientRect();
+    const fire = (type: string, dx: number) => link.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 11, pointerType: "touch", isPrimary: true, clientX: x + 30 + dx, clientY: y + 5 }));
+    fire("pointerdown", 0);
+    fire("pointermove", 30);
+    fire("pointermove", 90);
+    fire("pointerup", 90);
+    return !link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  });
+  expect(clicked).toBe(true);
+  await an.getByRole("button", { name: "Bỏ trả lời" }).click();
 });
 
 test("kéo chưa tới, cuộn dọc, hay kéo từ mép trái: không trả lời gì; đang kéo thì danh sách không trượt ngang", async () => {

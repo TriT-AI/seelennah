@@ -80,7 +80,8 @@ export function useSwipeReply(list: RefObject<HTMLElement | null>, arrow: RefObj
       const at = drag;
       if (!at || e.pointerId !== at.id) return;
       drag = null;
-      if (!at.side) return;
+      // Chỉ chạm (không kéo) vào tin vừa thả: hàm hẹn giờ của `release` đã nhường cho cú chạm này nên cờ còn lại.
+      if (!at.side) return void delete at.row.dataset.pull;
       swallowClick(); // nhả tay trên ảnh hay link thì đừng mở nó
       release(at);
       // Gọi ngay trong sự kiện này: iPhone chỉ mở bàn phím khi ô soạn được chọn trong lúc người dùng chạm.
