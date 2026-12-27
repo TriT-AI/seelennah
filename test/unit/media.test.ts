@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { hostOf, jpegSize, parseLinkCard, parsePhoto, pieces, previewLink, tidyLine, youtubeId } from "../../src/chat/media";
+import { MAX_PHOTO_BYTES, MAX_VOICE_BYTES, clock, hostOf, isMp4, jpegSize, parseLinkCard, parsePhoto, parseVoice, pieces, previewLink, tidyLine, youtubeId } from "../../src/chat/media";
 import { Linked } from "../../src/client/screens/ChatMedia";
-import { openPhoto, sealPhoto } from "../../src/crypto/message";
+import { openFile, sealFile } from "../../src/crypto/message";
 import { decodeEntities } from "../../src/worker/entities";
 
 const ID = "A".repeat(22);
@@ -75,16 +75,35 @@ test("cỡ JPEG đọc từ đầu tệp; tệp khác hay cụt thì null", () =
 });
 
 test("ảnh: tráo người gửi, id, phòng, khóa hay sửa một bit đều không mở được; cỡ bị làm tròn", async () => {
-  const key = crypto.getRandomValues(new Uint8Array(32)), header = { room: "r", from: "an", id: ID }, bytes = new Uint8Array(20_000).fill(7);
-  const box = await sealPhoto(key, header, bytes);
-  expect(await openPhoto(key, header, box)).toEqual(bytes);
+  const key = crypto.getRandomValues(new Uint8Array(32)), header = { room: "r", from: "an", id: ID, kind: "photo" as const }, bytes = new Uint8Array(20_000).fill(7);
+  const box = await sealFile(key, header, bytes);
+  expect(await openFile(key, header, box)).toEqual(bytes);
   expect(box.length).toBe(2 * 16_384 + 40);
-  for (const wrong of [{ ...header, from: "binh" }, { ...header, id: "B".repeat(22) }, { ...header, room: "s" }]) await expect(openPhoto(key, wrong, box)).rejects.toThrow();
-  await expect(openPhoto(new Uint8Array(32), header, box)).rejects.toThrow();
+  for (const wrong of [{ ...header, from: "binh" }, { ...header, id: "B".repeat(22) }, { ...header, room: "s" }, { ...header, kind: "voice" as const }]) await expect(openFile(key, wrong, box)).rejects.toThrow();
+  await expect(openFile(new Uint8Array(32), header, box)).rejects.toThrow();
   const bent = box.slice();
   bent[100]! ^= 1;
-  await expect(openPhoto(key, header, bent)).rejects.toThrow();
+  await expect(openFile(key, header, bent)).rejects.toThrow();
 });
+
+test("tin thoại: chỉ nhận mã của app và 1 đến 120 giây nguyên", () => {
+  expect(parseVoice({ id: ID, s: 1 })).toEqual({ id: ID, s: 1 });
+  expect(parseVoice({ id: ID, s: 120 })).toEqual({ id: ID, s: 120 });
+  for (const bad of [null, [], ID, {}, { id: ID }, { s: 3 }, { id: "https://theo-doi.vn/a.m3u8", s: 3 }, { id: ID, s: 0 }, { id: ID, s: 121 }, { id: ID, s: 1.5 }, { id: ID, s: "3" }, { id: ID, s: NaN }, { id: ID, s: 3, url: "x" }]) expect(parseVoice(bad)).toBeNull();
+});
+
+test("tấn công: danh sách phát HLS (Safari sẽ tải địa chỉ bên trong), WebM, ảnh, tệp cụt đều không phải MP4", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  expect(isMp4(bytes("\0\0\0\x1cftypiso5"))).toBe(true);
+  for (const bad of ["#EXTM3U\nhttps://theo-doi.vn/ip.ts", "\x1aE\xdf\xa3", "", "\0\0\0\x1cfty", "ftypiso5isom"]) expect(isMp4(bytes(bad))).toBe(false);
+});
+
+test("bản ghi lớn nhất vẫn vừa trần của server sau khi đệm và mã hóa", async () => {
+  const box = await sealFile(new Uint8Array(32), { room: "r", from: "an", id: ID, kind: "voice" }, new Uint8Array(MAX_VOICE_BYTES));
+  expect(box.length).toBeLessThanOrEqual(MAX_PHOTO_BYTES);
+});
+
+test("đồng hồ", () => expect([0, 7, 60, 119.6].map(clock)).toEqual(["0:00", "0:07", "1:00", "1:59"]));
 
 test("giải ký tự HTML đúng một lượt", () => {
   expect(decodeEntities("Th&agrave;nh ph&#7889; &amp;amp; &#x1F600; &la; &#0;&#xD800;")).toBe("Thành phố &amp; 😀 &la; ");

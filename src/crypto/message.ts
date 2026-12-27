@@ -3,11 +3,11 @@ import { open, openBytes, seal, sealBytes } from "./aead";
 import { type Bytes, fromUtf8, utf8 } from "./encoding";
 
 const BLOCK = 256;
-const PHOTO_BLOCK = 16_384;
+const FILE_BLOCK = 16_384;
 
 /** Mỗi người chỉ có một bản mới nhất của mỗi loại này. */
 export type BlobKind = "loc" | "profile" | "streak";
-export type BoxHeader = { room: string; from: string; id: string; kind: "msg" | "photo" | "daily" | BlobKind };
+export type BoxHeader = { room: string; from: string; id: string; kind: "msg" | "photo" | "voice" | "daily" | BlobKind };
 
 const aad = (h: BoxHeader) => JSON.stringify(["seelennah/box/v1", h.room, h.from, h.id, h.kind]);
 
@@ -21,13 +21,15 @@ export async function openBox(key: Uint8Array, header: BoxHeader, box: string): 
   return JSON.parse(fromUtf8(sodium.unpad(padded, BLOCK)));
 }
 
-/** Ảnh: cùng khóa và cùng AAD với tin (loại `photo`), nhưng nội dung là byte thô và đệm theo khối 16 KB để che bớt cỡ ảnh. */
-export async function sealPhoto(key: Uint8Array, header: Omit<BoxHeader, "kind">, bytes: Uint8Array): Promise<Bytes> {
+type FileHeader = BoxHeader & { kind: "photo" | "voice" };
+
+/** Ảnh và tin thoại: cùng khóa và cùng AAD với tin, nhưng nội dung là byte thô và đệm theo khối 16 KB để che bớt cỡ. */
+export async function sealFile(key: Uint8Array, header: FileHeader, bytes: Uint8Array): Promise<Bytes> {
   await sodium.ready;
-  return sealBytes(key, sodium.pad(bytes, PHOTO_BLOCK), aad({ ...header, kind: "photo" }));
+  return sealBytes(key, sodium.pad(bytes, FILE_BLOCK), aad(header));
 }
 
-export async function openPhoto(key: Uint8Array, header: Omit<BoxHeader, "kind">, box: Uint8Array): Promise<Bytes> {
-  const padded = await openBytes(key, box, aad({ ...header, kind: "photo" }));
-  return sodium.unpad(padded, PHOTO_BLOCK) as Bytes;
+export async function openFile(key: Uint8Array, header: FileHeader, box: Uint8Array): Promise<Bytes> {
+  const padded = await openBytes(key, box, aad(header));
+  return sodium.unpad(padded, FILE_BLOCK) as Bytes;
 }
