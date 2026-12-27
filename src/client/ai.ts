@@ -12,7 +12,7 @@ const TEXT: Record<string, string> = {
   ai_timeout: "AI trả lời quá lâu.",
   ai_too_big: UNUSABLE,
   ai_failed: UNUSABLE,
-  invalid_url: "Địa chỉ AI chưa đúng. Dán địa chỉ gốc, ví dụ https://api.openai.com/v1.",
+  invalid_url: "AI Base URL chưa đúng. Dán địa chỉ gốc, ví dụ https://api.openai.com/v1.",
   unauthorized: "Phiên đăng nhập đã hết. Đăng nhập lại.",
   slow_down: "Bạn gọi AI hơi nhanh. Chờ một chút.",
   too_large: "Nội dung gửi AI quá dài. Rút gọn CV hoặc câu trả lời.",
@@ -20,6 +20,8 @@ const TEXT: Record<string, string> = {
 };
 
 const OFFLINE = "Mất kết nối. Thử lại.";
+/** AI (hay một trang không phải AI) trả về thứ không đọc được. */
+export const isUnusable = (error: unknown): boolean => error instanceof Error && error.message === UNUSABLE;
 /** Hỏng vì mạng: lượt AI có thể vẫn đang chạy trên server, nên tiến độ được giữ để nối lại. */
 export const isOffline = (error: unknown): boolean => error instanceof Error && error.message === OFFLINE;
 const CANCELLED = "Đã hủy.";

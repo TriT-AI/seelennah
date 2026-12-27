@@ -33,10 +33,34 @@ test.describe("hồ sơ Tìm việc", () => {
     await startSetup(an);
     await expect(an.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
     await layout(an, testInfo, "ai", "light");
-    // Chọn nơi quen thì khỏi gõ địa chỉ và tên model; "Nơi khác" mới hiện ô địa chỉ.
+    // Chọn nơi quen thì khỏi gõ địa chỉ và tên model, nhưng vẫn đổi được địa chỉ (Azure, cổng riêng).
+    const base = an.getByLabel("AI Base URL");
     await an.getByRole("button", { name: "OpenAI" }).click();
-    await expect(an.getByLabel("Địa chỉ AI")).toHaveCount(0);
+    await expect(base).toHaveValue("");
+    await expect(base).toHaveAttribute("placeholder", "https://api.openai.com/v1");
     await expect(an.getByLabel("Tên model")).not.toHaveValue("");
+    await layout(an, testInfo, "ai-openai", "light");
+    // Địa chỉ giống OpenAI nhưng là máy khác: màn hình nói đúng tên máy sẽ nhận khóa và CV.
+    await base.fill("https://api.openai.com.ke-gian.example/v1");
+    await expect(an.getByRole("status").filter({ hasText: "Khóa và CV sẽ gửi tới" })).toHaveText("Khóa và CV sẽ gửi tới api.openai.com.ke-gian.example");
+    await layout(an, testInfo, "ai-dia-chi-rieng", "dark");
+    // Đổi nơi thì địa chỉ cũ phải mất, không thì khóa của nơi mới đi tới máy cũ.
+    await an.getByRole("button", { name: "Google Gemini" }).click();
+    await expect(base).toHaveValue("");
+    await expect(an.getByText("Khóa và CV sẽ gửi tới", { exact: false })).toHaveCount(0);
+    // Dán địa chỉ gốc của Azure: app tự thêm phần còn lại, và gửi đúng model là tên deployment.
+    await an.getByRole("button", { name: "OpenAI" }).click();
+    await base.fill("https://ten-toi.openai.azure.com/");
+    await expect(an.getByText("điền tên deployment", { exact: false })).toBeVisible();
+    await an.getByLabel("Token").fill(TOKEN);
+    await an.getByLabel("Tên model").fill("deployment-gia");
+    fake.denied = true;
+    await an.getByRole("button", { name: "Thử kết nối" }).click();
+    await expect(an.getByRole("alert")).toHaveText(/AI từ chối token/);
+    expect(JSON.parse(fake.calls[0]!.raw)).toMatchObject({ url: "https://ten-toi.openai.azure.com/openai/v1", token: TOKEN, model: "deployment-gia" });
+    fake.denied = false;
+    fake.calls.length = 0;
+    await an.getByLabel("Tên model").fill("");
     await an.getByRole("button", { name: "Nơi khác" }).click();
     await expect(an.getByLabel("Tên model")).toHaveValue("");
     await layout(an, testInfo, "ai-other", "light");
@@ -46,7 +70,7 @@ test.describe("hồ sơ Tìm việc", () => {
     // App phải đo xong bề ngang này trước, thì màn thấp đi mới là bàn phím (không phải xoay máy). Máy chậm báo đổi cỡ trễ, nên tự báo một lần rồi chờ khung hình đo.
     await expect.poll(() => an.evaluate(() => [innerWidth, innerHeight, visualViewport!.width])).toEqual([size.width, size.height, size.width]);
     await an.evaluate(() => new Promise((done) => { visualViewport!.dispatchEvent(new Event("resize")); requestAnimationFrame(() => requestAnimationFrame(done)); }));
-    await an.getByLabel("Địa chỉ AI").focus();
+    await an.getByLabel("AI Base URL").focus();
     await an.setViewportSize({ ...size, height: 420 });
     await expect(an.locator("html")).toHaveClass(/keyboard/);
     await an.getByLabel("Tên model").evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
@@ -234,7 +258,7 @@ test.describe("hồ sơ Tìm việc", () => {
     await expect(second.page.getByText(TITLES)).toBeVisible();
     await expect(second.page.getByText(ANALYSIS.summary)).toBeVisible();
     await second.page.getByRole("button", { name: "Đổi AI" }).click();
-    await expect(second.page.getByLabel("Địa chỉ AI")).toHaveValue(AI_URL);
+    await expect(second.page.getByLabel("AI Base URL")).toHaveValue(AI_URL);
     await expect(second.page.getByLabel("Tên model")).toHaveValue("model-gia");
     await expect(second.page.getByText("••••1234")).toBeVisible();
     // Token không được lộ ra chữ: không trong ô nhập, không trong trang.

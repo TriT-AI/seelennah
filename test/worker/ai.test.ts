@@ -96,6 +96,40 @@ test("host chỉ giống openai thì vẫn là max_tokens", async () => {
   expect(JSON.parse(send.mock.calls[0]![1].body as string)).toHaveProperty("max_tokens", 10);
 });
 
+// Azure OpenAI (và nhiều cổng chuyển tiếp) trả 400 cho `max_tokens` với model mới. Thử lại bằng tên mới, nhưng KHÔNG BAO GIỜ bỏ trần:
+// bỏ trần thì tin độc lại dụ được AI viết dài vô tận bằng tiền của người dùng.
+test("400 vì max_tokens: thử lại đúng một lần với max_completion_tokens", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const send = vi.fn(async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    bodies.push(body);
+    return "max_tokens" in body ? new Response(`bad ${TOKEN}`, { status: 400 }) : reply("được");
+  });
+  const url = "https://ten-toi.openai.azure.com/openai/v1";
+  expect(await callAi({ ...INPUT, url, maxTokens: 1500 }, "app.test", send as never)).toEqual({ text: "được" });
+  expect(bodies).toEqual([
+    { model: INPUT.model, messages: MESSAGES, max_tokens: 1500 },
+    { model: INPUT.model, messages: MESSAGES, max_completion_tokens: 8000 },
+  ]);
+});
+
+test("400 mãi: mọi lượt đều có trần, và chỉ hai lượt; không đặt trần thì không có lượt thêm", async () => {
+  const bad = () => vi.fn(async (_url: string, _init: RequestInit) => new Response("{}", { status: 400 }));
+  const capped = bad();
+  expect(await callAi({ ...INPUT, url: "https://ai.example.com/v1", maxTokens: 1500 }, "app.test", capped as never)).toEqual({ error: "ai_failed" });
+  expect(capped).toHaveBeenCalledTimes(2);
+  for (const [, init] of capped.mock.calls) expect(init.body).toMatch(/"max_(completion_)?tokens":\d+/);
+  const plain = bad();
+  await callAi({ ...INPUT, url: "https://ai.example.com/v1" }, "app.test", plain as never);
+  expect(plain).toHaveBeenCalledTimes(1);
+});
+
+test("lỗi khác 400 không đổi tên trần", async () => {
+  const send = vi.fn(async () => new Response("{}", { status: 401 }));
+  expect(await callAi({ ...INPUT, url: "https://ai.example.com/v1", maxTokens: 1500 }, "app.test", send as never)).toEqual({ error: "ai_auth" });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
 test.each([0, -1, 1.5, Number.NaN, Infinity, 100_000_000])("maxTokens bất thường (%s) không đi vào thân", async (value) => {
   const send = vi.fn(async (_url: string, _init: RequestInit) => reply("x"));
   await callAi({ ...INPUT, maxTokens: value }, "app.test", send as never);

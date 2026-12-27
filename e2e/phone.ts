@@ -87,7 +87,7 @@ export async function readyProfile(page: Page, o: { aiUrl: string; token: string
   await page.getByRole("button", { name: "Hồ sơ của bạn" }).click();
   await page.getByRole("button", { name: "Tạo hồ sơ" }).click();
   await page.getByRole("button", { name: "Nơi khác" }).click();
-  await page.getByLabel("Địa chỉ AI").fill(o.aiUrl);
+  await page.getByLabel("AI Base URL").fill(o.aiUrl);
   await page.getByLabel("Token").fill(o.token);
   await page.getByLabel("Tên model").fill(o.model);
   await page.getByRole("button", { name: "Thử kết nối" }).click();

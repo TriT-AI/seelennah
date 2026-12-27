@@ -52,6 +52,18 @@ const ACTIONS = {
     const log = page.getByRole("log");
     await log.getByText(text).or(log.getByAltText(text, { exact: true })).first().waitFor(); // sticker là hình, chữ nằm ở alt
   },
+  // Trả lời câu hỏi hôm nay rồi để bảng mở: iPhone trả lời xong thì chữ phải tự hiện ở đây.
+  async answer({ text }) {
+    await button("Thêm").click();
+    await button("Câu hỏi mỗi ngày").click();
+    await page.getByLabel("Câu trả lời của bạn").fill(text);
+    await button("Gửi câu trả lời").click();
+    await page.getByText("trả lời để cùng mở").waitFor();
+  },
+  async opened({ text }) {
+    await page.getByRole("dialog").getByText(text).waitFor();
+    await button("Đóng").click();
+  },
 };
 
 createServer(async (req, res) => {

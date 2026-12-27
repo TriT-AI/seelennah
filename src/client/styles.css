@@ -85,6 +85,7 @@ input, textarea { width: 100%; min-height: 54px; padding: 14px 18px; background:
 .autotext::after { content: attr(data-text); visibility: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; min-height: 54px; padding: 14px 18px; border: 1px solid transparent; font-size: max(16px, var(--f)); }
 label { display: grid; gap: 8px; font-weight: 700; }
 label input, label textarea { font-weight: 400; }
+.host { color: var(--text); overflow-wrap: anywhere; }
 .mono { font-family: ui-monospace, Menlo, monospace; }
 
 .hint { color: var(--muted); font-size: calc(var(--f) * 0.88); }

@@ -59,11 +59,15 @@ export type AiInput = { url: string; token: string; model: string; messages: Mes
  * khuôn hay stream. Vì sao stream bỏ trước: OpenAI trả 400 cho `stream` với tổ chức chưa xác minh (một số model), mà khuôn thì
  * vẫn dùng được. Mọi nấc chung một `signal`, tức là chung một hạn tổng. `waiting` (hẹn giờ im lặng) chỉ bọc lượt có stream:
  * lượt không stream chỉ có header khi AI viết xong, nên im lặng lâu là bình thường.
+ *
+ * Có trần độ dài thì thêm một nấc đổi TÊN trần: Azure OpenAI và nhiều cổng chuyển tiếp trả 400 cho `max_tokens` với model mới.
+ * Không có nấc nào bỏ trần (vì sao cần trần: xem `callAi`).
  */
 async function postChat(input: AiInput, send: typeof fetch, signal: AbortSignal, stream: boolean, waiting = (p: Promise<Response>) => p): Promise<Response> {
   const url = new URL(input.url);
   const capped = Number.isInteger(input.maxTokens) && input.maxTokens! >= 1 && input.maxTokens! <= MAX_TOKENS_LIMIT;
-  const post = (format: AiFormat | undefined, streaming: boolean) => {
+  const openai = normaliseHost(url.hostname) === OPENAI_HOST;
+  const post = (format: AiFormat | undefined, streaming: boolean, newCap = openai) => {
     signal.throwIfAborted();
     const pending = send(`${url.origin}${url.pathname.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
@@ -74,7 +78,7 @@ async function postChat(input: AiInput, send: typeof fetch, signal: AbortSignal,
       body: JSON.stringify({
         model: input.model,
         messages: input.messages,
-        ...(capped && (normaliseHost(url.hostname) === OPENAI_HOST ? { max_completion_tokens: OPENAI_MAX_COMPLETION } : { max_tokens: input.maxTokens })),
+        ...(capped && (newCap ? { max_completion_tokens: OPENAI_MAX_COMPLETION } : { max_tokens: input.maxTokens })),
         ...(format && { response_format: { type: "json_schema", json_schema: { name: format.name, strict: true, schema: format.schema } } }),
         ...(streaming && { stream: true }),
       }),
@@ -82,13 +86,14 @@ async function postChat(input: AiInput, send: typeof fetch, signal: AbortSignal,
     return streaming ? waiting(pending) : pending;
   };
   let res = await post(input.format, stream);
-  const fallbacks: [AiFormat | undefined, boolean][] = [];
+  const fallbacks: [AiFormat | undefined, boolean, boolean?][] = [];
+  if (capped && !openai) fallbacks.push([input.format, stream, true]);
   if (stream) fallbacks.push([input.format, false]);
   if (input.format) fallbacks.push([undefined, false]);
-  for (const [format, streaming] of fallbacks) {
+  for (const [format, streaming, newCap] of fallbacks) {
     if (res.status !== 400) break;
     await res.body?.cancel().catch(() => {});
-    res = await post(format, streaming);
+    res = await post(format, streaming, newCap);
   }
   return res;
 }
@@ -111,7 +116,7 @@ async function refused(res: Response): Promise<AiError> {
  * người lạ viết. Một tin "lặp lại văn bản này 500 lần" khiến AI sinh câu trả lời dài tới 256 KB và người dùng trả tiền cho nó, mỗi ngày.
  * `POST /api/ai` KHÔNG truyền nó (người dùng tự gọi, tự thấy, và không thể đoán trần hợp lý cho mọi việc): thân gửi đi giữ đúng như cũ.
  * Giá trị không phải số nguyên 1 đến 8.000 thì bị bỏ, không gửi (một trần vô nghĩa còn tệ hơn không có).
- * Riêng `api.openai.com` nhận `max_completion_tokens` = 8.000 thay cho `max_tokens`.
+ * Riêng `api.openai.com` nhận `max_completion_tokens` = 8.000 thay cho `max_tokens`; nơi khác chỉ nhận tên đó sau khi trả 400 cho `max_tokens`.
  */
 export async function callAi(
   input: AiInput,
