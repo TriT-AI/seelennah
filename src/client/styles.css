@@ -261,6 +261,9 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .stage:has(.stage__label:active) .orbs { scale: 0.96; }
 .stage__text { flex: 1; min-width: 0; display: grid; }
 .stage__text h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f); line-height: 24px; letter-spacing: -0.01em; }
+.stage__name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.stage__name h1 { min-width: 0; }
+.stage__love { flex: none; white-space: nowrap; color: var(--muted); font-size: calc(var(--f) * 0.76); font-weight: 600; }
 .stage__row { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .stage__row p { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--f) * 0.76); }
 .stage__label { position: relative; flex: none; min-height: 32px; gap: 5px; padding: 0; background: none; color: var(--text); font-size: calc(var(--f) * 0.82); font-weight: 600; }
@@ -390,6 +393,13 @@ label.row:focus-within { outline: 3px solid var(--cool); outline-offset: 2px; }
 .more__pair > .plain { flex: none; min-height: 44px; padding: 0 14px; color: var(--text); text-decoration: underline; }
 .more__text { min-width: 0; overflow-wrap: anywhere; }
 .more__text small { display: block; color: var(--muted); font-weight: 500; }
+.question { font-size: calc(var(--f) * 1.18); font-weight: 650; line-height: 1.35; text-wrap: balance; }
+.said { display: grid; gap: 2px; padding: 12px 16px; border-radius: 20px; background: var(--surface); }
+.said p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.said b, .said small { color: var(--muted); font-size: calc(var(--f) * 0.82); }
+.past { display: grid; gap: 8px; padding-bottom: 12px; }
+.past > small { color: var(--muted); }
+.past .question { font-size: var(--f); }
 .choice { overflow-wrap: anywhere; }
 button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--warm), var(--cool)); color: var(--ink); }
 .preview { justify-self: end; max-width: 100%; }

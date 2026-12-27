@@ -13,6 +13,7 @@ import { FaceIdPrompt } from "../FaceId";
 import { Icon } from "../Icon";
 import { Orbs, type Tone, other, toneOf } from "../Orbs";
 import { isActive, subscribe } from "../lock";
+import { loveText } from "../love";
 import { PrankPlay, PrankSheet } from "../PrankScene";
 import { type Prank, nextPrank, prankText, pranksOn, savePrankSeen, seenPrank } from "../prank";
 import { PushPrompt } from "../PushPrompt";
@@ -27,6 +28,7 @@ import { MAX_HINTS, stickerOf } from "../../chat/stickers";
 import { hintsOn, loadStickers } from "../stickerPack";
 import { useLinkPreview } from "../useLinkPreview";
 import { useLongPress } from "../useLongPress";
+import { DailySheet, DailyStrip, LoveSheet, useDaily } from "./ChatDaily";
 import { LinkCardBody, LinkStrip, type Opened, PhotoBody, PhotoSheet, PhotoViewer } from "./ChatMedia";
 import { MessageMenu, Quote, Reactions, ReplyBar, WITHDRAWN } from "./ChatMessageMenu";
 import { MoreSheet } from "./ChatMore";
@@ -68,6 +70,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
           void updateVault((v) => (v.rooms[room.id] ? { ...v, seen: { ...v.seen, [room.id]: seen } } : v)).catch(() => undefined);
         }, 500);
       },
+      love: vault.love?.[room.id],
+      onLove: (love) => void updateVault((v) => (v.rooms[room.id] ? { ...v, love: { ...v.love, [room.id]: love } } : v)).catch(() => undefined),
       onClosed: () => void reloadRef.current(),
     });
   }, [room.id]);
@@ -91,12 +95,13 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   useEffect(() => connection.setRun(run), [connection, run?.from, run?.to]);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
-  const [sheet, setSheet] = useState<"none" | "more" | "sticker" | "distance" | "miss" | "changeMiss" | "tampered" | "prank" | "revenge">("none");
+  const [sheet, setSheet] = useState<"none" | "more" | "sticker" | "distance" | "miss" | "changeMiss" | "tampered" | "prank" | "revenge" | "love">("none");
   const [phrase, setPhrase] = useState(vault.missPhrase ?? "");
   const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
   const [tooBig, setTooBig] = useState(false); // tin vừa soạn quá lớn để gửi (`sendText` ném `too_big`): trả lại ô soạn và báo
   const reading = useRef<Reading | null>(null); // chỗ đang đọc, để mở Học hay Cài đặt rồi quay lại vẫn ở đó
   const partner = state.partnerName ?? "Người ấy";
+  const daily = useDaily(room.id, state.daily);
   const theirs = state.partnerLocation;
   const tone = toneOf(me.userId, room.partnerId);
   // Tìm việc chỉ được mở từ đây, nên luôn có người ấy. Mọi tin chia sẻ đi qua `send`, gọi từ nút xác nhận.
@@ -120,7 +125,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const sendPrank = (prank: Prank) => send(prankText(prank), { prank });
   // Cú quậy tự bày ra khi đang nhìn màn chat và tay đang rảnh: không cắt ngang lúc gõ, đọc bảng, hay lúc app khóa.
   const active = useSyncExternalStore(subscribe, isActive);
-  const idle = ready && active && tab === "chat" && !settings && !askLocation && writing === "no" && sheet === "none" && !cheering && !picked && !opened && !playing && !menu && !reply && !draft;
+  const idle = ready && active && tab === "chat" && !settings && !askLocation && writing === "no" && sheet === "none" && !cheering && !picked && !opened && !playing && !menu && !reply && !draft && !daily.open;
   useEffect(() => {
     if (!ready) return;
     const seen = seenPrank(room.id);
@@ -216,7 +221,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     <Tabbed tabs={tabs}>
       <main className={`chat chat--${tone}`}>
         <header className="chat__header">
-          <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
+          <Stage tone={tone} myName={vault.name} partner={partner} love={loveText(state.love, new Date())} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
             mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))}>
             {/* Vòng tròn sáng hay mờ đã cho biết người ấy có đang mở app; chữ dành cho trình đọc màn hình. */}
             <p className={state.status === "online" ? "visually-hidden" : "hint"} role="status">
@@ -229,7 +234,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         {state.status === "replaced" && (
           <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
         )}
-        <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))} />} />
+        <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))}
+          otherwise={daily.nudge && ready && status !== "replaced" && <DailyStrip kind={daily.nudge.kind} partner={partner} onOpen={daily.show} onHide={daily.hide} />} />} />
         {location.error && <p className="banner" role="alert">{location.error}</p>}
         {state.limited && <p className="banner" role="alert">Đã chạm giới hạn gửi trong ngày. Tin chưa gửi vẫn được giữ, thử lại sau {quotaReset()} nhé.</p>}
         {tooBig && <p className="banner" role="alert">Tin quá dài. Rút gọn rồi gửi lại. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
@@ -255,8 +261,13 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
           <MoreSheet partner={partner} line={chosen && missLine(chosen, phrase)} held={state.held !== null} onClose={() => setSheet("none")}
             onPhoto={(file) => { setSheet("none"); setPicked(file); }}
             onMiss={() => { if (chosen) { setSheet("none"); sendMiss(chosen); } else setSheet("miss"); }}
+            daily={state.daily !== null} onDaily={() => { setSheet("none"); daily.show(); }}
+            love={loveText(state.love, new Date())} onLove={() => setSheet("love")}
             onChangeMiss={() => setSheet("changeMiss")} onPrank={() => setSheet("prank")} />
         )}
+        {sheet === "love" && <LoveSheet love={state.love} onClose={() => setSheet("none")} onSave={(day) => { connection.setLove(day); setSheet("none"); }} />}
+        {daily.open && daily.today && <DailySheet room={connection} date={daily.open} today={daily.today} day={daily.day} partner={partner} draft={daily.drafts[daily.open] ?? ""} setDraft={daily.draft}
+          nudging={daily.on} onToggle={daily.toggle} onClose={daily.close} />}
         {sheet === "tampered" && (
           <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>
             <p>Máy bạn thấy tin bị thiếu, lặp hoặc không giải mã được.</p>
@@ -471,7 +482,7 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
 }
 
 type StageProps = {
-  tone: Tone; myName: string; partner: string; online: boolean; last: Message | undefined; me: string;
+  tone: Tone; myName: string; partner: string; love: string | null; online: boolean; last: Message | undefined; me: string;
   mine: Point | null; theirs: (Point & { t: number }) | null; sharing: boolean; ready: boolean; onOpen: () => void; children: React.ReactNode;
 };
 
@@ -479,7 +490,7 @@ const STALE_MS = 5 * 60_000; // vị trí cũ hơn mức này mới đáng ghi t
 const FLY_MS = 10_000;
 
 /** Hai vòng tròn: mỗi người một màu, càng xa càng cách nhau. Chỉ nhãn khoảng cách là bấm được: chạm vào tên không được mở việc chia sẻ vị trí. */
-function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing, ready, onOpen, children }: StageProps) {
+function Stage({ tone, myName, partner, love, online, last, me, mine, theirs, sharing, ready, onOpen, children }: StageProps) {
   useTick();
   const meters = sharing && ready && mine && theirs ? distanceMeters(mine, theirs) : null;
   const age = theirs ? Date.now() - theirs.t : 0;
@@ -490,7 +501,10 @@ function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing,
         {fly && <span key={last.from + last.id} className={`orbs__heart ${last.from === me ? "" : "orbs__heart--in"}`}>💗</span>}
       </Orbs>
       <div className="stage__text">
-      <h1>{partner}</h1>
+      <div className="stage__name">
+        <h1>{partner}</h1>
+        {love && <span className="stage__love"><span aria-hidden="true">💛 </span><span className="visually-hidden">Bên nhau: </span>{love}</span>}
+      </div>
       <div className="stage__row">
       {children}
       <button type="button" className="stage__label" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}

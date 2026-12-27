@@ -7,11 +7,16 @@ type Props = {
   line: string | null;
   /** Đang giữ một lời nhớ chưa gửi: không cho bấm chồng. */
   held: boolean;
+  /** `false`: chưa biết server đang có gì, hoặc server bản cũ. */
+  daily: boolean;
+  /** Dòng nhỏ dưới "Ngày yêu", nếu đã đặt. */
+  love: string | null;
+  onDaily: () => void; onLove: () => void;
   onPhoto: (file: File) => void; onMiss: () => void; onChangeMiss: () => void; onPrank: () => void; onClose: () => void;
 };
 
 /** Bảng "+" ở ô soạn: mỗi việc một dòng có chữ, để không phải đoán hình. */
-export function MoreSheet({ partner, line, held, onPhoto, onMiss, onChangeMiss, onPrank, onClose }: Props) {
+export function MoreSheet({ partner, line, held, daily, love, onDaily, onLove, onPhoto, onMiss, onChangeMiss, onPrank, onClose }: Props) {
   return (
     <Sheet title="Thêm" onClose={onClose}>
       <div className="more">
@@ -28,6 +33,8 @@ export function MoreSheet({ partner, line, held, onPhoto, onMiss, onChangeMiss, 
           </button>
           {line && <button type="button" className="plain" aria-label="Đổi lời nhớ" onClick={onChangeMiss}>Đổi</button>}
         </div>
+        {daily && <button type="button" className="row" onClick={onDaily}><Icon name="ask" /><span className="more__text">Câu hỏi mỗi ngày</span></button>}
+        <button type="button" className="row" onClick={onLove}><Icon name="clock" /><span className="more__text">Ngày yêu{love && <small>{love}</small>}</span></button>
         <button type="button" className="row" onClick={onPrank}><Icon name="paw" /><span className="more__text">Quậy máy {partner}</span></button>
       </div>
     </Sheet>
