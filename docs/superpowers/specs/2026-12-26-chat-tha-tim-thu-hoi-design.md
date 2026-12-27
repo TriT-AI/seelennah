@@ -12,7 +12,7 @@ Người dùng so app với Zalo và thấy thiếu những thứ chat nào cũn
 - Server không biết ai thả tim hay trả lời tin nào.
 - Thu hồi xong thì bản mã không còn trong phòng, và server vẫn không giấu được tin nào mà máy không báo.
 
-**Không làm ở đây:** vuốt để trả lời (trùng cử chỉ quay lại của iPhone), chạm hai lần để thả tim, biểu tượng tự chọn, sửa tin đã gửi, xóa cả cuộc trò chuyện, "đã xem", "đang gõ".
+**Không làm ở đây:** chạm hai lần để thả tim, biểu tượng tự chọn, sửa tin đã gửi, xóa cả cuộc trò chuyện, "đã xem", "đang gõ".
 
 ## Người dùng thấy gì
 
@@ -29,6 +29,7 @@ Nhấn giữ một tin 0,45 giây (máy tính: bấm chuột phải) thì mở b
 
 - **Thả tim.** Mỗi người một biểu tượng cho mỗi tin. Chạm biểu tượng khác là đổi, chạm lại đúng cái đang chọn là bỏ. Hiện thành huy hiệu nhỏ ở góc dưới bong bóng; hai người cùng thả một loại thì gộp thành "❤️ 2".
 - **Trả lời.** Trên ô soạn hiện "Trả lời Bình: *trích một dòng*" kèm nút ✕. Tin gửi đi có khung trích ở trên. Chạm khung trích thì cuộn tới tin gốc và nháy nhẹ. Gửi chữ, sticker hay ảnh đều trả lời được; lời nhớ và cú quậy thì không, và thanh trả lời vẫn ở đó.
+- **Kéo ngang để trả lời** (thêm 2026-12-27, theo góp ý người dùng: ai cũng quen kéo chứ không quen nhấn giữ). Kéo một tin sang phải hay sang trái đều được, vì WhatsApp và iMessage kéo sang phải còn Telegram kéo sang trái. Tin đi theo ngón tay, mũi tên đậm lên khi đủ 56 điểm, nhả ra thì thanh trả lời hiện và bàn phím mở. Kéo ngược về trước khi nhả là bỏ. Bản đầu loại cử chỉ này vì tưởng trùng với vuốt mép để quay lại; thật ra màn chat không có màn nào để lùi về, và cú kéo bắt đầu trong 24 điểm sát mép trái được bỏ qua để nhường Safari. Nhấn giữ vẫn mở bảng, có cả "Trả lời", cho VoiceOver và bàn phím.
 - **Thu hồi.** Hỏi lại một câu: "Thu hồi tin này? Người ấy có thể đã đọc." Xong, cả hai máy hiện dòng mờ "Tin đã thu hồi" ở đúng chỗ cũ. Thu hồi được mọi loại tin hiện thành bong bóng, kể cả ảnh, sticker và lời nhớ.
 - Nhấn giữ không còn bôi đen chữ trong bong bóng. Thay vào đó "Sao chép" lấy cả tin.
 - Không nhấn giữ được (bàn phím, VoiceOver) thì mỗi tin có nút ẩn "Tùy chọn tin nhắn", hiện ra khi được chọn tới.
