@@ -24,6 +24,8 @@ export const bar = async (page: Page) => {
 export const isMeet = (page: Page) => page.getByText("Từ mới ✨").isVisible();
 export const articles = (page: Page) => page.getByRole("group", { name: "Mạo từ nào?" });
 export const meanings = (page: Page) => page.getByRole("group", { name: "Nghĩa là gì?" });
+/** Câu hỏi về khuôn của động từ. */
+export const frames = (page: Page) => page.getByRole("group", { name: "Đi với gì?" });
 /** Bài xếp câu đang hiện. */
 export const drill = (page: Page) => page.locator('[data-drill="order"]');
 export const bankOf = (page: Page) => page.getByRole("group", { name: "Các miếng" });
@@ -110,6 +112,7 @@ export async function answerCard(page: Page) {
   else if (await page.locator('[data-drill="question"]').isVisible()) await tap(page, (await questionOf(page)).right);
   else if (await page.locator('[data-drill="type"]').isVisible()) await type(page, (await typedOf(page)).text);
   else if (await isMeet(page)) await tap(page, "Tiếp");
+  else if (await frames(page).isVisible()) await tap(page, deck.frames.get((await cardOf(page)).id)!.text);
   else if (await page.getByLabel("Câu trả lời").isVisible()) {
     const meaning = await page.locator(".study__prompt").innerText();
     const first = (await page.locator(".study__card .hint").innerText()).match(/“(.)”/)![1];

@@ -24,7 +24,13 @@ export type Deck = {
   sentences: Sentence[];
   /** Các điểm ngữ pháp, theo thứ tự học. Nằm chung file vì cùng lý do đó. */
   grammar: Point[];
+  /** Động từ nào đi với cách hay giới từ nào, theo mã thẻ. */
+  frames: Map<string, Frame>;
+  /** Các điểm ngữ pháp phải gặp rồi thì mới hỏi khuôn. */
+  frameNeeds: string[];
 };
+/** Khuôn của một động từ. `meaning` nói rõ đi với gì ("chờ ai"), để chỉ một khuôn đúng. */
+export type Frame = { text: string; wrong: string[]; meaning: string; example: string; exampleMeaning: string };
 /** Một câu ví dụ đã cắt miếng để xếp lại. */
 export type Sentence = {
   /** Mã thẻ có câu ví dụ này. */

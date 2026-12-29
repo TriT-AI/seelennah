@@ -6,6 +6,7 @@ import { type Answer, type Item, type Lesson, type Level, answer, begin, drilled
 import type { Verdict } from "../../study/order";
 import { pluralChoices } from "../../study/plural";
 import { quizChoices } from "../../study/quiz";
+import { shuffled } from "../../study/random";
 import { grade, isSoon } from "../../study/schedule";
 import { practised } from "../../study/skill";
 import type { Card, Deck } from "../../study/types";
@@ -80,7 +81,9 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   // Dạng bài và các đáp án chọn một lần cho mỗi thẻ, không đổi khi vẽ lại.
   const { exercise, choices, gap } = useMemo(() => {
     if (!card || item.kind !== "check") return { exercise: null as Exercise | null, choices: [] as string[], gap: null };
-    const exercise = exerciseFor(card, levelOf(study, card.id), speech.can(card.word));
+    const frame = deck.frameNeeds.every((id) => study.grammar[id]) ? deck.frames.get(card.id) : undefined;
+    const exercise = exerciseFor(card, levelOf(study, card.id), speech.can(card.word), Math.random, frame !== undefined);
+    if (frame && exercise === "frame") return { exercise, choices: shuffled([frame.text, ...frame.wrong]), gap: null };
     const gap = exercise === "cloze" ? cloze(card) : null;
     const choices = gap ? clozeChoices(card, gap.answer, pools.get(card.id)!)
       : exercise === "choice" || exercise === "listen" ? quizChoices(card, pools.get(card.id)!) : [];
@@ -337,9 +340,11 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const choose = (value: string) => {
     if (result !== null) return;
     setChoice(value);
-    check(value === (gap ? gap.answer : card.meaning));
+    check(value === (gap ? gap.answer : framing ? framing.text : card.meaning));
   };
 
+  const frame = deck.frames.get(card.id);
+  const framing = exercise === "frame" ? frame : undefined; // đang hỏi khuôn
   const meeting = item.kind === "meet";
   const tested = !meeting && !recall;
   const wrong = result === false;
@@ -389,7 +394,10 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
         )}
         {open && card.plural && <Forms label="Nghe số nhiều" note="số nhiều: " text={spokenPlural(card)!} deck={deck} speech={speech} />}
         {open && card.forms && <Forms label="Nghe các dạng" text={card.forms} deck={deck} speech={speech} />}
-        {open && <Meaning card={card} deck={deck} speech={speech} />}
+        {open && framing && <p className="frame"><b>{framing.text}</b></p>}
+        {framing && !answered && <p className="drill__ask">{framing.meaning}</p>}
+        {open && <Meaning card={framing ? { ...card, ...framing } : card} deck={deck} speech={speech} />}
+        {open && frame && !framing && <p className="frame"><b>{frame.text}</b><small>{frame.meaning}</small></p>}
         {canFlip && (
           <>
             <span className="veil" aria-hidden="true"><i /><i /><i /></span>
@@ -413,7 +421,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
         <Write value={typed} onChange={setTyped} disabled={answered} lang={deck.speech}
           onCheck={tapped(() => check(judge(card, typed, [...cards.values()])))} onGiveUp={tapped(() => check(false))} />
       ) : tested ? (
-        <div className="study__answers" role="group" aria-label={gap ? "Từ nào còn thiếu?" : "Nghĩa là gì?"}>
+        <div className={framing ? "grammar__options" : "study__answers"} role="group" aria-label={gap ? "Từ nào còn thiếu?" : framing ? "Đi với gì?" : "Nghĩa là gì?"}>
           {choices.map((value) => (
             <button key={value} type="button" className={`secondary ${choice === value ? "study__answer--right" : ""}`} disabled={answered && choice !== value}
               lang={gap ? deck.speech : undefined} onClick={tapped(() => choose(value))}>{value}</button>
