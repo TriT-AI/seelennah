@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
 import { sealStudySlot } from "../../../src/crypto/study";
-import { type Progress, decodeSlot, emptyProgress, encodeSlot, mergeProgress, splitProgress } from "../../../src/study/copy";
+import { MAX_RECALLS, type Progress, decodeSlot, emptyProgress, encodeSlot, mergeProgress, splitProgress } from "../../../src/study/copy";
 import { deck } from "../../../src/study/decks/de";
 import type { Level } from "../../../src/study/lesson";
 import { type CardState, grade } from "../../../src/study/schedule";
+import { edited } from "../../../src/study/plan";
 import { type Skill, practised } from "../../../src/study/skill";
 
 const now = new Date(2026, 11, 29, 20, 0);
@@ -37,6 +38,9 @@ function random(seed: number): Progress {
   for (let i = 0; i < 3; i++) made.grammar[`g${roll(3)}`] = skilled(1 + roll(6), 1 + roll(3));
   made.days = Array.from({ length: roll(4) }, () => `2026-11-0${1 + roll(9)}`);
   made.today = { day: `2026-11-0${1 + roll(3)}`, words: Array.from({ length: roll(9) }, () => `w${roll(9)}`) }; // chưa đủ một ngày
+  if (roll(3) > 0) made.plan = { on: roll(2) === 0, sessions: 2 + roll(6), minutes: 15, goal: null, seen: "2026-11-02", at: roll(3) };
+  for (let i = 0; i < 2; i++) made.checks[`c${roll(2)}`] = { right: roll(12), total: 12, n: 1 + roll(2), at: roll(3) };
+  for (let i = 0; i < 4; i++) made.recalls[`2026-11-0${1 + roll(3)} w${roll(2)}`] = roll(2) as 0 | 1;
   return made;
 }
 
@@ -112,14 +116,18 @@ const everything = (): Progress => {
     days: Array.from({ length: 5 * 365 }, (_, i) => new Date(Date.UTC(2022, 0, 1 + i)).toISOString().slice(0, 10)),
     today: { day: "2026-12-29", words: all.map(({ id }) => id).sort() },
     grammar: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`de-mot-diem-ngu-phap-${i}`, { stage: 3, hits: 0, lessons: 3, n: 9999, last: 1796127274068, card: state }])),
+    plan: { on: true, sessions: 7, minutes: 20, goal: "2027-12-31", seen: "2026-12-28", at: 1796127274068 },
+    checks: Object.fromEntries(deck.lessons.map(({ id }) => [id, { right: 12, total: 12, n: 99, at: 1796127274068 }])),
+    recalls: Object.fromEntries(all.map(({ id }) => [`2026-12-29 ${id}`, 1 as const])),
   };
 };
 
 test("chia ô rồi đọc lại: tiến độ không đổi, kể cả từ chưa có độ nhớ", () => {
   const [a, b, c] = [all[0]!.id, all.at(-1)!.id, all[200]!.id];
-  const mine = progress({ cards: { [a]: reviewed(3), [b]: reviewed(1), [c]: reviewed(2) }, levels: { [a]: 2 }, days: ["2026-11-05"], today: { day: "2026-11-06", words: [a, b].sort() }, grammar: { "de-verben": skilled(1), "de-dativ": skilled(6) } });
+  const mine = progress({ cards: { [a]: reviewed(3), [b]: reviewed(1), [c]: reviewed(2) }, levels: { [a]: 2 }, days: ["2026-11-05"], today: { day: "2026-11-06", words: [a, b].sort() }, grammar: { "de-verben": skilled(1), "de-dativ": skilled(6) },
+    plan: edited(null, { on: true, goal: "2027-08-01" }, now), checks: { "de-tag": { right: 7, total: 12, n: 1, at: 5 } }, recalls: { "2026-11-06 de-hallo": 0, "2026-11-05 de-hallo": 1 } });
   const parts = splitProgress(mine, lessonOf);
-  expect(parts.size).toBe(5);
+  expect(parts.size).toBe(6);
   const back = [...parts].map(([name, part]) => decodeSlot(JSON.parse(JSON.stringify(encodeSlot(name, part))), now) as Progress);
   expect(back.reduce(mergeProgress)).toEqual(mergeProgress(mine, mine));
 });
@@ -137,7 +145,7 @@ test("cùng tiến độ thì cùng JSON, dù học theo thứ tự nào", () =>
 
 test("học hết mọi chủ đề, 5 năm liền: ô nào cũng vừa, cả người dưới 200.000 ký tự", async () => {
   const parts = splitProgress(everything(), lessonOf);
-  expect(parts.size).toBe(deck.lessons.length + 2);
+  expect(parts.size).toBe(deck.lessons.length + 3);
   const boxes = await Promise.all([...parts].map(([name, part]) => sealStudySlot(new Uint8Array(32), "u", "s", encodeSlot(name, part))));
   expect(boxes.reduce((sum, box) => sum + box.length, 0)).toBeLessThan(200_000);
 });
@@ -184,4 +192,40 @@ test("ô ngữ pháp: hàng hỏng chỉ mất hàng đó, hai máy học theo t
   const read = decodeSlot(JSON.parse(JSON.stringify({ ...good, points: [...bad, row] })), now) as Progress;
   expect(read.grammar).toEqual({ b });
   expect(decodeSlot({ v: 1, name: "grammar" }, now)).toBeNull();
+});
+
+// ---------- Lộ trình ----------
+
+const onPlan = (sessions: number, at: number) => ({ ...edited(null, { on: true, sessions }, new Date(2026, 11, 29)), at });
+
+test("lộ trình: bản sửa sau thắng, và sửa trên bản của máy chạy nhanh giờ vẫn thắng bản đó", () => {
+  const ahead = progress({ plan: onPlan(7, 9e12) }), mine = progress({ plan: onPlan(3, 5) });
+  expect(mergeProgress(mine, ahead).plan!.sessions).toBe(7);
+  const fixed = progress({ plan: edited(ahead.plan, { sessions: 3 }, new Date(2026, 11, 29)) });
+  for (const merged of [mergeProgress(ahead, fixed), mergeProgress(fixed, ahead)]) expect(merged.plan!.sessions).toBe(3);
+  expect(mergeProgress(mine, emptyProgress()).plan).toEqual(mine.plan); // máy kia chưa bật bao giờ
+});
+
+test("chỉ giữ 400 lần gặp lại mới nhất, gộp kiểu gì cũng vậy", () => {
+  const many = (from: number, value: 0 | 1) => progress({ recalls: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`${new Date(Date.UTC(2026, 0, from + i)).toISOString().slice(0, 10)} a`, value])) });
+  const merged = mergeProgress(many(1, 1), many(201, 0)); // chồng nhau 100 ngày
+  expect(Object.keys(merged.recalls)).toHaveLength(MAX_RECALLS);
+  expect(Object.keys(merged.recalls)[0]).toBe("2026-04-11 a");
+  expect(Object.values(merged.recalls).filter((right) => right === 0)).toHaveLength(300); // hai máy khác nhau thì tính là quên
+});
+
+test("tấn công: ô lộ trình hỏng không lọt vào máy, phần còn lại vẫn đọc được", () => {
+  const good = encodeSlot("plan", progress({ plan: onPlan(4, 5), checks: { "de-tag": { right: 7, total: 12, n: 1, at: 5 } }, recalls: { "2026-11-06 de-hallo": 0 } }));
+  const row = ["de-tag", 7, 12, 1, 5];
+  const read = decodeSlot({
+    ...good, plan: { ...onPlan(4, 5), sessions: 1e9 },
+    checks: [["de-familie", 13, 12, 1, 5], ["de-familie", 0, 0, 1, 5], ["__proto__", 1, 12, 1, 5], ["de-familie", 1, 12, 0, 5], ["de-familie", "7", 12, 1, 5], null, row],
+    recalls: [["mai de-hallo", 1], ["2026-11-06", 1], ["2026-11-06 a b", 1], ["2026-11-06 de-hallo", 2], ["2026-11-06 __proto__", 1], ["2026-11-06 de-hallo", 0]],
+  }, now) as Progress;
+  expect(read.plan).toBeNull();
+  expect(read.checks).toEqual({ "de-tag": { right: 7, total: 12, n: 1, at: 5 } });
+  expect(read.recalls).toEqual({ "2026-11-06 de-hallo": 0 });
+  expect(decodeSlot({ v: 1, name: "plan", plan: null }, now)).toBeNull();
+  const extra = decodeSlot({ ...good, plan: { ...onPlan(4, 5), la: "x" } }, now) as Progress;
+  expect(extra.plan).toEqual(onPlan(4, 5)); // trường lạ không theo vào
 });

@@ -764,6 +764,31 @@ final class Journey: Phone {
         sleep(1)
     }
 
+    /// Lộ trình: chọn nhịp, bật, rồi màn Học có hàng lộ trình.
+    func test5_Zplan() {
+        web.activate()
+        if !find(web, "Ngữ pháp", .button).waitForExistence(timeout: 5) { tap(web, "Học") }
+        sleep(1)
+        reach("Lộ trình")
+        see(web, "Xong A1 khoảng")
+        sleep(1)
+        shot("lo-trinh", web)
+        let five = web.descendants(matching: .any).matching(NSPredicate(format: "label == '5'")).firstMatch
+        XCTAssert(five.waitForExistence(timeout: 5), "không thấy lựa chọn 5 buổi")
+        five.tap()
+        sleep(1)
+        shot("lo-trinh-nam-buoi", web)
+        reach("Muốn học quá A1?", .any)
+        sleep(1)
+        shot("lo-trinh-cuoi", web)
+        reach("Bật lộ trình")
+        see(web, "Lộ trình Tuần này", .button, within: 10) // VoiceOver đọc cả hàng thành một câu
+        sleep(1)
+        shot("hoc-co-lo-trinh", web)
+        let row = find(web, "Lộ trình", .button).label
+        XCTAssertTrue(row.contains("/5 buổi"), "chưa lưu nhịp vừa chọn: \(row)")
+    }
+
     /// Đăng xuất phải ra được màn chào (từng treo ở đây), rồi chỉ passkey là đọc lại được tin:
     /// khóa PRF lấy lúc tạo và lúc quét phải là một.
     /// Đăng xuất xóa sạch máy, nên vào lại cũng là thử "máy mới": số từ đã gặp phải về đủ từ bản sao mã hóa.

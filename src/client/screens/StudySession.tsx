@@ -1,7 +1,7 @@
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { spoken, spokenPlural } from "../../study/audio";
 import { type Exercise, cloze, clozeChoices, exerciseFor, judge } from "../../study/exercise";
-import { exerciseOf } from "../../study/grammar";
+import { exerciseOf, judgeTyped } from "../../study/grammar";
 import { type Answer, type Item, type Lesson, type Level, answer, begin, drilled, finishes, isDrill, levelAfter, progress, seen } from "../../study/lesson";
 import type { Verdict } from "../../study/order";
 import { pluralChoices } from "../../study/plural";
@@ -9,7 +9,7 @@ import { quizChoices } from "../../study/quiz";
 import { shuffled } from "../../study/random";
 import { grade, isSoon } from "../../study/schedule";
 import { practised } from "../../study/skill";
-import type { Card, Deck } from "../../study/types";
+import type { Card, Deck, GrammarSentence } from "../../study/types";
 import { cheer } from "../cheer";
 import { EDGE_PX, useEdgeBack } from "../edgeBack";
 import { Burst } from "../Flame";
@@ -17,7 +17,7 @@ import { Icon } from "../Icon";
 import { Momo, type MomoMood } from "../Momo";
 import { MEOW_MS, play, soundOn } from "../sounds";
 import type { Speech } from "../speech";
-import { type Study, levelOf, recorded } from "../study";
+import { type Study, levelOf, recalled, recorded } from "../study";
 import { hasMomo, useTheme } from "../theme";
 import { GrammarQuestion, GrammarRule, GrammarType } from "./GrammarDrill";
 import { STAGES } from "./StudyGrammar";
@@ -144,7 +144,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     combo.current = how === "right" ? combo.current + 1 : how === "wrong" ? 0 : combo.current;
     setUndo({ study, lesson });
     setFlash(flashText(how, finished, level, combo.current));
-    save(recorded(study, { id: item.id, finished, ...(state && { state }), ...(level !== undefined && { level }) }, now));
+    save(recorded(study, { id: item.id, finished, right: remembered, ...(state && { state }), ...(level !== undefined && { level }) }, now));
     next.current = answer(lesson, remembered, soon);
     if (wait !== null) timer.current = window.setTimeout(advance, wait);
   };
@@ -240,7 +240,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   };
   if (item?.kind === "rule" || item?.kind === "grammar") {
     const point = points.get(item.id)!;
-    const shared = { point, lang: deck.speech, mood, listen: (text: string) => (whole(text) ? <Listen label="Nghe câu" text={text} speech={speech} /> : null) };
+    const shared = { lang: deck.speech, mood, listen: (text: string) => (whole(text) ? <Listen label="Nghe câu" text={text} speech={speech} /> : null) };
     const read = () => {
       play("flip");
       setUndo({ study, lesson });
@@ -258,7 +258,8 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       const skill = practised(study.grammar[point.id], right, new Date(), began);
       setUndo({ study, lesson });
       setFlash(!right ? null : skill.stage > (study.grammar[point.id]?.stage ?? 1) ? `Lên bậc ${STAGES[skill.stage].toLowerCase()} ✨` : flashText("right", true, undefined, combo.current));
-      save({ ...study, grammar: { ...study.grammar, [point.id]: skill } });
+      const old = study.grammar[point.id];
+      save({ ...recalled(study, point.id, old?.last, right, new Date()), grammar: { ...study.grammar, [point.id]: skill } });
       next.current = drilled(lesson, right);
       if (model) leaveAfter(READ_MS + extra);
     };
@@ -267,13 +268,13 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
         {bar}
         {flashes}
         {problem}
-        {item.kind === "rule" ? <GrammarRule key={`${turn}-${round}`} {...shared} onNext={tapped(read)} />
-          : now.stage === 1 ? <GrammarQuestion key={`${turn}-${round}`} {...shared} question={now.question} tapped={tapped} onAnswer={(right) => answered(right, right, now.question.text)} onNext={tapped(advance)} />
+        {item.kind === "rule" ? <GrammarRule key={`${turn}-${round}`} {...shared} point={point} onNext={tapped(read)} />
+          : now.stage === 1 ? <GrammarQuestion key={`${turn}-${round}`} {...shared} title={point.title} question={now.question} tapped={tapped} onAnswer={(right) => answered(right, right, now.question.text)} onNext={tapped(advance)} />
           : now.stage === 2 ? <StudyOrder key={`${turn}-${round}`} sentence={now.item.sentence} label={point.title} ask={now.item.meaning} model={now.item.text} lang={deck.speech} mood={mood}
               listen={shared.listen(now.item.text)} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />
           : now.stage === 4 ? <StudySay key={`${turn}-${round}`} {...shared} label={point.title} text={now.item.text} meaning={now.item.meaning} speech={speech} tapped={tapped}
               onAnswer={(right) => answered(right, right, "")} onNext={tapped(advance)} onSkip={skip} />
-          : <GrammarType key={`${turn}-${round}`} {...shared} item={now.item} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />}
+          : <GrammarType key={`${turn}-${round}`} {...shared} title={point.title} item={now.item} judge={(typed) => judgeTyped(point, now.item as GrammarSentence, typed)} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />}
       </main>
     );
   }
