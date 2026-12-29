@@ -38,8 +38,11 @@ test("đang xếp thì không có Momo; đúng thì hiện ra, đọc cả câu 
   await an.emulateMedia({ colorScheme: "light" });
   const kept = await vault();
   asked.length = 0;
+  const top = () => an.locator(".drill__line").evaluate((el) => (el as HTMLElement).offsetTop); // không tính chuyển động lúc thẻ hiện ra
+  const before = await top();
   await arrange(an, sentence.tiles);
   await expect(an.locator(".study .momo--peek")).toBeVisible();
+  expect(await top(), "báo đúng thì khung câu đứng yên").toBe(before);
   await expect(an.locator(".drill__line--done")).toHaveText(new RegExp(sentence.tiles.at(-1)!, "i"));
   await shot(an, "xep-dung");
   await an.clock.fastForward(7000);
