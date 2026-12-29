@@ -21,3 +21,19 @@ export type Deck = {
   articles: string[];
   lessons: Lesson[];
 };
+/** Một câu ví dụ đã cắt miếng để xếp lại. */
+export type Sentence = {
+  /** Mã thẻ có câu ví dụ này. */
+  id: string;
+  /** Theo thứ tự câu mẫu, viết như khi đứng giữa câu. */
+  tiles: string[];
+  /** Động từ chia đứng thứ mấy: 0 là đầu câu, 1 là thứ hai. */
+  verb: 0 | 1;
+  /** Miếng bắt buộc đứng cuối, ví dụ phần tách ra của động từ tách. */
+  last?: string;
+  end: "." | "!" | "?";
+  /** Miếng thừa, và vì sao nó sai. */
+  extra?: { tile: string; why: string };
+  /** Mọi cách xếp đúng. Cách đầu là câu mẫu. */
+  orders: string[][];
+};

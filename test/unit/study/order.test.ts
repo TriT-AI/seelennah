@@ -1,0 +1,43 @@
+import { expect, test } from "vitest";
+import { deck } from "../../../src/study/decks/de";
+import { type Sentence, judgeOrder, parseSentences, written } from "../../../src/study/order";
+
+const cards = deck.lessons.flatMap((lesson) => lesson.cards);
+const TEXT = `
+backen | am Sonntag / *backe / ich / einen Kuchen | ein Kuchen = backen cần Akkusativ, nên ein Kuchen thành einen Kuchen. | ich / backe / am Sonntag / einen Kuchen ~ einen Kuchen / backe / ich / am Sonntag
+aufraeumen | *räumst / du / bitte / dein Zimmer / ^auf | | räumst / du / dein Zimmer / bitte / auf`;
+const [cake, room] = parseSentences("de", cards, TEXT);
+const why = (s: Sentence, line: string) => judgeOrder(s, line.split(" / ")).why;
+
+test("ghép lại đúng câu ví dụ, viết hoa chữ đầu", () => {
+  expect(written(cake!, cake!.tiles)).toBe("Am Sonntag backe ich einen Kuchen.");
+  expect(written(cake!, cake!.orders[1]!)).toBe("Ich backe am Sonntag einen Kuchen.");
+});
+
+test("cách xếp nào được chấp nhận cũng chấm đúng; chỉ câu mẫu mới là model", () => {
+  expect(cake!.orders.map((order) => judgeOrder(cake!, order))).toEqual([
+    { right: true, model: true, why: null }, { right: true, model: false, why: null }, { right: true, model: false, why: null },
+  ]);
+});
+
+test("sai thì nói đúng lý do", () => {
+  expect(why(cake!, "am Sonntag / backe / ich / ein Kuchen")).toBe("backen cần Akkusativ, nên ein Kuchen thành einen Kuchen.");
+  expect(why(cake!, "am Sonntag / ich / backe / einen Kuchen")).toBe("Động từ “backe” phải đứng thứ hai.");
+  expect(why(room!, "du / räumst / bitte / dein Zimmer / auf")).toBe("Câu hỏi có hay không: động từ “räumst” đứng đầu.");
+  expect(why(room!, "räumst / du / auf / bitte / dein Zimmer")).toBe("“auf” phải đứng cuối câu.");
+  expect(why(room!, "räumst / bitte / du / dein Zimmer / auf")).toBe("Đủ miếng rồi, chỉ sai thứ tự.");
+  expect(why({ ...room!, end: "!" }, "du / räumst / bitte / dein Zimmer / auf")).toBe("Câu yêu cầu: động từ “räumst” đứng đầu.");
+});
+
+test.each([
+  ["mã lạ", "khong-co | a / *b / c | | ="],
+  ["mã trùng", "backen | am Sonntag / *backe / ich / einen Kuchen | | =\nbacken | am Sonntag / *backe / ich / einen Kuchen | | ="],
+  ["ghép ra khác câu ví dụ", "backen | am Montag / *backe / ich / einen Kuchen | | ="],
+  ["thiếu động từ", "backen | am Sonntag / backe / ich / einen Kuchen | | ="],
+  ["miếng cuối không nằm cuối", "backen | am Sonntag / *backe / ^ich / einen Kuchen | | ="],
+  ["chưa xét cách xếp khác", "backen | am Sonntag / *backe / ich / einen Kuchen | |"],
+  ["cách khác thiếu miếng", "backen | am Sonntag / *backe / ich / einen Kuchen | | ich / backe / einen Kuchen"],
+  ["miếng thừa không có lý do", "backen | am Sonntag / *backe / ich / einen Kuchen | ein Kuchen | ="],
+])("dòng viết sai thì báo ngay: %s", (_, line) => {
+  expect(() => parseSentences("de", cards, line)).toThrow("câu sai");
+});
