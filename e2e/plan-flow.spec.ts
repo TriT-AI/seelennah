@@ -115,8 +115,9 @@ test("máy thứ hai vào bằng mã khôi phục: có lại lộ trình", async
   const two = await restored(browser, code, IP);
   await openApp(two, "Học tiếng Đức");
   await expect(row(two)).toContainText("Tuần này 1/4 buổi");
+  // Mỗi tài khoản một phiên: chép cookie về máy một để nó vẫn đăng nhập (như study-copy-flow).
+  await an.context().addCookies(await two.context().cookies());
   await two.context().close();
-  // Mỗi tài khoản một phiên: máy một phải đăng nhập lại mới đồng bộ được. Từ đây chỉ dùng dữ liệu trên máy.
 });
 
 test("sang tuần: hỏi một lần, chạm một cái là xong, mở lại không hỏi nữa", async ({}, info) => {
