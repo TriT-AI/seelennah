@@ -654,7 +654,9 @@ final class Journey: Phone {
 
     /// Dòng chủ đề đang học ("Đang học · 10/116") sau khi bản sao đã lưu xong.
     private func progress(_ name: String) -> String {
-        tap(web, "Học", until: web.staticTexts.matching(NSPredicate(format: "label == 'Đã lưu bản sao'")).firstMatch)
+        let saved = web.staticTexts.matching(NSPredicate(format: "label == 'Đã lưu bản sao'")).firstMatch
+        // Đang ở màn Học rồi thì đừng chạm: chữ "Học" khớp cả nút "Học thêm", bấm vào là mở bài mới.
+        if !saved.waitForExistence(timeout: 10) { tap(web, "Học", until: saved) }
         let topic = web.buttons.matching(NSPredicate(format: "label CONTAINS 'Đang học'")).firstMatch.label
         XCTAssertTrue(topic.contains("/"), "không thấy số từ đã gặp: \(topic)")
         reach("Đã lưu bản sao", .staticText)
