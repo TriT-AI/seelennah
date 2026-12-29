@@ -7,7 +7,7 @@ import { spoken } from "../../study/audio";
 import type { Card, Deck } from "../../study/types";
 import { Burst, Flame } from "../Flame";
 import { Icon } from "../Icon";
-import { Momo } from "../Momo";
+import { Momo, MomoPet } from "../Momo";
 import { Orbs, type Tone, other } from "../Orbs";
 import { PrankSheet } from "../PrankScene";
 import type { Prank } from "../prank";
@@ -161,7 +161,7 @@ function Fire({ today: { mood, streak, mine, theirs }, couple, party = false }: 
   return (
     <>
       <div className="hero__flame">
-        <Momo size="hero" mood={celebrate ? "cheer" : "idle"} />
+        {party ? <Momo size="hero" mood="feast" /> : <MomoPet flame={mood} celebrate={celebrate} />}
         <Flame key={mood} mood={party ? "happy" : mood} streak={streak} />
         {celebrate && <Burst />}
       </div>
