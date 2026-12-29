@@ -62,7 +62,7 @@ test("bắt đầu từ bên nghĩa cũng được; có trượt thì không Mom
     await left(word).click();
   }
   await expect(pairs(an)).toHaveClass(/pairs--done/);
-  await expect(an.locator(".study .momo")).toHaveCount(0);
+  expect(await an.locator(".study .momo").count(), "đếm ngay: chờ thì app đã sang màn khác, lúc đó lúc nào cũng là 0").toBe(0);
   await an.clock.fastForward(7000);
   await expect(an.locator(".hero--end")).toBeVisible();
 });
@@ -97,17 +97,17 @@ test("cặp cuối có meow: đọc sau meow, và chỉ đọc một lần", asy
   await start(an);
   await next();
   await eavesdrop(an, false);
-  // Bài xếp câu trước đó đúng mấy câu thì không biết, nên nối nhiều lượt tới khi trúng lần thứ ba liên tiếp.
+  // Bài trước đó đúng mấy câu thì không biết, nên nối nhiều lượt tới khi trúng lần thứ ba liên tiếp.
   for (let i = 0; i < 4; i++) {
-    for (const word of await words()) await match(word);
+    const all = await words();
+    for (const word of all.slice(0, -1)) await match(word);
+    await an.evaluate(() => { (window as any).log.length = 0; }); // chỉ còn nghe cặp cuối
+    await match(all.at(-1)!);
     if ((await logged(an)).some((entry) => entry.what === "meow")) break;
     await tap(an, "Hoàn tác"); // không làm mất chuỗi đúng
-    await an.evaluate(() => { (window as any).log.length = 0; });
   }
-  const after = async () => { const log = await logged(an); return log.slice(log.findIndex((entry) => entry.what === "meow")); };
-  await expect.poll(async () => (await after()).length).toBe(2);
-  const [meow, said] = await after();
-  expect(said!.at - meow!.at).toBeGreaterThan(450);
-  await an.waitForTimeout(700);
-  expect((await after()).length).toBe(2);
+  await an.waitForTimeout(1300); // quá lúc đọc, để thấy cả tiếng đọc thừa
+  const log = await logged(an);
+  expect(log.map((entry) => entry.what)).toEqual(["meow", "said"]);
+  expect(log[1]!.at - log[0]!.at).toBeGreaterThan(450);
 });

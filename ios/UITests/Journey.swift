@@ -535,6 +535,34 @@ final class Journey: Phone {
         return nil
     }
 
+    /// Nối cặp, ngay sau các câu xếp: trượt một lần rồi nối hết.
+    private func connect() {
+        let group = { (label: String) in self.web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        let left = group("Từ"), right = group("Nghĩa")
+        XCTAssert(right.waitForExistence(timeout: 15), "không thấy bài nối cặp")
+        sleep(1)
+        shot("noi-cap", web)
+        let words = left.buttons.allElementsBoundByIndex.map(\.label), meanings = right.buttons.allElementsBoundByIndex.map(\.label)
+        let meaning = { (word: String) -> String? in
+            let card = Journey.met.first { $0.first == word || $0.prefix(2).joined(separator: " ") == word || $0.dropFirst().first == word }
+            return card.flatMap { card in meanings.first { card.contains($0) } }
+        }
+        guard let first = words.first, let own = meaning(first), let other = meanings.first(where: { $0 != own }) else { return XCTFail("không nhận ra từ: \(words), \(meanings)") }
+        left.buttons[first].tap()
+        right.buttons[other].tap()
+        shot("noi-cap-sai", web)
+        XCTAssertEqual(left.buttons.matching(NSPredicate(format: "isEnabled == true")).count, words.count, "trượt mà mất cặp")
+        for (i, word) in words.enumerated() {
+            guard let its = meaning(word) else { return XCTFail("không nhận ra từ “\(word)”") }
+            left.buttons[word].tap()
+            right.buttons[its].tap()
+            if i == 1 { shot("noi-cap-dang-do", web) }
+        }
+        shot("noi-cap-xong", web)
+        sleep(5)
+        XCTAssertFalse(right.exists, "nối xong mà không sang thẻ")
+    }
+
     private func middle(_ element: XCUIElement) -> XCUICoordinate { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
 
     /// Bài xếp câu: kéo bằng ngón tay thật. Chỗ này chỉ iPhone mới trả lời được: trang có cuộn theo không, cú kéo có bị iOS giành không.
@@ -594,7 +622,7 @@ final class Journey: Phone {
             }
         }
         XCTAssert(failed && passed, "chưa thấy đủ một câu sai và một câu đúng")
-        sleep(4)
+        connect()
         if find(web, "Dừng học", .button).exists { tap(web, "Dừng học") }
         sleep(1)
     }
