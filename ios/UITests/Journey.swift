@@ -535,27 +535,27 @@ final class Journey: Phone {
         return nil
     }
 
-    /// Nối cặp, ngay sau các câu xếp: trượt một lần rồi nối hết.
+    /// Nối cặp, ngay sau các câu xếp: trượt một lần rồi nối hết. Nút có aria-pressed thì iOS coi là công tắc.
     private func connect() {
         let group = { (label: String) in self.web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
         let left = group("Từ"), right = group("Nghĩa")
         XCTAssert(right.waitForExistence(timeout: 15), "không thấy bài nối cặp")
         sleep(1)
         shot("noi-cap", web)
-        let words = left.buttons.allElementsBoundByIndex.map(\.label), meanings = right.buttons.allElementsBoundByIndex.map(\.label)
+        let words = left.switches.allElementsBoundByIndex.map(\.label), meanings = right.switches.allElementsBoundByIndex.map(\.label)
         let meaning = { (word: String) -> String? in
             let card = Journey.met.first { $0.first == word || $0.prefix(2).joined(separator: " ") == word || $0.dropFirst().first == word }
             return card.flatMap { card in meanings.first { card.contains($0) } }
         }
         guard let first = words.first, let own = meaning(first), let other = meanings.first(where: { $0 != own }) else { return XCTFail("không nhận ra từ: \(words), \(meanings)") }
-        left.buttons[first].tap()
-        right.buttons[other].tap()
+        left.switches[first].tap()
+        right.switches[other].tap()
         shot("noi-cap-sai", web)
-        XCTAssertEqual(left.buttons.matching(NSPredicate(format: "isEnabled == true")).count, words.count, "trượt mà mất cặp")
+        XCTAssertEqual(left.switches.matching(NSPredicate(format: "isEnabled == true")).count, words.count, "trượt mà mất cặp")
         for (i, word) in words.enumerated() {
             guard let its = meaning(word) else { return XCTFail("không nhận ra từ “\(word)”") }
-            left.buttons[word].tap()
-            right.buttons[its].tap()
+            left.switches[word].tap()
+            right.switches[its].tap()
             if i == 1 { shot("noi-cap-dang-do", web) }
         }
         shot("noi-cap-xong", web)
