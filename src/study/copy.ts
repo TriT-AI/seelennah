@@ -1,6 +1,7 @@
 import { DAY_GOAL, dayOf, isDay } from "./days";
 import type { Level } from "./lesson";
 import type { CardState, States } from "./schedule";
+import { CLOSE_LESSONS, type Skill, type Skills, TOP } from "./skill";
 
 /** Phần tiến độ được sao lên server. */
 export type Progress = {
@@ -10,10 +11,12 @@ export type Progress = {
   days: string[];
   /** Các từ đã xong hôm nay. */
   today: { day: string; words: string[] };
+  /** Các điểm ngữ pháp đã gặp. */
+  grammar: Skills;
 };
-export type SlotName = "days" | `lesson:${string}`;
+export type SlotName = "days" | "grammar" | `lesson:${string}`;
 
-export const emptyProgress = (): Progress => ({ cards: {}, levels: {}, days: [], today: { day: "", words: [] } });
+export const emptyProgress = (): Progress => ({ cards: {}, levels: {}, days: [], today: { day: "", words: [] }, grammar: {} });
 
 /** Một từ, xếp gọn: ghi tên trường cho từng từ thì ô lớn gấp hơn hai lần. Đổi thứ tự là phải tăng VERSION. */
 type Row = [
@@ -21,14 +24,21 @@ type Row = [
   lapses: number, learningSteps: number, state: CardState["state"], due: number, last: number,
 ];
 const VERSION = 1;
-type Slot = { v: typeof VERSION; name: `lesson:${string}`; cards: Row[] } | { v: typeof VERSION; name: "days"; days: string[]; today: Progress["today"] };
+/** Một điểm ngữ pháp. Lịch ôn là một `Row` không có mã và độ nhớ. */
+type PointRow = [id: string, stage: Skill["stage"], hits: Skill["hits"], lessons: number, n: number, last: number, card: number[] | null];
+type Slot = { v: typeof VERSION; name: "grammar"; points: PointRow[] } | { v: typeof VERSION; name: `lesson:${string}`; cards: Row[] } | { v: typeof VERSION; name: "days"; days: string[]; today: Progress["today"] };
 
 /** Ô chỉ chứa 32.000 byte: giữ hơn năm năm ngày học, và số từ hôm nay đủ để biết đã xong bài. */
 const MAX_DAYS = 2000;
 const MAX_WORDS = 50;
 
-const rowOf = (id: string, card: CardState, level: Level | undefined): Row =>
-  [id, level ?? null, card.stability, card.difficulty, card.scheduled_days, card.reps, card.lapses, card.learning_steps, card.state, card.due, card.last];
+type Numbers = Row extends [string, Level | null, ...infer Rest] ? Rest : never;
+const numbersOf = (card: CardState): Numbers =>
+  [card.stability, card.difficulty, card.scheduled_days, card.reps, card.lapses, card.learning_steps, card.state, card.due, card.last];
+const cardOf = ([stability, difficulty, scheduled_days, reps, lapses, learning_steps, state, due, last]: Numbers): CardState =>
+  ({ stability, difficulty, scheduled_days, reps, lapses, learning_steps, state, due, last });
+const rowOf = (id: string, card: CardState, level: Level | undefined): Row => [id, level ?? null, ...numbersOf(card)];
+const pointRowOf = (id: string, { stage, hits, lessons, n, last, card }: Skill): PointRow => [id, stage, hits, lessons, n, last, card ? numbersOf(card) : null];
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 
@@ -48,9 +58,11 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     const level = winner.levels[id];
     if (level !== undefined) levels[id] = level;
   }
+  const grammar: Skills = {};
+  for (const id of sorted([...Object.keys(a.grammar), ...Object.keys(b.grammar)])) grammar[id] = further(id, a.grammar[id], b.grammar[id]);
   const today = mergeToday(a.today, b.today);
   const days = sorted([...a.days, ...b.days, ...(today.words.length >= DAY_GOAL ? [today.day] : [])]);
-  return { cards, levels, days, today };
+  return { cards, levels, days, today, grammar };
 }
 
 function beats(id: string, a: Progress, b: Progress): boolean {
@@ -63,6 +75,14 @@ function beats(id: string, a: Progress, b: Progress): boolean {
   return JSON.stringify(rowOf(id, x, undefined)) >= JSON.stringify(rowOf(id, y, undefined));
 }
 
+/** Điểm ngữ pháp: bên trả lời nhiều câu hơn thắng, cùng lý do với từ. */
+function further(id: string, x: Skill | undefined, y: Skill | undefined): Skill {
+  if (!x || !y) return (x ?? y)!;
+  if (x.n !== y.n) return x.n > y.n ? x : y;
+  if (x.last !== y.last) return x.last > y.last ? x : y;
+  return JSON.stringify(pointRowOf(id, x)) >= JSON.stringify(pointRowOf(id, y)) ? x : y;
+}
+
 function mergeToday(a: Progress["today"], b: Progress["today"]): Progress["today"] {
   if (a.day !== b.day) return a.day > b.day ? { day: a.day, words: sorted(a.words) } : { day: b.day, words: sorted(b.words) };
   return { day: a.day, words: sorted([...a.words, ...b.words]) };
@@ -72,6 +92,7 @@ function mergeToday(a: Progress["today"], b: Progress["today"]): Progress["today
 export function splitProgress(progress: Progress, lessonOf: (id: string) => string | undefined): Map<SlotName, Progress> {
   const parts = new Map<SlotName, Progress>();
   if (progress.days.length > 0 || progress.today.words.length > 0) parts.set("days", { ...emptyProgress(), days: progress.days, today: progress.today });
+  if (Object.keys(progress.grammar).length > 0) parts.set("grammar", { ...emptyProgress(), grammar: progress.grammar });
   for (const [id, card] of Object.entries(progress.cards)) {
     const lesson = lessonOf(id);
     if (lesson === undefined) continue;
@@ -86,8 +107,9 @@ export function splitProgress(progress: Progress, lessonOf: (id: string) => stri
 }
 
 /** Nội dung một ô. Cùng tiến độ thì cùng JSON, để biết có cần ghi lại không. */
-export function encodeSlot(name: SlotName, { cards, levels, days, today }: Progress): Slot {
+export function encodeSlot(name: SlotName, { cards, levels, days, today, grammar }: Progress): Slot {
   if (name === "days") return { v: VERSION, name, days: sorted(days).slice(-MAX_DAYS), today: { day: today.day, words: sorted(today.words).slice(0, MAX_WORDS) } };
+  if (name === "grammar") return { v: VERSION, name, points: Object.keys(grammar).sort().map((id) => pointRowOf(id, grammar[id]!)) };
   return { v: VERSION, name, cards: Object.keys(cards).sort().map((id) => rowOf(id, cards[id]!, levels[id])) };
 }
 
@@ -95,12 +117,24 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isId = (value: unknown): value is string => typeof value === "string" && /^[\w-]{1,80}$/.test(value) && value !== "__proto__";
 const isLevel = (value: unknown): value is Level => value === 0 || value === 1 || value === 2 || value === 3;
 
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+function isNumbers(value: unknown): value is Numbers {
+  return Array.isArray(value) && value.length === 9 && value.every(isCount) && Number.isInteger(value[3]) && isLevel(value[6]);
+}
+
 function isRow(value: unknown): value is Row {
-  if (!Array.isArray(value) || value.length !== 11) return false;
+  if (!Array.isArray(value)) return false;
   const [id, level, ...numbers] = value as unknown[];
-  const [, , , reps, , , state] = numbers;
-  return isId(id) && (level === null || isLevel(level)) && numbers.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0)
-    && Number.isInteger(reps) && isLevel(state);
+  return isId(id) && (level === null || isLevel(level)) && isNumbers(numbers);
+}
+
+function isPointRow(value: unknown): value is PointRow {
+  if (!Array.isArray(value) || value.length !== 7) return false;
+  const [id, stage, hits, lessons, n, last, card] = value as unknown[];
+  const whole = (x: unknown, from: number, to: number) => Number.isInteger(x) && (x as number) >= from && (x as number) <= to;
+  return isId(id) && whole(stage, 1, TOP) && whole(hits, 0, 1) && whole(lessons, 0, CLOSE_LESSONS) && whole(n, 1, Number.MAX_SAFE_INTEGER) && isCount(last)
+    && (card === null || isNumbers(card));
 }
 
 /**
@@ -122,11 +156,18 @@ export function decodeSlot(value: unknown, now: Date): Progress | "newer" | null
     if (isDay(value.today.day) && value.today.day <= tomorrow) progress.today = { day: value.today.day, words: sorted(value.today.words.filter(isId)) };
     return progress;
   }
+  if (value.name === "grammar") {
+    if (!Array.isArray(value.points)) return null;
+    for (const [id, stage, hits, lessons, n, last, card] of value.points.filter(isPointRow)) {
+      progress.grammar[id] = { stage, hits, lessons, n, last, ...(card && { card: cardOf(card as Numbers) }) };
+    }
+    return progress;
+  }
   if (!value.name.startsWith("lesson:")) return "newer"; // loại ô app này chưa biết
   if (!Array.isArray(value.cards)) return null;
   for (const row of value.cards.filter(isRow)) {
-    const [id, level, stability, difficulty, scheduled_days, reps, lapses, learning_steps, state, due, last] = row;
-    progress.cards[id] = { stability, difficulty, scheduled_days, reps, lapses, learning_steps, state, due, last };
+    const [id, level, ...numbers] = row;
+    progress.cards[id] = cardOf(numbers);
     if (level !== null) progress.levels[id] = level;
   }
   return progress;

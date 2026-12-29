@@ -60,6 +60,7 @@ test("tiến độ lưu từ bản cũ vẫn mở được; hôm nay đã đủ 
   const state = grade(grade(undefined, 3, now), 3, now);
   const old = { userId: "u", cards: { a: state, b: grade(undefined, 1, now) }, days: ["2026-12-11"], today: { day: "2026-12-11", count: 14, fresh: 10 } };
   const study = usable(old as never, "u");
+  expect(study.grammar).toEqual({}); // bản trước chưa có ngữ pháp
   expect(doneToday(study, now)).toBe(true);
   expect(learn(study, "c").days).toEqual(["2026-12-11"]);
   expect([levelOf(study, "a"), levelOf(study, "b"), levelOf(study, "chua-gap")]).toEqual([1, 0, 0]);

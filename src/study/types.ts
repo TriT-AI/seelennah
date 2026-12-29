@@ -22,6 +22,8 @@ export type Deck = {
   lessons: Lesson[];
   /** Câu để xếp lại. Nằm chung file với bộ thẻ: tải riêng thì server biết bạn học tới đâu. */
   sentences: Sentence[];
+  /** Các điểm ngữ pháp, theo thứ tự học. Nằm chung file vì cùng lý do đó. */
+  grammar: Point[];
 };
 /** Một câu ví dụ đã cắt miếng để xếp lại. */
 export type Sentence = {
@@ -39,3 +41,10 @@ export type Sentence = {
   /** Mọi cách xếp đúng. Cách đầu là câu mẫu. */
   orders: string[][];
 };
+
+/** Bậc hiểu: đọc câu, chọn nghĩa đúng. */
+export type Question = { text: string; ask: string; right: string; wrong: string[]; why: string };
+/** Một câu của một điểm: để xếp, rồi để gõ. `cue`: các từ ở dạng gốc. */
+export type GrammarSentence = { sentence: Sentence; text: string; meaning: string; cue: string };
+/** Một điểm ngữ pháp. `id` không bao giờ đổi hay dùng lại, vì tiến độ gắn với nó. */
+export type Point = { id: string; lesson: string; title: string; rule: string; questions: Question[]; sentences: GrammarSentence[] };
