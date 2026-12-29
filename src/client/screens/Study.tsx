@@ -257,7 +257,7 @@ function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, s
               </button>
               {plan && met === total && (
                 <button type="button" className="lesson path__check" onClick={() => onCheck(lesson)}>
-                  <span><b>Kiểm tra chặng</b> <small>{checkText(study.checks[lesson.id])}</small></span><span aria-hidden="true">🏁</span>
+                  <span className="path__name"><b>Kiểm tra chặng</b> <small>{checkText(study.checks[lesson.id])}</small></span><span aria-hidden="true">🏁</span>
                 </button>
               )}
             </li>
@@ -288,7 +288,7 @@ function PlanRow({ deck, study, plan, onOpen }: { deck: Deck; study: Study; plan
     <button type="button" className="lesson" onClick={onOpen}>
       <span className="path__name">
         <b>Lộ trình</b>
-        <small>Tuần này {done}/{plan.sessions} buổi{done >= plan.sessions && " ✓"} · {when ? `xong ${whenShort(when)}` : "đã gặp hết A1"}</small>
+        <small>Tuần này {done}/{plan.sessions} buổi{done >= plan.sessions && " ✓"} · <span className="nowrap">{when ? `xong ${whenShort(when)}` : "đã gặp hết A1"}</span></small>
       </span>
       <span aria-hidden="true">🗺️</span>
     </button>

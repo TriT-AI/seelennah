@@ -92,6 +92,10 @@ test("bật: nút chính là buổi học; học xong một buổi thì tuần n
   await expect(row()).toContainText(/xong \d+(\/\d{4})? – \d+\/\d{4}/);
   await expect(an.getByRole("button", { name: "Học buổi hôm nay · 15 phút" })).toBeVisible();
   await both("hoc-co-lo-trinh", info);
+  const size = an.viewportSize()!;
+  await an.setViewportSize({ width: 375, height: 812 });
+  expect(await row().getByText(/^xong/).evaluate((el) => el.getClientRects().length), "khoảng tháng bị cắt đôi ở cỡ 375").toBe(1);
+  await an.setViewportSize(size);
   await start(an);
   const seen = new Set<string>();
   await an.exposeFunction("sawDrill", (kind: string) => { seen.add(kind); });
@@ -134,7 +138,8 @@ test("nghỉ hai tuần rồi mở lại: không thấy nợ, không đếm bu�
   await expect(an.getByRole("heading", { name: "Tuần mới, học tiếp từ hôm nay" })).toBeVisible();
   await both("nghi-hai-tuan", info);
   const text = await an.locator("main").innerText();
-  expect(text).not.toMatch(/nợ|lỡ|trễ|bù|quá hạn|0 buổi$/im);
+  expect(text).not.toMatch(/nợ|lỡ|trễ|bù|quá hạn/i);
+  expect(text).not.toMatch(/ 0 buổi$/m);
   expect(await an.locator("main .error, main .danger").count()).toBe(0);
   await tap(an, "Giữ 2 buổi mỗi tuần");
   await expect(an.getByRole("heading", { name: /^Tuần/ })).toHaveCount(0);
