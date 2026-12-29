@@ -1,7 +1,8 @@
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { spoken, spokenPlural } from "../../study/audio";
 import { type Exercise, cloze, clozeChoices, exerciseFor, judge } from "../../study/exercise";
-import { type Answer, type Item, type Lesson, type Level, answer, begin, finishes, levelAfter, progress, seen } from "../../study/lesson";
+import { type Answer, type Item, type Lesson, type Level, answer, begin, drilled, finishes, isDrill, levelAfter, progress, seen } from "../../study/lesson";
+import type { Verdict } from "../../study/order";
 import { pluralChoices } from "../../study/plural";
 import { quizChoices } from "../../study/quiz";
 import { grade, isSoon } from "../../study/schedule";
@@ -15,10 +16,14 @@ import { MEOW_MS, play, soundOn } from "../sounds";
 import type { Speech } from "../speech";
 import { type Study, levelOf, recorded } from "../study";
 import { hasMomo, useTheme } from "../theme";
+import { StudyOrder } from "./StudyOrder";
 
 const LEVELS: Record<Level, string> = { 0: "Mới gặp", 1: "Quen mặt", 2: "Thân quen", 3: "Thuộc lòng" };
 const DOUBLE_TAP_MS = 300; // các nút thay nhau ở cùng một chỗ, nên bỏ qua cú chạm thừa
 const RIGHT_MS = 900; // cho xem mình đúng rồi mới sang thẻ
+const READ_MS = 1800; // xếp đúng cả câu: để đọc lại câu đó, ít nhất chừng này
+const READ_MAX_MS = 6000; // câu dài nhất đọc 4,3 giây. Quá chừng này thì cứ sang thẻ, kẻo máy nghe bị kẹt là đứng luôn
+const LISTEN_MS = 150;
 const FLY_MS = 180;
 const FLASH_MS = 1700;
 
@@ -37,6 +42,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const [choice, setChoice] = useState<string | null>(null); // đáp án kiểm tra đã chọn
   const [typed, setTyped] = useState("");
   const [result, setResult] = useState<boolean | null>(null); // đã trả lời bài kiểm tra: đúng hay sai
+  const [round, setRound] = useState(0); // mỗi lần sang thẻ hay hoàn tác là một lượt mới, để bài luyện dựng lại từ đầu
   const [undo, setUndo] = useState<{ study: Study; lesson: Lesson } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const momo = hasMomo(useTheme());
@@ -51,7 +57,8 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const barRef = useRef<HTMLElement>(null);
   useEdgeBack(barRef, onBack);
 
-  const { cards, pools } = useMemo(() => ({
+  const { cards, pools, sentences } = useMemo(() => ({
+    sentences: new Map(deck.sentences.map((sentence) => [sentence.id, sentence])),
     cards: new Map(deck.lessons.flatMap((l) => l.cards).map((card) => [card.id, card])),
     pools: new Map(deck.lessons.flatMap((l) => l.cards.map((card) => [card.id, l.cards] as const))),
   }), [deck]);
@@ -61,7 +68,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const turn = `${lesson.answered}-${item?.id}`;
   // Dạng bài và các đáp án chọn một lần cho mỗi thẻ, không đổi khi vẽ lại.
   const { exercise, choices, gap } = useMemo(() => {
-    if (!card || item.kind === "meet") return { exercise: null as Exercise | null, choices: [] as string[], gap: null };
+    if (!card || item.kind !== "check") return { exercise: null as Exercise | null, choices: [] as string[], gap: null };
     const exercise = exerciseFor(card, levelOf(study, card.id), speech.can(card.word));
     const gap = exercise === "cloze" ? cloze(card) : null;
     const choices = gap ? clozeChoices(card, gap.answer, pools.get(card.id)!)
@@ -90,6 +97,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     next.current = null;
     changedAt.current = Date.now();
     setLesson(to);
+    setRound((old) => old + 1);
     setFlipped(false);
     setGuess(null);
     setPluralGuess(null);
@@ -110,7 +118,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
 
   /** Lưu câu trả lời ngay, rồi `wait` mili giây sau mới sang thẻ. `wait` null: chờ người dùng bấm. */
   const reply = (how: Answer, wait: number | null) => {
-    if (next.current || !item) return;
+    if (next.current || !item || isDrill(item)) return;
     const now = new Date();
     const remembered = how === "knew" || how === "right";
     const state = item.practice ? undefined : grade(study.cards[item.id], remembered ? 3 : 1, now);
@@ -158,26 +166,59 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
 
   if (!item || !card) return <main className="page">{bar}{problem}{end}</main>;
 
+  /** Báo đúng sai rồi đọc từ, hoặc đọc `text`. Có meow thì giọng đọc chờ meow dứt. Trả về số mili giây phải chờ thêm. */
+  const respond = (correct: boolean, streak: number, text = spoken(card)): number => {
+    const { mood, meow } = cheer(correct, streak, momo);
+    setMood(mood);
+    if (!meow) {
+      play(correct ? "right" : "wrong", streak - 1);
+      say(text);
+      return 0;
+    }
+    play("meow", meows.current++);
+    if (!soundOn()) return 0;
+    speaking.current = window.setTimeout(() => say(text), MEOW_MS);
+    return MEOW_MS;
+  };
+  const flashes = <div className="flash" role="status">{flash && <p key={turn + flash}>{flash}</p>}</div>;
+
+  const sentence = isDrill(item) ? sentences.get(item.id) : undefined;
+  if (isDrill(item)) {
+    /** Không gọi `save`: xếp sai trật tự không có nghĩa là quên từ, nên lịch ôn đứng yên. */
+    const arranged = ({ right, model }: Verdict) => {
+      if (next.current) return;
+      changedAt.current = Date.now();
+      combo.current = right ? combo.current + 1 : 0;
+      const extra = respond(right, combo.current, card.example);
+      setUndo({ study, lesson });
+      setFlash(right ? flashText("right", true, undefined, combo.current) : null);
+      next.current = drilled(lesson, right);
+      if (!model) return;
+      // Giọng đọc xong mới sang: thẻ cuối bài mà sang sớm thì nhạc mừng đè lên câu tiếng Đức.
+      const latest = Date.now() + READ_MAX_MS;
+      const leave = () => {
+        if (speech.busy() && Date.now() < latest) timer.current = window.setTimeout(leave, LISTEN_MS);
+        else advance();
+      };
+      timer.current = window.setTimeout(leave, READ_MS + extra);
+    };
+    return (
+      <main className="page study">
+        {bar}
+        {flashes}
+        {problem}
+        {sentence && <StudyOrder key={`${turn}-${round}`} sentence={sentence} card={card} lang={deck.speech} mood={mood}
+          listen={<Listen label="Nghe câu" text={card.example} speech={speech} />} onAnswer={arranged} onNext={tapped(advance)} />}
+      </main>
+    );
+  }
+
   const level = levelOf(study, item.id);
   const right = (guess === null || guess === card.article) && (pluralGuess === null || pluralGuess === card.plural);
   // Từ chưa gặp bao giờ thì số nhiều chỉ là đoán mò, nên chỉ đố từ lần sau.
   const asksPlural = card.plural !== undefined && !item.fresh;
   const choosing = !flipped && guess !== null; // đã chọn mạo từ, đang chọn số nhiều
 
-  /** Báo đúng sai rồi đọc từ. Có meow thì giọng đọc chờ meow dứt. Trả về số mili giây phải chờ thêm. */
-  const respond = (correct: boolean, streak: number): number => {
-    const { mood, meow } = cheer(correct, streak, momo);
-    setMood(mood);
-    if (!meow) {
-      play(correct ? "right" : "wrong", streak - 1);
-      say(spoken(card));
-      return 0;
-    }
-    play("meow", meows.current++);
-    if (!soundOn()) return 0;
-    speaking.current = window.setTimeout(() => say(spoken(card)), MEOW_MS);
-    return MEOW_MS;
-  };
   const flip = (correct: boolean | null) => {
     changedAt.current = Date.now();
     setFlipped(true);
@@ -237,7 +278,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   return (
     <main className="page study">
       {bar}
-      <div className="flash" role="status">{flash && <p key={turn + flash}>{flash}</p>}</div>
+      {flashes}
       {problem}
       <SwipeCard key={turn} cardRef={cardRef} className={`${tested ? "study__card--quiz" : ""} ${recall && flipped ? "study__card--turn" : ""} ${wrong ? "study__card--wrong" : ""} ${momo && tested && !wrong ? "study__card--momo" : ""}`}
         enabled={recall && flipped && right} onSwipe={rate}>

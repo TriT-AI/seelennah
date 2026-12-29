@@ -2,6 +2,7 @@
 import { type Page, expect } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
 import { cloze } from "../src/study/exercise";
+import type { Sentence } from "../src/study/order";
 
 const cardsAll = deck.lessons.flatMap((lesson) => lesson.cards);
 const dictionary = new Map(cardsAll.map((card) => [card.word, card]));
@@ -22,6 +23,31 @@ export const bar = async (page: Page) => {
 export const isMeet = (page: Page) => page.getByText("Từ mới ✨").isVisible();
 export const articles = (page: Page) => page.getByRole("group", { name: "Mạo từ nào?" });
 export const meanings = (page: Page) => page.getByRole("group", { name: "Nghĩa là gì?" });
+/** Bài xếp câu đang hiện. */
+export const drill = (page: Page) => page.locator('[data-drill="order"]');
+export const bankOf = (page: Page) => page.getByRole("group", { name: "Các miếng" });
+export const lineOf = (page: Page) => page.getByRole("group", { name: "Câu đang xếp" });
+/** Câu đang hỏi, nhận ra bằng nghĩa tiếng Việt. */
+export const sentenceOf = async (page: Page): Promise<Sentence> => {
+  const meaning = await page.locator(".drill__ask").innerText();
+  return deck.sentences.find((sentence) => cardsAll.find((card) => card.id === sentence.id)!.exampleMeaning === meaning)!;
+};
+export const place = (page: Page, tile: string) => bankOf(page).getByRole("button", { name: tile, exact: true }).click();
+/** Chạm lần lượt các miếng rồi bấm Kiểm tra. */
+export async function arrange(page: Page, tiles: string[]) {
+  await page.clock.fastForward(350);
+  for (const tile of tiles) await place(page, tile);
+  await tap(page, "Kiểm tra");
+}
+/** Học tới một bài xếp câu có câu như `like`. Hết bài thì mở bài mới bằng `again`. */
+export async function toDrill(page: Page, again: () => Promise<void>, like: (sentence: Sentence) => boolean = () => true) {
+  for (let i = 0; i < 200; i++) {
+    if (await drill(page).isVisible() && like(await sentenceOf(page))) return sentenceOf(page);
+    if (await page.locator(".study__card").isVisible()) await doCard(page);
+    else await again();
+  }
+  throw new Error("không gặp bài xếp câu nào như vậy");
+}
 /** Mở mặt sau của thẻ lật, chọn đúng hết. */
 async function reveal(page: Page) {
   const card = await cardOf(page);
@@ -30,10 +56,11 @@ async function reveal(page: Page) {
   if (await page.getByText("Số nhiều là gì?").isVisible()) await tap(page, card.plural!);
 }
 /** Thẻ trước đã bay đi, thẻ sau đã hiện. */
-const settled = (page: Page) => expect(page.locator(".study__answer--right, .study__yes, .study__wrong")).toHaveCount(0);
+const settled = (page: Page) => expect(page.locator(".study__answer--right, .study__yes, .study__wrong, .drill__line--done")).toHaveCount(0);
 /** Trả lời đúng thẻ đang hiện, dù là dạng gì, và không chờ gì thêm. Riêng bài nghe thì có thể trượt: từ bị giấu. */
 export async function answerCard(page: Page) {
-  if (await isMeet(page)) await tap(page, "Tiếp");
+  if (await drill(page).isVisible()) await arrange(page, (await sentenceOf(page)).tiles);
+  else if (await isMeet(page)) await tap(page, "Tiếp");
   else if (await page.getByLabel("Câu trả lời").isVisible()) {
     const meaning = await page.locator(".study__prompt").innerText();
     const first = (await page.locator(".study__card .hint").innerText()).match(/“(.)”/)![1];
@@ -60,10 +87,10 @@ export async function answerCard(page: Page) {
 /** Làm đúng một thẻ rồi chờ sang thẻ sau. */
 export async function doCard(page: Page) {
   await settled(page);
-  const before = await bar(page);
+  const before = await bar(page), drilling = await drill(page).isVisible();
   await answerCard(page);
   if (await page.getByText("Nhớ lại nè").isVisible()) await tap(page, "Tiếp");
-  await page.clock.fastForward(1000); // khỏi chờ thẻ bay đi
+  await page.clock.fastForward(drilling ? 7000 : 1600); // khỏi chờ thẻ bay đi, kể cả khi có thêm một tiếng meow
   // Thẻ nào xong thanh cũng phải nhích lên.
   await expect.poll(() => bar(page)).toBeGreaterThan(before);
   await settled(page);

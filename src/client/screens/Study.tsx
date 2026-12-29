@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { type Run, covers, dayOf, lengthOf, runOf, sharedStreak } from "../../study/days";
 import { DECKS } from "../../study/decks";
 import { type FlameState, flameState } from "../../study/flame";
-import { DEBT, type Item, dueCount, pickWords, spread } from "../../study/lesson";
+import { pickDrills } from "../../study/drills";
+import { DEBT, type Item, dueCount, isDrill, pickWords, spread } from "../../study/lesson";
 import { spoken } from "../../study/audio";
 import type { Card, Deck } from "../../study/types";
 import { Burst, Flame } from "../Flame";
@@ -81,13 +82,16 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
     const all = deck.lessons.flatMap((lesson) => lesson.cards);
     const fresh = topic ? spread(topic) : deck.lessons.flatMap((lesson) => spread(lesson.cards));
     extra.current = doneToday(study, now);
-    push(() => setItems(pickWords(fresh, study.cards, now, wordsLeft(study, now) || DAY_GOAL, Math.random, all)));
+    const words = pickWords(fresh, study.cards, now, wordsLeft(study, now) || DAY_GOAL, Math.random, all);
+    // Nút Cứu lửa đã hứa còn mấy từ, nên lúc đó không thêm bài luyện.
+    const drills = todayFor(study, couple, now).action === "rescue" ? [] : pickDrills(words, deck.sentences, study.cards);
+    push(() => setItems([...words, ...drills]));
   };
 
   if (items) {
     return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={() => pop(() => setItems(null))}
       end={<End today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={() => pop(() => setItems(null))}
-        learned={deck.lessons.flatMap((lesson) => lesson.cards).filter((card) => items.some((item) => item.id === card.id))} />} />;
+        learned={deck.lessons.flatMap((lesson) => lesson.cards).filter((card) => items.some((item) => !isDrill(item) && item.id === card.id))} />} />;
   }
   return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} /></Tabbed>;
 }
@@ -141,6 +145,7 @@ function StudyHome({ deck, study, couple, problem, onStart }: HomeProps) {
         <summary>Học thế nào?</summary>
         <p>Từ mới: xem trước, vài thẻ sau mới hỏi.</p>
         <p>Nhớ càng chắc, câu hỏi càng khó: chọn nghĩa, nghe, rồi tự gõ tiếng Đức.</p>
+        <p>Cuối bài: xếp câu để quen trật tự từ. Sai không ảnh hưởng lịch ôn.</p>
         <p>Mỗi ngày {DAY_GOAL} từ, kèm ôn từ cũ của mọi chủ đề.{couple && ` Cả hai học xong: lửa thêm một ngày.`}</p>
       </details>
     </main>

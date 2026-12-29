@@ -21,7 +21,8 @@ function loadClips(url: string): Promise<Clips> {
   return work;
 }
 
-export type Speech = { can: (text: string) => boolean; say: (text: string) => void };
+/** `busy`: còn đang đọc. */
+export type Speech = { can: (text: string) => boolean; say: (text: string) => void; busy: () => boolean };
 
 /** Đọc to bằng giọng thu sẵn. Chưa tải xong, hoặc chưa thu, thì dùng giọng của máy. */
 export function useSpeech(lang: string, audioUrl: string): Speech {
@@ -61,6 +62,7 @@ export function useSpeech(lang: string, audioUrl: string): Speech {
       speechSynthesis.speak(speech);
     };
     return {
+      busy: () => (player.current !== null && !player.current.paused && !player.current.ended) || ("speechSynthesis" in window && speechSynthesis.speaking),
       can: (text) => voice !== null || clips?.has(text) === true,
       say: (text) => {
         if (voice) speechSynthesis.cancel();

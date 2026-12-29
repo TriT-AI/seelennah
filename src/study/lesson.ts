@@ -2,7 +2,7 @@ import { type Random, shuffled } from "./random";
 import { type States, isDue, isLearning } from "./schedule";
 
 /** Một lần gặp một từ trong bài. */
-export type Item = {
+export type Word = {
   id: string;
   /** meet: xem từ mới, không chấm. check: kiểm tra. */
   kind: "meet" | "check";
@@ -11,6 +11,10 @@ export type Item = {
   /** Luyện thêm: không đổi lịch ôn. */
   practice: boolean;
 };
+/** Bài luyện sau các từ: xếp lại câu ví dụ của thẻ `id`. Không đụng tới lịch ôn. `again`: đang làm lại vì lần trước sai. */
+export type Drill = { kind: "order"; id: string; again: boolean };
+export type Item = Word | Drill;
+export const isDrill = (item: Item): item is Drill => item.kind === "order";
 /** `words`: số từ đã xong. `answered`: số thẻ đã qua. */
 export type Lesson = { queue: Item[]; answered: number; words: number };
 
@@ -49,7 +53,7 @@ export const dueCount = (states: States, now: Date): number => Object.values(sta
  */
 export function pickWords(
   topic: { id: string }[], states: States, now: Date, size: number, random: Random = Math.random, all: { id: string }[] = topic,
-): Item[] {
+): Word[] {
   const met = all.map((card) => card.id).filter((id) => states[id]);
   const urgency = (id: string) => (isLearning(states[id]!) ? 0 : states[id]!.due); // học dở thì học tiếp trước
   const due = met.filter((id) => isDue(states[id]!, now)).sort((a, b) => urgency(a) - urgency(b));
@@ -60,9 +64,9 @@ export function pickWords(
   const rest = shuffled(met.filter((id) => !isDue(states[id]!, now)), random).sort((a, b) => Number(here.has(b)) - Number(here.has(a)));
   const extra = rest.slice(0, size - fresh.length - review.length);
   return [
-    ...review.map((id): Item => ({ id, kind: "check", fresh: false, practice: false })),
-    ...fresh.map((id): Item => ({ id, kind: "meet", fresh: true, practice: false })),
-    ...extra.map((id): Item => ({ id, kind: "check", fresh: false, practice: true })),
+    ...review.map((id): Word => ({ id, kind: "check", fresh: false, practice: false })),
+    ...fresh.map((id): Word => ({ id, kind: "meet", fresh: true, practice: false })),
+    ...extra.map((id): Word => ({ id, kind: "check", fresh: false, practice: true })),
   ];
 }
 
@@ -71,24 +75,33 @@ export const begin = (queue: Item[]): Lesson => ({ queue, answered: 0, words: 0 
 /** Từ này xong chưa, sau câu trả lời này? `soon`: lịch ôn còn muốn hỏi lại ngay. */
 export const finishes = (remembered: boolean, soon: boolean): boolean => remembered && !soon;
 
+/** Từ thì chen trước mọi bài luyện: học đủ từ rồi mới luyện, để ai thoát sớm vẫn giữ được lửa. */
 function later(rest: Item[], again: Item, random: Random): Item[] {
-  const at = GAP + Math.floor(random() * GAP);
+  const words = rest.filter((item) => !isDrill(item)).length;
+  const at = Math.min(GAP + Math.floor(random() * GAP), isDrill(again) ? rest.length : words);
   return [...rest.slice(0, at), again, ...rest.slice(at)];
 }
 
 /** Xem xong từ mới: vài thẻ nữa thì kiểm tra. Chưa chấm gì. */
 export function seen({ queue, answered, words }: Lesson, random: Random = Math.random): Lesson {
   const [item, ...rest] = queue;
-  if (!item) return { queue, answered, words };
+  if (!item || isDrill(item)) return { queue, answered, words };
   return { queue: later(rest, { ...item, kind: "check" }, random), answered: answered + 1, words };
 }
 
 /** Trả lời xong thẻ đầu. Chưa xong thì từ đó chen lại vào sau vài thẻ, ở chỗ ngẫu nhiên. */
 export function answer({ queue, answered, words }: Lesson, remembered: boolean, soon: boolean, random: Random = Math.random): Lesson {
   const [item, ...rest] = queue;
-  if (!item) return { queue, answered, words };
+  if (!item || isDrill(item)) return { queue, answered, words };
   if (finishes(remembered, soon)) return { queue: rest, answered: answered + 1, words: words + 1 };
   return { queue: later(rest, { ...item, fresh: false }, random), answered: answered + 1, words };
+}
+
+/** Xong một bài luyện. Không tính là một từ. Sai lần đầu thì chen lại một lần, sai nữa thì thôi: đã xem đáp án hai lần rồi. */
+export function drilled({ queue, answered, words }: Lesson, right: boolean, random: Random = Math.random): Lesson {
+  const [item, ...rest] = queue;
+  if (!item || !isDrill(item)) return { queue, answered, words };
+  return { queue: right || item.again ? rest : later(rest, { ...item, again: true }, random), answered: answered + 1, words };
 }
 
 /** Đếm thẻ chứ không đếm từ, để thẻ nào xong thanh cũng nhích. Từ mới tính sẵn hai thẻ: xem rồi kiểm tra. */

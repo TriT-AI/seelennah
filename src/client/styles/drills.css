@@ -1,0 +1,24 @@
+/* Bài luyện cuối bài học. Bố cục giữ nguyên từ lúc xếp tới lúc có kết quả đúng, để không gì nhảy dưới ngón tay. */
+.study:has(.drill) { gap: 12px; }
+.drill { justify-content: safe center; padding: 18px 14px; }
+.drill__ask { font-size: calc(var(--f) * 1.2); font-weight: 700; line-height: 1.3; text-wrap: balance; }
+.drill__line { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 8px; width: 100%; min-height: 124px; padding: 8px; border: 2px dashed var(--line); border-radius: 24px; transition: border-color 0.2s; }
+.drill__line--over { border-color: var(--accent); }
+.drill__line--right { border-style: solid; border-color: var(--das); }
+.drill__line--wrong { border-style: solid; border-color: var(--die); }
+.drill__result { display: grid; justify-items: center; gap: 8px; }
+.drill__result:not(:has(.study__said)) { margin-top: -12px; } /* chưa có chữ thì bù lại khe của thẻ, để khung câu đứng yên. Không giấu vùng này: VoiceOver chỉ đọc vùng báo tin đã có từ trước. */
+.drill__model { font-size: calc(var(--f) * 1.1); font-weight: 700; }
+.drill__bank { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 8px; min-height: 104px; }
+/* touch-action none: trên miếng thì ngón tay là kéo, không phải cuộn. Quanh miếng vẫn cuộn được. */
+.drill__tile { position: relative; min-height: 48px; padding: 4px 14px; border-radius: 16px; background: var(--surface); color: var(--text); font-weight: 600; line-height: 1.2; touch-action: none; box-shadow: 0 2px 0 var(--line), 0 0 0 1px var(--line); }
+.drill__line .drill__tile { background: var(--soft); }
+.drill__line .drill__tile:disabled { opacity: 1; }
+.drill__tile--used { background: var(--soft); color: transparent; box-shadow: none; }
+.drill__tile--gone { visibility: hidden; }
+.drill__tile--drag { z-index: 5; box-shadow: 0 10px 24px rgb(0 0 0 / 0.22), 0 0 0 1px var(--accent); }
+.drill:has(.drill__tile--drag) { z-index: 3; }
+/* Vạch báo chỗ sẽ chen: nằm trong khe giữa hai miếng, không đẩy miếng nào. */
+.drill__tile--before::before, .drill__tile--after::after { content: ""; position: absolute; inset-block: 4px; width: 4px; border-radius: 2px; background: var(--accent); }
+.drill__tile--before::before { left: -6px; }
+.drill__tile--after::after { right: -6px; }
