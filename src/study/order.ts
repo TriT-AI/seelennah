@@ -71,7 +71,7 @@ export function judgeOrder(sentence: Sentence, placed: string[]): Verdict {
   return at >= 0 ? { right: true, model: at === 0, why: null } : { right: false, model: false, why: reason(sentence, placed) };
 }
 
-/** Nói một lỗi thôi, lỗi gốc trước: sai dạng từ, rồi chỗ động từ, rồi miếng cuối. */
+/** Nói một lỗi thôi, lỗi gốc trước: sai dạng từ, rồi chỗ động từ, rồi từ để hỏi, rồi miếng cuối. */
 function reason({ tiles, verb, last, end, extra }: Sentence, placed: string[]): string {
   if (extra && placed.includes(extra.tile)) return extra.why;
   const word = tiles[verb]!;
@@ -79,6 +79,7 @@ function reason({ tiles, verb, last, end, extra }: Sentence, placed: string[]): 
     if (verb === 1) return `Động từ “${word}” phải đứng thứ hai.`;
     return end === "?" ? `Câu hỏi có hay không: động từ “${word}” đứng đầu.` : `Câu yêu cầu: động từ “${word}” đứng đầu.`;
   }
+  if (verb === 1 && end === "?" && placed[0] !== tiles[0]) return `Câu hỏi: “${tiles[0]}” phải đứng đầu.`;
   if (last && placed.at(-1) !== last) return `“${last}” phải đứng cuối câu.`;
   return "Đủ miếng rồi, chỉ sai thứ tự.";
 }

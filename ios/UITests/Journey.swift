@@ -446,7 +446,7 @@ final class Journey: Phone {
         let next = find(web, "Tiếp", .button), quiz = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'Nghĩa là gì?'")).firstMatch
         var right = 0, wrong = 0
         for _ in 0..<24 where right < 1 || wrong < 1 {
-            if next.exists { next.tap(); sleep(1); continue }
+            if next.exists { learn(); next.tap(); sleep(1); continue }
             guard quiz.exists else { break } // dạng khác: đã đủ thấy bố cục
             if right + wrong == 0 { shot("bai-dang-hoi", web) }
             quiz.buttons.element(boundBy: 0).tap()
@@ -496,6 +496,107 @@ final class Journey: Phone {
         tap(web, "Việc")
         sleep(2)
         shot("viec-dau", web)
+    }
+
+    /// Chữ trên mỗi thẻ "Từ mới ✨" đã gặp, theo thứ tự trên màn: (mạo từ), từ, …, nghĩa, câu ví dụ, nghĩa của câu.
+    static var met: [[String]] = []
+    private func texts() -> [String] { web.staticTexts.allElementsBoundByIndex.map { $0.label.trimmingCharacters(in: .whitespaces) } }
+    private func learn() {
+        let all = texts()
+        if let at = all.firstIndex(where: { $0.hasPrefix("Từ mới") }) { Journey.met.append(Array(all[(at + 1)...])) }
+    }
+
+    /// Làm đúng thẻ đang hiện bằng những gì đã thấy ở thẻ từ mới. Dạng không nhận ra được từ thì bấm đại.
+    private func answer() {
+        let next = find(web, "Tiếp", .button), knew = find(web, "Nhớ rồi", .button), flip = find(web, "Lật thẻ", .button)
+        let quiz = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'Nghĩa là gì?'")).firstMatch
+        if next.exists { learn(); next.tap(); return }
+        if knew.exists { knew.tap(); return }
+        let shown = texts()
+        let card = Journey.met.first { met in met.prefix(2).contains { word in shown.contains { $0 == word || word.hasSuffix(" " + $0) } } } ?? []
+        if web.buttons["der"].exists {
+            let article = card.prefix(1).compactMap { $0.split(separator: " ").first.map(String.init) }.first { ["der", "die", "das"].contains($0) }
+            web.buttons[article ?? "der"].tap()
+        } else if quiz.exists {
+            let choices = quiz.buttons.allElementsBoundByIndex
+            (choices.first { card.contains($0.label) } ?? choices[0]).tap()
+        } else if flip.exists { flip.tap() }
+    }
+
+    /// Thứ tự các miếng ghép lại đúng thành `rest` (viết thường, không dấu cuối). Miếng thừa thì bỏ lại.
+    private func order(_ tiles: [String], _ rest: String) -> [String]? {
+        if rest.isEmpty { return [] }
+        for (i, tile) in tiles.enumerated() where rest == tile.lowercased() || rest.hasPrefix(tile.lowercased() + " ") || rest.hasPrefix(tile.lowercased() + ",") {
+            var others = tiles
+            others.remove(at: i)
+            let left = rest.dropFirst(tile.count).trimmingCharacters(in: .whitespaces)
+            if let more = order(others, left) { return [tile] + more }
+        }
+        return nil
+    }
+
+    private func middle(_ element: XCUIElement) -> XCUICoordinate { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
+
+    /// Bài xếp câu: kéo bằng ngón tay thật. Chỗ này chỉ iPhone mới trả lời được: trang có cuộn theo không, cú kéo có bị iOS giành không.
+    func test5_Yxepcau() {
+        web.activate()
+        if find(web, "Chat", .button).exists { tap(web, "Học") }
+        sleep(2)
+        web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Học 10' OR label BEGINSWITH 'Học tiếp' OR label BEGINSWITH 'Học thêm'")).firstMatch.tap()
+        sleep(2)
+        let bank = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'Các miếng'")).firstMatch
+        let line = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'Câu đang xếp'")).firstMatch
+        for _ in 0..<80 where !bank.exists { answer(); usleep(1_300_000) }
+        XCTAssert(bank.exists, "học hết bài mà không gặp xếp câu")
+        sleep(2)
+        shot("xep-trong", web)
+
+        var failed = false, passed = false
+        for _ in 0..<4 where bank.exists && !passed {
+            let shown = texts(), tiles = bank.buttons.allElementsBoundByIndex.map(\.label)
+            guard let card = Journey.met.first(where: { met in met.dropFirst(2).contains { shown.contains($0) && $0.count > 8 } }),
+                  let at = card.firstIndex(where: { shown.contains($0) && $0.count > 8 }),
+                  let right = order(tiles, card[at - 1].lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))) else {
+                return XCTFail("không ghép được: \(tiles), trên màn: \(shown)")
+            }
+            let end = line.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.88)), title = see(web, "Xếp thành câu", .staticText)
+            let top = title.frame.minY
+            let wanted = failed ? right : right.reversed()
+            for (i, tile) in wanted.enumerated() {
+                middle(bank.buttons[tile].firstMatch).press(forDuration: 0.05, thenDragTo: end)
+                usleep(600_000)
+                XCTAssertEqual(line.buttons.count, i + 1, "kéo “\(tile)” không vào câu")
+                XCTAssertEqual(title.frame.minY, top, accuracy: 1, "trang cuộn theo miếng đang kéo")
+                if i == 1 && !failed {
+                    shot("xep-dang-do", web)
+                    // Đổi chỗ trong câu: kéo miếng hai ra trước miếng một, rồi kéo lại.
+                    for _ in 0..<2 {
+                        let first = line.buttons.element(boundBy: 0).label.lowercased(), second = line.buttons.element(boundBy: 1)
+                        middle(second).press(forDuration: 0.05, thenDragTo: line.buttons.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+                        usleep(600_000)
+                        XCTAssertNotEqual(line.buttons.element(boundBy: 0).label.lowercased(), first, "không đổi được chỗ")
+                    }
+                }
+            }
+            shot(failed ? "xep-du-dung" : "xep-du-sai", web)
+            tap(web, "Kiểm tra")
+            if failed {
+                usleep(300_000)
+                shot("xep-dung", web)
+                passed = true
+            } else {
+                see(web, "Gần được rồi", within: 5)
+                sleep(1)
+                shot("xep-sai", web)
+                tap(web, "Tiếp")
+                failed = true
+                sleep(2)
+            }
+        }
+        XCTAssert(failed && passed, "chưa thấy đủ một câu sai và một câu đúng")
+        sleep(4)
+        if find(web, "Dừng học", .button).exists { tap(web, "Dừng học") }
+        sleep(1)
     }
 
     /// Đăng xuất phải ra được màn chào (từng treo ở đây), rồi chỉ passkey là đọc lại được tin:

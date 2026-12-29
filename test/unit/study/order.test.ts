@@ -60,3 +60,14 @@ test("xáo trúng câu đúng, đẩy miếng đầu xuống cuối lại ra m�
     expect(judgeOrder(photo!, bankOf(photo!, () => list.shift() ?? 0)).right).toBe(false);
   }
 });
+
+test("câu hỏi có từ để hỏi mà từ đó không đứng đầu thì nói rõ", () => {
+  const coffee = deck.sentences.find(({ id }) => id === "de-woher")!;
+  expect(why(coffee, "der Kaffee / kommt / woher")).toBe("Câu hỏi: “woher” phải đứng đầu.");
+  expect(why(coffee, "woher / der Kaffee / kommt")).toBe("Động từ “kommt” phải đứng thứ hai.");
+});
+
+test("mọi câu hỏi có động từ đứng thứ hai đều mở bằng từ để hỏi", () => {
+  const first = deck.sentences.filter(({ verb, end }) => verb === 1 && end === "?").map(({ tiles }) => tiles[0]!);
+  expect(first.filter((tile) => !/^((um|mit|für|auf|von|zu|seit|bis|in) )?w/.test(tile))).toEqual([]);
+});
