@@ -46,6 +46,8 @@ function useArt() {
   const loaded = useSyncExternalStore((tell) => { listeners.add(tell); return () => void listeners.delete(tell); }, current, current);
   return wanted ? loaded : null;
 }
+/** Có Momo để vẽ không: theme có mèo và hình đã tải xong. */
+export const useMomo = (): boolean => useArt() !== null;
 
 /** Mèo Momo. Chỉ để nhìn: ý nghĩa luôn có chữ đi kèm. Không vẽ gì ở theme Mặc định, hoặc khi chưa có hình. */
 export function Momo({ mood = "idle", size }: { mood?: MomoMood; size: "hero" | "peek" | "inline" }) {
@@ -80,7 +82,6 @@ export function MomoPet({ flame, celebrate }: { flame: Mood; celebrate: boolean 
   const [woken, setWoken] = useState(false);
   const [petting, setPetting] = useState(false);
   const pets = useRef(0);
-  const here = useArt() !== null;
 
   useEffect(() => {
     let timer = 0;
@@ -103,7 +104,6 @@ export function MomoPet({ flame, celebrate }: { flame: Mood; celebrate: boolean 
     return () => clearTimeout(timer);
   }, [petting]);
 
-  if (!here) return null;
   const mood = petting ? "pet" : celebrate ? "cheer" : restOf({ flame, hour: new Date().getHours(), still, woken });
   return (
     <button type="button" className="momo__pet" aria-label="Vuốt ve Momo" onClick={() => {

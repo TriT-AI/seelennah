@@ -26,7 +26,7 @@ async function wear(page: Page, theme: string) {
 test.beforeAll(async ({ browser }) => {
   an = await newPhone(browser, { latitude: 0, longitude: 0 }, 65);
   an.on("request", (r) => { if (/\/momo[^/]*\.bin/.test(r.url())) asked.push(r.url()); });
-  await an.addInitScript(() => { Date.prototype.getHours = () => 15; }); // Momo đi ngủ lúc 22 giờ: test không được đổi theo giờ chạy
+  await an.addInitScript(() => { Date.prototype.getHours = () => Number(localStorage.getItem("gio") ?? 15); }); // Momo đi ngủ lúc 22 giờ: test không được đổi theo giờ chạy
   await an.goto("/");
   await an.getByRole("button", { name: "Bắt đầu" }).click();
   await an.getByLabel("Tên gọi").fill("An");
@@ -41,11 +41,10 @@ test("theme Mặc định: không có Momo, không lượt tải nào", async ()
   expect(asked).toEqual([]);
 });
 
-test("theme Dâu tây: Momo ngồi cạnh Bé Lửa ở màn Học, tải đúng một lần", async () => {
+test("theme Dâu tây: màn Học chỉ có Momo, không có thêm Bé Lửa; hình tải đúng một lần", async () => {
   await wear(an, "dau");
   await expect(momo(an)).toHaveCount(1);
-  const [cat, fire] = [(await momo(an).boundingBox())!, (await an.locator(".flame").boundingBox())!];
-  expect(cat.x + cat.width).toBeLessThanOrEqual(fire.x + 8); // bên trái, không đè lên
+  await expect(an.locator(".hero__flame .flame")).toHaveCount(0);
   expect(asked).toHaveLength(1);
   await shot(an, "momo-hoc");
 });
@@ -72,9 +71,10 @@ test("Bé Lửa ngủ thì Momo đắp chăn; vuốt thì tỉnh và meow, để
 
 test("vuốt Momo không mở bài học, và chạm hụt quanh Momo không trúng Momo", async () => {
   await expect(an.locator(".path")).toBeVisible();
-  const [cat, fire, go] = [(await pet(an).boundingBox())!, (await an.locator(".flame").boundingBox())!, (await start(an).boundingBox())!];
-  expect(cat.x + cat.width).toBeLessThanOrEqual(fire.x + 8);
+  const [cat, go] = [(await pet(an).boundingBox())!, (await start(an).boundingBox())!];
   expect(cat.y + cat.height).toBeLessThanOrEqual(go.y);
+  const say = (await an.locator(".hero__say").boundingBox())!;
+  expect(say.y - cat.y - cat.height, "câu nói nằm ngay dưới Momo").toBeLessThan(24);
   expect(Math.min(cat.width, cat.height)).toBeGreaterThanOrEqual(44);
   const hit = (x: number, y: number) => an.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("button")?.getAttribute("aria-label"), [x, y]);
   for (const down of [0.3, 0.5, 0.9]) expect(await hit(cat.x + cat.width / 2, cat.y + cat.height * down), `chạm ở ${down}`).toBe("Vuốt ve Momo");
@@ -86,6 +86,7 @@ test("bảng Giao diện: có Momo khi theme có Momo, và đổi theme thì cá
   await an.getByRole("button", { name: /^Giao diện/ }).click();
   const sheet = an.getByRole("dialog", { name: "Giao diện" });
   await expect(sheet.locator(".momo")).toHaveCount(1);
+  await expect(sheet.locator(".flame")).toHaveCount(0);
   await layout(an, testInfo, "giao-dien-momo");
   const top = async () => (await sheet.locator(".themes__row").last().boundingBox())!.y;
   await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // bảng trượt lên xong đã
@@ -102,6 +103,7 @@ test("hình hỏng: không có ô ảnh vỡ, vẫn học được", async () =>
   await an.route("**/momo*.bin", (route) => route.abort());
   await wear(an, "dau");
   await expect(an.locator(".momo")).toHaveCount(0);
+  await expect(an.locator(".hero__flame .flame")).toBeVisible(); // không có Momo thì Bé Lửa đứng thay
   await start(an).click();
   await expect(an.getByText("hallo", { exact: true })).toBeVisible();
   await an.unroute("**/momo*.bin");
@@ -153,6 +155,7 @@ test("đang hỏi thì không có Momo; sai thì ngồi cạnh động viên, đ
 
   await finishLesson(an);
   await expect(an.locator(".hero--end .momo--feast")).toBeVisible();
+  await expect(an.locator(".hero--end .hero__flame .flame")).toHaveCount(0);
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "ket", scheme);
   await an.emulateMedia({ colorScheme: "light" });
   expect(asked).toEqual([]);
@@ -168,6 +171,7 @@ test("học đủ hôm nay: để yên thì Momo ngủ gật, chạm chỗ nào 
   }
   await expect(an.getByRole("button", { name: "Học thêm" })).toBeVisible();
   await expect(an.locator(".momo--idle, .momo--cheer")).toBeVisible();
+  await expect(an.locator(".hero__days .flame--happy")).toBeVisible(); // số chuỗi có ngọn lửa nhỏ, để biết đó là số gì
   await an.clock.fastForward(20_000);
   await expect(an.locator(".momo--doze .momo__folded")).toBeVisible();
   await expect(an.locator(".momo--doze .momo__hands")).toHaveCSS("opacity", "0"); // ngủ thì không giơ dâu
@@ -198,10 +202,13 @@ const eavesdrop = (page: Page, leave: boolean) => page.evaluate((leave) => {
 const logged = (page: Page): Promise<{ what: string; at: number }[]> => page.evaluate(() => (window as any).log);
 /** Trả lời đúng liền nhau tới khi Momo nhảy lên meow. */
 async function untilMeow(page: Page) {
+  page.setDefaultTimeout(5000);
   for (let i = 0; i < 40; i++) {
     await expect(page.locator(".study__answer--right, .study__yes, .study__wrong")).toHaveCount(0);
-    await answerCard(page);
+    // Thẻ lật có hai bước. Meow (và rời bài) có thể tới ngay ở bước đầu, lúc đó không còn nút của bước hai để bấm.
+    const stuck = await answerCard(page).then(() => null, (error: unknown) => error);
     if ((await logged(page)).some((entry) => entry.what === "meow")) return;
+    if (stuck) throw stuck;
     if (await page.getByText("Nhớ lại nè").isVisible()) await tap(page, "Tiếp");
     await page.clock.fastForward(1000);
   }
@@ -248,4 +255,14 @@ test("iPhone thấp nhất, từ dài nhất bộ thẻ: Momo không đè chữ 
   await expect(an.locator(".momo--peek")).toBeHidden();
   await an.evaluate(() => document.documentElement.classList.remove("keyboard"));
   await an.setViewportSize({ width: 390, height: 844 });
+});
+
+test("tối hôm sau chưa học: chuỗi sắp mất thì Bé Lửa ra thay Momo", async ({}, testInfo) => {
+  await an.clock.setSystemTime(Date.now() + 24 * 3600_000);
+  await an.evaluate(() => localStorage.setItem("gio", "21"));
+  await wear(an, "dau");
+  await expect(an.getByRole("button", { name: /^Cứu lửa/ })).toBeVisible();
+  await expect(an.locator(".hero__flame .flame--scared")).toBeVisible();
+  await expect(momo(an)).toHaveCount(0);
+  await layout(an, testInfo, "cuu-lua");
 });

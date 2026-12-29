@@ -16,18 +16,33 @@ Cắt hình thành 13 lớp, xếp chồng lại, cử động bằng CSS.
 | Vẽ lại bằng SVG | Lệch nét vẽ gốc |
 | Nhờ AI vẽ từng dáng | Khó giữ cùng một con mèo |
 
+## Mỗi lúc một nhân vật
+
+Chủ dự án xem bản có cả Momo lẫn Bé Lửa rồi góp ý: hai hình to cạnh nhau làm rối màn, và không ăn nhập với nhau. Đúng: một bên là tranh sơn, một bên là hình phẳng, cả hai cùng đòi được nhìn.
+
+Chia theo việc, không chia theo chỗ:
+
+| Ai | Nói về | Hiện lúc nào |
+|---|---|---|
+| Bé Lửa | Chuỗi, và chuyện của hai người | Chuỗi sắp mất; đúng lúc cả hai vừa học xong |
+| Momo | Bạn học của riêng mình | Mọi lúc khác |
+
+- Momo đứng thì cạnh số chuỗi có một ngọn lửa nhỏ, không mặt: con số cần biết là số gì. Xám là hôm nay chưa học.
+- Momo có bóng dưới chân và vầng sáng cùng màu theme, để thuộc về nền chứ không như nhãn dán.
+- Theme Mặc định, hoặc hình chưa tải được: Bé Lửa đứng như cũ.
+
 ## Momo làm gì
 
 | Lúc nào | Dáng |
 |---|---|
-| Màn Học, bình thường | Thở, chớp mắt, vẫy đuôi (`idle`) |
+| Màn Học, có người học rồi | Thở, chớp mắt, vẫy đuôi (`idle`) |
 | Bé Lửa ngủ (hôm nay chưa ai học), hoặc từ 22 giờ tới 5 giờ | Đắp chăn, dâu ngủ cạnh (`bed`) |
 | Để yên màn Học 20 giây | Buông dâu, ngủ gật, mơ thấy dâu (`doze`); đang giờ đắp chăn thì đắp chăn |
 | Chạm vào Momo | Tỉnh, cười, meow, có tim (`pet`) |
 | Đúng, đúng ba câu liền, sai | Gật (`nod`), nhảy há miệng meow (`cheer`), nghiêng đầu (`tilt`) |
 | Xong bài | Nhảy rồi ăn dâu (`feast`) |
 
-- Buổi tối mà chuỗi sắp mất (Bé Lửa sợ) thì Momo thức: ngủ lúc đó là nói ngược với nút "Cứu lửa".
+- Buổi tối mà chuỗi sắp mất thì Bé Lửa ra thay: Momo ngủ lúc đó là nói ngược với nút "Cứu lửa".
 - Được vuốt thì thức cho tới khi màn hình để yên 20 giây.
 - Tắt chuyển động trong iOS: mọi dáng đứng yên nhưng vẫn đúng dáng.
 
