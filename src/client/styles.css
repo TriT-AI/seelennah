@@ -1,8 +1,7 @@
-/* Hai người, hai màu: --warm và --cool. Cả app chỉ có hai màu này trên nền trung tính. */
-:root {
-  color-scheme: light dark;
+/* Hai người, hai màu: --warm và --cool. Cả app chỉ có hai màu này trên nền trung tính. Các bộ màu khác: styles/themes.css. */
+:root, [data-theme="macdinh"] {
   --bg: light-dark(#f7f4f8, #100e1c);
-  --top: light-dark(#eadff3, #2c2542); /* màu thanh trạng thái; đổi thì sửa cả theme-color trong index.html */
+  --top: light-dark(#eadff3, #2c2542); /* màu thanh trạng thái; đổi thì sửa cả theme-color trong index.html và theme.ts */
   --surface: light-dark(#ffffff, #1d1a2e);
   --soft: light-dark(#ece7f0, #2a2640);
   --text: light-dark(#1a1730, #f6f1f7);
@@ -17,6 +16,13 @@
   --der: light-dark(#1d5fa8, #8fc0ff);
   --die: light-dark(#b3261e, #ff9d94);
   --das: light-dark(#23703c, #8fd6a3);
+  --flame-warm: light-dark(#ff8f70, #ff9d85);
+  --flame-cool: light-dark(#8aa4ff, #93aaff);
+  --days-warm: light-dark(#f0744f, #ff9d85);
+  --days-cool: light-dark(#5f7df0, #93aaff);
+}
+:root {
+  color-scheme: light dark;
   --aurora:
     radial-gradient(85% 24% at 0% 25%, color-mix(in srgb, var(--warm) 28%, transparent), transparent),
     radial-gradient(85% 28% at 100% 29%, color-mix(in srgb, var(--cool) 30%, transparent), transparent),
@@ -454,8 +460,8 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 
 /* Bé Lửa */
 .flame { display: block; width: 1em; height: 1.15em; overflow: visible; transform-origin: 50% 100%; animation: sway 2.6s ease-in-out infinite; }
-.flame__warm { stop-color: light-dark(#ff8f70, #ff9d85); }
-.flame__cool { stop-color: light-dark(#8aa4ff, #93aaff); }
+.flame__warm { stop-color: var(--flame-warm); }
+.flame__cool { stop-color: var(--flame-cool); }
 .flame__heart { fill: #ffe6da; transform-box: fill-box; transform-origin: 50% 100%; animation: lick 1.4s ease-in-out infinite; }
 .flame__face { fill: none; stroke: var(--ink); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 .flame__eyes { fill: var(--ink); stroke: none; transform-box: fill-box; transform-origin: center; animation: blink 4s infinite; }
@@ -483,7 +489,7 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 .hero__flame { position: relative; font-size: calc(var(--f) * 7.2); animation: pop 0.5s var(--spring); }
 .hero__flame .flame { font-size: calc(1em * var(--grow, 1)); }
 .hero--end .hero__flame { font-size: calc(var(--f) * 9.5); }
-.hero__days { font-size: calc(var(--f) * 3.5); font-weight: 800; letter-spacing: -0.04em; line-height: 1; padding-inline: 0.05em; background: linear-gradient(100deg, light-dark(#f0744f, var(--warm)), light-dark(#5f7df0, var(--cool))); -webkit-background-clip: text; background-clip: text; color: transparent; animation: pop 0.5s var(--spring); }
+.hero__days { font-size: calc(var(--f) * 3.5); font-weight: 800; letter-spacing: -0.04em; line-height: 1; padding-inline: 0.05em; background: linear-gradient(100deg, var(--days-warm), var(--days-cool)); -webkit-background-clip: text; background-clip: text; color: transparent; animation: pop 0.5s var(--spring); }
 .hero__days--cold { background: none; color: var(--muted); }
 .hero__pair { width: 100px; }
 .hero__pair .orbs { --orb: 38px; }

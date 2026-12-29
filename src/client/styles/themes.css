@@ -1,0 +1,64 @@
+/* Bốn bộ màu. Chỉ đổi biến, không đổi bố cục. Selector không kèm :root, để ô mẫu trong Cài đặt mặc được màu của theme khác.
+   der, die, das không đổi ở theme nào: người học nhớ mạo từ bằng màu. test/unit/theme.test.ts giữ tương phản tối thiểu 4,5:1. */
+[data-theme="dau"] {
+  --bg: light-dark(#fdf3f4, #1c1014);
+  --top: light-dark(#f8dbe2, #43222d);
+  --surface: light-dark(#ffffff, #2a181e);
+  --soft: light-dark(#f6e3e7, #3a232b);
+  --text: light-dark(#3d1a26, #fbeef1);
+  --muted: light-dark(#7a5561, #c9a5b0);
+  --line: light-dark(#eed5db, #4a2e37);
+  --accent: light-dark(#b23a5c, #ffd9e2);
+  --on-accent: light-dark(#ffffff, #3d1a26);
+  --warm: #ff9aa8;
+  --cool: #a8cf8e;
+  --ink: #3d1a26;
+}
+[data-theme="matcha"] {
+  --bg: light-dark(#f5f7ee, #11170f);
+  --top: light-dark(#dfe9cc, #26331f);
+  --surface: light-dark(#ffffff, #1b2418);
+  --soft: light-dark(#e6edd8, #283523);
+  --text: light-dark(#1f2d1a, #f1f6ea);
+  --muted: light-dark(#56654c, #a9b99d);
+  --line: light-dark(#dbe4cb, #32422b);
+  --accent: light-dark(#3f6b32, #dff0cf);
+  --on-accent: light-dark(#ffffff, #1f2d1a);
+  --warm: #f4b183;
+  --cool: #9ccb86;
+  --ink: #1f2d1a;
+}
+[data-theme="oaihuong"] {
+  --bg: light-dark(#f6f3fb, #13101f);
+  --top: light-dark(#e2d8f5, #2d2548);
+  --surface: light-dark(#ffffff, #1e1931);
+  --soft: light-dark(#ebe4f7, #2b2446);
+  --text: light-dark(#271c45, #f4f0fd);
+  --muted: light-dark(#655a83, #b0a5cf);
+  --line: light-dark(#e2d9f2, #372e57);
+  --accent: light-dark(#6245a8, #e6dcff);
+  --on-accent: light-dark(#ffffff, #271c45);
+  --warm: #f5a3c7;
+  --cool: #a99bf0;
+  --ink: #271c45;
+}
+[data-theme="latte"] {
+  --bg: light-dark(#faf5ef, #17110c);
+  --top: light-dark(#eeddc9, #3a2a1d);
+  --surface: light-dark(#ffffff, #231a13);
+  --soft: light-dark(#f1e6d9, #33271c);
+  --text: light-dark(#35241a, #f8f0e7);
+  --muted: light-dark(#705c4c, #c2ac98);
+  --line: light-dark(#e8d9c7, #43342a);
+  --accent: light-dark(#8a5230, #f6dcc4);
+  --on-accent: light-dark(#ffffff, #35241a);
+  --warm: #f2a97e;
+  --cool: #8fbcc4;
+  --ink: #35241a;
+}
+[data-theme]:not([data-theme="macdinh"]) {
+  --flame-warm: var(--warm);
+  --flame-cool: var(--cool);
+  --days-warm: light-dark(var(--accent), var(--warm)); /* con số to trên nền sáng: --warm quá nhạt để đọc */
+  --days-cool: light-dark(var(--accent), var(--cool));
+}
