@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { partialPreview } from "../../../src/jobs/partial";
+import { expectFast } from "../fast";
 
 test("lấy chuỗi theo khóa, kể cả chuỗi đang dở", () => {
   const p = partialPreview('```json\n{"contactPerson":null,"paragraphs":[{"kind":"problem","text":"Câu \\"một\\"\\nhết.","source":{"from":"cv","quote":"bỏ qua"}},{"kind":"evidence","text":"Đang vi');
@@ -40,7 +41,5 @@ test("escape dở và nửa cặp thay thế bị bỏ, không ném lỗi ở m�
 test("rác không ném lỗi; lồng quá sâu thì dừng; 256 KB vẫn nhanh", () => {
   for (const junk of ["", "}", "]]]{", '"text":"x"', "{{{{", '{"scores":[{bad}]}', "\\", "{".repeat(100_000)]) expect(() => partialPreview(junk)).not.toThrow();
   const big = `{"text":"${"a\\n".repeat(90_000)}`;
-  const start = Date.now();
-  partialPreview(big);
-  expect(Date.now() - start).toBeLessThan(500);
+  expectFast(() => partialPreview(big), 500);
 });

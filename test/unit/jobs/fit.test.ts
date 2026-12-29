@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { fitGaps } from "../../../src/jobs/fit";
 import type { LeanProfile } from "../../../src/jobs/profile";
+import { expectFast } from "../fast";
 
 // Mối đe dọa: (1) báo sót, người dùng tốn công và tiền AI cho một job chắc bị loại; (2) báo nhầm nhiều, người dùng quen tay bỏ qua;
 // (3) tin là chữ của người lạ: không được làm treo máy hay chèn chữ lạ dài vào cảnh báo.
@@ -67,9 +68,9 @@ test("câu trích là một dòng ngắn của chính tin; tin độc hại dài
   const [gap] = fitGaps(`Intro.\n${"x".repeat(400)} German C1 ${"y".repeat(400)}`, me("A1"));
   expect(gap!.quote.length).toBeLessThanOrEqual(161);
   expect(gap!.quote).toContain("German C1");
-  const started = performance.now();
-  fitGaps("German native ".repeat(700), me("A1"));
-  fitGaps("5 5 5 years ".repeat(800), me("A1"));
-  fitGaps(" ".repeat(9000) + "German", me("A1"));
-  expect(performance.now() - started).toBeLessThan(500);
+  expectFast(() => {
+    fitGaps("German native ".repeat(700), me("A1"));
+    fitGaps("5 5 5 years ".repeat(800), me("A1"));
+    fitGaps(" ".repeat(9000) + "German", me("A1"));
+  }, 500);
 });

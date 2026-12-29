@@ -4,6 +4,7 @@ import { selectable, swipe, swipeBack } from "./gestures";
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
   await page.goto("/");
+  await expect(page.locator(".intro")).toBeVisible(); // lúc đầu app vẽ <main> "đang tải" rồi thay cái khác: nắm nhầm cái cũ thì style đọc ra rỗng
 });
 
 test("nhấn giữ chữ thường không bôi đen; ô nhập thì vẫn chọn được", async ({ page }) => {
