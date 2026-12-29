@@ -8,6 +8,7 @@ test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
 
 let an: Page;
+const asked: string[] = []; // mọi lượt ra mạng; blob: là giọng đọc đã nằm sẵn trên máy
 const next = () => toPairs(an, () => start(an));
 const words = () => wordTiles(an).allInnerTexts();
 const left = (text: string) => wordTiles(an).and(an.getByRole("button", { name: text, exact: true }));
@@ -15,7 +16,10 @@ const right = (text: string) => meaningTiles(an).and(an.getByRole("button", { na
 const match = async (word: string) => { await left(word).click(); await right(translate(word)).click(); };
 const open = (page: Page) => pairs(page).locator("button:enabled").count();
 
-test.beforeAll(async ({ browser }) => { an = await learner(browser, 68); });
+test.beforeAll(async ({ browser }) => { 
+  an = await learner(browser, 68);
+  an.on("request", (request) => { if (!request.url().startsWith("blob:")) asked.push(request.url()); });
+});
 
 test("bài đầu kết thúc bằng nối cặp: vừa ba cỡ iPhone, sáng và tối; 375×667 thấy đủ năm hàng", async ({}, testInfo) => {
   await start(an);
@@ -56,13 +60,15 @@ test("nối sai: báo chưa khớp, hai ô bỏ chọn, chưa cặp nào mất, 
   expect(await open(an)).toBe(8);
 });
 
-test("bắt đầu từ bên nghĩa cũng được; có trượt thì không Momo; xong thì sang màn kết thúc", async () => {
+test("bắt đầu từ bên nghĩa cũng được; có trượt thì không Momo; xong thì sang màn kết thúc; không tải gì", async () => {
+  asked.length = 0;
   for (const word of (await words()).slice(1)) {
     await right(translate(word)).click();
     await left(word).click();
   }
   await expect(pairs(an)).toHaveClass(/pairs--done/);
   expect(await an.locator(".study .momo").count(), "đếm ngay: chờ thì app đã sang màn khác, lúc đó lúc nào cũng là 0").toBe(0);
+  expect(asked, "nối cặp thì không có lượt nào ra mạng").toEqual([]);
   await an.clock.fastForward(7000);
   await expect(an.locator(".hero--end")).toBeVisible();
 });
