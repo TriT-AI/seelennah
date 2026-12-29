@@ -627,6 +627,74 @@ final class Journey: Phone {
         sleep(1)
     }
 
+    /// Một điểm ngữ pháp qua cả ba bậc: hiểu, xếp, gõ. Gõ cả câu bằng bàn phím thật là chỗ dễ hỏng nhất: tự sửa chữ, che nút.
+    func test5_Zgrammar() {
+        web.activate()
+        if find(web, "Chat", .button).exists { tap(web, "Học") }
+        sleep(1)
+        reach("Ngữ pháp")
+        see(web, "Mỗi điểm ba bậc")
+        sleep(1)
+        shot("ngu-phap", web)
+        tap(web, "Chia động từ")
+        see(web, "Luyện thử", .button)
+        sleep(1)
+        shot("ngu-phap-quy-tac", web)
+        tap(web, "Luyện thử")
+        see(web, "tôi (ich)", .button)
+        sleep(1)
+        shot("ngu-phap-hieu", web)
+        tap(web, "tôi (ich)")
+        see(web, "Ai học tiếng Đức?", within: 15)
+        sleep(1)
+        tap(web, "bạn (du)")
+
+        // Đúng hai lần là lên bậc xếp.
+        let bank = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'Các miếng'")).firstMatch
+        for sentence in ["trinkst du tee mit zucker", "wir trinken abends tee"] {
+            XCTAssert(bank.waitForExistence(timeout: 15), "không lên bậc xếp")
+            sleep(2)
+            guard let tiles = order(bank.buttons.allElementsBoundByIndex.map(\.label), sentence) else { return XCTFail("không ghép được “\(sentence)”") }
+            if sentence.hasPrefix("wir") { shot("ngu-phap-xep", web) }
+            for tile in tiles { bank.buttons[tile].firstMatch.tap(); usleep(400_000) }
+            tap(web, "Kiểm tra")
+            sleep(4) // giọng đọc hết câu rồi mới sang
+        }
+
+        // Bậc gõ: câu đầu sai một đuôi, câu sau đúng.
+        let box = web.textFields["Câu trả lời"].firstMatch
+        XCTAssert(box.waitForExistence(timeout: 15), "không lên bậc gõ")
+        sleep(1)
+        shot("ngu-phap-go", web)
+        box.tap()
+        sleep(2)
+        skipKeyboardTip()
+        box.typeText("Ich trinkt zwei Liter am Tag")
+        XCTAssertEqual(box.value as? String, "Ich trinkt zwei Liter am Tag", "bàn phím tự sửa chữ")
+        if let top = keyboardTop() { XCTAssertLessThanOrEqual(box.frame.maxY, top, "bàn phím che ô gõ") }
+        shot("ngu-phap-ban-phim", web)
+        box.typeText("\n")
+        see(web, "Gần được rồi", within: 10)
+        sleep(2)
+        shot("ngu-phap-go-sai", web)
+        tap(web, "Tiếp")
+        XCTAssert(box.waitForExistence(timeout: 15), "không sang câu gõ sau")
+        sleep(1)
+        box.tap()
+        sleep(1)
+        box.typeText("wie feiert ihr neujahr\n")
+        usleep(500_000)
+        shot("ngu-phap-go-dung", web)
+        sleep(4)
+        if find(web, "Dừng học", .button).exists { tap(web, "Dừng học") }
+        see(web, "Mỗi điểm ba bậc")
+        sleep(1)
+        shot("ngu-phap-len-bac", web)
+        XCTAssert(find(web, "Chia động từ Gõ", .button).exists || find(web, "Chia động từGõ", .button).exists, "danh sách không ghi bậc gõ: \(find(web, "Chia động từ", .button).label)")
+        tap(web, "Quay lại")
+        sleep(1)
+    }
+
     /// Đăng xuất phải ra được màn chào (từng treo ở đây), rồi chỉ passkey là đọc lại được tin:
     /// khóa PRF lấy lúc tạo và lúc quét phải là một.
     /// Đăng xuất xóa sạch máy, nên vào lại cũng là thử "máy mới": số từ đã gặp phải về đủ từ bản sao mã hóa.
@@ -659,9 +727,11 @@ final class Journey: Phone {
         if !saved.waitForExistence(timeout: 10) { tap(web, "Học", until: saved) }
         let topic = web.buttons.matching(NSPredicate(format: "label CONTAINS 'Đang học'")).firstMatch.label
         XCTAssertTrue(topic.contains("/"), "không thấy số từ đã gặp: \(topic)")
+        let grammar = find(web, "Ngữ pháp", .button).label
+        XCTAssertFalse(grammar.contains(" 0/"), "chưa thấy điểm ngữ pháp nào đã học: \(grammar)")
         reach("Đã lưu bản sao", .staticText)
         shot(name, web)
-        return topic
+        return topic + grammar
     }
 
     /// Sai “người ấy” (ios/partner.mjs) làm một việc và đợi xong.

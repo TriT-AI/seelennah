@@ -1,0 +1,25 @@
+/* Ngữ pháp: thẻ quy tắc, bậc hiểu, bậc gõ, và danh sách điểm. Khung chung nằm ở drills.css. */
+.grammar__title { font-size: calc(var(--f) * 1.7); font-weight: 800; line-height: 1.2; text-wrap: balance; }
+.grammar__rule { max-width: 30em; line-height: 1.5; text-wrap: pretty; }
+.grammar__examples { display: grid; gap: 8px; width: 100%; margin: 6px 0 0; padding: 0; list-style: none; }
+.grammar__examples li { display: flex; align-items: center; gap: 4px; min-height: 60px; padding: 8px 6px 8px 16px; border-radius: 20px; background: var(--soft); text-align: left; }
+.grammar__examples li > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.grammar__examples small { color: var(--muted); }
+.grammar__text { font-size: calc(var(--f) * 1.5); font-weight: 700; line-height: 1.3; text-wrap: balance; }
+.grammar__options { position: relative; display: grid; gap: 8px; }
+.grammar__options button { min-height: 56px; padding: 8px 14px; border-radius: 22px; font-weight: 600; line-height: 1.2; }
+.grammar__options .study__answer--right { background: color-mix(in srgb, var(--das) 24%, var(--surface)); box-shadow: inset 0 0 0 3px var(--das); }
+.grammar__typed { color: var(--muted); text-decoration: line-through; overflow-wrap: anywhere; }
+.drill__model mark { padding: 0 3px; border-radius: 6px; background: color-mix(in srgb, var(--das) 24%, var(--surface)); color: inherit; }
+
+.grammar__list { display: grid; gap: 20px; }
+.grammar__list section { display: grid; gap: 8px; }
+.grammar__list h2 { padding-inline: 8px; font-size: var(--f); color: var(--muted); }
+.grammar__list ul { display: grid; margin: 0; padding: 6px; border-radius: 28px; background: var(--surface); list-style: none; }
+.grammar__point { width: 100%; min-height: 56px; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 20px; background: none; color: inherit; font-weight: 600; text-align: left; line-height: 1.25; }
+.grammar__end .grammar__stage { font-size: calc(var(--f) * 1.1); }
+.grammar__stage { flex: none; display: flex; align-items: center; gap: 5px; }
+.grammar__stage small { margin-right: 4px; color: var(--muted); font-weight: 500; }
+.grammar__stage b { margin-right: 4px; font-size: calc(var(--f) * 0.85); }
+.grammar__stage i { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--text) 14%, transparent); }
+.grammar__stage .level__on { background: linear-gradient(100deg, var(--warm), var(--cool)); }

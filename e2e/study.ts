@@ -51,9 +51,25 @@ export async function toPairs(page: Page, again: () => Promise<void>) {
   }
   throw new Error("không gặp bài nối cặp nào");
 }
+/** Điểm ngữ pháp của thẻ đang hiện. Thẻ xếp câu thường thì không có. */
+export const pointOf = async (page: Page) => {
+  const label = await page.locator(".study__kind").innerText();
+  return deck.grammar.find(({ title }) => label.startsWith(`${title} `));
+};
+/** Câu hỏi của bậc hiểu đang hiện. */
+export const questionOf = async (page: Page) => {
+  const text = await page.locator(".grammar__text").innerText(), ask = await page.locator(".drill__ask").innerText();
+  return (await pointOf(page))!.questions.find((question) => question.text === text && question.ask === ask)!;
+};
+/** Câu của bậc gõ đang hiện. */
+export const typedOf = async (page: Page) => {
+  const meaning = await page.locator(".drill__ask").innerText();
+  return (await pointOf(page))!.sentences.find((item) => item.meaning === meaning)!;
+};
 /** Câu đang hỏi, nhận ra bằng nghĩa tiếng Việt. */
 export const sentenceOf = async (page: Page): Promise<Sentence> => {
-  const meaning = await page.locator(".drill__ask").innerText();
+  const meaning = await page.locator(".drill__ask").innerText(), point = await pointOf(page);
+  if (point) return point.sentences.find((item) => item.meaning === meaning)!.sentence;
   return deck.sentences.find((sentence) => cardsAll.find((card) => card.id === sentence.id)!.exampleMeaning === meaning)!;
 };
 export const place = (page: Page, tile: string) => bankOf(page).getByRole("button", { name: tile, exact: true }).click();
@@ -80,11 +96,19 @@ async function reveal(page: Page) {
   if (await page.getByText("Số nhiều là gì?").isVisible()) await tap(page, card.plural!);
 }
 /** Thẻ trước đã bay đi, thẻ sau đã hiện. */
-const settled = (page: Page) => expect(page.locator(".study__answer--right, .study__yes, .study__wrong, .drill__line--done, .pairs--done")).toHaveCount(0);
+const settled = (page: Page) => expect(page.locator(".study__answer--right, .study__yes, .study__wrong, .drill__line--done, .pairs--done, .drill .burst")).toHaveCount(0);
+/** Gõ câu trả lời rồi bấm Kiểm tra. */
+export async function type(page: Page, text: string) {
+  await page.getByLabel("Câu trả lời").fill(text);
+  await tap(page, "Kiểm tra");
+}
 /** Trả lời đúng thẻ đang hiện, dù là dạng gì, và không chờ gì thêm. Riêng bài nghe thì có thể trượt: từ bị giấu. */
 export async function answerCard(page: Page) {
   if (await drill(page).isVisible()) await arrange(page, (await sentenceOf(page)).tiles);
   else if (await pairs(page).isVisible()) await connect(page);
+  else if (await page.locator('[data-drill="rule"]').isVisible()) await tap(page, "Luyện thử");
+  else if (await page.locator('[data-drill="question"]').isVisible()) await tap(page, (await questionOf(page)).right);
+  else if (await page.locator('[data-drill="type"]').isVisible()) await type(page, (await typedOf(page)).text);
   else if (await isMeet(page)) await tap(page, "Tiếp");
   else if (await page.getByLabel("Câu trả lời").isVisible()) {
     const meaning = await page.locator(".study__prompt").innerText();

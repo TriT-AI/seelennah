@@ -1,4 +1,6 @@
 import { type Verdict, eachLine, misplaced, parseExtra, parseTiles, written } from "./order";
+import type { Drill } from "./lesson";
+import { type Skill, type Skills, pickSkills } from "./skill";
 import type { Card, GrammarSentence, Point, Question, Sentence } from "./types";
 
 export type { GrammarSentence, Point, Question } from "./types";
@@ -87,4 +89,29 @@ function orderWhy(sentence: Sentence, said: string[]): string | null {
     at += words.length;
   }
   return misplaced(sentence, placed);
+}
+
+/** Tiến độ của các điểm mà bản này có. Bản mới hơn ở máy kia có thể đã thêm điểm: giữ trong bản sao, nhưng ở đây chưa có câu để hỏi. */
+export const skillsOf = (points: Point[], skills: Skills): Skills => Object.fromEntries(points.flatMap(({ id }) => (skills[id] ? [[id, skills[id]]] : [])));
+
+/** Điểm nên học tiếp: điểm đầu tiên chưa gặp. Gặp hết rồi thì null. */
+export const nextPoint = (points: Point[], skills: Skills): Point | null => points.find(({ id }) => !skills[id]) ?? null;
+
+const FRESH = 6, AGAIN = 4, MIXED = 2;
+
+/** Bài của một điểm: quy tắc, vài câu liền cùng điểm cho quen, rồi xen với điểm cũ, vì trộn lẫn mới phải tự nhận ra lúc nào dùng quy tắc nào. */
+export function grammarLesson(id: string, skills: Skills, now: Date): Drill[] {
+  const { [id]: skill, ...others } = skills;
+  const one = (id: string): Drill => ({ kind: "grammar", id, again: false });
+  const mixed = pickSkills(others, now, MIXED).flatMap((old, i) => (i === 0 ? [one(old), one(id)] : [one(old)]));
+  return [{ kind: "rule", id, again: false }, ...Array.from({ length: skill ? AGAIN : FRESH }, () => one(id)), ...mixed];
+}
+
+export type GrammarExercise = { stage: 1; question: Question } | { stage: 2 | 3; item: GrammarSentence };
+
+/** Câu tiếp theo của một điểm. Chỉ tính từ tiến độ, nên trả lời xong là sang câu khác, và hoàn tác thì ra lại đúng câu cũ. */
+export function exerciseOf({ questions, sentences }: Point, skill: Skill | undefined): GrammarExercise {
+  const { stage, n } = skill ?? { stage: 1, n: 0 };
+  if (stage === 1) return { stage, question: questions[n % questions.length]! };
+  return { stage, item: sentences[n % sentences.length]! };
 }
