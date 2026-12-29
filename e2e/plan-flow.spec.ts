@@ -46,6 +46,13 @@ const reply = async (check: Check, right: boolean) => {
 
 test.beforeAll(async ({ browser }) => {
   ({ page: an, code } = await learnerWithCode(browser, IP));
+  // Câu kiểm tra dùng giọng của máy, mà máy chạy test có giọng Đức hay không là hên xui: giả một giọng, tắt được bằng "cam".
+  await an.addInitScript(() => {
+    const voice = { lang: "de-DE", name: "Test", localService: true, default: true, voiceURI: "test" };
+    SpeechSynthesis.prototype.getVoices = () => (localStorage.getItem("cam") ? [] : [voice as SpeechSynthesisVoice]);
+    SpeechSynthesis.prototype.speak = () => undefined;
+    Object.defineProperty(SpeechSynthesisUtterance.prototype, "voice", { set: () => undefined }); // chỉ nhận giọng thật
+  });
   an.on("request", (r) => { if (!r.url().startsWith("blob:")) sent.push({ url: r.url(), method: r.method(), body: r.postData() ?? "" }); });
 });
 
@@ -167,6 +174,20 @@ test("gặp hết từ của chủ đề thì có bài kiểm tra; câu nghe gi�
   await both("kiem-tra-sai", info);
   await an.getByRole("button", { name: "Dừng kiểm tra" }).click();
   await expect(row).toContainText("12 câu chưa từng gặp");
+});
+
+test("máy không đọc được tiếng Đức: câu nghe hiện chữ, không có nút nghe bấm vào im lặng", async () => {
+  const first = checks[0]!;
+  if (first.kind === "write") throw new Error("câu đầu phải là câu nghe");
+  await an.evaluate(() => localStorage.setItem("cam", "1"));
+  await later(0);
+  await an.getByRole("button", { name: /^Kiểm tra chặng/ }).click();
+  await expect(an.getByText(first.question.text)).toBeVisible();
+  await expect(an.getByRole("button", { name: "Nghe lại" })).toHaveCount(0);
+  await expect(an.getByRole("button", { name: first.question.right, exact: true })).toBeVisible();
+  await an.getByRole("button", { name: "Dừng kiểm tra" }).click();
+  await an.evaluate(() => localStorage.removeItem("cam"));
+  await later(0);
 });
 
 test("dưới 60%: mời ôn đúng chủ đề đó, mà vẫn đi tiếp được", async ({}, info) => {
