@@ -7,6 +7,8 @@ import { type Point, grammarLesson, nextPoint, skillsOf } from "../../study/gram
 import { DEBT, type Item, dueCount, isDrill, pickWords, spread } from "../../study/lesson";
 import { spoken } from "../../study/audio";
 import { type Skill, pickSkills } from "../../study/skill";
+import { talkLesson } from "../../study/talk";
+import { shuffled } from "../../study/random";
 import type { Card, Deck } from "../../study/types";
 import { type Ask, AskScreen } from "../Ask";
 import { Burst, Flame } from "../Flame";
@@ -17,10 +19,12 @@ import { Orbs, type Tone, other } from "../Orbs";
 import { PrankSheet } from "../PrankScene";
 import type { Prank } from "../prank";
 import { play, setSound, soundOn } from "../sounds";
+import { type Clip, canRecord } from "../recorder";
 import { useSpeech } from "../speech";
 import { DAY_GOAL, type Study, type StudyStore, doneToday, wordsLeft } from "../study";
 import { STUDY_KEY_ELSEWHERE } from "../studyKey";
 import type { CopyState } from "../studySync";
+import { VoiceComposer, useRecorder } from "./ChatVoice";
 import { StageDots, StudyGrammar } from "./StudyGrammar";
 import { StudySession } from "./StudySession";
 import { Header } from "./Welcome";
@@ -37,6 +41,8 @@ export type Couple = {
   onPrank: (prank: Prank) => Promise<void>;
   /** Gửi một từ vừa học cho người kia, như một tin nhắn thường. */
   onShare: (text: string) => void;
+  /** Gửi một câu đã ghi, như tin thoại của chat. */
+  onVoice: (clip: Clip) => Promise<void>;
 };
 
 type Props = { store: StudyStore; couple?: Couple; unread?: number; tabs?: React.ReactNode; onBack: () => void };
@@ -57,7 +63,7 @@ export function todayFor(study: Study, couple: Pick<Couple, "myRun" | "partnerRu
 export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
-  const [point, setPoint] = useState<Point | null>(null); // bài đang học là của điểm ngữ pháp này
+  const [topic, setTopic] = useState<Point | "talk" | null>(null); // bài riêng: một điểm ngữ pháp, hay nghe và nói. null: bài từ vựng
   const [listing, setListing] = useState(false); // đang xem danh sách ngữ pháp
   const [broken, setBroken] = useState(false);
   const extra = useRef(false); // bắt đầu bài này khi hôm nay đã đủ
@@ -107,18 +113,24 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
     const words = pickWords(fresh, study.cards, now, wordsLeft(study, now) || DAY_GOAL, Math.random, all);
     // Nút Cứu lửa đã hứa còn mấy từ, nên lúc đó không thêm bài luyện.
     const drills = todayFor(study, couple, now).action === "rescue" ? [] : pickDrills(words, deck.sentences, new Map(all.map((card) => [card.id, card])), study.cards, Math.random, pickSkills(skillsOf(deck.grammar, study.grammar), now, 2));
-    push(() => { setPoint(null); setItems([...words, ...drills]); });
+    push(() => { setTopic(null); setItems([...words, ...drills]); });
   };
   const startPoint = (to: Point) => {
     stopRestart.current();
-    push(() => { setPoint(to); setItems(grammarLesson(to.id, skillsOf(deck.grammar, study.grammar), new Date())); });
+    push(() => { setTopic(to); setItems(grammarLesson(to.id, skillsOf(deck.grammar, study.grammar), new Date())); });
+  };
+
+  const allCards = deck.lessons.flatMap((lesson) => lesson.cards);
+  const startTalk = () => {
+    stopRestart.current();
+    push(() => { setTopic("talk"); setItems(talkLesson(allCards, study.cards)); });
   };
 
   if (items) {
     const close = () => pop(() => setItems(null));
     const onShow = () => { sync(lessonOf)(); };
     return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={close}
-      end={point ? <GrammarEnd point={point} skill={study.grammar[point.id]} onShow={onShow} onBack={close} /> : <End onShow={onShow} today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={close}
+      end={topic === "talk" ? <TalkEnd couple={couple} onShow={onShow} onBack={close} /> : topic ? <GrammarEnd point={topic} skill={study.grammar[topic.id]} onShow={onShow} onBack={close} /> : <End onShow={onShow} today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={close}
         learned={deck.lessons.flatMap((lesson) => lesson.cards).filter((card) => items.some((item) => !isDrill(item) && item.id === card.id))} />} />;
   }
   if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
@@ -127,10 +139,10 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
     title: "Tạo bản sao mới?", text: "Xóa bản sao cũ và lưu lại từ máy này. Từ chỉ có trong bản sao cũ sẽ mất.", action: "Tạo bản sao mới",
     run: async () => { stopRestart.current = sync(lessonOf, true); setAsk(null); },
   });
-  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} onGrammar={() => push(() => setListing(true))} copy={store.copy} onRestart={askRestart} /></Tabbed>;
+  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} onGrammar={() => push(() => setListing(true))} onTalk={talkLesson(allCards, study.cards).length > 0 ? startTalk : undefined} copy={store.copy} onRestart={askRestart} /></Tabbed>;
 }
 
-type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; onGrammar: () => void; copy: CopyState | null; onRestart: () => void };
+type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; onGrammar: () => void; onTalk: (() => void) | undefined; copy: CopyState | null; onRestart: () => void };
 
 const COPY_TEXT: Record<CopyState, string> = {
   saved: "Đã lưu bản sao",
@@ -143,7 +155,7 @@ const COPY_TEXT: Record<CopyState, string> = {
 /** Người dùng phải làm gì đó thì mới xong: báo ngay dưới lửa. Còn lại thì một dòng nhỏ ở cuối là đủ. */
 const needsHelp = (state: CopyState | null) => state === "stale" || state === "elsewhere" || state === "unreadable";
 
-function StudyHome({ deck, study, couple, problem, onStart, onGrammar, copy, onRestart }: HomeProps) {
+function StudyHome({ deck, study, couple, problem, onStart, onGrammar, onTalk, copy, onRestart }: HomeProps) {
   const today = todayFor(study, couple);
   // Chủ đề đang học: chủ đề đầu tiên còn từ chưa gặp.
   const current = deck.lessons.findIndex((lesson) => lesson.cards.some((card) => !study.cards[card.id]));
@@ -181,6 +193,12 @@ function StudyHome({ deck, study, couple, problem, onStart, onGrammar, copy, onR
         </span>
         <span aria-hidden="true">📐</span>
       </button>
+      {onTalk && (
+        <button type="button" className="lesson" onClick={onTalk}>
+          <span className="path__name"><b>Nghe và nói</b><small>Bốn câu: nghe, chép, nói theo</small></span>
+          <span aria-hidden="true">🎧</span>
+        </button>
+      )}
       <ol className="path">
         {deck.lessons.map((lesson, i) => {
           const met = lesson.cards.filter((card) => study.cards[card.id]).length;
@@ -206,7 +224,7 @@ function StudyHome({ deck, study, couple, problem, onStart, onGrammar, copy, onR
         <p>Từ mới: xem trước, vài thẻ sau mới hỏi.</p>
         <p>Nhớ càng chắc, câu hỏi càng khó: chọn nghĩa, nghe, rồi tự gõ tiếng Đức.</p>
         <p>Cuối bài: xếp câu và nối cặp. Sai không ảnh hưởng lịch ôn.</p>
-        <p>Ngữ pháp: mỗi điểm ba bậc. Điểm đã học tự trộn vào các bài sau.</p>
+        <p>Ngữ pháp: mỗi điểm bốn bậc. Điểm đã học tự trộn vào các bài sau.</p>
         <p>Mỗi ngày {DAY_GOAL} từ, kèm ôn từ cũ của mọi chủ đề.{couple && ` Cả hai học xong: lửa thêm một ngày.`}</p>
         <p>Tiến độ có bản sao mã hóa. Chỉ bạn mở được.</p>
       </details>
@@ -314,6 +332,49 @@ function GrammarEnd({ point, skill, onShow, onBack }: { point: Point; skill: Ski
         <StageDots skill={skill} />
         <p className="hint">Sẽ gặp lại trong các bài tới</p>
       </section>
+      <div className="actions"><button type="button" onClick={onBack}>Xong</button></div>
+    </>
+  );
+}
+
+const MISSIONS = [
+  "Kể hôm nay bạn ăn gì", "Rủ đi chơi cuối tuần", "Nói bạn đang ở đâu", "Hỏi mấy giờ gặp nhau", "Khen một món đồ mới",
+  "Nói thời tiết hôm nay", "Kể một việc bạn thích làm", "Chúc ngủ ngon",
+];
+
+/** Nói một câu thật cho người kia. Bản ghi ở đây là bản riêng, không dính gì tới phần nói theo, và chỉ đi khi bấm Gửi. */
+function Mission({ couple }: { couple: Couple }) {
+  const [recorder, rec] = useRecorder(false);
+  const [sent, setSent] = useState(false);
+  const [mission] = useState(() => shuffled(MISSIONS)[0]!);
+  if (!canRecord()) return null;
+  if (sent) return <p className="hint share__done" role="status">Đã gửi cho {couple.partner} ✓</p>;
+  return (
+    <section className="card share mission" aria-labelledby="mission-title">
+      <h3 id="mission-title">Nói cho {couple.partner} nghe</h3>
+      <p>{mission}, bằng tiếng Đức.</p>
+      {rec.at === "idle"
+        ? <>
+            {rec.error && <p className="error" role="alert">{rec.error}</p>}
+            <button type="button" className="secondary" disabled={!couple.ready} onClick={() => void recorder.start()}><Icon name="mic" />Ghi tin thoại</button>
+          </>
+        : <VoiceComposer recorder={recorder} state={rec} disabled={!couple.ready} onSend={async (clip) => { await couple.onVoice(clip); setSent(true); }} />}
+    </section>
+  );
+}
+
+/** Xong bài nghe nói. Có người kia thì mời nói một câu thật cho họ nghe; không gửi cũng được. */
+function TalkEnd({ couple, onShow, onBack }: { couple: Couple | undefined; onShow: () => void; onBack: () => void }) {
+  useEffect(onShow, []);
+  const momo = useMomo();
+  return (
+    <>
+      <section className="hero hero--end" role="status">
+        <div className="hero__flame">{momo ? <Momo size="hero" mood="feast" /> : <span aria-hidden="true">🎧</span>}<Burst /></div>
+        <h2>Xong bài nghe nói</h2>
+        <p className="hint">Bản ghi nói theo đã xóa</p>
+      </section>
+      {couple && <Mission couple={couple} />}
       <div className="actions"><button type="button" onClick={onBack}>Xong</button></div>
     </>
   );

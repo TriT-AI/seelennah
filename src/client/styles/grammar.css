@@ -27,3 +27,15 @@
 /* Khuôn của động từ, trên thẻ từ. */
 .frame { display: grid; justify-items: center; gap: 2px; padding: 6px 16px; border-radius: 16px; background: var(--soft); }
 .frame small { color: var(--muted); }
+
+/* Nghe và nói. */
+.talk__play { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.talk__play button { min-height: 52px; background: var(--soft); }
+.talk__play button, .talk__actions button, .talk__stop, .mission button.secondary { gap: 8px; }
+.talk__mine { width: 100%; min-height: 56px; display: grid; align-items: center; }
+.talk__mine .recording { background: var(--soft); }
+.talk__actions { display: grid; gap: 8px; }
+.talk__stop { background: var(--danger); color: var(--bg); }
+.mission .composer { padding: 0; }
+.mission .composer .composer__more, .mission .recording { background: var(--soft); }
+.mission .composer .composer__go { background: var(--accent); color: var(--bg); }

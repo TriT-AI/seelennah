@@ -9,11 +9,12 @@ function sit(old: Skill | undefined, day: number, answers: boolean[]): Skill {
   return answers.reduce<Skill | undefined>((skill, right, i) => practised(skill, right, at(day, i + 1), session), old)!;
 }
 
-test("đúng hai lần ở một bậc thì lên bậc, tới bậc gõ là hết", () => {
+test("đúng hai lần ở một bậc thì lên bậc, tới bậc nói là hết", () => {
   expect(sit(undefined, 1, [true])).toMatchObject({ stage: 1, hits: 1, lessons: 0, n: 1 });
   expect(sit(undefined, 1, [true, true])).toMatchObject({ stage: 2, hits: 0, n: 2 });
   expect(sit(undefined, 1, [true, true, true, true])).toMatchObject({ stage: 3, hits: 0, n: 4 });
-  expect(sit(undefined, 1, Array(9).fill(true))).toMatchObject({ stage: 3, n: 9 });
+  expect(sit(undefined, 1, Array(5).fill(true))).toMatchObject({ stage: 3, hits: 1 });
+  expect(sit(undefined, 1, Array(9).fill(true))).toMatchObject({ stage: 4, hits: 0, n: 9 });
 });
 
 test("sai thì ở lại, không mất lần đúng trước và không tụt bậc", () => {

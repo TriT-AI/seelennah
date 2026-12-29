@@ -111,6 +111,12 @@ export async function answerCard(page: Page) {
   else if (await page.locator('[data-drill="rule"]').isVisible()) await tap(page, "Luyện thử");
   else if (await page.locator('[data-drill="question"]').isVisible()) await tap(page, (await questionOf(page)).right);
   else if (await page.locator('[data-drill="type"]').isVisible()) await type(page, (await typedOf(page)).text);
+  else if (await page.locator('[data-drill="hear"]').isVisible()) { // câu bị giấu: xem đáp án, hoàn tác rồi mới gõ
+    await tap(page, "Không nhớ");
+    const text = await page.locator(".drill__model").innerText();
+    await tap(page, "Hoàn tác");
+    await type(page, text);
+  } else if (await page.locator('[data-drill="say"]').isVisible()) await tap(page, "Để sau");
   else if (await isMeet(page)) await tap(page, "Tiếp");
   else if (await frames(page).isVisible()) await tap(page, deck.frames.get((await cardOf(page)).id)!.text);
   else if (await page.getByLabel("Câu trả lời").isVisible()) {

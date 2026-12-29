@@ -57,7 +57,7 @@ test("mỗi lần trả lời là một câu khác, hoàn tác thì ra lại đ�
     skill = practised(skill, true, at(5), at(5).getTime());
   }
   expect(new Set(seen).size).toBe(8);
-  expect(seen.map((text) => text[0] === "2" || text[0] === "3" ? text[0] : "1").join("")).toBe("11223333");
+  expect(seen.map((text) => "234".includes(text[0]!) ? text[0] : "1").join("")).toBe("11223343");
 });
 
 test("điểm lạ từ bản mới hơn ở máy kia thì không đem ra hỏi, vì ở đây chưa có câu nào", () => {

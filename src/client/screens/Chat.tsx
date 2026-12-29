@@ -25,7 +25,7 @@ import { type Vault, updateVault } from "../vault";
 import type { Ref } from "../../chat/marks";
 import { PHOTO_TEXT, VOICE_TEXT } from "../../chat/media";
 import { MAX_HINTS, stickerOf } from "../../chat/stickers";
-import { canRecord } from "../recorder";
+import { type Clip, canRecord } from "../recorder";
 import { hintsOn, loadStickers } from "../stickerPack";
 import { useLinkPreview } from "../useLinkPreview";
 import { useSwipeReply } from "../swipeReply";
@@ -201,9 +201,10 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     );
   }
 
+  const sendVoice = async (clip: Clip, extra: { re?: Ref } = {}) => { await connection.sendText(VOICE_TEXT, { voice: await connection.uploadVoice(clip), ...extra }); };
   if (tab === "study") {
     return <StudyScreen store={store} unread={unread} tabs={tabs} onBack={() => setTab("chat")}
-      couple={{ ...runs, me: vault.name, partner, tone, ready: state.ready, onPrank: sendPrank, onShare: (text) => void connection.sendText(text) }} />;
+      couple={{ ...runs, me: vault.name, partner, tone, ready: state.ready, onPrank: sendPrank, onShare: (text) => void connection.sendText(text), onVoice: sendVoice }} />;
   }
 
   if (askLocation) {
@@ -258,7 +259,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         {ready && status !== "replaced" && preview.state === "none" && draft !== quiet && hintsOn() && <StickerStrip text={draft} onSend={(emoji, whole) => { sendSticker(emoji, whole); area.current?.focus(); }} />}
         {rec.at === "idle" && rec.error && <p className="banner" role="alert">{rec.error} <button type="button" className="link" onClick={() => recorder.drop()}>Đã hiểu</button></p>}
         {rec.at !== "idle" ? <VoiceComposer recorder={recorder} state={rec} disabled={!ready || status === "replaced"}
-          onSend={async (clip) => { const voice = await connection.uploadVoice(clip); await connection.sendText(VOICE_TEXT, { voice, ...re }); setReply(null); }} />
+          onSend={async (clip) => { await sendVoice(clip, re); setReply(null); }} />
         : <Composer onVoice={canRecord() ? () => { hush(); void recorder.start(); } : undefined} area={area} text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} onSticker={() => setSheet("sticker")} />}
         {menuFor && !menuFor.withdrawn && menu && ready && status !== "replaced" && (
           <MessageMenu m={menuFor} me={me.userId} onClose={() => setMenu(null)}
