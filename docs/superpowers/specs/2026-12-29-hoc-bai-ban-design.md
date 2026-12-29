@@ -178,9 +178,9 @@ Sáng / tối, theo cài đặt của iPhone:
 |---|---|---|
 | 1. Theme và Momo ở các màn ngoài | Đổi giao diện, có mèo | Chủ dự án cho đăng hình |
 | 2. Momo cổ vũ, meow | Học vui hơn | PR 1 |
-| 3. Bậc 1–3 với câu sẵn có, giải thích lỗi | Xếp câu, nối cặp | |
+| 3. Xếp câu và nối cặp với câu sẵn có, giải thích lỗi | Kéo thả để quen trật tự từ. Kết quả không đổi lịch ôn | |
 | 4. Bản sao tiến độ mã hóa | Mất máy không mất bài | Sửa `protocol.md`, test tấn công |
-| 5. Ngữ pháp A1 và khuôn động từ | Học ngữ pháp theo chủ đề | PR 3, 4; chủ dự án duyệt nội dung |
+| 5. Ngữ pháp A1 và khuôn động từ, gõ cả câu, đúng hai lần thì lên bậc | Học ngữ pháp theo chủ đề | PR 3, 4; chủ dự án duyệt nội dung |
 | 6. Nghe chép, nói theo, nhiệm vụ nói | Luyện nghe nói | PR 5 |
 | 7. Lộ trình và tiến độ | Học bài bản | PR 4, 5, 6 |
 | 8. A2 | | Kết quả sau 8 tuần; báo giá thu giọng; tách `de.bin` (20,5 trên 25 MiB) |
