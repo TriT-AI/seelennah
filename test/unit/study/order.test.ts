@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { deck } from "../../../src/study/decks/de";
-import { type Sentence, judgeOrder, parseSentences, written } from "../../../src/study/order";
+import { type Sentence, bankOf, judgeOrder, parseSentences, written } from "../../../src/study/order";
 
 const cards = deck.lessons.flatMap((lesson) => lesson.cards);
 const TEXT = `
@@ -40,4 +40,14 @@ test.each([
   ["miếng thừa không có lý do", "backen | am Sonntag / *backe / ich / einen Kuchen | ein Kuchen | ="],
 ])("dòng viết sai thì báo ngay: %s", (_, line) => {
   expect(() => parseSentences("de", cards, line)).toThrow("câu sai");
+});
+
+test("kho miếng: đủ miếng và miếng thừa, không bao giờ bày sẵn một câu đúng", () => {
+  for (const sentence of deck.sentences) {
+    for (const random of [() => 0, () => 0.999, Math.random]) {
+      const bank = bankOf(sentence, random);
+      expect([...bank].sort()).toEqual([...sentence.tiles, ...(sentence.extra ? [sentence.extra.tile] : [])].sort());
+      expect(judgeOrder(sentence, bank.filter((tile) => tile !== sentence.extra?.tile)).right, sentence.id).toBe(false);
+    }
+  }
 });

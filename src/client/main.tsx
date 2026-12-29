@@ -6,6 +6,7 @@ import "./styles/setup.css";
 import "./styles/jobs.css";
 import "./styles/prank.css";
 import "./styles/momo.css";
+import "./styles/drills.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
