@@ -74,7 +74,7 @@ function fakeAudio() {
   const param = (pitch: boolean) => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {},
     exponentialRampToValueAtTime(hz: number, at: number) { if (pitch) ramps.push({ hz, at }); } });
   const node = () => ({ gain: param(false), delayTime: param(false), frequency: param(true), connect: (to: unknown) => to, start: (at: number) => starts.push(at), stop() {} });
-  vi.stubGlobal("AudioContext", class { state = "running"; currentTime = 10; destination = {}; createGain = node; createDelay = node; createOscillator = node; });
+  vi.stubGlobal("AudioContext", class { state = "running"; currentTime = 10; destination = {}; createGain = node; createDelay = node; createOscillator = node; createBiquadFilter = () => ({ ...node(), Q: param(false), frequency: param(false) }); });
   return { ramps, starts };
 }
 
@@ -87,4 +87,16 @@ test("chờ `after` giây rồi mới kêu, và trượt đúng bằng `glide`",
   expect(Math.min(...starts)).toBeCloseTo(11.21);
   const [up] = fresh.notes("meow", 0);
   expect(ramps[0]).toEqual({ hz: up!.hz, at: expect.closeTo(11.21 + up!.glide) });
+});
+
+test("meow là một giọng liền, không phải hai tiếng gõ rời", async () => {
+  fakeStorage();
+  vi.resetModules();
+  const { ramps, starts } = fakeAudio();
+  const fresh = await import("../../src/client/sounds");
+  fresh.play("meow");
+  expect(starts).toHaveLength(1);
+  const [up, down] = fresh.notes("meow");
+  expect(ramps.map((ramp) => ramp.hz)).toEqual([up!.hz, down!.hz]); // lên tới đỉnh rồi trượt xuống
+  expect(down!.hz * down!.bend).toBeCloseTo(up!.hz); // nốt sau bắt đầu đúng chỗ nốt trước vừa tới
 });

@@ -85,6 +85,38 @@ export function schedule(audio: BaseAudioContext, list: Note[], start: number): 
   }
 }
 
+/**
+ * Meow là một giọng liền chứ không phải hai tiếng gõ: cao độ lên rồi xuống theo hai nốt, giữ hơi gần hết rồi mới tắt.
+ * Tiếng gốc rè như dây thanh; hai bộ lọc là khoang miệng, mở ra ở giữa ("mi-a") rồi khép lại ("ao").
+ */
+export function scheduleMeow(audio: BaseAudioContext, [up, down]: Note[], start: number): void {
+  if (!up || !down) return;
+  const top = start + up.glide, fall = start + down.at, bottom = fall + down.glide, end = fall + down.decay;
+  const throat = audio.createOscillator(), breath = audio.createGain();
+  throat.type = "sawtooth";
+  throat.frequency.setValueAtTime(up.hz * up.bend, start);
+  throat.frequency.exponentialRampToValueAtTime(up.hz, top);
+  throat.frequency.setValueAtTime(up.hz, fall);
+  throat.frequency.exponentialRampToValueAtTime(down.hz, bottom);
+  breath.gain.setValueAtTime(0, start);
+  breath.gain.linearRampToValueAtTime(up.gain, start + 0.05);
+  breath.gain.setValueAtTime(up.gain, end - 0.22);
+  breath.gain.linearRampToValueAtTime(0, end);
+  for (const [closed, open, loud] of [[700, 1500, 1], [2100, 2900, 0.35]] as const) {
+    const mouth = audio.createBiquadFilter(), level = audio.createGain();
+    mouth.type = "bandpass";
+    mouth.Q.value = 3;
+    mouth.frequency.setValueAtTime(closed, start);
+    mouth.frequency.exponentialRampToValueAtTime(open, fall + 0.04);
+    mouth.frequency.exponentialRampToValueAtTime(closed, end);
+    level.gain.value = loud;
+    throat.connect(mouth).connect(level).connect(breath);
+  }
+  breath.connect(audio.destination);
+  throat.start(start);
+  throat.stop(end);
+}
+
 const KEY = "sounds";
 export const soundOn = (): boolean => localStorage.getItem(KEY) !== "off";
 export const setSound = (on: boolean): void => localStorage.setItem(KEY, on ? "on" : "off");
@@ -97,7 +129,7 @@ export function play(sound: Sound, combo = 0, after = 0): void {
   try {
     audio ??= new AudioContext();
     if (audio.state !== "running") audio.resume().catch(() => undefined); // vừa quay lại app thì iPhone tạm ngắt
-    schedule(audio, notes(sound, combo), audio.currentTime + 0.01 + after);
+    (sound.startsWith("meow") ? scheduleMeow : schedule)(audio, notes(sound, combo), audio.currentTime + 0.01 + after);
   } catch {
     // Máy không có Web Audio: học không có tiếng.
   }
