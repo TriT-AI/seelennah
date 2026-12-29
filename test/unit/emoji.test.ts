@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { emojiOnly } from "../../src/client/emoji";
+import { expectFast } from "./fast";
 
 test.each(["😂", "❤️", "😂😍🥳", "😂 😍", " 😂 ", "👩🏽‍❤️‍💋‍👨🏽", "🇻🇳", "✌🏽", "❤️‍🔥", "🏴󠁧󠁢󠁥󠁮󠁧󠁿"])("chỉ có emoji thì hiện to: %s", (text) => expect(emojiOnly(text)).toBe(true));
 
@@ -11,8 +12,8 @@ test.each([
 ])("không hiện to: %s", (_, text) => expect(emojiOnly(text)).toBe(false));
 
 test("tin dài nhất app nhận cũng xét xong ngay", () => {
-  const start = performance.now();
-  emojiOnly(`${"😂 ".repeat(5_000)}x`);
-  emojiOnly(`${" ".repeat(10_000)}x`);
-  expect(performance.now() - start).toBeLessThan(50);
+  expectFast(() => {
+    emojiOnly(`${"😂 ".repeat(5_000)}x`);
+    emojiOnly(`${" ".repeat(10_000)}x`);
+  }, 50);
 });

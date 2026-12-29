@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { boxLength } from "../../src/client/room";
 import { STICKERS, stickerOf, suggest } from "../../src/chat/stickers";
+import { expectFast } from "./fast";
 
 const list = (text: string) => suggest(text).list;
 
@@ -58,7 +59,5 @@ test("tấn công: server không phân biệt được sticker với tin ngắn 
 
 test("ô soạn dài nhất vẫn xét xong trước khi gõ phím kế", () => {
   const text = "vui ".repeat(500);
-  const start = performance.now();
-  for (let i = 0; i < 20; i++) suggest(text);
-  expect((performance.now() - start) / 20).toBeLessThan(5);
+  expectFast(() => { for (let i = 0; i < 20; i++) suggest(text); }, 20 * 5);
 });

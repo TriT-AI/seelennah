@@ -6,6 +6,7 @@ import { MAX_PHOTO_BYTES, MAX_VOICE_BYTES, clock, hostOf, isMp4, jpegSize, parse
 import { Linked } from "../../src/client/screens/ChatMedia";
 import { openFile, sealFile } from "../../src/crypto/message";
 import { decodeEntities } from "../../src/worker/entities";
+import { expectFast } from "./fast";
 
 const ID = "A".repeat(22);
 const hrefs = (text: string) => pieces(text).filter((p) => p.href).map((p) => p.href);
@@ -28,9 +29,7 @@ describe("tách link trong tin", () => {
   });
 
   test("tin toàn dấu ngoặc không làm treo máy", () => {
-    const from = performance.now();
-    pieces(`https://a.vn/${")".repeat(9_000)}`);
-    expect(performance.now() - from).toBeLessThan(200);
+    expectFast(() => pieces(`https://a.vn/${")".repeat(9_000)}`), 200);
   });
 
   test("HTML trong tin vẫn chỉ là chữ; link mở tab riêng, không kèm nguồn", () => {

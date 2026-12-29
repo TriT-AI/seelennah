@@ -50,9 +50,12 @@ async function wipe(page: Page) {
 
 let an: Page, binh: Page, anCode: string;
 
+// Cách nhau 2,2 km.
+const HERE = { latitude: 21.0285, longitude: 105.8542 }, THERE = { latitude: 21.0485, longitude: 105.8542 };
+
 test.beforeAll(async ({ browser }) => {
-  an = await newPhone(browser, { latitude: 21.0285, longitude: 105.8542 });
-  binh = await newPhone(browser, { latitude: 21.0485, longitude: 105.8542 });
+  an = await newPhone(browser, HERE);
+  binh = await newPhone(browser, THERE);
 });
 
 test("tạo tài khoản", async () => {
@@ -265,6 +268,9 @@ test("tin nhắn chép được qua bảng của app; không chữ nào trên m�
 });
 
 test("khoảng cách, rồi tắt", async () => {
+  // GPS giả đóng dấu giờ lúc tạo máy. Không báo lại thì các test trên chạy quá 60 giây là "vừa xong" thành "1 phút trước".
+  await an.context().setGeolocation(HERE);
+  await binh.context().setGeolocation(THERE);
   for (const page of [an, binh]) {
     await page.getByRole("button", { name: "Bật khoảng cách" }).click();
     await expect(page.getByText("nhận được vị trí chính xác của bạn")).toBeVisible();
