@@ -130,7 +130,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           <button type="button" className="row" onClick={() => push(() => setFaceId("code"))}><Icon name="face" />Đặt lại passkey</button>
           <button type="button" className="row" onClick={() => setAsk({
             title: "Đăng xuất?",
-            text: `Xóa khóa trên máy này. Lần sau cần ${faceIdOn(me) ? "passkey hoặc mã khôi phục" : "mã khôi phục"} để đọc tin. Mất tiến độ học trên máy.`,
+            text: `Xóa khóa trên máy này. Lần sau cần ${faceIdOn(me) ? "passkey hoặc mã khôi phục" : "mã khôi phục"} để đọc tin. Tiến độ học chưa có bản sao sẽ mất.`,
             action: "Đăng xuất",
             run: async () => { await leave(endSession); await reload(); },
           })}><Icon name="leave" />Đăng xuất</button>
@@ -138,6 +138,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
         <details className="card">
           <summary><Icon name="shield" />Quyền riêng tư</summary>
           <p>Tin nhắn, ảnh, tên, vị trí mã hóa trên máy bạn. Máy chủ chỉ biết ai ghép ai, giờ nhắn, độ dài tin và ảnh.</p>
+          <p>Tiến độ học cũng mã hóa. Máy chủ biết bạn học lúc nào và nhiều hay ít, không biết học từ nào.</p>
           <p>Bật xem trước link thì máy chủ thấy link bạn gửi, đúng lúc lấy thông tin trang. Không lưu lại.</p>
           <p>Sau khi xóa, nhà cung cấp máy chủ có thể còn giữ bản mã hóa một thời gian ngắn.</p>
           <p>Người vận hành không đọc được tin, nhưng về lý thuyết có thể phát hành app bị sửa. Mã nguồn công khai để kiểm tra.</p>

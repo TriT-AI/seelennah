@@ -5,4 +5,4 @@ import { ownKey } from "./ownKey";
 export const KEY_ELSEWHERE = "Khóa Tìm việc đang ở máy khác: mở Tìm việc trên máy cũ một lần, rồi bấm Thử lại ở đây.";
 
 /** Khóa Tìm việc của người dùng. */
-export const ensureJobKey = ownKey({ field: "jobKey", create: newJobKey, slotsPath: "/jobs/slots", elsewhere: KEY_ELSEWHERE });
+export const { ensure: ensureJobKey } = ownKey({ field: "jobKey", create: newJobKey, slotsPath: "/jobs/slots", elsewhere: KEY_ELSEWHERE });

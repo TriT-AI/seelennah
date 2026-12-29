@@ -242,3 +242,17 @@ test("khóa chỉ còn trong trường lạ mà bản sao đã mất nó: vẫn 
     expect(await onServer()).toMatchObject({ studyKey });
   }
 });
+
+test("trang chưa tải lại, vừa nhập mã mới mà bản sao thiếu khóa: mở Học là khóa lên lại bản sao", async () => {
+  serve(await backupOf({ studyKey }));
+  server.study = [SOME_SLOT];
+  const { account, ensureStudyKey } = await device(vaultOf({ studyKey }));
+  await ensureStudyKey(); // đã mở Học trước đó, khóa còn nhớ trong trang
+  const code = await generateRecoveryCode();
+  const keys = await deriveRecovery(await parseRecoveryCode(code));
+  server.backup = await backupOf({}, keys.backupKey); // máy kia bấm "Không còn mã"
+  server.version = 2;
+  await account.unlock(code);
+  await ensureStudyKey();
+  expect((await onServer(keys.backupKey)).studyKey).toBe(studyKey);
+});

@@ -1,23 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
-import { dayOf } from "../study/days";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type Progress, emptyProgress, mergeProgress } from "../study/copy";
+import { DAY_GOAL, dayOf } from "../study/days";
 import type { Level } from "../study/lesson";
-import { type CardState, type States, isLearning } from "../study/schedule";
+import { type CardState, isLearning } from "../study/schedule";
+import { type CopyState, type LessonOf, pullStudy, restartCopy, syncStudy } from "./studySync";
 import { loadSecret, saveSecret } from "./vault";
 
-export const DAY_GOAL = 10; // xong chừng này từ thì tính là một ngày có học
+export { DAY_GOAL };
 
 /** Tiến độ học. Bạn hay quên từ nào là chuyện riêng, nên cũng mã hóa trên máy. */
-export type Study = {
-  userId: string;
-  cards: States;
-  levels: Record<string, Level>;
-  /** Những ngày đã học đủ. */
-  days: string[];
-  /** Các từ đã xong hôm nay. */
-  today: { day: string; words: string[] };
-};
+export type Study = Progress & { userId: string };
 
-export const emptyStudy = (userId: string): Study => ({ userId, cards: {}, levels: {}, days: [], today: { day: "", words: [] } });
+export const emptyStudy = (userId: string): Study => ({ userId, ...emptyProgress() });
 
 /** Tiến độ của tài khoản khác trên máy này thì không dùng. Bản cũ còn thiếu mục nào thì thêm vào. */
 export function usable(saved: Study | null, userId: string): Study {
@@ -53,7 +47,15 @@ export function recorded(study: Study, { id, finished, state, level }: Entry, no
   };
 }
 
-export type StudyStore = { study: Study | null; save: (study: Study) => void; /** Không đọc được. */ broken: boolean; /** Lần lưu cuối bị hỏng. */ unsaved: boolean };
+export type StudyStore = { study: Study | null; save: (study: Study) => void; /** Không đọc được. */ broken: boolean; /** Lần lưu cuối bị hỏng. */ unsaved: boolean;
+  /** Bản sao trên server thế nào. null: chưa biết. */
+  copy: CopyState | null;
+  /**
+   * Đồng bộ bản sao. Trả về hàm "đừng gộp nữa": gọi khi bắt đầu một bài, vì bài học giữ tiến độ riêng để hoàn tác, và phần
+   * kéo về mà chen vào giữa thì bị bài ghi đè, hoặc làm hoàn tác sai. Đóng bài thì đồng bộ lại nên không mất gì.
+   * `restart`: bỏ bản sao cũ, lưu lại từ máy này. Phải hỏi người dùng trước.
+   */
+  sync: (lessonOf: LessonOf, restart?: boolean) => () => void };
 
 /** Vẽ lại khi sang giờ khác, để app mở qua đêm không còn hiện chuyện hôm qua. */
 export function useHour(): void {
@@ -66,17 +68,54 @@ export function useHour(): void {
   }, []);
 }
 
+const PULL_MS = 5000;
+/** Chờ có hạn: mạng chậm hay hỏng thì cứ cho học, đồng bộ lúc mở màn Học sẽ gộp sau. */
+const soon = <T>(work: Promise<T>): Promise<T | null> =>
+  Promise.race([work.catch(() => null), new Promise<null>((resolve) => { setTimeout(() => resolve(null), PULL_MS); })]);
+
 /** Tiến độ trên máy. Để ở màn ngoài cùng, vì đầu màn chat cũng cần biết hôm nay học chưa. */
 export function useStudy(userId: string): StudyStore {
   const [study, setStudy] = useState<Study | null>(null);
   const [broken, setBroken] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
-  useEffect(() => {
-    loadSecret<Study>("study").then((saved) => setStudy(usable(saved, userId)), () => setBroken(true));
-  }, [userId]);
+  const [copy, setCopy] = useState<CopyState | null>(null);
+  const latest = useRef<Study | null>(null); // bản mới nhất, cho việc chạy xong sau khi màn đã vẽ lại
   const save = useCallback((next: Study) => {
+    latest.current = next;
     setStudy(next);
     saveSecret("study", next).then(() => setUnsaved(false), () => setUnsaved(true));
   }, []);
-  return { study, save, broken, unsaved };
+  useEffect(() => {
+    let gone = false;
+    latest.current = null;
+    setStudy(null);
+    setCopy(null);
+    loadSecret<Study>("study").then(async (saved) => {
+      const mine = usable(saved, userId);
+      // Máy vừa khôi phục: lấy tiến độ về trước khi cho học, để không học lại từ đầu những từ đã thuộc.
+      const remote = Object.keys(mine.cards).length === 0 ? await soon(pullStudy(userId)) : null;
+      if (gone) return;
+      if (remote) return save({ userId, ...mergeProgress(mine, remote) });
+      latest.current = mine;
+      setStudy(mine);
+    }).catch(() => { if (!gone) setBroken(true); });
+    return () => { gone = true; };
+  }, [userId, save]);
+  const sync = useCallback((lessonOf: LessonOf, restart = false) => {
+    const mine = latest.current;
+    let wanted = true;
+    if (mine) {
+      setCopy((old) => (old === "saved" ? null : old)); // "đã lưu" là nói về lần trước, chưa chắc đúng cho bài vừa học
+      void (restart ? restartCopy : syncStudy)(mine, lessonOf).then(({ state, remote }) => {
+        const now = latest.current;
+        if (now?.userId !== mine.userId) return;
+        setCopy(state);
+        if (!wanted || !remote) return;
+        const next = mergeProgress(now, remote);
+        if (JSON.stringify(next) !== JSON.stringify(mergeProgress(now, now))) save({ userId: mine.userId, ...next });
+      });
+    }
+    return () => { wanted = false; };
+  }, [save]);
+  return { study, save, broken, unsaved, copy, sync };
 }

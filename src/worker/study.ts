@@ -12,6 +12,9 @@ const LIMITS = { slots: 32, chars: 200_000 };
 
 export const study = new Hono<AppEnv>()
   .use("/study/*", requireUser)
+  // Cookie chung cho mọi tab: tab cũ còn mở tài khoản A có thể gọi bằng phiên của B, rồi ghi ô của A vào chỗ của B hay xóa
+  // bản sao của B. Máy nói nó đang làm việc cho ai; quyền thì vẫn chỉ lấy từ phiên.
+  .use("/study/*", async (c, next) => (c.req.header("X-User") === c.get("userId") ? next() : c.json({ error: "other_user" }, 409)))
   .get("/study", (c) => listSlots(c, "study_slot"))
   .put("/study/:slot", (c) => putSlot(c, "study_slot", LIMITS))
   .delete("/study", async (c) => {

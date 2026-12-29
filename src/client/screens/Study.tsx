@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type Run, covers, dayOf, lengthOf, runOf, sharedStreak } from "../../study/days";
 import { DECKS } from "../../study/decks";
 import { type FlameState, flameState } from "../../study/flame";
@@ -6,6 +6,7 @@ import { pickDrills } from "../../study/drills";
 import { DEBT, type Item, dueCount, isDrill, pickWords, spread } from "../../study/lesson";
 import { spoken } from "../../study/audio";
 import type { Card, Deck } from "../../study/types";
+import { type Ask, AskScreen } from "../Ask";
 import { Burst, Flame } from "../Flame";
 import { Icon } from "../Icon";
 import { Momo, MomoPet, useMomo } from "../Momo";
@@ -16,6 +17,8 @@ import type { Prank } from "../prank";
 import { play, setSound, soundOn } from "../sounds";
 import { useSpeech } from "../speech";
 import { DAY_GOAL, type Study, type StudyStore, doneToday, wordsLeft } from "../study";
+import { STUDY_KEY_ELSEWHERE } from "../studyKey";
+import type { CopyState } from "../studySync";
 import { StudySession } from "./StudySession";
 import { Header } from "./Welcome";
 import { LESSON_ART } from "../lessonArt";
@@ -54,7 +57,20 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
   const [broken, setBroken] = useState(false);
   const extra = useRef(false); // bắt đầu bài này khi hôm nay đã đủ
   const speech = useSpeech(deck?.speech ?? "", DECKS.de.audio); // tải ngay khi mở, để lúc bấm là có tiếng
-  const { study, save } = store;
+  const { study, save, sync } = store;
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const lessonOf = useMemo(() => {
+    const lessons = new Map(deck?.lessons.flatMap((lesson) => lesson.cards.map((card) => [card.id, lesson.id] as const)));
+    return (id: string) => lessons.get(id);
+  }, [deck]);
+  // Đồng bộ lúc mở màn và mỗi lần đóng một bài, xong hay bỏ dở. Đang trong bài thì để yên.
+  const resting = deck !== null && study !== null && items === null;
+  useEffect(() => (resting ? sync(lessonOf) : undefined), [resting, sync, lessonOf]);
+  // Bấm "tin mới" giữa bài thì cả màn này biến mất, không quay về đây để đồng bộ nữa.
+  const leaving = useRef<(() => void) | null>(null);
+  leaving.current = items === null ? null : () => { sync(lessonOf); };
+  useEffect(() => () => leaving.current?.(), []);
+  const stopRestart = useRef(() => {}); // như trên: đang trong bài thì phần kéo về không được chen vào
 
   useEffect(() => {
     DECKS.de.load().then(setDeck, () => setBroken(true));
@@ -82,6 +98,7 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
     const all = deck.lessons.flatMap((lesson) => lesson.cards);
     const fresh = topic ? spread(topic) : deck.lessons.flatMap((lesson) => spread(lesson.cards));
     extra.current = doneToday(study, now);
+    stopRestart.current();
     const words = pickWords(fresh, study.cards, now, wordsLeft(study, now) || DAY_GOAL, Math.random, all);
     // Nút Cứu lửa đã hứa còn mấy từ, nên lúc đó không thêm bài luyện.
     const drills = todayFor(study, couple, now).action === "rescue" ? [] : pickDrills(words, deck.sentences, new Map(all.map((card) => [card.id, card])), study.cards);
@@ -90,15 +107,31 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
 
   if (items) {
     return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={() => pop(() => setItems(null))}
-      end={<End today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={() => pop(() => setItems(null))}
+      end={<End onShow={() => { sync(lessonOf)(); }} today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={() => pop(() => setItems(null))}
         learned={deck.lessons.flatMap((lesson) => lesson.cards).filter((card) => items.some((item) => !isDrill(item) && item.id === card.id))} />} />;
   }
-  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} /></Tabbed>;
+  if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
+  const askRestart = () => setAsk({
+    title: "Tạo bản sao mới?", text: "Xóa bản sao cũ và lưu lại từ máy này. Từ chỉ có trong bản sao cũ sẽ mất.", action: "Tạo bản sao mới",
+    run: async () => { stopRestart.current = sync(lessonOf, true); setAsk(null); },
+  });
+  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} copy={store.copy} onRestart={askRestart} /></Tabbed>;
 }
 
-type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void };
+type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; copy: CopyState | null; onRestart: () => void };
 
-function StudyHome({ deck, study, couple, problem, onStart }: HomeProps) {
+const COPY_TEXT: Record<CopyState, string> = {
+  saved: "Đã lưu bản sao",
+  waiting: "Chưa lưu được bản sao. Sẽ thử lại lần sau.",
+  stale: "Mã đã đổi ở máy khác. Mở lại app, nhập mã mới.",
+  elsewhere: STUDY_KEY_ELSEWHERE,
+  unreadable: "Không đọc được bản sao.",
+};
+
+/** Người dùng phải làm gì đó thì mới xong: báo ngay dưới lửa. Còn lại thì một dòng nhỏ ở cuối là đủ. */
+const needsHelp = (state: CopyState | null) => state === "stale" || state === "elsewhere" || state === "unreadable";
+
+function StudyHome({ deck, study, couple, problem, onStart, copy, onRestart }: HomeProps) {
   const today = todayFor(study, couple);
   // Chủ đề đang học: chủ đề đầu tiên còn từ chưa gặp.
   const current = deck.lessons.findIndex((lesson) => lesson.cards.some((card) => !study.cards[card.id]));
@@ -121,6 +154,12 @@ function StudyHome({ deck, study, couple, problem, onStart }: HomeProps) {
               {today.action === "rescue" ? `Cứu lửa: ${left} từ thôi` : left < DAY_GOAL ? `Học tiếp, còn ${left} từ` : `Học ${DAY_GOAL} từ hôm nay`}
             </button>}
       </section>
+      {copy && needsHelp(copy) && (
+        <section className="copy" role="status">
+          <p>{COPY_TEXT[copy]}</p>
+          {copy !== "stale" && <button type="button" className="secondary" onClick={onRestart}>Tạo bản sao mới</button>}
+        </section>
+      )}
       {behind && <p className="hint path__note">Đang ôn bù, tạm chưa thêm từ mới.</p>}
       <ol className="path">
         {deck.lessons.map((lesson, i) => {
@@ -141,12 +180,14 @@ function StudyHome({ deck, study, couple, problem, onStart }: HomeProps) {
           );
         })}
       </ol>
+      {copy && !needsHelp(copy) && <p className="hint path__note">{COPY_TEXT[copy]}</p>}
       <details className="card">
         <summary>Học thế nào?</summary>
         <p>Từ mới: xem trước, vài thẻ sau mới hỏi.</p>
         <p>Nhớ càng chắc, câu hỏi càng khó: chọn nghĩa, nghe, rồi tự gõ tiếng Đức.</p>
         <p>Cuối bài: xếp câu và nối cặp. Sai không ảnh hưởng lịch ôn.</p>
         <p>Mỗi ngày {DAY_GOAL} từ, kèm ôn từ cũ của mọi chủ đề.{couple && ` Cả hai học xong: lửa thêm một ngày.`}</p>
+        <p>Tiến độ có bản sao mã hóa. Chỉ bạn mở được.</p>
       </details>
     </main>
   );
@@ -240,7 +281,9 @@ function Share({ couple, words }: { couple: Couple; words: Card[] }) {
   );
 }
 
-function End({ today, couple, extra, left, learned, onBack }: { today: Today; couple: Couple | undefined; extra: boolean; left: number; learned: Card[]; onBack: () => void }) {
+function End({ today, couple, extra, left, learned, onBack, onShow }: { onShow: () => void; today: Today; couple: Couple | undefined; extra: boolean; left: number; learned: Card[]; onBack: () => void }) {
+  // Nhiều người học xong là tắt app luôn ở màn này: lưu bản sao ngay, không chờ bấm "Xong".
+  useEffect(onShow, []);
   return (
     <>
       <section className="hero hero--end" role="status">

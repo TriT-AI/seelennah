@@ -1,6 +1,10 @@
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
-import { b64, newUser, request, type User } from "./helpers";
+import { b64, newUser, request as send, type User } from "./helpers";
+
+/** Mọi lời gọi thật đều nói đang làm cho tài khoản nào. */
+const request: typeof send = (method, path, opts = {}) =>
+  send(method, path, { ...opts, headers: { ...(opts.user && path.startsWith("/api/study") && { "X-User": opts.user.id }), ...opts.headers } });
 
 /**
  * Mối đe dọa: máy chủ chỉ giữ bản mã của tiến độ học, nhưng vẫn phải chặn
@@ -312,4 +316,19 @@ test("cùng tên ô ở hai kho là hai ô: đọc, ghi, xóa bên này không �
   await put(user, s, { box: box(50), version: 0 });
   await request("DELETE", "/api/jobs/slots", { user });
   expect([await count(user.id), await countJobs(user.id)]).toEqual([1, 0]);
+});
+
+test("tab cũ của A gọi bằng phiên của B: không đọc, không ghi, không xóa gì của B", async () => {
+  const a = await newUser(), b = await newUser(), s = slot();
+  await put(b, s, { box: box(50), version: 0 });
+  for (const headers of [{ "X-User": a.id }, { "X-User": "" }]) {
+    const calls = [
+      await request("GET", "/api/study", { user: b, headers }),
+      await request("PUT", `/api/study/${slot()}`, { user: b, headers, body: { box: box(), version: 0 } }),
+      await request("DELETE", "/api/study", { user: b, headers }),
+    ];
+    for (const res of calls) expect([res.status, await res.json()]).toEqual([409, { error: "other_user" }]);
+  }
+  expect(await list(b)).toEqual([{ slot: s, box: box(50), version: 1 }]);
+  expect(await count(a.id)).toBe(0);
 });
