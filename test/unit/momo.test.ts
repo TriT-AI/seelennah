@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -19,8 +19,9 @@ const html = (momo: Awaited<ReturnType<typeof load>>) => renderToStaticMarkup(cr
 const answer = (ok: boolean) => vi.fn(async () => new Response(ok ? readFileSync(FILE) : "không có", { status: ok ? 200 : 404 }));
 
 test("hình Momo dưới 200 KB và không kèm thông tin máy chụp hay vị trí", () => {
-  expect(statSync(FILE).size).toBeLessThan(200 * 1024);
-  const text = readFileSync(FILE).toString("latin1");
+  const file = readFileSync(FILE);
+  expect(file.length).toBeLessThan(200 * 1024);
+  const text = file.toString("latin1");
   expect(text.slice(0, 4) + text.slice(8, 12)).toBe("RIFFWEBP");
   for (const chunk of ["EXIF", "XMP "]) expect(text.includes(chunk), chunk).toBe(false);
 });
