@@ -1,12 +1,16 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Verdict, bankOf, judgeOrder } from "../../study/order";
-import type { Card, Sentence } from "../../study/types";
+import type { Sentence } from "../../study/types";
 import { put, useTileDrag } from "../dragTiles";
 import { Burst } from "../Flame";
 import { Momo, type MomoMood } from "../Momo";
 
 type Props = {
-  sentence: Sentence; card: Card; lang: string;
+  sentence: Sentence; lang: string;
+  /** Dòng nhỏ trên đầu thẻ. */
+  label: string;
+  /** Nghĩa tiếng Việt, và câu mẫu. */
+  ask: string; model: string;
   /** Có giá trị sau khi trả lời, ở theme có Momo. */
   mood: MomoMood | null;
   /** Nút nghe câu mẫu. */
@@ -17,7 +21,7 @@ type Props = {
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Xếp các miếng thành câu: chạm hoặc kéo đều được, kết quả như nhau. */
-export function StudyOrder({ sentence, card, lang, mood, listen, onAnswer, onNext }: Props) {
+export function StudyOrder({ sentence, label, ask, model, lang, mood, listen, onAnswer, onNext }: Props) {
   const [bank] = useState(() => bankOf(sentence));
   const [placed, setPlaced] = useState<number[]>([]); // số thứ tự trong kho, theo thứ tự trong câu
   const [verdict, setVerdict] = useState<Verdict | null>(null);
@@ -65,8 +69,8 @@ export function StudyOrder({ sentence, card, lang, mood, listen, onAnswer, onNex
   return (
     <>
       <div className={`study__card study__card--quiz drill ${answered && !verdict.right ? "study__card--wrong" : ""}`} data-drill="order">
-        <p className="study__kind">Xếp thành câu 🧩</p>
-        <p className="drill__ask">{card.exampleMeaning}</p>
+        <p className="study__kind">{label} 🧩</p>
+        <p className="drill__ask">{ask}</p>
         <div ref={line} role="group" aria-label="Câu đang xếp" lang={lang}
           className={`drill__line ${drag?.at != null ? "drill__line--over" : ""} ${verdict ? (verdict.right ? "drill__line--right" : "drill__line--wrong") : ""} ${done ? "drill__line--done" : ""}`}>
           {placed.map((tile, i) => (
@@ -83,7 +87,7 @@ export function StudyOrder({ sentence, card, lang, mood, listen, onAnswer, onNex
                 <p className={verdict.right ? "study__right" : "study__wrong"}>{verdict.right ? "Cũng đúng. Câu mẫu:" : "Gần được rồi"}</p>
               </div>
               {verdict.why && <p className="drill__why">{verdict.why}</p>}
-              <div className="study__line"><p className="drill__model" lang={lang}>{card.example}</p>{listen}</div>
+              <div className="study__line"><p className="drill__model" lang={lang}>{model}</p>{listen}</div>
             </>
           )}
         </div>

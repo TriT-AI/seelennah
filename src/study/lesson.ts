@@ -12,12 +12,13 @@ export type Word = {
   practice: boolean;
 };
 /**
- * Bài luyện sau các từ, không đụng tới lịch ôn. order: xếp lại câu ví dụ của thẻ `id`. pairs: nối các từ `ids` với nghĩa.
+ * Bài luyện, không đụng tới lịch ôn của từ. order: xếp lại câu ví dụ của thẻ `id`. pairs: nối các từ `ids` với nghĩa.
+ * rule: đọc quy tắc của điểm ngữ pháp `id`. grammar: một câu của điểm đó, ở bậc người học đang đứng.
  * `again`: đang làm lại vì lần trước sai.
  */
-export type Drill = { kind: "order"; id: string; again: boolean } | { kind: "pairs"; id: "pairs"; ids: string[]; again: boolean };
+export type Drill = { kind: "order" | "grammar"; id: string; again: boolean } | { kind: "rule"; id: string; again: false } | { kind: "pairs"; id: "pairs"; ids: string[]; again: boolean };
 export type Item = Word | Drill;
-export const isDrill = (item: Item): item is Drill => item.kind === "order" || item.kind === "pairs";
+export const isDrill = (item: Item): item is Drill => item.kind !== "meet" && item.kind !== "check";
 /** `words`: số từ đã xong. `answered`: số thẻ đã qua. */
 export type Lesson = { queue: Item[]; answered: number; words: number };
 
@@ -104,7 +105,7 @@ export function answer({ queue, answered, words }: Lesson, remembered: boolean, 
 export function drilled({ queue, answered, words }: Lesson, right: boolean, random: Random = Math.random): Lesson {
   const [item, ...rest] = queue;
   if (!item || !isDrill(item)) return { queue, answered, words };
-  return { queue: right || item.again ? rest : later(rest, { ...item, again: true }, random), answered: answered + 1, words };
+  return { queue: right || item.again || item.kind === "rule" ? rest : later(rest, { ...item, again: true }, random), answered: answered + 1, words };
 }
 
 /** Đếm thẻ chứ không đếm từ, để thẻ nào xong thanh cũng nhích. Từ mới tính sẵn hai thẻ: xem rồi kiểm tra. */

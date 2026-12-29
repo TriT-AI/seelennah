@@ -3,8 +3,10 @@ import { type Run, covers, dayOf, lengthOf, runOf, sharedStreak } from "../../st
 import { DECKS } from "../../study/decks";
 import { type FlameState, flameState } from "../../study/flame";
 import { pickDrills } from "../../study/drills";
+import { type Point, grammarLesson, nextPoint, skillsOf } from "../../study/grammar";
 import { DEBT, type Item, dueCount, isDrill, pickWords, spread } from "../../study/lesson";
 import { spoken } from "../../study/audio";
+import { type Skill, pickSkills } from "../../study/skill";
 import type { Card, Deck } from "../../study/types";
 import { type Ask, AskScreen } from "../Ask";
 import { Burst, Flame } from "../Flame";
@@ -19,6 +21,7 @@ import { useSpeech } from "../speech";
 import { DAY_GOAL, type Study, type StudyStore, doneToday, wordsLeft } from "../study";
 import { STUDY_KEY_ELSEWHERE } from "../studyKey";
 import type { CopyState } from "../studySync";
+import { StageDots, StudyGrammar } from "./StudyGrammar";
 import { StudySession } from "./StudySession";
 import { Header } from "./Welcome";
 import { LESSON_ART } from "../lessonArt";
@@ -54,6 +57,8 @@ export function todayFor(study: Study, couple: Pick<Couple, "myRun" | "partnerRu
 export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
+  const [point, setPoint] = useState<Point | null>(null); // bài đang học là của điểm ngữ pháp này
+  const [listing, setListing] = useState(false); // đang xem danh sách ngữ pháp
   const [broken, setBroken] = useState(false);
   const extra = useRef(false); // bắt đầu bài này khi hôm nay đã đủ
   const speech = useSpeech(deck?.speech ?? "", DECKS.de.audio); // tải ngay khi mở, để lúc bấm là có tiếng
@@ -101,24 +106,31 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
     stopRestart.current();
     const words = pickWords(fresh, study.cards, now, wordsLeft(study, now) || DAY_GOAL, Math.random, all);
     // Nút Cứu lửa đã hứa còn mấy từ, nên lúc đó không thêm bài luyện.
-    const drills = todayFor(study, couple, now).action === "rescue" ? [] : pickDrills(words, deck.sentences, new Map(all.map((card) => [card.id, card])), study.cards);
-    push(() => setItems([...words, ...drills]));
+    const drills = todayFor(study, couple, now).action === "rescue" ? [] : pickDrills(words, deck.sentences, new Map(all.map((card) => [card.id, card])), study.cards, Math.random, pickSkills(skillsOf(deck.grammar, study.grammar), now, 2));
+    push(() => { setPoint(null); setItems([...words, ...drills]); });
+  };
+  const startPoint = (to: Point) => {
+    stopRestart.current();
+    push(() => { setPoint(to); setItems(grammarLesson(to.id, skillsOf(deck.grammar, study.grammar), new Date())); });
   };
 
   if (items) {
-    return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={() => pop(() => setItems(null))}
-      end={<End onShow={() => { sync(lessonOf)(); }} today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={() => pop(() => setItems(null))}
+    const close = () => pop(() => setItems(null));
+    const onShow = () => { sync(lessonOf)(); };
+    return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={close}
+      end={point ? <GrammarEnd point={point} skill={study.grammar[point.id]} onShow={onShow} onBack={close} /> : <End onShow={onShow} today={todayFor(study, couple)} couple={couple} extra={extra.current} left={wordsLeft(study, new Date())} onBack={close}
         learned={deck.lessons.flatMap((lesson) => lesson.cards).filter((card) => items.some((item) => !isDrill(item) && item.id === card.id))} />} />;
   }
   if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
+  if (listing) return <StudyGrammar deck={deck} skills={study.grammar} problem={problem} onStart={startPoint} onBack={() => setListing(false)} />;
   const askRestart = () => setAsk({
     title: "Tạo bản sao mới?", text: "Xóa bản sao cũ và lưu lại từ máy này. Từ chỉ có trong bản sao cũ sẽ mất.", action: "Tạo bản sao mới",
     run: async () => { stopRestart.current = sync(lessonOf, true); setAsk(null); },
   });
-  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} copy={store.copy} onRestart={askRestart} /></Tabbed>;
+  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} onGrammar={() => push(() => setListing(true))} copy={store.copy} onRestart={askRestart} /></Tabbed>;
 }
 
-type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; copy: CopyState | null; onRestart: () => void };
+type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; onGrammar: () => void; copy: CopyState | null; onRestart: () => void };
 
 const COPY_TEXT: Record<CopyState, string> = {
   saved: "Đã lưu bản sao",
@@ -131,12 +143,13 @@ const COPY_TEXT: Record<CopyState, string> = {
 /** Người dùng phải làm gì đó thì mới xong: báo ngay dưới lửa. Còn lại thì một dòng nhỏ ở cuối là đủ. */
 const needsHelp = (state: CopyState | null) => state === "stale" || state === "elsewhere" || state === "unreadable";
 
-function StudyHome({ deck, study, couple, problem, onStart, copy, onRestart }: HomeProps) {
+function StudyHome({ deck, study, couple, problem, onStart, onGrammar, copy, onRestart }: HomeProps) {
   const today = todayFor(study, couple);
   // Chủ đề đang học: chủ đề đầu tiên còn từ chưa gặp.
   const current = deck.lessons.findIndex((lesson) => lesson.cards.some((card) => !study.cards[card.id]));
   const behind = dueCount(study.cards, new Date()) > DEBT;
   const left = wordsLeft(study, new Date());
+  const upcoming = nextPoint(deck.grammar, study.grammar);
   const says = saying(today, couple?.partner);
   return (
     <main className="page">
@@ -161,6 +174,13 @@ function StudyHome({ deck, study, couple, problem, onStart, copy, onRestart }: H
         </section>
       )}
       {behind && <p className="hint path__note">Đang ôn bù, tạm chưa thêm từ mới.</p>}
+      <button type="button" className="lesson" onClick={onGrammar}>
+        <span className="path__name">
+          <b>Ngữ pháp</b>
+          <small>{upcoming ? `Tiếp: ${upcoming.title}` : "Đã gặp hết"} · {deck.grammar.filter(({ id }) => study.grammar[id]).length}/{deck.grammar.length}</small>
+        </span>
+        <span aria-hidden="true">📐</span>
+      </button>
       <ol className="path">
         {deck.lessons.map((lesson, i) => {
           const met = lesson.cards.filter((card) => study.cards[card.id]).length;
@@ -186,6 +206,7 @@ function StudyHome({ deck, study, couple, problem, onStart, copy, onRestart }: H
         <p>Từ mới: xem trước, vài thẻ sau mới hỏi.</p>
         <p>Nhớ càng chắc, câu hỏi càng khó: chọn nghĩa, nghe, rồi tự gõ tiếng Đức.</p>
         <p>Cuối bài: xếp câu và nối cặp. Sai không ảnh hưởng lịch ôn.</p>
+        <p>Ngữ pháp: mỗi điểm ba bậc. Điểm đã học tự trộn vào các bài sau.</p>
         <p>Mỗi ngày {DAY_GOAL} từ, kèm ôn từ cũ của mọi chủ đề.{couple && ` Cả hai học xong: lửa thêm một ngày.`}</p>
         <p>Tiến độ có bản sao mã hóa. Chỉ bạn mở được.</p>
       </details>
@@ -278,6 +299,23 @@ function Share({ couple, words }: { couple: Couple; words: Card[] }) {
         </form>
       )}
     </section>
+  );
+}
+
+/** Xong bài của một điểm ngữ pháp. Không nhắc tới lửa: ngữ pháp không tính vào số từ mỗi ngày. */
+function GrammarEnd({ point, skill, onShow, onBack }: { point: Point; skill: Skill | undefined; onShow: () => void; onBack: () => void }) {
+  useEffect(onShow, []);
+  const momo = useMomo();
+  return (
+    <>
+      <section className="hero hero--end grammar__end" role="status">
+        <div className="hero__flame">{momo ? <Momo size="hero" mood="feast" /> : <span aria-hidden="true">📐</span>}<Burst /></div>
+        <h2>Xong: {point.title}</h2>
+        <StageDots skill={skill} />
+        <p className="hint">Sẽ gặp lại trong các bài tới</p>
+      </section>
+      <div className="actions"><button type="button" onClick={onBack}>Xong</button></div>
+    </>
   );
 }
 

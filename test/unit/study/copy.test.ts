@@ -4,6 +4,7 @@ import { type Progress, decodeSlot, emptyProgress, encodeSlot, mergeProgress, sp
 import { deck } from "../../../src/study/decks/de";
 import type { Level } from "../../../src/study/lesson";
 import { type CardState, grade } from "../../../src/study/schedule";
+import { type Skill, practised } from "../../../src/study/skill";
 
 const now = new Date(2026, 11, 29, 20, 0);
 const at = (day: number) => new Date(2026, 10, day, 20, 0);
@@ -16,6 +17,9 @@ function reviewed(times: number, from = 1): CardState {
   for (let i = 0; i < times; i++) state = grade(state, 3, at(from + i));
   return state!;
 }
+/** Trả lời `n` câu của một điểm, mỗi ngày một câu, đúng hết. */
+const skilled = (n: number, from = 1): Skill =>
+  Array.from({ length: n }).reduce<Skill | undefined>((skill, _, i) => practised(skill, true, at(from + i), at(from + i).getTime()), undefined)!;
 const progress = (part: Partial<Progress>): Progress => ({ ...emptyProgress(), ...part });
 
 // Số giả ngẫu nhiên có hạt: hỏng là chạy lại được đúng ca đó.
@@ -30,6 +34,7 @@ function random(seed: number): Progress {
     made.cards[id] = { ...reviewed(1 + roll(3), 1 + roll(3)), due: roll(3) };
     if (roll(3) > 0) made.levels[id] = roll(4) as Level; else delete made.levels[id];
   }
+  for (let i = 0; i < 3; i++) made.grammar[`g${roll(3)}`] = skilled(1 + roll(6), 1 + roll(3));
   made.days = Array.from({ length: roll(4) }, () => `2026-11-0${1 + roll(9)}`);
   made.today = { day: `2026-11-0${1 + roll(3)}`, words: Array.from({ length: roll(9) }, () => `w${roll(9)}`) }; // chưa đủ một ngày
   return made;
@@ -106,14 +111,15 @@ const everything = (): Progress => {
     cards: Object.fromEntries(all.map(({ id }) => [id, { ...state }])), levels: Object.fromEntries(all.map(({ id }) => [id, 3 as const])),
     days: Array.from({ length: 5 * 365 }, (_, i) => new Date(Date.UTC(2022, 0, 1 + i)).toISOString().slice(0, 10)),
     today: { day: "2026-12-29", words: all.map(({ id }) => id).sort() },
+    grammar: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`de-mot-diem-ngu-phap-${i}`, { stage: 3, hits: 0, lessons: 3, n: 9999, last: 1796127274068, card: state }])),
   };
 };
 
 test("chia ô rồi đọc lại: tiến độ không đổi, kể cả từ chưa có độ nhớ", () => {
   const [a, b, c] = [all[0]!.id, all.at(-1)!.id, all[200]!.id];
-  const mine = progress({ cards: { [a]: reviewed(3), [b]: reviewed(1), [c]: reviewed(2) }, levels: { [a]: 2 }, days: ["2026-11-05"], today: { day: "2026-11-06", words: [a, b].sort() } });
+  const mine = progress({ cards: { [a]: reviewed(3), [b]: reviewed(1), [c]: reviewed(2) }, levels: { [a]: 2 }, days: ["2026-11-05"], today: { day: "2026-11-06", words: [a, b].sort() }, grammar: { "de-verben": skilled(1), "de-dativ": skilled(6) } });
   const parts = splitProgress(mine, lessonOf);
-  expect(parts.size).toBe(4);
+  expect(parts.size).toBe(5);
   const back = [...parts].map(([name, part]) => decodeSlot(JSON.parse(JSON.stringify(encodeSlot(name, part))), now) as Progress);
   expect(back.reduce(mergeProgress)).toEqual(mergeProgress(mine, mine));
 });
@@ -131,7 +137,7 @@ test("cùng tiến độ thì cùng JSON, dù học theo thứ tự nào", () =>
 
 test("học hết mọi chủ đề, 5 năm liền: ô nào cũng vừa, cả người dưới 200.000 ký tự", async () => {
   const parts = splitProgress(everything(), lessonOf);
-  expect(parts.size).toBe(deck.lessons.length + 1);
+  expect(parts.size).toBe(deck.lessons.length + 2);
   const boxes = await Promise.all([...parts].map(([name, part]) => sealStudySlot(new Uint8Array(32), "u", "s", encodeSlot(name, part))));
   expect(boxes.reduce((sum, box) => sum + box.length, 0)).toBeLessThan(200_000);
 });
@@ -158,4 +164,24 @@ test("ngày sai dạng thì bỏ, ngày ở tương lai thì giữ (có khi máy
   const read = decodeSlot({ v: 1, name: "days", days: ["2026-12-29", "2026-12-30", "2026-12-31", "2026-02-30", 5], today: { day: "2030-01-01", words: ["a"] } }, now) as Progress;
   expect(read.days).toEqual(["2026-12-29", "2026-12-30", "2026-12-31"]);
   expect(read.today).toEqual({ day: "", words: [] });
+});
+
+// ---------- Ngữ pháp ----------
+
+test("điểm ngữ pháp: bên trả lời nhiều hơn thắng dù học trước, cả bậc lẫn lịch ôn", () => {
+  const long = progress({ grammar: { g: skilled(8) } }), fresh = progress({ grammar: { g: skilled(1, 20) } });
+  expect(fresh.grammar.g!.last).toBeGreaterThan(long.grammar.g!.last);
+  for (const merged of [mergeProgress(long, fresh), mergeProgress(fresh, long)]) expect(merged.grammar.g).toEqual(long.grammar.g);
+});
+
+test("ô ngữ pháp: hàng hỏng chỉ mất hàng đó, hai máy học theo thứ tự khác nhau vẫn cùng JSON", () => {
+  const [a, b] = [skilled(1), skilled(6)];
+  const good = encodeSlot("grammar", progress({ grammar: { a, b } }));
+  expect(JSON.stringify(encodeSlot("grammar", progress({ grammar: { b, a } })))).toBe(JSON.stringify(good));
+  const row = (good as unknown as { points: unknown[][] }).points[1]!;
+  const change = (i: number, value: unknown) => row.map((old, at) => (at === i ? value : old));
+  const bad = [null, [], row.slice(1), change(0, "a b"), change(1, 0), change(1, 5), change(2, 2), change(3, 4), change(4, 0), change(5, "x"), change(6, []), change(6, 5)];
+  const read = decodeSlot(JSON.parse(JSON.stringify({ ...good, points: [...bad, row] })), now) as Progress;
+  expect(read.grammar).toEqual({ b });
+  expect(decodeSlot({ v: 1, name: "grammar" }, now)).toBeNull();
 });

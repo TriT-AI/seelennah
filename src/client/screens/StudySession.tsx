@@ -1,11 +1,13 @@
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { spoken, spokenPlural } from "../../study/audio";
 import { type Exercise, cloze, clozeChoices, exerciseFor, judge } from "../../study/exercise";
+import { exerciseOf } from "../../study/grammar";
 import { type Answer, type Item, type Lesson, type Level, answer, begin, drilled, finishes, isDrill, levelAfter, progress, seen } from "../../study/lesson";
 import type { Verdict } from "../../study/order";
 import { pluralChoices } from "../../study/plural";
 import { quizChoices } from "../../study/quiz";
 import { grade, isSoon } from "../../study/schedule";
+import { practised } from "../../study/skill";
 import type { Card, Deck } from "../../study/types";
 import { cheer } from "../cheer";
 import { EDGE_PX, useEdgeBack } from "../edgeBack";
@@ -16,8 +18,11 @@ import { MEOW_MS, play, soundOn } from "../sounds";
 import type { Speech } from "../speech";
 import { type Study, levelOf, recorded } from "../study";
 import { hasMomo, useTheme } from "../theme";
+import { GrammarQuestion, GrammarRule, GrammarType } from "./GrammarDrill";
+import { STAGES } from "./StudyGrammar";
 import { StudyOrder } from "./StudyOrder";
 import { StudyPairs } from "./StudyPairs";
+import { Write } from "./StudyWrite";
 
 const LEVELS: Record<Level, string> = { 0: "Mới gặp", 1: "Quen mặt", 2: "Thân quen", 3: "Thuộc lòng" };
 const DOUBLE_TAP_MS = 300; // các nút thay nhau ở cùng một chỗ, nên bỏ qua cú chạm thừa
@@ -27,6 +32,9 @@ const READ_MAX_MS = 6000; // câu dài nhất đọc 4,3 giây. Quá chừng nà
 const LISTEN_MS = 150;
 const FLY_MS = 180;
 const FLASH_MS = 1700;
+
+/** Câu hỏi "… komme aus Hanoi" giấu một từ: đọc lên thì nghe như câu sai. */
+const whole = (text: string) => !text.includes("…");
 
 type Props = {
   deck: Deck; study: Study; items: Item[]; speech: Speech; save: (study: Study) => void;
@@ -54,11 +62,13 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const changedAt = useRef(0);
   const next = useRef<Lesson | null>(null); // đã trả lời và lưu rồi, chỉ chờ sang thẻ
   const timer = useRef(0);
+  const [began] = useState(() => Date.now()); // câu ngữ pháp nào trả lời trước mốc này là của một buổi khác
   const cardRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLElement>(null);
   useEdgeBack(barRef, onBack);
 
-  const { cards, pools, sentences } = useMemo(() => ({
+  const { cards, pools, sentences, points } = useMemo(() => ({
+    points: new Map(deck.grammar.map((point) => [point.id, point])),
     sentences: new Map(deck.sentences.map((sentence) => [sentence.id, sentence])),
     cards: new Map(deck.lessons.flatMap((l) => l.cards).map((card) => [card.id, card])),
     pools: new Map(deck.lessons.flatMap((l) => l.cards.map((card) => [card.id, l.cards] as const))),
@@ -76,7 +86,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       : exercise === "choice" || exercise === "listen" ? quizChoices(card, pools.get(card.id)!) : [];
     return { exercise, choices, gap };
   }, [turn]);
-  const say = (text: string) => { if (soundOn()) speech.say(text); };
+  const say = (text: string) => { if (text && soundOn()) speech.say(text); };
   // Từ mới và bài nghe thì đọc ngay khi thẻ hiện.
   useEffect(() => {
     if (card && (item.kind === "meet" || exercise === "listen")) say(spoken(card));
@@ -216,6 +226,43 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       </main>
     );
   }
+  if (item?.kind === "rule" || item?.kind === "grammar") {
+    const point = points.get(item.id)!;
+    const shared = { point, lang: deck.speech, mood, listen: (text: string) => (whole(text) ? <Listen label="Nghe câu" text={text} speech={speech} /> : null) };
+    const read = () => {
+      play("flip");
+      setUndo({ study, lesson });
+      setFlash(null);
+      showCard(drilled(lesson, true));
+    };
+    // Tiến độ lưu ngay khi trả lời, còn bài thì lấy theo tiến độ lúc thẻ hiện ra: không thì vừa trả lời xong là thẻ đã thành câu khác.
+    const before = next.current && undo ? undo.study : study;
+    const now = exerciseOf(point, before.grammar[point.id]);
+    const answered = (right: boolean, model: boolean, text: string) => {
+      if (next.current) return;
+      changedAt.current = Date.now();
+      combo.current = right ? combo.current + 1 : 0;
+      const extra = respond(right, combo.current, whole(text) ? text : "");
+      const skill = practised(study.grammar[point.id], right, new Date(), began);
+      setUndo({ study, lesson });
+      setFlash(!right ? null : skill.stage > now.stage ? `Lên bậc ${STAGES[skill.stage].toLowerCase()} ✨` : flashText("right", true, undefined, combo.current));
+      save({ ...study, grammar: { ...study.grammar, [point.id]: skill } });
+      next.current = drilled(lesson, right);
+      if (model) leaveAfter(READ_MS + extra);
+    };
+    return (
+      <main className="page study">
+        {bar}
+        {flashes}
+        {problem}
+        {item.kind === "rule" ? <GrammarRule key={`${turn}-${round}`} {...shared} onNext={tapped(read)} />
+          : now.stage === 1 ? <GrammarQuestion key={`${turn}-${round}`} {...shared} question={now.question} tapped={tapped} onAnswer={(right) => answered(right, right, now.question.text)} onNext={tapped(advance)} />
+          : now.stage === 2 ? <StudyOrder key={`${turn}-${round}`} sentence={now.item.sentence} label={point.title} ask={now.item.meaning} model={now.item.text} lang={deck.speech} mood={mood}
+              listen={shared.listen(now.item.text)} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />
+          : <GrammarType key={`${turn}-${round}`} {...shared} item={now.item} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />}
+      </main>
+    );
+  }
   if (!item || !card) return <main className="page">{bar}{problem}{end}</main>;
 
   if (isDrill(item)) {
@@ -236,7 +283,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
         {bar}
         {flashes}
         {problem}
-        {sentence && <StudyOrder key={`${turn}-${round}`} sentence={sentence} card={card} lang={deck.speech} mood={mood}
+        {sentence && <StudyOrder key={`${turn}-${round}`} sentence={sentence} label="Xếp thành câu" ask={card.exampleMeaning} model={card.example} lang={deck.speech} mood={mood}
           listen={<Listen label="Nghe câu" text={card.example} speech={speech} />} onAnswer={arranged} onNext={tapped(advance)} />}
       </main>
     );
@@ -389,30 +436,6 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
         </div>
       )}
     </main>
-  );
-}
-
-const SPECIAL = ["ä", "ö", "ü", "ß"];
-type WriteProps = { value: string; onChange: (value: string) => void; disabled: boolean; lang: string; onCheck: () => void; onGiveUp: () => void };
-
-/** Gõ câu trả lời. Có nút cho các chữ bàn phím thường không có. */
-function Write({ value, onChange, disabled, lang, onCheck, onGiveUp }: WriteProps) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <form className="study__write" onSubmit={(e) => { e.preventDefault(); if (value.trim()) onCheck(); }}>
-      <div className="study__letters">
-        {SPECIAL.map((letter) => (
-          <button key={letter} type="button" className="secondary" disabled={disabled}
-            onPointerDown={(e) => e.preventDefault()} onClick={() => { onChange(value + letter); input.current?.focus(); }}>{letter}</button>
-        ))}
-      </div>
-      <input ref={input} value={value} onChange={(e) => onChange(e.target.value)} readOnly={disabled} lang={lang} aria-label="Câu trả lời" placeholder="Gõ ở đây"
-        autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} maxLength={60} />
-      <div className="study__actions">
-        <button type="button" className="secondary" disabled={disabled} onClick={onGiveUp}>Không nhớ</button>
-        <button type="submit" disabled={disabled || !value.trim()}>Kiểm tra</button>
-      </div>
-    </form>
   );
 }
 

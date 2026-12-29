@@ -52,6 +52,10 @@ test.each([
   await expect(openStudySlot(who.key, who.userId, who.slot, box)).rejects.toThrow();
 });
 
+test("ô ngữ pháp có tên riêng, khác ô ngày", async () => {
+  expect(await studySlot(key, "grammar")).not.toBe(await studySlot(key, "days"));
+});
+
 test("hộp của Tìm việc không mở được như ô tiến độ, dù cùng khóa, cùng người, cùng slot", async () => {
   const slot = await studySlot(key, "days");
   await expect(openStudySlot(key, userId, slot, await sealJobSlot(key, userId, slot, { n: 1 }))).rejects.toThrow();

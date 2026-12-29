@@ -464,17 +464,19 @@ Từ đã học, độ nhớ, lịch ôn và ngày học của một người đ
 
 ### Ô dữ liệu
 
-- `slot` = HKDF-SHA256(`studyKey`, info `seelennah/study-slot/v1:<tên ô>`), 16 byte, dạng 22 ký tự base64url. Tên ô là `days`, hoặc `lesson:<mã chủ đề>` (mã chủ đề: hai chữ ngôn ngữ, gạch nối, 1 đến 40 ký tự `[\w-]`).
+- `slot` = HKDF-SHA256(`studyKey`, info `seelennah/study-slot/v1:<tên ô>`), 16 byte, dạng 22 ký tự base64url. Tên ô là `days`, `grammar`, hoặc `lesson:<mã chủ đề>` (mã chủ đề: hai chữ ngôn ngữ, gạch nối, 1 đến 40 ký tự `[\w-]`).
 - `box` = XChaCha20-Poly1305 với `studyKey`, nonce ngẫu nhiên 24 byte, dạng `nonce(24) || bản mã`. AAD là JSON `["seelennah/study/v1", userId, slot]`. Trần byte và cách đệm như ô Tìm việc: JSON tối đa 32.000 byte, khối 1.024 byte, `box` dài 40 đến 45.000 ký tự.
 
 | Ô | Chứa |
 |---|---|
 | `days` | Những ngày đã học đủ, và các từ đã xong hôm nay |
 | `lesson:<mã chủ đề>` | Trạng thái ôn và độ nhớ của từng từ trong chủ đề |
+| `grammar` | Bậc, số lần trả lời và lịch ôn của từng điểm ngữ pháp |
 
 ### Gộp hai máy
 
 - Mỗi từ giữ trạng thái có **số lần ôn lớn hơn**, bằng nhau thì lần ôn gần hơn. Ngày học lấy hợp. Gộp không bao giờ làm mất một ngày hay giảm số lần ôn, nên server trả bản cũ cũng không kéo lùi được máy đã có bản mới.
+- Điểm ngữ pháp cũng vậy: bên nào trả lời nhiều câu hơn thì thắng, bằng nhau thì lần trả lời gần hơn.
 - Không xét lần ôn gần nhất trước: máy mới chưa kéo xong mà học lại một từ đã thuộc thì một lần học sẽ xóa cả lịch sử dài. Đổi lại, hai máy cùng ôn một từ lúc mất mạng thì lần ôn ở nhánh ngắn hơn bị bỏ.
 - Máy ghi một ô bằng nội dung đang có trên server gộp với phần của mình, kể cả những từ máy này không biết: máy kia có thể chạy app mới hơn.
 - Mỗi ô có số phiên bản khuôn `v` (nay là 1). Gặp `v` lớn hơn, hoặc tên ô chưa biết, thì không đọc, không ghi đè, và không mời người dùng xóa.

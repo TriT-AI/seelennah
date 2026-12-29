@@ -16,7 +16,7 @@ export const emptyStudy = (userId: string): Study => ({ userId, ...emptyProgress
 /** Tiến độ của tài khoản khác trên máy này thì không dùng. Bản cũ còn thiếu mục nào thì thêm vào. */
 export function usable(saved: Study | null, userId: string): Study {
   if (saved?.userId !== userId) return emptyStudy(userId);
-  return { ...saved, levels: saved.levels ?? {}, today: { day: saved.today.day, words: saved.today.words ?? [] } };
+  return { ...saved, levels: saved.levels ?? {}, grammar: saved.grammar ?? {}, today: { day: saved.today.day, words: saved.today.words ?? [] } };
 }
 
 const wordsOf = ({ today }: Study, now: Date) => (today.day === dayOf(now) ? today.words : []);
