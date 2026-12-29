@@ -30,6 +30,12 @@ test("tên ô: ổn định, 22 ký tự, khác theo tên và theo khóa", async
   expect(new Set([slot, ...others]).size).toBe(4);
 });
 
+// Đổi nhãn HKDF hay cách đặt tên là mọi ô đã lưu mất chỗ. Ghim kết quả để không ai đổi nhầm.
+test("tên ô không được đổi giữa các bản app", async () => {
+  const fixed = new Uint8Array(32).fill(7);
+  expect([await studySlot(fixed, "days"), await studySlot(fixed, LESSON)]).toEqual(["wCPyJ5mhlXZ4Jbi7TX3Dmg", "z8v8kwqqxcs-oQGXFzSMHg"]);
+});
+
 test.each(["", "khac", "days:x", "lesson:", "lesson:../x", "lesson:familie", "lesson:de-", "lesson:de-tag:x", `lesson:de-${"a".repeat(41)}`])(
   "tên ô sai bị từ chối: %j", async (name) => {
     await expect(studySlot(key, name as never)).rejects.toThrow("bad_slot_name");

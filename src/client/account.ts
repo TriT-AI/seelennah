@@ -210,11 +210,14 @@ async function openVault(me: Me, backupKey: Bytes): Promise<Vault> {
   const data = await openBackup(me.backup, backupKey);
   const rooms = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
   const vault: Vault = { userId: me.userId, name: data.name, backupKey: toBase64Url(backupKey), backupVersion: me.backupVersion, rooms, seen: {}, codeConfirmed: true };
-  Object.assign(vault, ownKeysOf(data));
+  // Máy này từng mở đúng tài khoản này thì khóa riêng của nó có thể là bản cuối cùng: máy kia bấm "Không còn mã" mà chưa
+  // từng có khóa thì bản sao mới không có. Bản sao có khóa thì khóa của bản sao vẫn thắng.
+  const saved = await loadVault();
+  const mine = saved?.userId === me.userId ? saved : undefined;
+  Object.assign(vault, ownKeysOf(data, mine, mine?.backupExtra));
   const extra = unknownFields(data);
   if (extra) vault.backupExtra = extra;
-  const saved = await loadVault();
-  if (saved?.userId === me.userId && saved.missPhrase) vault.missPhrase = saved.missPhrase;
+  if (mine?.missPhrase) vault.missPhrase = mine.missPhrase;
   await saveVault(vault);
   return vault;
 }

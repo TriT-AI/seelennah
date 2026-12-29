@@ -195,3 +195,50 @@ test("khóa trong vault luôn thắng khóa nằm trong trường lạ; trườn
   await odd.account.saveEverywhere((v) => ({ ...v, name: "Bình" }));
   expect(await onServer()).not.toHaveProperty("studyKey");
 });
+
+// ---------- Máy giữ khóa thật nhập mã mới: không được tự xóa bản cuối cùng của khóa ----------
+// Máy kia bấm "Không còn mã" mà chưa từng có khóa, nên bản sao mới không có khóa. Máy này nhập mã mới để mở lại.
+
+async function newCode(extra: object = {}, version = 5) {
+  const code = await generateRecoveryCode();
+  const keys = await deriveRecovery(await parseRecoveryCode(code));
+  serve(await backupOf(extra, keys.backupKey), version);
+  server.study = [SOME_SLOT];
+  server.jobs = [SOME_SLOT];
+  return { code, backupKey: keys.backupKey };
+}
+
+test("nhập mã mới mà bản sao không có khóa: máy giữ khóa đang có, rồi đưa lên lại", async () => {
+  const { code, backupKey: fresh } = await newCode();
+  const { account, ensureStudyKey, ensureJobKey } = await device(vaultOf({ jobKey, backupExtra: { studyKey } }));
+  await account.unlock(code);
+  expect(toBase64Url(await ensureStudyKey())).toBe(studyKey);
+  expect(toBase64Url(await ensureJobKey())).toBe(jobKey);
+  expect(await onServer(fresh)).toMatchObject({ jobKey, studyKey });
+});
+
+test("nhập mã mới mà bản sao có khóa: khóa của bản sao thắng", async () => {
+  const { code } = await newCode({ studyKey });
+  const { disk, account } = await device(vaultOf({ studyKey: wrong }));
+  await account.unlock(code);
+  expect(disk.vault!.studyKey).toBe(studyKey);
+});
+
+test("máy đang giữ khóa của tài khoản khác: không mang khóa đó sang", async () => {
+  const { code } = await newCode();
+  const { disk, account } = await device(vaultOf({ userId: "khac", jobKey, studyKey }));
+  await account.unlock(code);
+  expect(disk.vault).toMatchObject({ userId: "u" });
+  expect(disk.vault).not.toHaveProperty("studyKey");
+  expect(disk.vault).not.toHaveProperty("jobKey");
+});
+
+test("khóa chỉ còn trong trường lạ mà bản sao đã mất nó: vẫn là khóa của máy này, không báo khóa ở máy khác", async () => {
+  for (const version of [1, 2]) { // 1: cùng phiên bản, 2: bản sao mới hơn đã làm rơi khóa
+    serve(await backupOf({ jobKey }), version);
+    server.study = [SOME_SLOT];
+    const { ensureStudyKey } = await device(updated());
+    expect(toBase64Url(await ensureStudyKey())).toBe(studyKey);
+    expect(await onServer()).toMatchObject({ studyKey });
+  }
+});

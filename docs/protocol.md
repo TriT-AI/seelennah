@@ -453,16 +453,17 @@ Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/Job
 
 ## Tiến độ học
 
-Từ đã học, độ nhớ, lịch ôn và ngày học của một người được mã hóa bằng khóa riêng của người đó, để mất máy không mất bài. Bạn hay quên từ nào là chuyện riêng: người ấy không có khóa này, và server cũng không.
+Từ đã học, độ nhớ, lịch ôn và ngày học của một người được mã hóa bằng khóa riêng của người đó, để mất máy không mất bài. Khóa, ô và API đã có; máy chưa đồng bộ (bản app sau). Bạn hay quên từ nào là chuyện riêng: người ấy không có khóa này, và server cũng không.
 
 ### Khóa
 
 - `studyKey` = 32 byte ngẫu nhiên, tạo **một lần**, cất trong vault và trong bản sao khóa. Không dùng thẳng `backupKey`, vì khóa đó đổi theo mã khôi phục. Không dùng khóa phòng, vì người ấy cũng giữ khóa phòng.
 - Cùng luật với `jobKey`: bản sao trên server đã có khóa thì khóa đó thắng. Bản sao chưa có khóa mà server đã có ô thì khóa thật đang ở máy khác: máy không tạo khóa mới.
+- Nhập mã khôi phục mới trên một máy từng mở đúng tài khoản này: khóa nào bản sao không có thì giữ khóa trong máy, vì đó có thể là bản cuối cùng. Luật này áp dụng cho cả `jobKey`.
 
 ### Ô dữ liệu
 
-- `slot` = HKDF-SHA256(`studyKey`, info `seelennah/study-slot/v1:<tên ô>`), 16 byte, dạng 22 ký tự base64url. Tên ô là `days`, hoặc `lesson:<mã chủ đề>`.
+- `slot` = HKDF-SHA256(`studyKey`, info `seelennah/study-slot/v1:<tên ô>`), 16 byte, dạng 22 ký tự base64url. Tên ô là `days`, hoặc `lesson:<mã chủ đề>` (mã chủ đề: hai chữ ngôn ngữ, gạch nối, 1 đến 40 ký tự `[\w-]`).
 - `box` = XChaCha20-Poly1305 với `studyKey`, nonce ngẫu nhiên 24 byte, dạng `nonce(24) || bản mã`. AAD là JSON `["seelennah/study/v1", userId, slot]`. Trần byte và cách đệm như ô Tìm việc: JSON tối đa 32.000 byte, khối 1.024 byte, `box` dài 40 đến 45.000 ký tự.
 
 | Ô | Chứa |
