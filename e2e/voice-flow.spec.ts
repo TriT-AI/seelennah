@@ -1,10 +1,11 @@
 // Tin thoại giữa hai máy thật, micro giả của Chromium. Điều phải giữ: micro chỉ mở khi người dùng thấy nó đang mở, server chỉ nhận bản mã.
 import { type Page, expect, test } from "@playwright/test";
+import { MIC_ARGS, asks, fakeMic, open, pair } from "./mic";
 import { keepCode, newPhone, tab } from "./phone";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
-test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } });
+test.use({ launchOptions: { args: MIC_ARGS } });
 
 let an: Page, binh: Page;
 const sent: { url: string; body: Buffer | null }[] = [];
@@ -23,10 +24,6 @@ const button = (page: Page, name: string | RegExp) => page.getByRole("button", {
 const mic = (page: Page) => button(page, "Ghi tin thoại");
 const box = (page: Page) => page.getByLabel("Tin nhắn mới");
 const heard = (page: Page) => page.getByRole("button", { name: /^Nghe tin thoại/ });
-/** Số micro đang mở thật, đếm từ chính các track trình duyệt đã cấp. */
-const open = (page: Page) => page.evaluate(() => (window as any).mics.filter((t: MediaStreamTrack) => t.readyState === "live").length);
-const asks = (page: Page) => page.evaluate(() => (window as any).mics.length);
-
 async function record(page: Page, ms = 1_600) {
   await mic(page).click();
   await expect(button(page, "Dừng ghi")).toBeEnabled();
@@ -37,38 +34,16 @@ async function record(page: Page, ms = 1_600) {
 test.beforeAll(async ({ browser }) => {
   [an, binh] = [await newPhone(browser, { latitude: 0, longitude: 0 }, 90), await newPhone(browser, { latitude: 0, longitude: 0 }, 90)];
   for (const [page, name] of [[an, "An"], [binh, "Bình"]] as const) {
-    await page.context().grantPermissions(["microphone", "geolocation"]);
     page.on("request", (r) => { if (r.method() === "POST") sent.push({ url: r.url(), body: r.postDataBuffer() }); });
     page.on("response", (r) => { if (r.ok() && r.url().includes("/photos?id=")) kept.push(new URL(r.url()).searchParams.get("id")!); });
-    await page.addInitScript(() => {
-      const mics: MediaStreamTrack[] = ((window as any).mics = []), real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getUserMedia = async (want) => {
-        const stream = await real(want);
-        mics.push(...stream.getTracks());
-        await new Promise((r) => setTimeout(r, (window as any).slowAsk ?? 0));
-        return stream;
-      };
-      // Chromium trên Linux (GitHub) không ghi được AAC, và khi đó app giấu nút micro. Ở máy như vậy thì ghi MP4 bằng Opus: micro, mã hóa,
-      // đường gửi và trình phát vẫn là thật. AAC được kiểm khi chạy trên Mac và trên iPhone giả lập.
-      const Real = window.MediaRecorder, AAC = "audio/mp4;codecs=mp4a.40.2", OPUS = "audio/mp4;codecs=opus";
-      const swap = (type = "") => (type === AAC ? OPUS : type);
-      if (!Real.isTypeSupported(AAC)) window.MediaRecorder = class extends Real {
-        static override isTypeSupported(type: string) { return Real.isTypeSupported(swap(type)); }
-        constructor(stream: MediaStream, options?: MediaRecorderOptions) { super(stream, { ...options, mimeType: swap(options?.mimeType) }); }
-      };
-    });
+    await fakeMic(page);
     await page.goto("/");
     await page.getByRole("button", { name: "Bắt đầu" }).click();
     await page.getByLabel("Tên gọi").fill(name);
     await page.getByRole("button", { name: "Tạo bằng passkey" }).click();
     await keepCode(page);
   }
-  await an.getByRole("button", { name: /^Tôi mời/ }).click();
-  const code = (await an.getByTestId("invite-code").textContent())!;
-  await binh.getByRole("button", { name: /^Tôi được mời/ }).click();
-  await binh.getByLabel("Hoặc dán mã").fill(code);
-  await binh.getByRole("button", { name: "Tiếp tục" }).click();
-  for (const page of [an, binh]) await page.getByRole("button", { name: "Giống nhau" }).click();
+  await pair(an, binh);
   for (const page of [an, binh]) await expect(box(page)).toBeVisible();
 });
 

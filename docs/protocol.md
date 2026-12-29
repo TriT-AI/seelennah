@@ -132,6 +132,7 @@ Trần mỗi người mỗi ngày (UTC): 60 ảnh và 15.000.000 byte, tính c�
 - Máy nhận mở bằng AAD có người gửi của tin, rồi kiểm phải là MP4 (`ftyp`). Thiếu bước này thì máy kia đưa được danh sách phát HLS, và Safari sẽ đi tải các địa chỉ trong đó. Phát bằng `blob:`; CSP `media-src 'self' blob:` là lớp chặn thứ hai.
 - Tệp đã mở được nhớ theo **loại, người gửi và mã**. Nhớ chỉ theo mã thì tin của người ấy trỏ vào mã bản ghi của bạn sẽ phát giọng bạn như thể họ nói, không qua AAD.
 - Micro chỉ mở từ lúc chạm 🎤 tới lúc dừng, bỏ, rời chat, ẩn hay khóa app. Quyền tới sau khi đã bỏ thì tắt ngay. Bản ghi chưa gửi chỉ nằm trong bộ nhớ.
+- Phần Học dùng cùng bộ ghi. **Nói theo** không bao giờ gửi đi: bản ghi nằm trong bộ nhớ của một thẻ, sang thẻ khác là bỏ. **Nhiệm vụ nói** là một tin thoại thường, có bản ghi riêng, và chỉ đi khi bấm Gửi. Không dùng nhận giọng nói của trình duyệt, vì nó gửi âm thanh cho hãng khác.
 - Thu hồi thì bản mã của bản ghi mất khỏi server như ảnh. Quá 24 giờ thì không xóa riêng được.
 
 ### Xem trước link

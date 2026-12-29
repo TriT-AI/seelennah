@@ -112,11 +112,13 @@ test("gõ sai: tô đúng chỗ thiếu, nói lý do, giữ câu đã gõ để 
 test("xong bài: nói tên điểm và bậc, không nhắc số từ; danh sách ghi lại bậc; từ hôm nay vẫn còn nguyên", async ({}, info) => {
   await finishLesson(an);
   await expect(an.getByRole("heading", { name: `Xong: ${first.title}` })).toBeVisible();
-  await expect(an.locator(".hero--end")).toContainText("Gõ");
+  // Câu gõ sai ở trên có khi chính là câu làm lại, và khi đó không được hỏi thêm lần nữa: thiếu một câu đúng để tới bậc nói.
+  const stage = /Gõ|Nói/;
+  await expect(an.locator(".hero--end")).toContainText(stage);
   await expect(an.locator(".hero--end")).not.toContainText("từ nữa");
   await both("xong-ngu-phap", info);
   await tap(an, "Xong");
-  await expect(point(first.title)).toContainText("Gõ");
+  await expect(point(first.title)).toContainText(stage);
   await expect(an.locator('[aria-current="step"]')).toContainText(second.title);
   await an.getByRole("button", { name: "Quay lại" }).click();
   await expect(row()).toContainText(`1/${deck.grammar.length}`);

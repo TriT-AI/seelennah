@@ -4,7 +4,7 @@ import type { Deck } from "../../study/types";
 import { pop } from "../nav";
 import { Header } from "./Welcome";
 
-export const STAGES: Record<Stage, string> = { 1: "Hiểu", 2: "Xếp", 3: "Gõ" };
+export const STAGES: Record<Stage, string> = { 1: "Hiểu", 2: "Xếp", 3: "Gõ", 4: "Nói" };
 
 type Props = { deck: Deck; skills: Skills; problem: React.ReactNode; onStart: (point: Point) => void; onBack: () => void };
 
@@ -15,7 +15,7 @@ export function StudyGrammar({ deck, skills, problem, onStart, onBack }: Props) 
     <main className="page">
       <Header title="Ngữ pháp" onBack={() => pop(onBack)} />
       {problem}
-      <p className="hint">Mỗi điểm ba bậc: hiểu, xếp, gõ. Đúng hai lần thì lên bậc.</p>
+      <p className="hint">Mỗi điểm bốn bậc: hiểu, xếp, gõ, nói. Đúng hai lần thì lên bậc.</p>
       <div className="grammar__list">
         {deck.lessons.map((lesson) => (
           <section key={lesson.id} aria-labelledby={`grammar-${lesson.id}`}>
@@ -42,7 +42,7 @@ export function StageDots({ skill, next = false }: { skill: Skill | undefined; n
   return (
     <span className="grammar__stage">
       {next ? <b>Tiếp theo</b> : <small>{skill ? STAGES[skill.stage] : "Mới"}</small>}
-      {([1, 2, 3] as Stage[]).map((stage) => <i key={stage} aria-hidden="true" className={skill && stage <= skill.stage ? "level__on" : ""} />)}
+      {([1, 2, 3, 4] as Stage[]).map((stage) => <i key={stage} aria-hidden="true" className={skill && stage <= skill.stage ? "level__on" : ""} />)}
     </span>
   );
 }

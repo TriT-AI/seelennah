@@ -630,10 +630,10 @@ final class Journey: Phone {
     /// Một điểm ngữ pháp qua cả ba bậc: hiểu, xếp, gõ. Gõ cả câu bằng bàn phím thật là chỗ dễ hỏng nhất: tự sửa chữ, che nút.
     func test5_Zgrammar() {
         web.activate()
-        if find(web, "Chat", .button).exists { tap(web, "Học") }
+        if !find(web, "Ngữ pháp", .button).waitForExistence(timeout: 5) { tap(web, "Học") } // đang ở màn Học mà chạm "Học" là trúng nút Học thêm
         sleep(1)
         reach("Ngữ pháp")
-        see(web, "Mỗi điểm ba bậc")
+        see(web, "Mỗi điểm bốn bậc")
         sleep(1)
         shot("ngu-phap", web)
         tap(web, "Chia động từ")
@@ -687,11 +687,80 @@ final class Journey: Phone {
         shot("ngu-phap-go-dung", web)
         sleep(4)
         if find(web, "Dừng học", .button).exists { tap(web, "Dừng học") }
-        see(web, "Mỗi điểm ba bậc")
+        see(web, "Mỗi điểm bốn bậc")
         sleep(1)
         shot("ngu-phap-len-bac", web)
         XCTAssert(find(web, "Chia động từ Gõ", .button).exists || find(web, "Chia động từGõ", .button).exists, "danh sách không ghi bậc gõ: \(find(web, "Chia động từ", .button).label)")
         tap(web, "Quay lại")
+        sleep(1)
+    }
+
+    /// Chờ micro mở, bấm Cho phép nếu iOS hỏi. Bảng có thể thuộc app hoặc thuộc hệ thống.
+    private func allowMic(_ stop: XCUIElement) {
+        for _ in 0..<20 where !(stop.exists && stop.isEnabled) {
+            for app in [web, home] {
+                let yes = app.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "OK"])).firstMatch
+                if yes.exists { print("QUYEN MICRO NOI THEO:", yes.label); yes.tap(); sleep(1) }
+            }
+            sleep(1)
+        }
+        XCTAssert(stop.exists && stop.isEnabled, "không bắt đầu ghi được")
+    }
+
+    /// Nghe chép, nói theo, rồi gửi người ấy một câu.
+    func test5_Znghenoi() {
+        web.activate()
+        if !find(web, "Nghe và nói", .button).waitForExistence(timeout: 5) { tap(web, "Học") }
+        sleep(1)
+        reach("Nghe và nói")
+        see(web, "Nghe rồi chép", .staticText)
+        sleep(2)
+        shot("nghe-chep", web)
+        tap(web, "Chậm hơn")
+        let box = web.textFields["Câu trả lời"].firstMatch
+        box.tap()
+        sleep(2)
+        skipKeyboardTip()
+        shot("nghe-chep-ban-phim", web)
+        box.typeText("ich\n")
+        see(web, "Gần được rồi", within: 10)
+        sleep(2)
+        shot("nghe-chep-sai", web)
+        tap(web, "Tiếp")
+
+        tap(web, "Nói theo")
+        let stop = web.buttons.matching(NSPredicate(format: "label == 'Dừng'")).firstMatch
+        allowMic(stop)
+        sleep(3)
+        shot("noi-dang-ghi", web)
+        stop.tap()
+        tap(web, "Nghe lại mình", within: 10)
+        see(web, "Dừng phát", .button, within: 5)
+        shot("noi-nghe-lai", web)
+        tap(web, "Giống rồi")
+        usleep(500_000)
+        shot("noi-giong", web)
+        sleep(4)
+
+        // Làm nốt cho hết bài: câu chép thì xem đáp án, câu nói thì để sau.
+        let done = see(web, "Dừng học", .button)
+        for _ in 0..<30 where done.exists && !find(web, "Xong bài nghe nói").exists {
+            for name in ["Tiếp", "Không nhớ", "Để sau"] where find(web, name, .button).exists { find(web, name, .button).tap(); sleep(1); break }
+        }
+        see(web, "Nói cho", within: 10)
+        sleep(1)
+        shot("nhiem-vu-noi", web)
+        tap(web, "Ghi tin thoại")
+        let end = find(web, "Dừng ghi", .button)
+        allowMic(end)
+        sleep(2)
+        end.tap()
+        see(web, "Gửi tin thoại", .button, within: 10)
+        shot("nhiem-vu-nghe-lai", web)
+        tap(web, "Gửi tin thoại")
+        see(web, "Đã gửi cho", within: 20)
+        shot("nhiem-vu-da-gui", web)
+        tap(web, "Xong")
         sleep(1)
     }
 

@@ -21,8 +21,8 @@ function loadClips(url: string): Promise<Clips> {
   return work;
 }
 
-/** `busy`: còn đang đọc. */
-export type Speech = { can: (text: string) => boolean; say: (text: string) => void; busy: () => boolean };
+/** `busy`: còn đang đọc. `slow`: đọc chậm lại, để nghe rõ từng từ. `hush`: im ngay. */
+export type Speech = { can: (text: string) => boolean; say: (text: string, slow?: boolean) => void; busy: () => boolean; hush: () => void };
 
 /** Đọc to bằng giọng thu sẵn. Chưa tải xong, hoặc chưa thu, thì dùng giọng của máy. */
 export function useSpeech(lang: string, audioUrl: string): Speech {
@@ -53,28 +53,33 @@ export function useSpeech(lang: string, audioUrl: string): Speech {
   }, [lang]);
 
   return useMemo(() => {
-    const sayWithVoice = (text: string) => {
+    const sayWithVoice = (text: string, slow: boolean) => {
       if (!voice) return;
       const speech = new SpeechSynthesisUtterance(text);
       speech.voice = voice;
       speech.lang = voice.lang;
-      speech.rate = 0.9;
+      speech.rate = slow ? 0.6 : 0.9;
       speechSynthesis.speak(speech);
+    };
+    const hush = () => {
+      if (voice) speechSynthesis.cancel();
+      player.current?.pause();
     };
     return {
       busy: () => (player.current !== null && !player.current.paused && !player.current.ended) || ("speechSynthesis" in window && speechSynthesis.speaking),
       can: (text) => voice !== null || clips?.has(text) === true,
-      say: (text) => {
-        if (voice) speechSynthesis.cancel();
-        player.current?.pause();
+      hush,
+      say: (text, slow = false) => {
+        hush();
         const clip = clips?.get(text);
-        if (!clip) return sayWithVoice(text);
+        if (!clip) return sayWithVoice(text, slow);
         URL.revokeObjectURL(blobUrl.current);
         blobUrl.current = URL.createObjectURL(new Blob([clip], { type: "audio/mpeg" }));
         const audio = (player.current ??= new Audio());
         audio.src = blobUrl.current;
+        audio.playbackRate = slow ? 0.7 : 1; // đặt sau src: đổi src là trình duyệt trả tốc độ về mặc định
         audio.play().catch((error: Error) => {
-          if (error.name !== "AbortError") sayWithVoice(text); // AbortError: vừa bấm nghe đoạn khác
+          if (error.name !== "AbortError") sayWithVoice(text, slow); // AbortError: vừa bấm nghe đoạn khác
         });
       },
     };

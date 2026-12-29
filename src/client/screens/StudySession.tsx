@@ -23,6 +23,7 @@ import { GrammarQuestion, GrammarRule, GrammarType } from "./GrammarDrill";
 import { STAGES } from "./StudyGrammar";
 import { StudyOrder } from "./StudyOrder";
 import { StudyPairs } from "./StudyPairs";
+import { StudyHear, StudySay } from "./StudyTalk";
 import { Write } from "./StudyWrite";
 
 const LEVELS: Record<Level, string> = { 0: "Mới gặp", 1: "Quen mặt", 2: "Thân quen", 3: "Thuộc lòng" };
@@ -93,6 +94,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   // Từ mới và bài nghe thì đọc ngay khi thẻ hiện.
   useEffect(() => {
     if (card && (item.kind === "meet" || exercise === "listen")) say(spoken(card));
+    if (card && item.kind === "hear") say(card.example);
   }, [turn]);
 
   useEffect(() => () => { clearTimeout(timer.current); clearTimeout(speaking.current); }, []);
@@ -229,6 +231,13 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       </main>
     );
   }
+  /** Để sau: không chấm gì, không lưu gì. */
+  const skip = () => {
+    if (next.current) return;
+    setUndo({ study, lesson });
+    setFlash(null);
+    showCard(drilled(lesson, true));
+  };
   if (item?.kind === "rule" || item?.kind === "grammar") {
     const point = points.get(item.id)!;
     const shared = { point, lang: deck.speech, mood, listen: (text: string) => (whole(text) ? <Listen label="Nghe câu" text={text} speech={speech} /> : null) };
@@ -248,7 +257,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       const extra = respond(right, combo.current, whole(text) ? text : "");
       const skill = practised(study.grammar[point.id], right, new Date(), began);
       setUndo({ study, lesson });
-      setFlash(!right ? null : skill.stage > now.stage ? `Lên bậc ${STAGES[skill.stage].toLowerCase()} ✨` : flashText("right", true, undefined, combo.current));
+      setFlash(!right ? null : skill.stage > (study.grammar[point.id]?.stage ?? 1) ? `Lên bậc ${STAGES[skill.stage].toLowerCase()} ✨` : flashText("right", true, undefined, combo.current));
       save({ ...study, grammar: { ...study.grammar, [point.id]: skill } });
       next.current = drilled(lesson, right);
       if (model) leaveAfter(READ_MS + extra);
@@ -262,12 +271,38 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
           : now.stage === 1 ? <GrammarQuestion key={`${turn}-${round}`} {...shared} question={now.question} tapped={tapped} onAnswer={(right) => answered(right, right, now.question.text)} onNext={tapped(advance)} />
           : now.stage === 2 ? <StudyOrder key={`${turn}-${round}`} sentence={now.item.sentence} label={point.title} ask={now.item.meaning} model={now.item.text} lang={deck.speech} mood={mood}
               listen={shared.listen(now.item.text)} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />
+          : now.stage === 4 ? <StudySay key={`${turn}-${round}`} {...shared} label={point.title} text={now.item.text} meaning={now.item.meaning} speech={speech} tapped={tapped}
+              onAnswer={(right) => answered(right, right, "")} onNext={tapped(advance)} onSkip={skip} />
           : <GrammarType key={`${turn}-${round}`} {...shared} item={now.item} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />}
       </main>
     );
   }
   if (!item || !card) return <main className="page">{bar}{problem}{end}</main>;
 
+  if (item.kind === "hear" || item.kind === "say") {
+    /** Như xếp câu: chép sai hay nói chưa giống thì không có nghĩa là quên từ, nên lịch ôn đứng yên. */
+    const done = (right: boolean, text: string) => {
+      if (next.current) return;
+      changedAt.current = Date.now();
+      combo.current = right ? combo.current + 1 : 0;
+      const extra = respond(right, combo.current, text);
+      setUndo({ study, lesson });
+      setFlash(right ? flashText("right", true, undefined, combo.current) : null);
+      next.current = drilled(lesson, right);
+      if (right) leaveAfter(READ_MS + extra);
+    };
+    const shared = { text: card.example, meaning: card.exampleMeaning, lang: deck.speech, speech, mood, onNext: tapped(advance) };
+    return (
+      <main className="page study">
+        {bar}
+        {flashes}
+        {problem}
+        {item.kind === "hear"
+          ? <StudyHear key={`${turn}-${round}`} {...shared} listen={<Listen label="Nghe câu" text={card.example} speech={speech} />} onAnswer={({ right }) => done(right, card.example)} />
+          : <StudySay key={`${turn}-${round}`} {...shared} label="Nói theo" tapped={tapped} onAnswer={(right) => done(right, "")} onSkip={skip} />}
+      </main>
+    );
+  }
   if (isDrill(item)) {
     const sentence = sentences.get(item.id);
     /** Không gọi `save`: xếp sai trật tự không có nghĩa là quên từ, nên lịch ôn đứng yên. */

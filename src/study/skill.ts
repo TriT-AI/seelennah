@@ -1,8 +1,8 @@
 import { type CardState, grade, isDue } from "./schedule";
 
-/** Bậc của một điểm ngữ pháp: 1 hiểu, 2 xếp, 3 gõ cả câu. */
-export type Stage = 1 | 2 | 3;
-export const TOP: Stage = 3;
+/** Bậc của một điểm ngữ pháp: 1 hiểu, 2 xếp, 3 gõ cả câu, 4 nói. */
+export type Stage = 1 | 2 | 3 | 4;
+export const TOP: Stage = 4;
 
 /** Bạn học một điểm ngữ pháp tới đâu. */
 export type Skill = {

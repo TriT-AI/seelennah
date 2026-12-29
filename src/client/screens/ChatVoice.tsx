@@ -23,7 +23,7 @@ export function useRecorder(away: boolean): [Recorder, Rec] {
   return [recorder, state];
 }
 
-function Player({ bytes, s, label }: { bytes: Bytes | null; s: number; label: string }) {
+export function Player({ bytes, s, label }: { bytes: Bytes | null; s: number; label: string }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [src, setSrc] = useState<string>();
   const [on, setOn] = useState(false);
@@ -81,7 +81,7 @@ export function VoiceBody({ m, room }: { m: Message; room: Room }) {
 const BARS = 24;
 
 /** Đồng hồ và sóng: nhìn là biết micro có nghe thấy mình không. */
-function Live({ recorder, since }: { recorder: Recorder; since: number }) {
+export function Live({ recorder, since }: { recorder: Recorder; since: number }) {
   const [bars, setBars] = useState<number[]>(() => Array(BARS).fill(0));
   useEffect(() => {
     const timer = setInterval(() => setBars((old) => [...old.slice(1), recorder.level()]), 100);

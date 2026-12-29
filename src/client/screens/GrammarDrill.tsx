@@ -101,7 +101,7 @@ export function GrammarType({ point, item, lang, mood, listen, onAnswer, onNext 
 }
 
 /** Kết quả. Vùng này có sẵn từ trước, vì VoiceOver chỉ đọc vùng báo tin đã có trong trang. */
-function Result({ verdict, mood, children }: { verdict: Verdict | null; mood: MomoMood | null; children: ReactNode }) {
+export function Result({ verdict, mood, children }: { verdict: Verdict | null; mood: MomoMood | null; children: ReactNode }) {
   return (
     <div className="drill__result" role="status">
       {verdict?.model && <><Burst /><p className="visually-hidden">Đúng rồi</p></>}
@@ -120,7 +120,7 @@ function Result({ verdict, mood, children }: { verdict: Verdict | null; mood: Mo
 }
 
 /** Câu mẫu, tô những từ người học gõ thiếu hoặc sai dạng. */
-function Model({ text, missing, lang }: { text: string; missing: string[]; lang: string }) {
+export function Model({ text, missing, lang }: { text: string; missing: string[]; lang: string }) {
   const left = [...missing];
   return (
     <p className="drill__model" lang={lang}>

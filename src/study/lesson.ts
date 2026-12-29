@@ -16,7 +16,7 @@ export type Word = {
  * rule: đọc quy tắc của điểm ngữ pháp `id`. grammar: một câu của điểm đó, ở bậc người học đang đứng.
  * `again`: đang làm lại vì lần trước sai.
  */
-export type Drill = { kind: "order" | "grammar"; id: string; again: boolean } | { kind: "rule"; id: string; again: false } | { kind: "pairs"; id: "pairs"; ids: string[]; again: boolean };
+export type Drill = { kind: "order" | "grammar" | "hear" | "say"; id: string; again: boolean } | { kind: "rule"; id: string; again: false } | { kind: "pairs"; id: "pairs"; ids: string[]; again: boolean };
 export type Item = Word | Drill;
 export const isDrill = (item: Item): item is Drill => item.kind !== "meet" && item.kind !== "check";
 /** `words`: số từ đã xong. `answered`: số thẻ đã qua. */

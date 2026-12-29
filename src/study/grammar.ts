@@ -49,15 +49,25 @@ export function parseGrammar(lang: string, lessons: string[], cards: Card[], cut
 
 const SHORT: Record<string, string> = { "in dem": "im", "in das": "ins", "an dem": "am", "an das": "ans", "zu dem": "zum", "zu der": "zur", "bei dem": "beim", "von dem": "vom" };
 /** Các từ của câu, bỏ dấu câu, hoa thường, dấu của ä ö ü ß. Viết rời "in dem" cũng là "im". */
-function wordsOf(text: string): string[] {
+export function wordsOf(text: string): string[] {
   const plain = text.toLowerCase().replace(/[.,!?;:“”„"]/g, " ").replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").trim().replace(/\s+/g, " ");
   const joined = plain.replace(/\b(in dem|in das|an dem|an das|zu dem|zu der|bei dem|von dem)\b/g, (pair) => SHORT[pair]!);
   return joined ? joined.split(" ") : [];
 }
-const key = (words: string[]) => words.join(" ");
+export const key = (words: string[]) => words.join(" ");
 
 /** `missing`: các từ của câu mẫu mà người học không gõ, để tô đậm trong đáp án. */
 export type Typed = Verdict & { missing: string[] };
+
+/** Các từ của `text` mà người học không gõ. */
+export function missingIn(text: string, said: string[]): string[] {
+  const left = [...said];
+  return text.replace(/[.,!?]/g, "").split(" ").filter((word) => {
+    const found = left.indexOf(wordsOf(word)[0]!);
+    if (found >= 0) left.splice(found, 1);
+    return found < 0;
+  });
+}
 
 /** Chấm cả câu gõ. Mọi cách xếp đúng đều được nhận. Sai thì nói lý do của đúng lỗi đó, không rõ lỗi thì nói quy tắc. */
 export function judgeTyped(point: Pick<Point, "rule">, { sentence, text }: GrammarSentence, typed: string): Typed {
@@ -66,13 +76,8 @@ export function judgeTyped(point: Pick<Point, "rule">, { sentence, text }: Gramm
   const at = sentence.orders.findIndex((order) => key(wordsOf(written(sentence, order))) === key(said));
   if (at >= 0) return { right: true, model: at === 0, why: null, missing: [] };
 
-  const left = [...said];
-  const missing = text.replace(/[.,!?]/g, "").split(" ").filter((word) => {
-    const found = left.indexOf(wordsOf(word)[0]!);
-    if (found >= 0) left.splice(found, 1);
-    return found < 0;
-  });
-  if (missing.length === 0 && left.length === 0) return { right: false, model: false, missing, why: orderWhy(sentence, said) ?? "Đủ từ rồi, chỉ sai thứ tự." };
+  const missing = missingIn(text, said);
+  if (missing.length === 0 && said.length === wordsOf(text).length) return { right: false, model: false, missing, why: orderWhy(sentence, said) ?? "Đủ từ rồi, chỉ sai thứ tự." };
   const { extra } = sentence;
   const slipped = extra && ` ${key(said)} `.includes(` ${key(wordsOf(extra.tile))} `) && missing.length > 0;
   return { right: false, model: false, missing, why: slipped ? extra.why : point.rule };
@@ -107,11 +112,12 @@ export function grammarLesson(id: string, skills: Skills, now: Date): Drill[] {
   return [{ kind: "rule", id, again: false }, ...Array.from({ length: skill ? AGAIN : FRESH }, () => one(id)), ...mixed];
 }
 
-export type GrammarExercise = { stage: 1; question: Question } | { stage: 2 | 3; item: GrammarSentence };
+export type GrammarExercise = { stage: 1; question: Question } | { stage: 2 | 3 | 4; item: GrammarSentence };
 
 /** Câu tiếp theo của một điểm. Chỉ tính từ tiến độ, nên trả lời xong là sang câu khác, và hoàn tác thì ra lại đúng câu cũ. */
 export function exerciseOf({ questions, sentences }: Point, skill: Skill | undefined): GrammarExercise {
   const { stage, n } = skill ?? { stage: 1, n: 0 };
   if (stage === 1) return { stage, question: questions[n % questions.length]! };
-  return { stage, item: sentences[n % sentences.length]! };
+  // Bậc nói là tự chấm, nên xen với gõ: lịch ôn cần cả những câu máy chấm được.
+  return { stage: stage === 4 && n % 2 === 1 ? 3 : stage, item: sentences[n % sentences.length]! };
 }
