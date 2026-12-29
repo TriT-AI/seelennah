@@ -1,12 +1,11 @@
+import { parseSentences } from "../order";
 import { parseLessons } from "../parse";
 import type { Deck } from "../types";
+import { DE_ORDERS } from "./deOrders";
 
 // Mỗi dòng: mã | từ | số nhiều (động từ: ngôi er, Perfekt) | nghĩa | ví dụ | nghĩa ví dụ. Không đổi mã: tiến độ của người học gắn với nó.
-export const deck: Deck = {
-  title: "tiếng Đức",
-  speech: "de-DE",
-  articles: ["der", "die", "das"],
-  lessons: parseLessons("de", ["der", "die", "das"], `
+const articles = ["der", "die", "das"];
+const lessons = parseLessons("de", articles, `
 # begruessung | Begrüßung | Chào hỏi
 hallo | hallo |  | xin chào | Hallo Mai, schön dich zu sehen! | Chào Mai, vui được gặp bạn!
 guten-morgen | Guten Morgen |  | chào buổi sáng | Guten Morgen, mein Schatz. | Chào buổi sáng, anh/em yêu.
@@ -863,5 +862,12 @@ was-ist-los | Was ist los? |  | Có chuyện gì vậy? | Du weinst ja! Was ist 
 auf-jeden-fall | auf jeden Fall |  | chắc chắn | Ich komme auf jeden Fall. | Mình chắc chắn sẽ tới.
 auf-keinen-fall | auf keinen Fall |  | tuyệt đối không | Das darfst du auf keinen Fall vergessen! | Bạn tuyệt đối không được quên điều đó!
 gar-nicht | gar nicht |  | hoàn toàn không | Das ist gar nicht schwer. | Cái này không khó chút nào.
-`),
+`);
+
+export const deck: Deck = {
+  title: "tiếng Đức",
+  speech: "de-DE",
+  articles,
+  lessons,
+  sentences: parseSentences("de", lessons.flatMap((lesson) => lesson.cards), DE_ORDERS),
 };

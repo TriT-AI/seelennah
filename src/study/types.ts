@@ -20,6 +20,8 @@ export type Deck = {
   /** Các mạo từ để chọn, theo thứ tự hiện. */
   articles: string[];
   lessons: Lesson[];
+  /** Câu để xếp lại. Nằm chung file với bộ thẻ: tải riêng thì server biết bạn học tới đâu. */
+  sentences: Sentence[];
 };
 /** Một câu ví dụ đã cắt miếng để xếp lại. */
 export type Sentence = {
