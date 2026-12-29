@@ -24,3 +24,16 @@
 .hero__flame:has(.momo) { font-size: min(calc(var(--f) * 7.2), calc((100vw - 48px) / 2.4)); }
 .hero--end .hero__flame:has(.momo) { font-size: min(calc(var(--f) * 9.5), calc((100vw - 48px) / 2.4)); }
 .themes__stage { height: 1.15em; font-size: calc(var(--f) * 6); }
+.momo--hero.momo--cheer img { animation: momo-jump 0.45s ease-out 2, momo-breathe 3s ease-in-out 0.9s infinite; }
+
+/* Trong bài học Momo chỉ hiện sau khi trả lời: ló lên từ mép dưới thẻ, hoặc nhỏ xíu cạnh câu nhận xét.
+   Thẻ kiểm tra chừa sẵn chỗ từ lúc còn hỏi, để trả lời xong chữ không nhảy lên. */
+.study__card--momo { padding-bottom: 104px; }
+.momo--peek { position: absolute; bottom: 0; left: 50%; translate: -50% 0; clip-path: inset(-120px -90px 0); }
+.momo--peek.momo--nod img { animation: momo-rise 0.3s var(--ease-ios), momo-nod 0.5s var(--ease-ios) 0.3s; }
+.momo--peek.momo--cheer img { animation: momo-rise 0.25s var(--ease-ios), momo-jump 0.45s ease-out 0.25s 2; }
+@keyframes momo-rise { from { transform: translateY(100%); } }
+.study__said { display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* Đang gõ: bàn phím lấy nửa màn, chỗ còn lại là của câu hỏi. */
+.keyboard .momo--peek { display: none; }
+.keyboard .study__card--momo { padding-bottom: 10px; }

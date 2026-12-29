@@ -161,7 +161,7 @@ function Fire({ today: { mood, streak, mine, theirs }, couple, party = false }: 
   return (
     <>
       <div className="hero__flame">
-        <Momo size="hero" />
+        <Momo size="hero" mood={celebrate ? "cheer" : "idle"} />
         <Flame key={mood} mood={party ? "happy" : mood} streak={streak} />
         {celebrate && <Burst />}
       </div>

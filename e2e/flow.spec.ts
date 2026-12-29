@@ -1,10 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Page, type Response, expect, test } from "@playwright/test";
-import { deck } from "../src/study/decks/de";
-import { cloze } from "../src/study/exercise";
 import { selectable, swipeBack } from "./gestures";
 import { faceId, haveAccount, keepCode, more, newPhone, openApp, tab } from "./phone";
+import { articles, bar, cardOf, doCard, finishLesson, isMeet, isQuiz, meanings, tap } from "./study";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
@@ -483,13 +482,6 @@ test("server giấu một tin: cảnh báo, và giải thích được", async (
   await expect(an.getByText("Có thể thiếu tin nhắn")).toHaveCount(0);
 });
 
-const cardsAll = deck.lessons.flatMap((lesson) => lesson.cards);
-const dictionary = new Map(cardsAll.map((card) => [card.word, card]));
-/** Nút bỏ qua cú chạm thừa ngay sau khi đổi màn, nên tua đồng hồ rồi mới bấm. */
-async function tap(page: Page, name: string | RegExp) {
-  await page.clock.fastForward(350);
-  await page.getByRole("button", { name, ...(typeof name === "string" && { exact: true }) }).click();
-}
 async function shot(page: Page, name: string) {
   if (!process.env.SHOTS) return;
   for (const colorScheme of ["light", "dark"] as const) {
@@ -498,65 +490,6 @@ async function shot(page: Page, name: string) {
     await page.screenshot({ path: `${process.env.SHOTS}/${name}-${colorScheme}.png` });
   }
 }
-const isQuiz = (page: Page) => page.getByText("Kiểm tra nhanh").isVisible();
-const cardOf = async (page: Page) => {
-  const word = await page.locator(".study__word").innerText();
-  return (dictionary.get(word) ?? dictionary.get(word.replace(/^(der|die|das) /, "")))!; // "die Eltern" là cả từ
-};
-const bar = async (page: Page) => {
-  const el = page.getByRole("progressbar");
-  return Number(await el.getAttribute("aria-valuenow")) / Number(await el.getAttribute("aria-valuemax"));
-};
-const isMeet = (page: Page) => page.getByText("Từ mới ✨").isVisible();
-const articles = (page: Page) => page.getByRole("group", { name: "Mạo từ nào?" });
-const meanings = (page: Page) => page.getByRole("group", { name: "Nghĩa là gì?" });
-/** Mở mặt sau của thẻ lật, chọn đúng hết. */
-async function reveal(page: Page) {
-  const card = await cardOf(page);
-  if (!card.article) return tap(page, "Lật thẻ");
-  await tap(page, card.article);
-  if (await page.getByText("Số nhiều là gì?").isVisible()) await tap(page, card.plural!);
-}
-/** Thẻ trước đã bay đi, thẻ sau đã hiện. */
-const settled = (page: Page) => expect(page.locator(".study__answer--right, .study__yes, .study__wrong")).toHaveCount(0);
-/** Làm đúng một thẻ, dù là dạng gì, rồi chờ sang thẻ sau. Riêng bài nghe thì có thể trượt: từ bị giấu. */
-async function doCard(page: Page) {
-  await settled(page);
-  const before = await bar(page);
-  if (await isMeet(page)) await tap(page, "Tiếp");
-  else if (await page.getByLabel("Câu trả lời").isVisible()) {
-    const meaning = await page.locator(".study__prompt").innerText();
-    const first = (await page.locator(".study__card .hint").innerText()).match(/“(.)”/)![1];
-    const card = cardsAll.find((c) => c.meaning === meaning && c.word.startsWith(first!))!;
-    await page.getByLabel("Câu trả lời").fill(card.article ? `${card.article} ${card.word}` : card.word);
-    await tap(page, "Kiểm tra");
-  } else if (await page.locator(".study__gap").isVisible()) {
-    const hint = await page.locator(".study__card .hint").innerText();
-    const card = cardsAll.find((c) => c.exampleMeaning === hint && cloze(c))!;
-    await tap(page, cloze(card)!.answer);
-  } else if (await isQuiz(page)) {
-    if (!(await page.locator(".study__word").isVisible())) { // bài nghe
-      await page.clock.fastForward(350);
-      await meanings(page).getByRole("button").first().click();
-      if (await page.getByText("Nhớ lại nè").isVisible()) await tap(page, "Tiếp");
-    } else {
-      if (await articles(page).isVisible()) await tap(page, (await cardOf(page)).article!);
-      await tap(page, (await cardOf(page)).meaning);
-    }
-  } else {
-    await reveal(page);
-    await tap(page, /^Nhớ rồi/);
-  }
-  await page.clock.fastForward(1000); // khỏi chờ thẻ bay đi
-  // Thẻ nào xong thanh cũng phải nhích lên.
-  await expect.poll(() => bar(page)).toBeGreaterThan(before);
-  await settled(page);
-}
-async function finishLesson(page: Page) {
-  await expect(page.locator(".study__card")).toBeVisible(); // màn học đổi sau một khung hình (chuyển màn), chờ nó rồi mới đếm thẻ
-  for (let i = 0; i < 100 && (await page.locator(".study__card").isVisible()); i++) await doCard(page);
-}
-
 /** Ghi lại cao độ các tiếng app phát ra. */
 const listen = (page: Page) => page.evaluate(() => {
   const heard: number[] = ((window as any).heard = []);
