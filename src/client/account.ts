@@ -1,4 +1,4 @@
-import { type BackupData, openBackup, sealBackup, unknownFields } from "../crypto/backup";
+import { type BackupData, type OwnKey, type OwnKeys, openBackup, ownKeysOf, sealBackup, unknownFields } from "../crypto/backup";
 import { type Bytes, fromBase64Url, toBase64Url } from "../crypto/encoding";
 import { deriveRecovery, generateRecoveryCode, parseRecoveryCode, signRecovery } from "../crypto/recovery";
 import { unwrapBackupKey, wrapBackupKey } from "../crypto/wrap";
@@ -54,11 +54,17 @@ async function finishScan(flowId: string, { response, prf }: Awaited<ReturnType<
 }
 
 /**
- * Mọi lần ghi bản sao đều qua đây, nên phải mang theo mọi thứ cần giữ: jobKey (thiếu là mất khóa), và trường lạ
+ * Mọi lần ghi bản sao đều qua đây, nên phải mang theo mọi thứ cần giữ: khóa riêng (thiếu là mất khóa), và trường lạ
  * của bản app mới hơn (thiếu là xóa dữ liệu của máy kia).
  */
-const sealed = ({ name, rooms, jobKey, backupExtra }: Pick<Vault, "name" | "rooms" | "jobKey" | "backupExtra">, key: Uint8Array) =>
-  sealBackup({ name, rooms, ...(jobKey && { jobKey }) }, key, backupExtra);
+const sealed = (vault: Pick<Vault, "name" | "rooms" | "backupExtra" | OwnKey>, key: Uint8Array) =>
+  sealBackup({ name: vault.name, rooms: vault.rooms, ...keysIn(vault) }, key, vault.backupExtra);
+
+/**
+ * Khóa riêng máy này đang giữ. Tìm cả trong trường lạ: app bản cũ chưa biết một khóa thì cất nó ở đó, và khi app được
+ * cập nhật thì khóa thành trường đã biết, `sealBackup` lọc nó khỏi trường lạ. Không lấy ra ở đây là mất khóa.
+ */
+export const keysIn = (vault: Pick<Vault, "backupExtra" | OwnKey>): OwnKeys => ownKeysOf(vault, vault.backupExtra);
 
 /** Vault không còn trường lạ cũ; `extra` (nếu có) là bộ trường lạ mới. Thay, không cộng dồn. */
 function withExtra<T extends { backupExtra?: Record<string, unknown> }>({ backupExtra: _old, ...vault }: T, extra: Record<string, unknown> | undefined) {
@@ -204,11 +210,14 @@ async function openVault(me: Me, backupKey: Bytes): Promise<Vault> {
   const data = await openBackup(me.backup, backupKey);
   const rooms = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
   const vault: Vault = { userId: me.userId, name: data.name, backupKey: toBase64Url(backupKey), backupVersion: me.backupVersion, rooms, seen: {}, codeConfirmed: true };
-  if (data.jobKey) vault.jobKey = data.jobKey;
+  // Máy này từng mở đúng tài khoản này thì khóa riêng của nó có thể là bản cuối cùng: máy kia bấm "Không còn mã" mà chưa
+  // từng có khóa thì bản sao mới không có. Bản sao có khóa thì khóa của bản sao vẫn thắng.
+  const saved = await loadVault();
+  const mine = saved?.userId === me.userId ? saved : undefined;
+  Object.assign(vault, ownKeysOf(data, mine, mine?.backupExtra));
   const extra = unknownFields(data);
   if (extra) vault.backupExtra = extra;
-  const saved = await loadVault();
-  if (saved?.userId === me.userId && saved.missPhrase) vault.missPhrase = saved.missPhrase;
+  if (mine?.missPhrase) vault.missPhrase = mine.missPhrase;
   await saveVault(vault);
   return vault;
 }
@@ -256,14 +265,14 @@ export async function replacePasskey(name: string): Promise<void> {
 
 /**
  * "Không còn mã": vault để bắt đầu lại. Máy này từng mở đúng tài khoản này thì giữ mọi khóa nó còn,
- * kể cả jobKey: bỏ jobKey thì bản sao mới không có, lần sau ensureJobKey tạo khóa mới và mọi ô
- * Tìm việc đã khóa bằng khóa cũ trên server không mở được nữa. Khóa của tài khoản khác thì không mang sang.
+ * kể cả khóa riêng: bỏ jobKey hay studyKey thì bản sao mới không có, và mọi ô đã khóa bằng khóa cũ
+ * trên server không mở được nữa. Khóa của tài khoản khác thì không mang sang.
  */
 export function freshVault(saved: Vault | null, userId: string, name: string): Vault {
   const mine = saved?.userId === userId ? saved : null;
   return {
     userId, name, backupKey: "", backupVersion: 0, rooms: mine?.rooms ?? {}, seen: {}, codeConfirmed: false,
-    ...(mine?.jobKey && { jobKey: mine.jobKey }), ...(mine?.backupExtra && { backupExtra: mine.backupExtra }),
+    ...(mine && keysIn(mine)), ...(mine?.backupExtra && { backupExtra: mine.backupExtra }),
   };
 }
 
@@ -297,13 +306,13 @@ export async function syncWithBackup(vault: Vault, me: Pick<Me, "backup" | "back
   if (!opened) return null;
   const { key, data } = opened;
   const theirs = Object.fromEntries(Object.entries(data.rooms).map(([id, r]) => [id, { key: r.key, savedAt: Date.now() }]));
-  // jobKey: khóa của server thắng. Dữ liệu Tìm việc đã khóa bằng khóa trên server;
+  // Khóa riêng: khóa của server thắng. Dữ liệu trên server đã khóa bằng khóa trong bản sao;
   // khóa chỉ có trong máy thì có thể server chưa từng nhận.
-  const jobKey = data.jobKey ?? vault.jobKey;
+  const keys = ownKeysOf(data, vault, vault.backupExtra);
   // Trường lạ: bản sao thắng, thay hẳn bộ cũ (bản mới hơn có thể đã bỏ một trường).
   return {
     ...withExtra(vault, unknownFields(data)), backupKey: key, backupVersion: me.backupVersion, rooms: { ...theirs, ...vault.rooms },
-    codeConfirmed: vault.codeConfirmed && key === vault.backupKey, ...(jobKey && { jobKey }),
+    codeConfirmed: vault.codeConfirmed && key === vault.backupKey, ...keys,
   };
 }
 
@@ -330,8 +339,8 @@ export async function saveEverywhere(change: (vault: Vault) => Vault): Promise<V
     const saved = await loadVault();
     const synced = saved && (await syncWithBackup(saved, me));
     if (!synced) throw staleVault();
-    const { backupKey, backupVersion, rooms, codeConfirmed, jobKey, backupExtra } = synced;
-    const vault = await updateVault((v) => change({ ...withExtra(v, backupExtra), backupKey, backupVersion, rooms, codeConfirmed, ...(jobKey && { jobKey }) }));
+    const { backupKey, backupVersion, rooms, codeConfirmed, backupExtra } = synced;
+    const vault = await updateVault((v) => change({ ...withExtra(v, backupExtra), backupKey, backupVersion, rooms, codeConfirmed, ...keysIn(synced) }));
     try {
       const backup = await sealed(vault, fromBase64Url(vault.backupKey));
       const { version } = await api<{ version: number }>("PUT", "/backup", { backup, version: vault.backupVersion });
