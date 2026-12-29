@@ -69,7 +69,7 @@ const reviewed = (times: number): CardState => {
 };
 const study = (cards: Record<string, number>, days: string[] = [], userId = "u"): Study => ({
   userId, cards: Object.fromEntries(Object.entries(cards).map(([id, times]) => [id, reviewed(times)])),
-  levels: Object.fromEntries(Object.keys(cards).map((id) => [id, 1 as const])), days, today: { day: "", words: [] }, grammar: {},
+  levels: Object.fromEntries(Object.keys(cards).map((id) => [id, 1 as const])), days, today: { day: "", words: [] }, grammar: {}, plan: null, checks: {}, recalls: {},
 });
 const puts = () => fake.calls.filter((method) => method === "PUT").length;
 const sync = (mine: Study) => syncStudy(mine, lessonOf);

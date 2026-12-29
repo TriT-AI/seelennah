@@ -17,7 +17,7 @@ import { Icon } from "../Icon";
 import { Momo, type MomoMood } from "../Momo";
 import { MEOW_MS, play, soundOn } from "../sounds";
 import type { Speech } from "../speech";
-import { type Study, levelOf, recorded } from "../study";
+import { type Study, levelOf, recalled, recorded } from "../study";
 import { hasMomo, useTheme } from "../theme";
 import { GrammarQuestion, GrammarRule, GrammarType } from "./GrammarDrill";
 import { STAGES } from "./StudyGrammar";
@@ -144,7 +144,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     combo.current = how === "right" ? combo.current + 1 : how === "wrong" ? 0 : combo.current;
     setUndo({ study, lesson });
     setFlash(flashText(how, finished, level, combo.current));
-    save(recorded(study, { id: item.id, finished, ...(state && { state }), ...(level !== undefined && { level }) }, now));
+    save(recorded(study, { id: item.id, finished, right: remembered, ...(state && { state }), ...(level !== undefined && { level }) }, now));
     next.current = answer(lesson, remembered, soon);
     if (wait !== null) timer.current = window.setTimeout(advance, wait);
   };
@@ -258,7 +258,8 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       const skill = practised(study.grammar[point.id], right, new Date(), began);
       setUndo({ study, lesson });
       setFlash(!right ? null : skill.stage > (study.grammar[point.id]?.stage ?? 1) ? `Lên bậc ${STAGES[skill.stage].toLowerCase()} ✨` : flashText("right", true, undefined, combo.current));
-      save({ ...study, grammar: { ...study.grammar, [point.id]: skill } });
+      const old = study.grammar[point.id];
+      save({ ...recalled(study, point.id, old?.last, right, new Date()), grammar: { ...study.grammar, [point.id]: skill } });
       next.current = drilled(lesson, right);
       if (model) leaveAfter(READ_MS + extra);
     };

@@ -3,6 +3,8 @@ import { parseSentences } from "../order";
 import { parseLessons } from "../parse";
 import type { Deck } from "../types";
 import { parseGrammar } from "../grammar";
+import { parseChecks } from "../checks";
+import { DE_CHECKS } from "./deChecks";
 import { DE_FRAMES, DE_FRAME_NEEDS } from "./deFrames";
 import { DE_GRAMMAR } from "./deGrammar";
 import { DE_ORDERS } from "./deOrders";
@@ -879,4 +881,5 @@ export const deck: Deck = {
   grammar: parseGrammar("de", lessons.map((lesson) => lesson.id), cards, sentences, DE_GRAMMAR),
   frames: parseFrames("de", cards, DE_FRAMES),
   frameNeeds: DE_FRAME_NEEDS,
+  checks: parseChecks("de", lessons.map((lesson) => lesson.id), DE_CHECKS),
 };

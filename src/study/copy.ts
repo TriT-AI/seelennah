@@ -1,6 +1,7 @@
 import { DAY_GOAL, dayOf, isDay } from "./days";
 import type { Level } from "./lesson";
 import type { CardState, States } from "./schedule";
+import { type Plan, isPlan } from "./plan";
 import { CLOSE_LESSONS, type Skill, type Skills, TOP } from "./skill";
 
 /** Phần tiến độ được sao lên server. */
@@ -13,10 +14,19 @@ export type Progress = {
   today: { day: string; words: string[] };
   /** Các điểm ngữ pháp đã gặp. */
   grammar: Skills;
+  /** Lộ trình. null: chưa bật bao giờ. */
+  plan: Plan | null;
+  /** Kết quả kiểm tra, theo mã chủ đề. */
+  checks: Record<string, CheckResult>;
+  /** Lần gặp lại đầu tiên sau ít nhất 7 ngày: "<ngày> <mã>", 1 là còn nhớ. */
+  recalls: Recalls;
 };
-export type SlotName = "days" | "grammar" | `lesson:${string}`;
+/** Lần kiểm tra gần nhất. `n`: đã làm mấy lần. */
+export type CheckResult = { right: number; total: number; n: number; at: number };
+export type Recalls = Record<string, 0 | 1>;
+export type SlotName = "days" | "grammar" | "plan" | `lesson:${string}`;
 
-export const emptyProgress = (): Progress => ({ cards: {}, levels: {}, days: [], today: { day: "", words: [] }, grammar: {} });
+export const emptyProgress = (): Progress => ({ cards: {}, levels: {}, days: [], today: { day: "", words: [] }, grammar: {}, plan: null, checks: {}, recalls: {} });
 
 /** Một từ, xếp gọn: ghi tên trường cho từng từ thì ô lớn gấp hơn hai lần. Đổi thứ tự là phải tăng VERSION. */
 type Row = [
@@ -26,11 +36,13 @@ type Row = [
 const VERSION = 1;
 /** Một điểm ngữ pháp. Lịch ôn là một `Row` không có mã và độ nhớ. */
 type PointRow = [id: string, stage: Skill["stage"], hits: Skill["hits"], lessons: number, n: number, last: number, card: number[] | null];
-type Slot = { v: typeof VERSION; name: "grammar"; points: PointRow[] } | { v: typeof VERSION; name: `lesson:${string}`; cards: Row[] } | { v: typeof VERSION; name: "days"; days: string[]; today: Progress["today"] };
+type CheckRow = [lesson: string, right: number, total: number, n: number, at: number];
+type Slot = { v: typeof VERSION; name: "plan"; plan: Plan | null; checks: CheckRow[]; recalls: [string, 0 | 1][] } | { v: typeof VERSION; name: "grammar"; points: PointRow[] } | { v: typeof VERSION; name: `lesson:${string}`; cards: Row[] } | { v: typeof VERSION; name: "days"; days: string[]; today: Progress["today"] };
 
 /** Ô chỉ chứa 32.000 byte: giữ hơn năm năm ngày học, và số từ hôm nay đủ để biết đã xong bài. */
 const MAX_DAYS = 2000;
 const MAX_WORDS = 50;
+export const MAX_RECALLS = 400;
 
 type Numbers = Row extends [string, Level | null, ...infer Rest] ? Rest : never;
 const numbersOf = (card: CardState): Numbers =>
@@ -62,7 +74,32 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
   for (const id of sorted([...Object.keys(a.grammar), ...Object.keys(b.grammar)])) grammar[id] = further(id, a.grammar[id], b.grammar[id]);
   const today = mergeToday(a.today, b.today);
   const days = sorted([...a.days, ...b.days, ...(today.words.length >= DAY_GOAL ? [today.day] : [])]);
-  return { cards, levels, days, today, grammar };
+  return { cards, levels, days, today, grammar, plan: laterPlan(a.plan, b.plan), checks: mergeChecks(a.checks, b.checks), recalls: mergeRecalls(a.recalls, b.recalls) };
+}
+
+const planOf = ({ on, sessions, minutes, goal, seen, at }: Plan): Plan => ({ on, sessions, minutes, goal, seen, at });
+
+function laterPlan(a: Plan | null, b: Plan | null): Plan | null {
+  if (!a || !b) return a ?? b;
+  if (a.at !== b.at) return a.at > b.at ? a : b;
+  return JSON.stringify(planOf(a)) >= JSON.stringify(planOf(b)) ? a : b;
+}
+
+const checkRowOf = (id: string, { right, total, n, at }: CheckResult): CheckRow => [id, right, total, n, at];
+
+function mergeChecks(a: Progress["checks"], b: Progress["checks"]): Progress["checks"] {
+  const merged: Progress["checks"] = {};
+  for (const id of sorted([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[id], y = b[id];
+    merged[id] = !x || !y ? (x ?? y)! : x.n !== y.n ? (x.n > y.n ? x : y) : x.at !== y.at ? (x.at > y.at ? x : y) : x.right >= y.right ? x : y;
+  }
+  return merged;
+}
+
+/** Khóa bắt đầu bằng ngày, nên xếp theo chữ là xếp theo thời gian. Hai máy ghi khác nhau thì tính là quên. */
+function mergeRecalls(a: Recalls, b: Recalls): Recalls {
+  const newest = sorted([...Object.keys(a), ...Object.keys(b)]).slice(-MAX_RECALLS);
+  return Object.fromEntries(newest.map((key) => [key, Math.min(a[key] ?? 1, b[key] ?? 1) as 0 | 1]));
 }
 
 function beats(id: string, a: Progress, b: Progress): boolean {
@@ -93,6 +130,8 @@ export function splitProgress(progress: Progress, lessonOf: (id: string) => stri
   const parts = new Map<SlotName, Progress>();
   if (progress.days.length > 0 || progress.today.words.length > 0) parts.set("days", { ...emptyProgress(), days: progress.days, today: progress.today });
   if (Object.keys(progress.grammar).length > 0) parts.set("grammar", { ...emptyProgress(), grammar: progress.grammar });
+  const { plan, checks, recalls } = progress;
+  if (plan || Object.keys(checks).length > 0 || Object.keys(recalls).length > 0) parts.set("plan", { ...emptyProgress(), plan, checks, recalls });
   for (const [id, card] of Object.entries(progress.cards)) {
     const lesson = lessonOf(id);
     if (lesson === undefined) continue;
@@ -107,7 +146,11 @@ export function splitProgress(progress: Progress, lessonOf: (id: string) => stri
 }
 
 /** Nội dung một ô. Cùng tiến độ thì cùng JSON, để biết có cần ghi lại không. */
-export function encodeSlot(name: SlotName, { cards, levels, days, today, grammar }: Progress): Slot {
+export function encodeSlot(name: SlotName, { cards, levels, days, today, grammar, plan, checks, recalls }: Progress): Slot {
+  if (name === "plan") return {
+    v: VERSION, name, plan: plan && planOf(plan), checks: Object.keys(checks).sort().map((id) => checkRowOf(id, checks[id]!)),
+    recalls: Object.keys(recalls).sort().slice(-MAX_RECALLS).map((key) => [key, recalls[key]!]),
+  };
   if (name === "days") return { v: VERSION, name, days: sorted(days).slice(-MAX_DAYS), today: { day: today.day, words: sorted(today.words).slice(0, MAX_WORDS) } };
   if (name === "grammar") return { v: VERSION, name, points: Object.keys(grammar).sort().map((id) => pointRowOf(id, grammar[id]!)) };
   return { v: VERSION, name, cards: Object.keys(cards).sort().map((id) => rowOf(id, cards[id]!, levels[id])) };
@@ -137,6 +180,20 @@ function isPointRow(value: unknown): value is PointRow {
     && (card === null || isNumbers(card));
 }
 
+const isTime = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
+function isCheckRow(value: unknown): value is CheckRow {
+  if (!Array.isArray(value) || value.length !== 5) return false;
+  const [id, right, total, n, at] = value as unknown[];
+  return isId(id) && isTime(right) && isTime(total) && right <= total && total >= 1 && total <= 100 && isTime(n) && n >= 1 && isTime(at);
+}
+
+function isRecall(value: unknown): value is [string, 0 | 1] {
+  if (!Array.isArray(value) || value.length !== 2 || typeof value[0] !== "string" || (value[1] !== 0 && value[1] !== 1)) return false;
+  const [day, id, ...more] = value[0].split(" ");
+  return isDay(day) && isId(id) && more.length === 0;
+}
+
 /**
  * Đọc nội dung một ô. Mở được hộp chỉ chứng minh hộp do khóa của mình tạo ra, không chứng minh nội dung đúng khuôn
  * (bản app lỗi, máy sai giờ), nên vẫn kiểm. Hàng hỏng thì bỏ riêng hàng đó.
@@ -161,6 +218,13 @@ export function decodeSlot(value: unknown, now: Date): Progress | "newer" | null
     for (const [id, stage, hits, lessons, n, last, card] of value.points.filter(isPointRow)) {
       progress.grammar[id] = { stage, hits, lessons, n, last, ...(card && { card: cardOf(card as Numbers) }) };
     }
+    return progress;
+  }
+  if (value.name === "plan") {
+    if (!Array.isArray(value.checks) || !Array.isArray(value.recalls)) return null;
+    if (isPlan(value.plan)) progress.plan = planOf(value.plan);
+    for (const [id, right, total, n, at] of value.checks.filter(isCheckRow)) progress.checks[id] = { right, total, n, at };
+    progress.recalls = Object.fromEntries(value.recalls.filter(isRecall));
     return progress;
   }
   if (!value.name.startsWith("lesson:")) return "newer"; // loại ô app này chưa biết

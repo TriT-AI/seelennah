@@ -28,6 +28,8 @@ export type Deck = {
   frames: Map<string, Frame>;
   /** Các điểm ngữ pháp phải gặp rồi thì mới hỏi khuôn. */
   frameNeeds: string[];
+  /** Bài kiểm tra cuối chủ đề, theo mã chủ đề. Nằm chung file vì cùng lý do với các câu trên. */
+  checks: Map<string, Check[]>;
 };
 /** Khuôn của một động từ. `meaning` nói rõ đi với gì ("chờ ai"), để chỉ một khuôn đúng. */
 export type Frame = { text: string; wrong: string[]; meaning: string; example: string; exampleMeaning: string };
@@ -54,3 +56,5 @@ export type Question = { text: string; ask: string; right: string; wrong: string
 export type GrammarSentence = { sentence: Sentence; text: string; meaning: string; cue: string };
 /** Một điểm ngữ pháp. `id` không bao giờ đổi hay dùng lại, vì tiến độ gắn với nó. */
 export type Point = { id: string; lesson: string; title: string; rule: string; questions: Question[]; sentences: GrammarSentence[] };
+/** Một câu kiểm tra: nghe hay đọc rồi chọn, hoặc tự viết cả câu. `others`: các cách nói khác cũng đúng. */
+export type Check = { kind: "hear" | "read"; question: Question } | { kind: "write"; text: string; meaning: string; cue: string; others: string[] };

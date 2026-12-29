@@ -1,8 +1,8 @@
 import { type Bytes, hkdf, randomBytes, toBase64Url } from "./encoding";
 import { openSlot, sealSlot } from "./slot";
 
-/** `days`: ngày đã học. `grammar`: các điểm ngữ pháp. `lesson:<mã chủ đề>`: các từ của một chủ đề. Tên chỉ nằm trong máy, server chỉ thấy `slot` đã băm. */
-export type StudySlotName = "days" | "grammar" | `lesson:${string}`;
+/** `days`: ngày đã học. `grammar`: các điểm ngữ pháp. `plan`: lộ trình và cách học có tác dụng tới đâu. `lesson:<mã chủ đề>`: các từ của một chủ đề. Tên chỉ nằm trong máy, server chỉ thấy `slot` đã băm. */
+export type StudySlotName = "days" | "grammar" | "plan" | `lesson:${string}`;
 
 /** Mã chủ đề là `<ngôn ngữ>-<mã>` (src/study/parse.ts). Không kiểm thì hai chỗ trong code có thể vô tình dùng chung một ô. */
 const LESSON_NAME = /^lesson:[a-z]{2}-[\w-]{1,40}$/;
@@ -14,7 +14,7 @@ export const newStudyKey = (): Bytes => randomBytes(32);
 
 /** Định danh ô gửi lên server: 16 byte HKDF, 22 ký tự base64url. */
 export async function studySlot(key: Bytes, name: StudySlotName): Promise<string> {
-  if (name !== "days" && name !== "grammar" && !LESSON_NAME.test(name)) throw new Error("bad_slot_name");
+  if (name !== "days" && name !== "grammar" && name !== "plan" && !LESSON_NAME.test(name)) throw new Error("bad_slot_name");
   return toBase64Url(await hkdf(key, `seelennah/study-slot/v1:${name}`, 16));
 }
 

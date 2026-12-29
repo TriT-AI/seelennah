@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Progress, emptyProgress, mergeProgress } from "../study/copy";
-import { DAY_GOAL, dayOf } from "../study/days";
+import { DAY_GOAL, dayOf, shift } from "../study/days";
 import type { Level } from "../study/lesson";
 import { type CardState, isLearning } from "../study/schedule";
 import { type CopyState, type LessonOf, pullStudy, restartCopy, syncStudy } from "./studySync";
@@ -16,7 +16,7 @@ export const emptyStudy = (userId: string): Study => ({ userId, ...emptyProgress
 /** Tiến độ của tài khoản khác trên máy này thì không dùng. Bản cũ còn thiếu mục nào thì thêm vào. */
 export function usable(saved: Study | null, userId: string): Study {
   if (saved?.userId !== userId) return emptyStudy(userId);
-  return { ...saved, levels: saved.levels ?? {}, grammar: saved.grammar ?? {}, today: { day: saved.today.day, words: saved.today.words ?? [] } };
+  return { ...saved, levels: saved.levels ?? {}, grammar: saved.grammar ?? {}, plan: saved.plan ?? null, checks: saved.checks ?? {}, recalls: saved.recalls ?? {}, today: { day: saved.today.day, words: saved.today.words ?? [] } };
 }
 
 const wordsOf = ({ today }: Study, now: Date) => (today.day === dayOf(now) ? today.words : []);
@@ -32,9 +32,23 @@ export const levelOf = (study: Study, id: string): Level => {
 };
 
 /** Không có `state` và `level`: luyện thêm, tính vào ngày học nhưng không đổi lịch ôn. */
-export type Entry = { id: string; finished: boolean; state?: CardState; level?: Level };
+/** `right`: có nhớ không. */
+export type Entry = { id: string; finished: boolean; right?: boolean; state?: CardState; level?: Level };
 
-export function recorded(study: Study, { id, finished, state, level }: Entry, now: Date): Study {
+const RECALL_DAYS = 7;
+/**
+ * Ghi lại nếu đây là lần gặp lại đầu tiên sau ít nhất 7 ngày. `last`: lần chấm trước. Đếm theo ngày học, không theo giờ:
+ * học tối thứ Hai, chiều thứ Hai sau ôn lại thì vẫn là một tuần.
+ */
+export function recalled(study: Study, id: string, last: number | undefined, right: boolean, now: Date): Study {
+  const day = dayOf(now);
+  if (last === undefined || shift(dayOf(new Date(last)), RECALL_DAYS) > day) return study;
+  return { ...study, recalls: { ...study.recalls, [`${day} ${id}`]: right ? 1 : 0 } };
+}
+
+export function recorded(before: Study, { id, finished, right = finished, state, level }: Entry, now: Date): Study {
+  // Luyện thêm không có `state` và không đổi `last`, nên không tính: không thì một từ cũ được đếm nhiều lần.
+  const study = state ? recalled(before, id, before.cards[id]?.last, right, now) : before;
   const day = dayOf(now);
   const old = wordsOf(study, now);
   const words = finished && !old.includes(id) ? [...old, id] : old;
