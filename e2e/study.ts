@@ -1,6 +1,7 @@
 // Làm bài học tiếng Đức như một người học thật: dùng chung giữa flow.spec.ts và momo-flow.spec.ts.
 import { type Page, expect } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
+import { spoken } from "../src/study/audio";
 import { cloze } from "../src/study/exercise";
 import type { Sentence } from "../src/study/order";
 
@@ -27,6 +28,29 @@ export const meanings = (page: Page) => page.getByRole("group", { name: "Nghĩa 
 export const drill = (page: Page) => page.locator('[data-drill="order"]');
 export const bankOf = (page: Page) => page.getByRole("group", { name: "Các miếng" });
 export const lineOf = (page: Page) => page.getByRole("group", { name: "Câu đang xếp" });
+/** Bài nối cặp đang hiện. */
+export const pairs = (page: Page) => page.locator('[data-drill="pairs"]');
+export const wordTiles = (page: Page) => page.getByRole("group", { name: "Từ" }).getByRole("button");
+export const meaningTiles = (page: Page) => page.getByRole("group", { name: "Nghĩa" }).getByRole("button");
+export const translate = (word: string) => cardsAll.find((card) => spoken(card) === word)!.meaning;
+/** Nối hết các cặp còn lại. */
+export async function connect(page: Page) {
+  const open = page.locator(".pairs button:enabled");
+  for (let word = wordTiles(page).and(open).first(); await word.isVisible(); ) {
+    const meaning = translate(await word.innerText());
+    await word.click();
+    await meaningTiles(page).and(open).getByText(meaning, { exact: true }).click();
+  }
+}
+/** Học tới bài nối cặp kế tiếp. Hết bài thì mở bài mới bằng `again`. */
+export async function toPairs(page: Page, again: () => Promise<void>) {
+  for (let i = 0; i < 100; i++) {
+    if (await pairs(page).isVisible()) return;
+    if (await page.locator(".study__card").isVisible()) await doCard(page);
+    else await again();
+  }
+  throw new Error("không gặp bài nối cặp nào");
+}
 /** Câu đang hỏi, nhận ra bằng nghĩa tiếng Việt. */
 export const sentenceOf = async (page: Page): Promise<Sentence> => {
   const meaning = await page.locator(".drill__ask").innerText();
@@ -56,10 +80,11 @@ async function reveal(page: Page) {
   if (await page.getByText("Số nhiều là gì?").isVisible()) await tap(page, card.plural!);
 }
 /** Thẻ trước đã bay đi, thẻ sau đã hiện. */
-const settled = (page: Page) => expect(page.locator(".study__answer--right, .study__yes, .study__wrong, .drill__line--done")).toHaveCount(0);
+const settled = (page: Page) => expect(page.locator(".study__answer--right, .study__yes, .study__wrong, .drill__line--done, .pairs--done")).toHaveCount(0);
 /** Trả lời đúng thẻ đang hiện, dù là dạng gì, và không chờ gì thêm. Riêng bài nghe thì có thể trượt: từ bị giấu. */
 export async function answerCard(page: Page) {
   if (await drill(page).isVisible()) await arrange(page, (await sentenceOf(page)).tiles);
+  else if (await pairs(page).isVisible()) await connect(page);
   else if (await isMeet(page)) await tap(page, "Tiếp");
   else if (await page.getByLabel("Câu trả lời").isVisible()) {
     const meaning = await page.locator(".study__prompt").innerText();
@@ -87,7 +112,7 @@ export async function answerCard(page: Page) {
 /** Làm đúng một thẻ rồi chờ sang thẻ sau. */
 export async function doCard(page: Page) {
   await settled(page);
-  const before = await bar(page), drilling = await drill(page).isVisible();
+  const before = await bar(page), drilling = await page.locator("[data-drill]").isVisible();
   await answerCard(page);
   if (await page.getByText("Nhớ lại nè").isVisible()) await tap(page, "Tiếp");
   await page.clock.fastForward(drilling ? 7000 : 1600); // khỏi chờ thẻ bay đi, kể cả khi có thêm một tiếng meow
@@ -99,3 +124,17 @@ export async function finishLesson(page: Page) {
   await expect(page.locator(".study__card")).toBeVisible(); // màn học đổi sau một khung hình (chuyển màn), chờ nó rồi mới đếm thẻ
   for (let i = 0; i < 100 && (await page.locator(".study__card").isVisible()); i++) await doCard(page);
 }
+/** Ghi lại mỗi lần app đọc tiếng Đức, và lúc Momo nhảy (tức là lúc meow). `leave`: thoát bài ngay lúc đó. */
+export const eavesdrop = (page: Page, leave: boolean) => page.evaluate((leave) => {
+  const log: { what: "said" | "meow"; at: number }[] = ((window as any).log = []);
+  HTMLMediaElement.prototype.play = async () => { log.push({ what: "said", at: performance.now() }); };
+  window.SpeechSynthesis.prototype.speak = () => { log.push({ what: "said", at: performance.now() }); };
+  const watch = new MutationObserver(() => {
+    if (!document.querySelector(".study .momo--cheer")) return;
+    watch.disconnect();
+    log.push({ what: "meow", at: performance.now() });
+    if (leave) document.querySelector<HTMLButtonElement>('[aria-label="Dừng học"]')!.click();
+  });
+  watch.observe(document.body, { subtree: true, childList: true });
+}, leave);
+export const logged = (page: Page): Promise<{ what: string; at: number }[]> => page.evaluate(() => (window as any).log);

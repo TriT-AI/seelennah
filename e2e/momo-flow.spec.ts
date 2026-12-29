@@ -3,7 +3,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
 import { layout } from "./layout";
 import { keepCode, newPhone, openApp } from "./phone";
-import { answerCard, articles, cardOf, doCard, finishLesson, isQuiz, meanings, tap } from "./study";
+import { answerCard, articles, cardOf, doCard, eavesdrop, finishLesson, isQuiz, logged, meanings, tap } from "./study";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
@@ -186,20 +186,6 @@ test("học đủ hôm nay: để yên thì Momo ngủ gật, chạm chỗ nào 
   expect(asked).toEqual([]);
 });
 
-/** Ghi lại mỗi lần app đọc tiếng Đức, và lúc Momo nhảy (tức là lúc meow). `leave`: thoát bài ngay lúc đó. */
-const eavesdrop = (page: Page, leave: boolean) => page.evaluate((leave) => {
-  const log: { what: "said" | "meow"; at: number }[] = ((window as any).log = []);
-  HTMLMediaElement.prototype.play = async () => { log.push({ what: "said", at: performance.now() }); };
-  window.SpeechSynthesis.prototype.speak = () => { log.push({ what: "said", at: performance.now() }); };
-  const watch = new MutationObserver(() => {
-    if (!document.querySelector(".study .momo--cheer")) return;
-    watch.disconnect();
-    log.push({ what: "meow", at: performance.now() });
-    if (leave) document.querySelector<HTMLButtonElement>('[aria-label="Dừng học"]')!.click();
-  });
-  watch.observe(document.body, { subtree: true, childList: true });
-}, leave);
-const logged = (page: Page): Promise<{ what: string; at: number }[]> => page.evaluate(() => (window as any).log);
 /** Trả lời đúng liền nhau tới khi Momo nhảy lên meow. */
 async function untilMeow(page: Page) {
   page.setDefaultTimeout(5000);

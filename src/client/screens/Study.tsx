@@ -84,7 +84,7 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
     extra.current = doneToday(study, now);
     const words = pickWords(fresh, study.cards, now, wordsLeft(study, now) || DAY_GOAL, Math.random, all);
     // Nút Cứu lửa đã hứa còn mấy từ, nên lúc đó không thêm bài luyện.
-    const drills = todayFor(study, couple, now).action === "rescue" ? [] : pickDrills(words, deck.sentences, study.cards);
+    const drills = todayFor(study, couple, now).action === "rescue" ? [] : pickDrills(words, deck.sentences, new Map(all.map((card) => [card.id, card])), study.cards);
     push(() => setItems([...words, ...drills]));
   };
 
@@ -145,7 +145,7 @@ function StudyHome({ deck, study, couple, problem, onStart }: HomeProps) {
         <summary>Học thế nào?</summary>
         <p>Từ mới: xem trước, vài thẻ sau mới hỏi.</p>
         <p>Nhớ càng chắc, câu hỏi càng khó: chọn nghĩa, nghe, rồi tự gõ tiếng Đức.</p>
-        <p>Cuối bài: xếp câu để quen trật tự từ. Sai không ảnh hưởng lịch ôn.</p>
+        <p>Cuối bài: xếp câu và nối cặp. Sai không ảnh hưởng lịch ôn.</p>
         <p>Mỗi ngày {DAY_GOAL} từ, kèm ôn từ cũ của mọi chủ đề.{couple && ` Cả hai học xong: lửa thêm một ngày.`}</p>
       </details>
     </main>
