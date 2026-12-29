@@ -7,6 +7,13 @@ const baseURL = `http://localhost:${port}`;
 const slow = Number(process.env.E2E_SLOW ?? 0);
 const appPort = slow ? port + 1000 : port;
 
+// Test tua đồng hồ vài phút mỗi bài học, nên chạy gần nửa đêm là sang ngày mới giữa bài và đỏ oan.
+// Chọn múi giờ mà lúc này là giữa trưa, cùng ngày với giờ UTC. Trình duyệt lấy TZ từ đây. Etc/GMT ghi dấu ngược: Etc/GMT+11 là UTC-11.
+// Đặt qua E2E_TZ để tiến trình con dùng lại đúng múi đã chọn, và để thử múi khác khi cần.
+const behind = new Date().getUTCHours() - 12;
+process.env.E2E_TZ ??= `Etc/GMT${behind < 0 ? "" : "+"}${behind}`;
+process.env.TZ = process.env.E2E_TZ;
+
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
