@@ -6,12 +6,15 @@ import { pluralChoices } from "../../study/plural";
 import { quizChoices } from "../../study/quiz";
 import { grade, isSoon } from "../../study/schedule";
 import type { Card, Deck } from "../../study/types";
+import { cheer } from "../cheer";
 import { EDGE_PX, useEdgeBack } from "../edgeBack";
 import { Burst } from "../Flame";
 import { Icon } from "../Icon";
-import { play, soundOn } from "../sounds";
+import { Momo, type MomoMood } from "../Momo";
+import { MEOW_MS, play, soundOn } from "../sounds";
 import type { Speech } from "../speech";
 import { type Study, levelOf, recorded } from "../study";
+import { hasMomo, useTheme } from "../theme";
 
 const LEVELS: Record<Level, string> = { 0: "Mới gặp", 1: "Quen mặt", 2: "Thân quen", 3: "Thuộc lòng" };
 const DOUBLE_TAP_MS = 300; // các nút thay nhau ở cùng một chỗ, nên bỏ qua cú chạm thừa
@@ -36,6 +39,10 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const [result, setResult] = useState<boolean | null>(null); // đã trả lời bài kiểm tra: đúng hay sai
   const [undo, setUndo] = useState<{ study: Study; lesson: Lesson } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
+  const momo = hasMomo(useTheme());
+  const [mood, setMood] = useState<MomoMood | null>(null); // null: đang hỏi, Momo không ngồi đó để khỏi chia trí
+  const meows = useRef(0);
+  const speaking = useRef(0); // giọng đọc đang chờ meow dứt
   const combo = useRef(0);
   const changedAt = useRef(0);
   const next = useRef<Lesson | null>(null); // đã trả lời và lưu rồi, chỉ chờ sang thẻ
@@ -67,7 +74,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     if (card && (item.kind === "meet" || exercise === "listen")) say(spoken(card));
   }, [turn]);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); clearTimeout(speaking.current); }, []);
   useEffect(() => {
     if (flash === null) return;
     const hide = window.setTimeout(() => setFlash(null), FLASH_MS);
@@ -79,6 +86,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   };
   const showCard = (to: Lesson) => {
     clearTimeout(timer.current);
+    clearTimeout(speaking.current);
     next.current = null;
     changedAt.current = Date.now();
     setLesson(to);
@@ -88,12 +96,16 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     setChoice(null);
     setTyped("");
     setResult(null);
+    setMood(null);
   };
   const advance = () => {
     const to = next.current;
     if (!to) return;
     showCard(to);
-    if (to.queue.length === 0) play("done");
+    if (to.queue.length === 0) {
+      play("done");
+      if (momo) play("meowLong", 0, 1.2); // sau điệu nhạc
+    }
   };
 
   /** Lưu câu trả lời ngay, rồi `wait` mili giây sau mới sang thẻ. `wait` null: chờ người dùng bấm. */
@@ -115,6 +127,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
 
   const rate = (knew: boolean) => {
     if (next.current) return;
+    clearTimeout(speaking.current);
     play(knew ? "knew" : "forgot");
     const el = cardRef.current;
     if (el) {
@@ -151,20 +164,37 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const asksPlural = card.plural !== undefined && !item.fresh;
   const choosing = !flipped && guess !== null; // đã chọn mạo từ, đang chọn số nhiều
 
+  /** Báo đúng sai rồi đọc từ. Có meow thì giọng đọc chờ meow dứt. Trả về số mili giây phải chờ thêm. */
+  const respond = (correct: boolean, streak: number): number => {
+    const { mood, meow } = cheer(correct, streak, momo);
+    setMood(mood);
+    if (!meow) {
+      play(correct ? "right" : "wrong", streak - 1);
+      say(spoken(card));
+      return 0;
+    }
+    play("meow", meows.current++);
+    if (!soundOn()) return 0;
+    speaking.current = window.setTimeout(() => say(spoken(card)), MEOW_MS);
+    return MEOW_MS;
+  };
   const flip = (correct: boolean | null) => {
     changedAt.current = Date.now();
-    if (correct !== null) combo.current = correct ? combo.current + 1 : 0;
-    play(correct === null ? "flip" : correct ? "right" : "wrong", combo.current - 1);
     setFlipped(true);
-    say(spoken(card));
+    if (correct === null) {
+      play("flip");
+      say(spoken(card));
+      return;
+    }
+    combo.current = correct ? combo.current + 1 : 0;
+    respond(correct, combo.current);
   };
   /** Chấm một bài kiểm tra: đúng thì cho xem một chút rồi sang thẻ, sai thì dừng lại xem đáp án. */
   const check = (correct: boolean) => {
     changedAt.current = Date.now();
-    play(correct ? "right" : "wrong", combo.current);
     setResult(correct);
-    say(spoken(card));
-    reply(correct ? "right" : "wrong", correct ? RIGHT_MS : null);
+    const extra = respond(correct, correct ? combo.current + 1 : 0);
+    reply(correct ? "right" : "wrong", correct ? RIGHT_MS + extra : null);
   };
   const meet = () => {
     if (next.current) return;
@@ -209,14 +239,14 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       {bar}
       <div className="flash" role="status">{flash && <p key={turn + flash}>{flash}</p>}</div>
       {problem}
-      <SwipeCard key={turn} cardRef={cardRef} className={`${tested ? "study__card--quiz" : ""} ${recall && flipped ? "study__card--turn" : ""} ${wrong ? "study__card--wrong" : ""}`}
+      <SwipeCard key={turn} cardRef={cardRef} className={`${tested ? "study__card--quiz" : ""} ${recall && flipped ? "study__card--turn" : ""} ${wrong ? "study__card--wrong" : ""} ${momo && tested && !wrong ? "study__card--momo" : ""}`}
         enabled={recall && flipped && right} onSwipe={rate}>
         <p className="level"><span className="visually-hidden">Độ nhớ: </span>{([0, 1, 2, 3] as Level[]).map((step) => <i key={step} className={step <= level ? "level__on" : ""} />)}{LEVELS[level]}</p>
         {meeting && <p className="study__kind">Từ mới ✨</p>}
         {tested && <p className="study__kind">Kiểm tra nhanh ⚡</p>}
-        {result === true && <><Burst /><p className="visually-hidden">Đúng rồi</p></>}
-        {wrong && <p className="study__wrong">Nhớ lại nè</p>}
-        {recall && flipped && guess !== null && <p className={right ? "study__right" : "study__wrong"}>{right ? "Đúng rồi ✓" : `Chưa đúng, là ${wrongText}`}</p>}
+        {result === true && <><Burst />{mood && <Momo size="peek" mood={mood} />}<p className="visually-hidden">Đúng rồi</p></>}
+        {wrong && <div className="study__said">{mood && <Momo size="inline" mood={mood} />}<p className="study__wrong">Nhớ lại nè</p></div>}
+        {recall && flipped && guess !== null && <div className="study__said">{mood && <Momo size="inline" mood={mood} />}<p className={right ? "study__right" : "study__wrong"}>{right ? "Đúng rồi ✓" : `Chưa đúng, là ${wrongText}`}</p></div>}
         {hidden && exercise === "write" && (
           <>
             <p className="study__meaning study__prompt">{card.meaning}</p>

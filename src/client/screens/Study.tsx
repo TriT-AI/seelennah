@@ -7,6 +7,8 @@ import { spoken } from "../../study/audio";
 import type { Card, Deck } from "../../study/types";
 import { Burst, Flame } from "../Flame";
 import { Icon } from "../Icon";
+import { Momo, MomoPet, useMomo } from "../Momo";
+import { heroOf } from "../momoRest";
 import { Orbs, type Tone, other } from "../Orbs";
 import { PrankSheet } from "../PrankScene";
 import type { Prank } from "../prank";
@@ -153,17 +155,19 @@ function saying({ mine, theirs, streak, action }: Today, partner: string | undef
   return partner ? `Cùng ${partner} nhóm lửa nhé` : "Nhóm lửa hôm nay nhé";
 }
 
-/** Bé Lửa, con số, và hai vòng tròn: ai học xong thì sáng, cả hai xong thì nhập lại. */
+/** Một nhân vật (Bé Lửa hoặc Momo), con số, và hai vòng tròn: ai học xong thì sáng, cả hai xong thì nhập lại. */
 function Fire({ today: { mood, streak, mine, theirs }, couple, party = false }: { today: Today; couple: Couple | undefined; party?: boolean }) {
   const before = useRef(mood);
   const celebrate = party || (mood === "happy" && before.current !== "happy"); // người kia vừa xong lúc mình đang xem
+  const showing = party ? "happy" : mood;
+  const momo = useMomo() && heroOf({ flame: showing, celebrate, together: mine && theirs === true }) === "momo";
   return (
     <>
       <div className="hero__flame">
-        <Flame key={mood} mood={party ? "happy" : mood} streak={streak} />
+        {!momo ? <Flame key={mood} mood={showing} streak={streak} /> : party ? <Momo size="hero" mood="feast" /> : <MomoPet flame={mood} celebrate={celebrate} />}
         {celebrate && <Burst />}
       </div>
-      {streak > 0 && <p key={streak} className={`hero__days ${mood === "sleep" || mood === "scared" ? "hero__days--cold" : ""}`}><span className="visually-hidden">Chuỗi </span>{streak}<span className="visually-hidden"> ngày</span></p>}
+      {streak > 0 && <p key={streak} className={`hero__days ${mood === "sleep" || mood === "scared" ? "hero__days--cold" : ""}`}>{momo && <Flame mood={showing} />}<span className="visually-hidden">Chuỗi </span>{streak}<span className="visually-hidden"> ngày</span></p>}
       {couple && (
         <div className="hero__pair">
           <Orbs gap={mine && theirs ? 0 : 1} left={{ tone: couple.tone, name: couple.me, state: mine ? "on" : "off" }} right={{ tone: other(couple.tone), name: couple.partner, state: theirs ? "on" : "off" }} />

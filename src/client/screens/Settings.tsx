@@ -11,8 +11,10 @@ import type { Vault } from "../vault";
 import { endSession, leave } from "../leave";
 import { LocationConsent, type LocationSharing } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
+import { ThemeSheet } from "./SettingsTheme";
 import { push } from "../nav";
 import { hintsOn, setHints } from "../stickerPack";
+import { THEMES, useTheme } from "../theme";
 import { saveLinkConsent, useLinkConsent } from "../useLinkPreview";
 
 type Props = {
@@ -31,6 +33,8 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
   const links = useLinkConsent() === "yes";
   const [hints, setHintsShown] = useState(hintsOn);
   const [askFaceId, setAskFaceId] = useState(false);
+  const theme = useTheme();
+  const [pickTheme, setPickTheme] = useState(false);
 
   useEffect(() => {
     void syncPush().then(setPushOn);
@@ -107,6 +111,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
         <section className="rows">
           <h2>{vault.name}</h2>
           <button type="button" className="row" aria-label="Đổi tên gọi" onClick={() => push(() => setName(vault.name))}><Icon name="pen" />Tên gọi<Icon name="next" /></button>
+          <button type="button" className="row" onClick={() => setPickTheme(true)}><Icon name="theme" />Giao diện<span className="row__state">{THEMES.find(({ id }) => id === theme)!.name}</span><Icon name="next" /></button>
           {pushOn
             ? <button type="button" className="row" aria-label="Tắt thông báo" disabled={busy} onClick={() => run(async () => { await turnOffPush(); setPushOn(false); })}><Icon name="bell" />Thông báo<span className="switch switch--on" /></button>
             : <button type="button" className="row" aria-label="Bật thông báo" disabled={busy} onClick={() => run(async () => { await enablePush(); setPushOn(true); })}><Icon name="bell" />Thông báo<span className="switch" /></button>}
@@ -157,6 +162,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           })}><Icon name="trash" />Xóa tài khoản</button>
         </section>
       </div>
+      {pickTheme && <ThemeSheet onClose={() => setPickTheme(false)} />}
     </main>
   );
 }
