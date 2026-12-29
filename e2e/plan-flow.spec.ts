@@ -78,7 +78,10 @@ test("học thưa hơn thì xong muộn hơn; ngày đích không kịp thì nó
   const fast = await when();
   await pick("Số buổi mỗi tuần", 2);
   expect(await when()).not.toBe(fast);
+  const invite = an.getByText("Chọn ngày", { exact: true }); // iPhone vẽ ô ngày trống thành ô trắng trơn
+  await expect(invite).toBeVisible();
   await goal(330);
+  await expect(invite).toHaveCount(0);
   await expect(an.getByText(/^Nhịp này thì không kịp\. Cần [3-7] buổi mỗi tuần\.$/)).toBeVisible();
   await both("lo-trinh-khong-kip", info);
   await an.getByRole("button", { name: /^Đổi thành/ }).click();
@@ -89,6 +92,7 @@ test("học thưa hơn thì xong muộn hơn; ngày đích không kịp thì nó
   await expect(an.getByText("Kịp với nhịp này.")).toBeVisible();
   await an.getByRole("button", { name: "Bỏ ngày đích" }).click();
   await expect(an.getByText("Kịp với nhịp này.")).toHaveCount(0);
+  await expect(invite).toBeVisible();
 });
 
 test("bật: nút chính là buổi học; học xong một buổi thì tuần này có một buổi, và vẫn giữ lửa", async ({}, info) => {

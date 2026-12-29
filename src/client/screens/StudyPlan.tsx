@@ -44,7 +44,10 @@ export function StudyPlan({ deck, study, problem, onSave, onBack }: Props) {
       {when && (
         <section className="card">
           <label>Ngày muốn xong (không bắt buộc)
-            <input type="date" value={plan.goal ?? ""} min={today} max={shift(today, 3650)} onChange={(e) => change({ goal: e.target.value || null })} />
+            <span className="plan__date">
+              <input type="date" value={plan.goal ?? ""} min={today} max={shift(today, 3650)} onChange={(e) => change({ goal: e.target.value || null })} />
+              {!plan.goal && <span aria-hidden="true">Chọn ngày</span>}
+            </span>
           </label>
           {goal && (
             <div className="plan__goal" role="status">

@@ -782,7 +782,7 @@ final class Journey: Phone {
         sleep(1)
         shot("lo-trinh-cuoi", web)
         reach("Bật lộ trình")
-        see(web, "Tuần này", within: 10)
+        see(web, "Lộ trình Tuần này", .button, within: 10) // VoiceOver đọc cả hàng thành một câu
         sleep(1)
         shot("hoc-co-lo-trinh", web)
         let row = find(web, "Lộ trình", .button).label

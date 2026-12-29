@@ -10,6 +10,12 @@
 .plan__choice input:checked + span { background: var(--accent); color: var(--on-accent); }
 .plan__choice input:focus-visible + span { outline: 3px solid var(--cool); outline-offset: 2px; }
 .plan input[type="date"] { background: var(--bg); }
+/* iPhone vẽ ô ngày trống thành một ô trắng trơn: tự ghi chữ mời. Trình duyệt khác có chữ riêng thì giấu đi, trừ lúc đang gõ. */
+.plan__date { display: grid; align-items: center; }
+.plan__date > * { grid-area: 1 / 1; }
+.plan__date > span { justify-self: start; padding: 0 16px; color: var(--muted); font-weight: 400; pointer-events: none; }
+.plan__date input:focus + span { visibility: hidden; }
+.plan__date:has(> span) input:not(:focus)::-webkit-datetime-edit { opacity: 0; }
 .plan__goal { display: grid; gap: 8px; }
 .plan__memory { gap: 6px; }
 .plan__percent { font-size: calc(var(--f) * 2.4); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
