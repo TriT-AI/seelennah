@@ -483,7 +483,12 @@ final class Journey: Phone {
         sleep(1)
         tap(web, "Học")
         sleep(2)
-        shot("hoc-dau", web)
+        shot("hoc-dau", web) // hôm nay chưa ai học: Momo đắp chăn; học rồi thì thức
+        see(web, "Vuốt ve Momo", .button).tap()
+        usleep(500_000)
+        shot("momo-vuot-ve", web)
+        sleep(23) // để yên: Momo ngủ
+        shot("momo-ngu", web)
         lesson()
         tap(web, "Chat")
         sleep(1)

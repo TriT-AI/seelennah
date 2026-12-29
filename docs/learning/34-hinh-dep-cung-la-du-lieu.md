@@ -20,9 +20,17 @@ Nên app tự giữ hình: tải một lần lúc mở app, đổi thành chuỗ
 
 **Bài học:** muốn chắc chắn không có lượt tải thì đừng đưa cho trình duyệt một địa chỉ. Đưa thẳng dữ liệu.
 
+## Mèo ngủ cũng là một tin
+
+Sau đó Momo có thêm nhiều dáng: vui, nghiêng đầu, ngủ gật, đắp chăn. Cách tự nhiên là mỗi dáng một file, cần dáng nào tải dáng đó. Nhưng Momo ngủ gật khi bạn để yên màn hình 20 giây, nên lượt tải `ngu-gat.webp` nói với server: "người này vừa bỏ máy xuống".
+
+Vì vậy mọi lớp hình nằm trong một gói `momo.bin`, tải một lần. Đây cũng là lý do bộ sticker và giọng đọc tiếng Đức đều là một file. Trang HTML mà server trả nhầm cho gói thì bị từ chối ngay ở bốn ký tự đầu.
+
+**Bài học:** tên file và lúc tải là hai cái miệng. Gộp file bịt cái thứ nhất, tải sớm bịt cái thứ hai.
+
 ## Điều vẫn lộ
 
-Chỉ theme có mèo mới tải hình, nên server đoán được máy này **không** dùng giao diện Mặc định. Muốn giấu thì ai cũng phải tải 90 KB. Màu app không nói gì về bạn, nên ở đây chọn tiết kiệm.
+Chỉ theme có mèo mới tải hình, nên server đoán được máy này **không** dùng giao diện Mặc định. Muốn giấu thì ai cũng phải tải 117 KB. Màu app không nói gì về bạn, nên ở đây chọn tiết kiệm.
 
 ## Theme đặt trước lần vẽ đầu, mà không nới CSP
 
@@ -35,4 +43,5 @@ Chỉ theme có mèo mới tải hình, nên server đoán được máy này **
 - Đếm lượt tải hình: theme Mặc định 0, theme khác đúng 1.
 - Chặn hình: không có ô ảnh vỡ, vẫn học được.
 - Chặn cả code của app: màu vẫn đúng, vì `theme.js` không cần React.
+- Đi qua cả tám dáng: vẫn đúng 1 lượt tải.
 - Hình không được mang `EXIF` hay `XMP`, vì ảnh chụp hay kèm chỗ chụp và tên máy.

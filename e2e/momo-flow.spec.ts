@@ -76,6 +76,8 @@ test("vuốt Momo không mở bài học, và chạm hụt quanh Momo không tr�
   expect(cat.x + cat.width).toBeLessThanOrEqual(fire.x + 8);
   expect(cat.y + cat.height).toBeLessThanOrEqual(go.y);
   expect(Math.min(cat.width, cat.height)).toBeGreaterThanOrEqual(44);
+  const hit = (x: number, y: number) => an.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("button")?.getAttribute("aria-label"), [x, y]);
+  for (const down of [0.3, 0.5, 0.9]) expect(await hit(cat.x + cat.width / 2, cat.y + cat.height * down), `chạm ở ${down}`).toBe("Vuốt ve Momo");
 });
 
 test("bảng Giao diện: có Momo khi theme có Momo, và đổi theme thì các dòng không nhảy dưới ngón tay", async ({}, testInfo) => {

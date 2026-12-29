@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -23,8 +23,9 @@ const html = (momo: Awaited<ReturnType<typeof load>>, mood?: MomoMood) => render
 const answer = () => vi.fn(async () => new Response(bytes()));
 
 test("gói Momo đủ lớp, dưới 200 KB, không kèm thông tin máy chụp hay vị trí", () => {
-  expect(statSync(FILE).size).toBeLessThan(200 * 1024);
-  const files = unpackAudio(bytes());
+  const pack = bytes();
+  expect(pack.byteLength).toBeLessThan(200 * 1024);
+  const files = unpackAudio(pack);
   expect([...files.keys()].sort()).toEqual(LAYERS);
   for (const [name, data] of files) {
     const text = new TextDecoder("latin1").decode(data);

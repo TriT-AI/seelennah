@@ -49,7 +49,7 @@
 @keyframes momo-drowse { 0%, 100% { transform: none; } 30% { transform: rotate(-3deg) translateY(1.2%); } 36% { transform: rotate(4deg) translateY(-1.6%); } 44% { transform: rotate(3deg); } 75% { transform: rotate(-2deg) translateY(0.8%); } }
 .momo__drop { position: absolute; left: 57.4%; top: 46.2%; width: 18.1%; aspect-ratio: 121 / 142; opacity: 0; animation: momo-drop 1.5s ease-in-out 0.6s; }
 @keyframes momo-drop { 0% { opacity: 1; } 90% { opacity: 1; transform: translate(-275%, -330%) rotate(-20deg); } 100% { opacity: 0; transform: translate(-275%, -330%) scale(0.8); } }
-.momo__dream { position: absolute; left: -7%; top: -17%; width: 28%; aspect-ratio: 1.12; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 0.014em var(--warm); animation: momo-dream 2.1s ease-out; }
+.momo__dream { position: absolute; left: -8%; top: -18%; width: 31%; aspect-ratio: 1.12; border-radius: 50%; background: #fff6f7; box-shadow: 0 0 0 0.014em var(--warm); animation: momo-dream 2.1s ease-out; }
 .momo__dream img { inset: 13% 24%; width: 52%; height: 74%; object-fit: contain; animation: momo-sway 3s ease-in-out infinite; }
 .momo__dream::before, .momo__dream::after { content: ""; position: absolute; border-radius: 50%; background: inherit; box-shadow: 0 0 0 0.011em var(--warm); }
 .momo__dream::before { left: 84%; top: 96%; width: 21%; aspect-ratio: 1; }
