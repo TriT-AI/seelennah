@@ -644,7 +644,9 @@ test("học thêm: nhớ hơn thì lật thẻ, chọn sai mạo từ thì làm 
   await say(binh, "em đang học à");
   await expect(an.getByRole("button", { name: "1 tin mới, về chat" })).toBeVisible();
   await shot(an, "16-news");
+  const copied = an.waitForRequest((request) => request.method() === "PUT" && request.url().includes("/api/study/"));
   await an.getByRole("button", { name: "1 tin mới, về chat" }).click();
+  await copied; // bỏ dở bài bằng đường này thì những câu đã trả lời vẫn được lưu bản sao
   await expect(an.getByText("em đang học à")).toBeVisible();
   await shot(an, "17-chat");
 

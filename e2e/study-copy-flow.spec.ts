@@ -17,7 +17,8 @@ const IP = 45;
 const saved = (page: Page) => page.getByText("Đã lưu bản sao");
 const path = (page: Page) => page.locator(".path li small").allInnerTexts();
 const met = async (page: Page) => (await path(page)).reduce((sum, text) => sum + Number(/(\d+)\/\d+/.exec(text)?.[1] ?? 0), 0);
-const slots = async (page: Page): Promise<{ slot: string; box: string; version: number }[]> => (await (await page.request.get("/api/study")).json()).slots;
+const owner = async (page: Page) => ({ "X-User": (await (await page.request.get("/api/me")).json()).userId as string });
+const slots = async (page: Page): Promise<{ slot: string; box: string; version: number }[]> => (await (await page.request.get("/api/study", { headers: await owner(page) })).json()).slots;
 const learn = async (page: Page) => { await start(page); await finishLesson(page); await expect(page.locator(".hero--end")).toBeVisible(); };
 
 /** Máy mới của cùng tài khoản. */
@@ -128,7 +129,7 @@ test("mất mạng: vẫn học được, app nói chưa lưu; có mạng lại 
 test("ô bị sửa: không đè, hỏi rồi mới tạo bản sao mới, không mất từ nào trên máy", async ({}, testInfo) => {
   const words = await met(two), rows = await slots(two);
   for (const { slot, version } of rows) {
-    const put = await two.request.put(`/api/study/${slot}`, { data: { box: "A".repeat(80), version }, headers: { Origin: new URL(two.url()).origin } });
+    const put = await two.request.put(`/api/study/${slot}`, { data: { box: "A".repeat(80), version }, headers: { ...(await owner(two)), Origin: new URL(two.url()).origin } });
     expect(put.status()).toBe(200);
   }
   await tab(two, "Chat").click();

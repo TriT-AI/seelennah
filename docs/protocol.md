@@ -459,6 +459,7 @@ Từ đã học, độ nhớ, lịch ôn và ngày học của một người đ
 
 - `studyKey` = 32 byte ngẫu nhiên, tạo **một lần**, cất trong vault và trong bản sao khóa. Không dùng thẳng `backupKey`, vì khóa đó đổi theo mã khôi phục. Không dùng khóa phòng, vì người ấy cũng giữ khóa phòng.
 - Cùng luật với `jobKey`: bản sao trên server đã có khóa thì khóa đó thắng. Bản sao chưa có khóa mà server đã có ô thì khóa thật đang ở máy khác: máy không tạo khóa mới.
+- Khóa đã chốt chỉ được nhớ cho đúng tài khoản và đúng mã khôi phục đang dùng. Đổi mã là đổi bản sao, nên phải đối chiếu lại: bản sao mới có thể thiếu khóa mà máy này đang giữ.
 - Nhập mã khôi phục mới trên một máy từng mở đúng tài khoản này: khóa nào bản sao không có thì giữ khóa trong máy, vì đó có thể là bản cuối cùng. Luật này áp dụng cho cả `jobKey`.
 
 ### Ô dữ liệu
@@ -476,14 +477,15 @@ Từ đã học, độ nhớ, lịch ôn và ngày học của một người đ
 - Mỗi từ giữ trạng thái có **số lần ôn lớn hơn**, bằng nhau thì lần ôn gần hơn. Ngày học lấy hợp. Gộp không bao giờ làm mất một ngày hay giảm số lần ôn, nên server trả bản cũ cũng không kéo lùi được máy đã có bản mới.
 - Không xét lần ôn gần nhất trước: máy mới chưa kéo xong mà học lại một từ đã thuộc thì một lần học sẽ xóa cả lịch sử dài. Đổi lại, hai máy cùng ôn một từ lúc mất mạng thì lần ôn ở nhánh ngắn hơn bị bỏ.
 - Máy ghi một ô bằng nội dung đang có trên server gộp với phần của mình, kể cả những từ máy này không biết: máy kia có thể chạy app mới hơn.
-- Mỗi ô có số phiên bản khuôn `v` (nay là 1). Gặp `v` lớn hơn thì không đọc, không ghi đè, và không mời người dùng xóa.
-- Chỉ nhớ các từ của ngày gần nhất: hai máy mỗi bên học nửa ngày mà hôm sau mới gộp thì ngày đó có thể không được tính.
+- Mỗi ô có số phiên bản khuôn `v` (nay là 1). Gặp `v` lớn hơn, hoặc tên ô chưa biết, thì không đọc, không ghi đè, và không mời người dùng xóa.
+- Ngày học ở tương lai vẫn được giữ khi ghi lại: có khi chính máy này chạy chậm giờ.
+- Chỉ nhớ các từ của ngày gần nhất: hai máy mỗi bên học nửa ngày mà hôm sau mới gộp thì ngày đó có thể không được tính. Bay sang múi giờ chậm hơn cũng vậy: trong vài giờ, các từ vừa học chưa được đếm vào 10 từ, còn lịch ôn thì vẫn đủ.
 - Đồng bộ khi mở màn Học, khi học xong một bài và khi đóng bài. Máy vừa khôi phục, chưa có từ nào, thì kéo về ngay khi mở app.
 - Ô không mở được thì không bị ghi đè. Chỉ xóa khi người dùng đồng ý.
 
 ### API ô tiến độ
 
-Đều phải đăng nhập, và chỉ thao tác trên ô của chính người gọi.
+Đều phải đăng nhập, và chỉ thao tác trên ô của chính người gọi. Mỗi lời gọi kèm header `X-User` là tài khoản mà máy đang làm việc cho; khác với phiên thì 409 `other_user`, không đọc hay ghi gì. Cookie chung cho mọi tab, nên một tab cũ còn mở tài khoản A có thể gọi bằng phiên của B. Header này không cấp quyền: quyền vẫn chỉ lấy từ phiên.
 
 | API | Việc |
 |---|---|

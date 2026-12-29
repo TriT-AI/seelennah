@@ -20,6 +20,8 @@ export type LessonOf = (id: string) => string | undefined;
 type Row = { slot: string; box: string; version: number };
 
 const ATTEMPTS = 3;
+/** Server không nhận riêng ô này: hết chỗ, hay sai khuôn. */
+const REFUSED = ["full", "invalid", "too_big"];
 
 /** Đọc một ô: tiến độ, "newer" (app mới hơn ghi), hay null (không mở được, sai khuôn). */
 const read = async (key: Bytes, userId: string, { slot, box }: Row): Promise<Progress | "newer" | null> => {
@@ -27,8 +29,8 @@ const read = async (key: Bytes, userId: string, { slot, box }: Row): Promise<Pro
   return value === undefined ? null : decodeSlot(value, new Date());
 };
 
-async function fetchRows(): Promise<Row[]> {
-  return (await api<{ slots: Row[] }>("GET", "/study")).slots;
+async function fetchRows(userId: string): Promise<Row[]> {
+  return (await api<{ slots: Row[] }>("GET", "/study", undefined, userId)).slots;
 }
 
 const together = (parts: (Progress | "newer" | null)[]): Progress =>
@@ -42,14 +44,15 @@ export async function pullStudy(userId: string): Promise<Progress | null> {
   const vault = await loadVault();
   if (vault?.userId !== userId || !vault.studyKey) return null;
   const key = fromBase64Url(vault.studyKey);
-  return together(await Promise.all((await fetchRows()).map((row) => read(key, userId, row))));
+  return together(await Promise.all((await fetchRows(userId)).map((row) => read(key, userId, row))));
 }
 
+const HANG_MS = 60_000;
 let queue: Promise<unknown> = Promise.resolve();
-/** Mỗi lúc một lượt: hai lượt chạy song song sẽ tự làm nhau `stale`. */
+/** Mỗi lúc một lượt: hai lượt chạy song song sẽ tự làm nhau `stale`. Lượt nào treo quá lâu thì lượt sau không chờ nữa. */
 function inTurn<T>(work: () => Promise<T>): Promise<T> {
   const next = queue.then(work);
-  queue = next.catch(() => undefined);
+  queue = Promise.race([next.catch(() => undefined), new Promise((resolve) => { setTimeout(resolve, HANG_MS); })]);
   return next;
 }
 
@@ -60,7 +63,7 @@ export const syncStudy = (study: Study, lessonOf: LessonOf): Promise<SyncResult>
 export const restartCopy = (study: Study, lessonOf: LessonOf): Promise<SyncResult> => inTurn(async () => {
   try {
     if (!(await isMine(study.userId))) return { state: "waiting", remote: null };
-    await api("DELETE", "/study");
+    await api("DELETE", "/study", undefined, study.userId);
   } catch {
     return { state: "waiting", remote: null };
   }
@@ -89,7 +92,7 @@ async function run(study: Study, lessonOf: LessonOf): Promise<SyncResult> {
 /** Một lượt. Trả null nếu máy khác vừa ghi trước: phải kéo lại từ đầu. */
 async function once({ userId, ...mine }: Study, lessonOf: LessonOf, onRead: (remote: Progress) => void): Promise<CopyState | null> {
   let key = await ensureStudyKey();
-  const rows = await fetchRows();
+  const rows = await fetchRows(userId);
   let parts = await Promise.all(rows.map((row) => read(key, userId, row)));
   if (parts.includes(null)) {
     // Có thể máy khác vừa tạo bản sao mới với khóa mới, còn trang này giữ khóa từ lúc mở app: hỏi lại server một lần.
@@ -101,11 +104,14 @@ async function once({ userId, ...mine }: Study, lessonOf: LessonOf, onRead: (rem
   onRead(remote);
 
   const at = new Map(rows.map((row, i) => [row.slot, { version: row.version, part: parts[i]! }]));
-  let state: CopyState = "saved";
+  // Có ô hỏng thì phải nói ngay, kể cả khi máy này không có gì để ghi: máy vừa khôi phục mà báo "đã lưu" thì người dùng
+  // không biết tiến độ của mình chưa về. Có thêm ô của app mới hơn thì không nói, vì nút sửa xóa mọi ô.
+  const newer = parts.includes("newer");
+  let state: CopyState = parts.includes(null) ? (newer ? "waiting" : "unreadable") : "saved";
   for (const [name, part] of splitProgress(mergeProgress(mine, remote), lessonOf)) {
     const slot = await studySlot(key, name);
     const there = at.get(slot);
-    if (there?.part === null) { state = "unreadable"; continue; } // không biết trong đó có gì thì không được ghi đè
+    if (there?.part === null) continue; // không biết trong đó có gì thì không được ghi đè
     if (there?.part === "newer") { if (state === "saved") state = "waiting"; continue; }
     // Giữ cả những từ máy này chưa biết (app ở máy kia mới hơn): ghi đè chỉ bằng phần của mình là xóa chúng.
     const value = encodeSlot(name, there ? mergeProgress(there.part, part) : part);
@@ -113,10 +119,13 @@ async function once({ userId, ...mine }: Study, lessonOf: LessonOf, onRead: (rem
     const box = await sealStudySlot(key, userId, slot, value);
     if (!(await isMine(userId))) return "waiting";
     try {
-      await api("PUT", `/study/${slot}`, { box, version: there?.version ?? 0 });
+      await api("PUT", `/study/${slot}`, { box, version: there?.version ?? 0 }, userId);
     } catch (error) {
-      if (error instanceof ApiError && error.code === "stale") return null;
-      throw error;
+      if (!(error instanceof ApiError) || !REFUSED.includes(error.code)) {
+        if (error instanceof ApiError && error.code === "stale") return null;
+        throw error;
+      }
+      if (state === "saved") state = "waiting"; // chỉ ô này không ghi được, các ô sau vẫn phải ghi
     }
   }
   return state;

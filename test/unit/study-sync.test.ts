@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { Study } from "../../src/client/study";
 import { type Bytes, randomBytes, toBase64Url } from "../../src/crypto/encoding";
 import { openStudySlot, sealStudySlot, studySlot } from "../../src/crypto/study";
+import { dayOf } from "../../src/study/days";
 import { type CardState, grade } from "../../src/study/schedule";
 
 /**
@@ -20,6 +21,8 @@ const fake = vi.hoisted(() => ({
   freshKey: null as Uint8Array | null,
   fail: null as { method: string; error: () => Error } | null,
   beforePut: null as (() => void | Promise<void>) | null,
+  session: "u",
+  beforePutSlot: null as ((slot: string) => void) | null,
   view: null as null | (() => { slot: string; box: string; version: number }[]),
 }));
 
@@ -33,10 +36,11 @@ vi.mock("../../src/client/studyKey", () => ({
 vi.mock("../../src/client/api", async () => {
   const { ApiError } = await import("../../src/client/errors");
   return {
-    api: async (method: string, path: string, body?: { box: string; version: number }) => {
+    api: async (method: string, path: string, body?: { box: string; version: number }, owner?: string) => {
       fake.calls.push(method);
+      if (owner !== fake.session) throw new ApiError(409, "other_user");
       if (body) fake.bodies.push(`${path} ${JSON.stringify(body)}`);
-      if (method === "PUT") await fake.beforePut?.();
+      if (method === "PUT") { await fake.beforePut?.(); fake.beforePutSlot?.(path.slice("/study/".length)); }
       if (fake.fail?.method === method) throw fake.fail.error();
       if (method === "GET") return { slots: structuredClone(fake.view ? fake.view() : fake.rows) };
       if (method === "DELETE") { fake.rows = []; return { ok: true }; }
@@ -54,7 +58,7 @@ const { ApiError } = await import("../../src/client/errors");
 let key: Bytes;
 beforeEach(() => {
   key = randomBytes(32);
-  Object.assign(fake, { rows: [], calls: [], bodies: [], vault: { userId: "u", studyKey: toBase64Url(key) }, key, keyError: null, freshKey: null, fail: null, beforePut: null, view: null });
+  Object.assign(fake, { rows: [], calls: [], bodies: [], vault: { userId: "u", studyKey: toBase64Url(key) }, key, keyError: null, freshKey: null, fail: null, beforePut: null, view: null, session: "u", beforePutSlot: null });
 });
 
 const lessonOf = (id: string) => (id.startsWith("f") ? "de-familie" : id.startsWith("t") ? "de-tag" : undefined);
@@ -167,7 +171,7 @@ test("tráo hai ô cho nhau: cả hai không đọc được, không trộn từ
   [a.box, b.box] = [b.box, a.box];
   const { state, remote } = await sync(study({}));
   expect(remote!.cards).toEqual({});
-  expect(state).toBe("saved"); // máy trống, không có gì để ghi
+  expect(state).toBe("unreadable"); // máy trống không có gì để ghi, nhưng nói "đã lưu" là nói dối: tiến độ không về được
   expect((await sync(study({ f1: 1 }))).state).toBe("unreadable");
 });
 
@@ -246,4 +250,57 @@ test("restartCopy mà xóa không được: không ghi gì, báo waiting", async
   fake.fail = { method: "DELETE", error: () => new TypeError("mạng") };
   expect((await restartCopy(study({ f1: 1 }), lessonOf)).state).toBe("waiting");
   expect(puts()).toBe(0);
+});
+
+test("tab cũ còn mở tài khoản này mà phiên đã là người khác: không ghi, không xóa ô của người đó", async () => {
+  fake.session = "khac"; // cookie dùng chung cho mọi tab, vault thì chưa đổi
+  expect((await sync(study({ f1: 1 }))).state).toBe("waiting");
+  expect((await restartCopy(study({ f1: 1 }), lessonOf)).state).toBe("waiting");
+  expect(fake.rows).toEqual([]);
+});
+
+test("máy chạy chậm giờ không xóa những ngày học sau đó khỏi bản sao", async () => {
+  const now = new Date(), ahead = [2, 3].map((by) => dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + by, 12)));
+  const slot = await studySlot(key, "days");
+  fake.rows = [{ slot, version: 1, box: await sealStudySlot(key, "u", slot, { v: 1, name: "days", days: ahead, today: { day: ahead[1], words: ["f1"] } }) }];
+  await sync(study({}, ["2026-11-02"]));
+  expect((await inside("days")).days).toEqual(["2026-11-02", ...ahead]);
+});
+
+test("vừa có ô hỏng vừa có ô của app mới hơn: không mời xóa cả hai", async () => {
+  const slot = await studySlot(key, "lesson:de-familie");
+  fake.rows = [
+    { slot, version: 1, box: await sealStudySlot(key, "u", slot, { v: 2, name: "lesson:de-familie" }) },
+    { slot: await studySlot(key, "lesson:de-tag"), version: 1, box: "A".repeat(60) },
+  ];
+  expect((await sync(study({ t1: 1 }))).state).toBe("waiting");
+});
+
+test("ô có tên app này chưa biết là của app mới hơn, không phải ô hỏng", async () => {
+  const slot = await studySlot(key, "lesson:de-neu");
+  fake.rows = [{ slot, version: 1, box: await sealStudySlot(key, "u", slot, { v: 1, name: "neu", x: 1 }) }];
+  expect((await sync(study({ f1: 1 }))).state).toBe("saved");
+  expect(fake.rows[0]!.version).toBe(1);
+});
+
+test.each(["full", "invalid"])("một ô bị từ chối (%s): các ô sau vẫn lưu", async (code) => {
+  const refused = await studySlot(key, "lesson:de-familie");
+  fake.beforePutSlot = (slot) => { if (slot === refused) throw new ApiError(409, code); };
+  expect((await sync(study({ f1: 1, t1: 1 }))).state).toBe("waiting");
+  expect(await rowOf("lesson:de-tag")).toBeDefined();
+});
+
+test("một lượt treo mãi không chặn các lượt sau", async () => {
+  vi.useFakeTimers();
+  try {
+    fake.beforePut = () => new Promise<void>(() => {});
+    void sync(study({ f1: 1 }));
+    while (puts() === 0) await vi.advanceTimersByTimeAsync(1);
+    fake.beforePut = null;
+    const later = sync(study({ t1: 1 }));
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect((await later).state).toBe("saved");
+  } finally {
+    vi.useRealTimers();
+  }
 });

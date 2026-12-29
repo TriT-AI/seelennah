@@ -23,14 +23,17 @@ type Options = {
  * bằng khóa trong máy sẽ không mở được nữa. Nên mỗi phiên đọc bản sao trên server một lần.
  */
 export function ownKey(options: Options): { ensure: () => Promise<Bytes>; /** Lần sau hỏi lại server. */ forget: () => void } {
-  /** Khóa đã chốt trong phiên trang này, theo từng tài khoản. Hỏng thì xóa để lần sau thử lại. */
-  let settled: { userId: string; key: Promise<Bytes> } | null = null;
+  /**
+   * Khóa đã chốt trong phiên trang này, theo từng tài khoản và từng mã khôi phục. Hỏng thì xóa để lần sau thử lại.
+   * Đổi mã là đổi bản sao: bản sao mới có thể thiếu khóa này, và máy này có khi giữ bản cuối cùng nên phải đưa lên lại.
+   */
+  let settled: { userId: string; backupKey: string; key: Promise<Bytes> } | null = null;
   const ensure = async () => {
     const vault = await loadVault();
     if (!vault) throw staleVault();
-    if (settled?.userId === vault.userId) return settled.key;
+    if (settled?.userId === vault.userId && settled.backupKey === vault.backupKey) return settled.key;
     const key = settle(options);
-    settled = { userId: vault.userId, key };
+    settled = { userId: vault.userId, backupKey: vault.backupKey, key };
     key.catch(() => {
       if (settled?.key === key) settled = null;
     });
@@ -56,7 +59,7 @@ async function settle({ field, create, slotsPath, elsewhere }: Options): Promise
   // Đã có ô nghĩa là khóa thật đang ở máy khác: bản app cũ ghi bản sao mà làm rơi khóa (lúc đang deploy), hoặc
   // "Không còn mã" trên máy chưa từng mở phần đó. Tạo khóa lúc đó thì khóa mới thắng, và mọi ô cũ không mở được nữa.
   if (!keysIn(vault)[field]) {
-    const { slots } = await api<{ slots: unknown[] }>("GET", slotsPath);
+    const { slots } = await api<{ slots: unknown[] }>("GET", slotsPath, undefined, me.userId);
     if (slots.length > 0) throw userError(elsewhere);
   }
 

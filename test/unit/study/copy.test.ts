@@ -138,7 +138,8 @@ test("học hết mọi chủ đề, 5 năm liền: ô nào cũng vừa, cả ng
 
 test("đọc ô: app mới hơn ghi thì báo newer, sai khuôn thì null", () => {
   expect(decodeSlot({ v: 2, name: "days", gi: "khác" }, now)).toBe("newer");
-  for (const bad of [null, 1, "x", [], {}, { v: 0, name: "days" }, { v: 1 }, { v: 1, name: "khac", cards: [] }, { v: 1, name: "lesson:de-tag" }, { v: 1, name: "days", days: [] }, { v: 1, name: "days", days: "x", today: { day: "", words: [] } }]) {
+  expect(decodeSlot({ v: 1, name: "khac", cards: [] }, now)).toBe("newer"); // loại ô app này chưa biết
+  for (const bad of [null, 1, "x", [], {}, { v: 0, name: "days" }, { v: 1 }, { v: 1, name: "lesson:de-tag" }, { v: 1, name: "days", days: [] }, { v: 1, name: "days", days: "x", today: { day: "", words: [] } }]) {
     expect(decodeSlot(bad, now), JSON.stringify(bad)).toBeNull();
   }
 });
@@ -153,8 +154,8 @@ test("một hàng hỏng chỉ mất hàng đó", () => {
   expect(({} as Record<string, unknown>).reps).toBeUndefined();
 });
 
-test("ngày sai dạng hay sau ngày mai thì bỏ", () => {
+test("ngày sai dạng thì bỏ, ngày ở tương lai thì giữ (có khi máy này chạy chậm giờ); riêng hôm nay thì không quá ngày mai", () => {
   const read = decodeSlot({ v: 1, name: "days", days: ["2026-12-29", "2026-12-30", "2026-12-31", "2026-02-30", 5], today: { day: "2030-01-01", words: ["a"] } }, now) as Progress;
-  expect(read.days).toEqual(["2026-12-29", "2026-12-30"]);
+  expect(read.days).toEqual(["2026-12-29", "2026-12-30", "2026-12-31"]);
   expect(read.today).toEqual({ day: "", words: [] });
 });

@@ -66,6 +66,11 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
   // Đồng bộ lúc mở màn và mỗi lần đóng một bài, xong hay bỏ dở. Đang trong bài thì để yên.
   const resting = deck !== null && study !== null && items === null;
   useEffect(() => (resting ? sync(lessonOf) : undefined), [resting, sync, lessonOf]);
+  // Bấm "tin mới" giữa bài thì cả màn này biến mất, không quay về đây để đồng bộ nữa.
+  const leaving = useRef<(() => void) | null>(null);
+  leaving.current = items === null ? null : () => { sync(lessonOf); };
+  useEffect(() => () => leaving.current?.(), []);
+  const stopRestart = useRef(() => {}); // như trên: đang trong bài thì phần kéo về không được chen vào
 
   useEffect(() => {
     DECKS.de.load().then(setDeck, () => setBroken(true));
@@ -93,6 +98,7 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
     const all = deck.lessons.flatMap((lesson) => lesson.cards);
     const fresh = topic ? spread(topic) : deck.lessons.flatMap((lesson) => spread(lesson.cards));
     extra.current = doneToday(study, now);
+    stopRestart.current();
     const words = pickWords(fresh, study.cards, now, wordsLeft(study, now) || DAY_GOAL, Math.random, all);
     // Nút Cứu lửa đã hứa còn mấy từ, nên lúc đó không thêm bài luyện.
     const drills = todayFor(study, couple, now).action === "rescue" ? [] : pickDrills(words, deck.sentences, new Map(all.map((card) => [card.id, card])), study.cards);
@@ -107,7 +113,7 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
   if (ask) return <AskScreen ask={ask} onClose={() => setAsk(null)} />;
   const askRestart = () => setAsk({
     title: "Tạo bản sao mới?", text: "Xóa bản sao cũ và lưu lại từ máy này. Từ chỉ có trong bản sao cũ sẽ mất.", action: "Tạo bản sao mới",
-    run: async () => { sync(lessonOf, true); setAsk(null); },
+    run: async () => { stopRestart.current = sync(lessonOf, true); setAsk(null); },
   });
   return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} copy={store.copy} onRestart={askRestart} /></Tabbed>;
 }

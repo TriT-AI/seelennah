@@ -115,13 +115,15 @@ export function decodeSlot(value: unknown, now: Date): Progress | "newer" | null
   const progress = emptyProgress();
   if (value.name === "days") {
     if (!Array.isArray(value.days) || !isObject(value.today) || !Array.isArray(value.today.words)) return null;
+    // Ngày ở tương lai vẫn giữ: có khi chính máy này chạy chậm giờ, bỏ rồi ghi lại là xóa ngày học thật. Chuỗi ngày chỉ tính tới hôm nay.
+    // Riêng "hôm nay" thì bỏ: một máy sai giờ sẽ thắng mãi, và các từ vừa học không được đếm nữa.
+    progress.days = sorted(value.days.filter(isDay));
     const tomorrow = dayOf(new Date(now.getTime() + 86_400_000));
-    const real = (day: unknown): day is string => isDay(day) && day <= tomorrow;
-    progress.days = sorted(value.days.filter(real));
-    if (real(value.today.day)) progress.today = { day: value.today.day, words: sorted(value.today.words.filter(isId)) };
+    if (isDay(value.today.day) && value.today.day <= tomorrow) progress.today = { day: value.today.day, words: sorted(value.today.words.filter(isId)) };
     return progress;
   }
-  if (!value.name.startsWith("lesson:") || !Array.isArray(value.cards)) return null;
+  if (!value.name.startsWith("lesson:")) return "newer"; // loại ô app này chưa biết
+  if (!Array.isArray(value.cards)) return null;
   for (const row of value.cards.filter(isRow)) {
     const [id, level, stability, difficulty, scheduled_days, reps, lapses, learning_steps, state, due, last] = row;
     progress.cards[id] = { stability, difficulty, scheduled_days, reps, lapses, learning_steps, state, due, last };

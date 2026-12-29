@@ -105,6 +105,7 @@ export function useStudy(userId: string): StudyStore {
     const mine = latest.current;
     let wanted = true;
     if (mine) {
+      setCopy((old) => (old === "saved" ? null : old)); // "đã lưu" là nói về lần trước, chưa chắc đúng cho bài vừa học
       void (restart ? restartCopy : syncStudy)(mine, lessonOf).then(({ state, remote }) => {
         const now = latest.current;
         if (now?.userId !== mine.userId) return;
