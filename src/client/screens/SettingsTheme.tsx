@@ -13,6 +13,7 @@ export function ThemeSheet({ onClose }: { onClose: () => void }) {
   };
   return (
     <Sheet title="Giao diện" onClose={onClose}>
+      <div className="top-edge" aria-hidden="true" />
       <div className="themes__stage" aria-hidden="true"><Momo size="hero" /><Flame mood="happy" /></div>
       <div className="themes" role="radiogroup" aria-label="Giao diện">
         {THEMES.map(({ id, name }) => (

@@ -438,31 +438,24 @@ final class Journey: Phone {
         see(web, "Ghi tin thoại", .button, within: 5)
     }
 
-    /// Giao diện và mèo Momo: từng theme ở bản sáng, rồi cả app ở bản tối. Để lại theme Dâu tây cho các màn sau.
+    /// Giao diện và mèo Momo: từng theme trong bảng chọn, rồi cả app mặc Dâu tây. Xem bản tối: LOOK=dark npm run iphone.
     func test5_Xtheme() {
         web.activate()
         tap(web, "Chat", until: find(web, "Cài đặt", .button))
         tap(web, "Cài đặt", until: find(web, "Giao diện", .button))
-        tap(web, "Giao diện", until: find(web, "Mặc định", .radioButton))
+        tap(web, "Giao diện", until: find(web, "Dâu tây", .staticText))
         shot("giao-dien-mac-dinh", web)
         for (name, file) in [("Latte", "latte"), ("Oải hương", "oai-huong"), ("Matcha", "matcha"), ("Dâu tây", "dau")] {
-            tap(web, name, .radioButton)
+            see(web, name, .staticText).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() // ô chọn vô hình phủ lên chữ, nên chạm theo tọa độ
             sleep(1)
             shot("giao-dien-\(file)", web)
         }
         tap(web, "Đóng")
         sleep(1)
         shot("cai-dat-dau", web)
-        XCUIDevice.shared.appearance = .dark
-        sleep(2)
-        shot("cai-dat-dau-toi", web)
         tap(web, "Quay lại")
         sleep(1)
-        shot("chat-dau-toi", web)
         tap(web, "Học")
-        sleep(2)
-        shot("hoc-dau-toi", web)
-        XCUIDevice.shared.appearance = .light
         sleep(2)
         shot("hoc-dau", web)
         tap(web, "Chat")

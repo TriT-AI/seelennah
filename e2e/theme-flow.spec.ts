@@ -27,6 +27,10 @@ test("đổi giao diện: đổi ngay, bảng vẫn mở để thử màu khác"
   await expect(radio(an, "Mặc định")).toBeChecked();
   await radio(an, "Dâu tây").check();
   expect(await background(an)).toBe("rgb(253, 243, 244)");
+  // Bảng đang mở thì iOS không lấy lại màu thanh trạng thái từ trang bên dưới: bảng phải tự mang dải màu.
+  const edge = an.getByRole("dialog", { name: "Giao diện" }).locator(".top-edge");
+  await expect(edge).toBeVisible();
+  expect(await edge.evaluate((el) => [getComputedStyle(el).backgroundColor, el.getBoundingClientRect().top])).toEqual(["rgb(248, 219, 226)", 0]);
   await an.keyboard.press("ArrowDown"); // không cần chuột: mũi tên chuyển lựa chọn
   await expect(radio(an, "Matcha")).toBeChecked();
   expect(await themeOf(an)).toBe("matcha");
