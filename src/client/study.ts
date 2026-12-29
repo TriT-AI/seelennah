@@ -1,23 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { dayOf } from "../study/days";
+import { type Progress, emptyProgress } from "../study/copy";
+import { DAY_GOAL, dayOf } from "../study/days";
 import type { Level } from "../study/lesson";
-import { type CardState, type States, isLearning } from "../study/schedule";
+import { type CardState, isLearning } from "../study/schedule";
 import { loadSecret, saveSecret } from "./vault";
 
-export const DAY_GOAL = 10; // xong chừng này từ thì tính là một ngày có học
+export { DAY_GOAL };
 
 /** Tiến độ học. Bạn hay quên từ nào là chuyện riêng, nên cũng mã hóa trên máy. */
-export type Study = {
-  userId: string;
-  cards: States;
-  levels: Record<string, Level>;
-  /** Những ngày đã học đủ. */
-  days: string[];
-  /** Các từ đã xong hôm nay. */
-  today: { day: string; words: string[] };
-};
+export type Study = Progress & { userId: string };
 
-export const emptyStudy = (userId: string): Study => ({ userId, cards: {}, levels: {}, days: [], today: { day: "", words: [] } });
+export const emptyStudy = (userId: string): Study => ({ userId, ...emptyProgress() });
 
 /** Tiến độ của tài khoản khác trên máy này thì không dùng. Bản cũ còn thiếu mục nào thì thêm vào. */
 export function usable(saved: Study | null, userId: string): Study {

@@ -1,5 +1,6 @@
 /** Ngày học đổi lúc 4 giờ sáng. Đổi lúc nửa đêm thì bài học khuya rơi sang hôm sau, hôm nay trống và chuỗi đứt. */
 export const DAY_START = 4;
+export const DAY_GOAL = 10; // xong chừng này từ thì tính là một ngày có học
 
 /** Ngày học theo giờ trên máy, dạng 2026-12-31. */
 export function dayOf(date: Date): string {

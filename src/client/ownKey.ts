@@ -22,10 +22,10 @@ type Options = {
  * giữ một khóa server chưa từng thấy; máy khác lúc đó sẽ tạo khóa khác và thắng, còn dữ liệu đã khóa
  * bằng khóa trong máy sẽ không mở được nữa. Nên mỗi phiên đọc bản sao trên server một lần.
  */
-export function ownKey(options: Options): () => Promise<Bytes> {
+export function ownKey(options: Options): { ensure: () => Promise<Bytes>; /** Lần sau hỏi lại server. */ forget: () => void } {
   /** Khóa đã chốt trong phiên trang này, theo từng tài khoản. Hỏng thì xóa để lần sau thử lại. */
   let settled: { userId: string; key: Promise<Bytes> } | null = null;
-  return async () => {
+  const ensure = async () => {
     const vault = await loadVault();
     if (!vault) throw staleVault();
     if (settled?.userId === vault.userId) return settled.key;
@@ -36,6 +36,7 @@ export function ownKey(options: Options): () => Promise<Bytes> {
     });
     return key;
   };
+  return { ensure, forget: () => { settled = null; } };
 }
 
 async function settle({ field, create, slotsPath, elsewhere }: Options): Promise<Bytes> {
