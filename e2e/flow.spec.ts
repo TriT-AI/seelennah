@@ -746,6 +746,7 @@ test("nghe giọng thu sẵn; server không biết nghe từ nào", async () => 
       return done;
     };
   });
+  await expect(an.getByText("Đã lưu bản sao")).toBeVisible(); // bản sao tiến độ đồng bộ lúc mở màn: chờ nó xong rồi mới đếm
   asked.length = 0;
   await an.getByRole("button", { name: /Einkaufen/ }).click(); // từ mới được đọc ngay khi thẻ hiện
   await an.clock.fastForward(350);
