@@ -99,11 +99,11 @@ test("bậc xếp dùng câu của điểm này; đúng hai lần thì tới b�
 
 test("gõ sai: tô đúng chỗ thiếu, nói lý do, giữ câu đã gõ để so", async ({}, info) => {
   const { text, sentence } = await typedOf(an);
-  const typo = written(sentence, sentence.tiles.map((tile, i) => (i === sentence.verb ? "xyz" : tile)));
+  const typo = written(sentence, sentence.tiles.map((tile, i) => (i === sentence.verb ? "falscheswort" : tile)));
   await type(an, typo);
   await expect(an.locator(".drill__model mark").first()).toBeVisible();
   await expect(an.locator(".drill__model")).toHaveText(text);
-  await expect(an.locator(".grammar__typed")).toContainText("xyz");
+  await expect(an.locator(".grammar__typed")).toContainText("falscheswort");
   await expect(an.locator(".drill__why")).not.toBeEmpty();
   await both("go-sai", info);
   await tap(an, "Tiếp");
@@ -156,7 +156,7 @@ test("ra mạng chỉ có bản sao đã mã hóa: không lượt nào có tên 
   for (const { url, body } of sent) for (const { id, title } of [first, second]) {
     expect(url + body).not.toContain(id);
     expect(url + body).not.toContain(title);
-    expect(url + body).not.toContain("xyz");
+    expect(url + body).not.toContain("falscheswort");
   }
   await shot(an, "hoc-sau-cung");
 });

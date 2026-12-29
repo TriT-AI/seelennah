@@ -127,7 +127,9 @@ test("tấn công: chỉ API tiến độ được gọi, và chỉ nhận bản
   expect(puts.length).toBeGreaterThan(0);
   for (const { body } of puts) {
     expect(Object.keys(JSON.parse(body)).sort()).toEqual(["box", "version"]);
-    expect(body).not.toMatch(/sessions|minutes|goal|recalls|de-/);
+    // Dò cả dấu nháy: "de-" ba ký tự thì bản mã ngẫu nhiên có lúc trùng, còn dấu nháy không bao giờ có trong base64url.
+    expect(body).not.toMatch(/"(sessions|minutes|goal|recalls|de-)/);
+    expect(JSON.parse(body).box).toMatch(/^[\w-]{40,}$/);
   }
 });
 
@@ -160,7 +162,8 @@ test("nghỉ hai tuần rồi mở lại: không thấy nợ, không đếm bu�
 test("gặp hết từ của chủ đề thì có bài kiểm tra; câu nghe giấu chữ, thoát giữa chừng thì không ghi gì", async ({}, info) => {
   await expect(an.getByRole("button", { name: /^Kiểm tra chặng/ })).toHaveCount(0);
   const state = grade(undefined, 3, new Date(Date.now() + (ahead - 2) * DAY));
-  await plant(an, { cards: Object.fromEntries(topic.cards.map(({ id }) => [id, { ...state, state: 2, due: Date.now() + (ahead + 5) * DAY }])) });
+  // reps cao hơn mọi từ vừa học thật: gộp với bản sao thì từ ôn nhiều lần hơn thắng, không thì bản sao trả lại trạng thái cũ.
+  await plant(an, { cards: Object.fromEntries(topic.cards.map(({ id }) => [id, { ...state, state: 2, reps: 9, due: Date.now() + (ahead + 5) * DAY }])) });
   await later(0);
   const row = an.getByRole("button", { name: /^Kiểm tra chặng/ });
   await expect(row).toContainText("12 câu chưa từng gặp");
