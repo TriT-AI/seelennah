@@ -17,6 +17,7 @@ import type { Speech } from "../speech";
 import { type Study, levelOf, recorded } from "../study";
 import { hasMomo, useTheme } from "../theme";
 import { StudyOrder } from "./StudyOrder";
+import { StudyPairs } from "./StudyPairs";
 
 const LEVELS: Record<Level, string> = { 0: "Mới gặp", 1: "Quen mặt", 2: "Thân quen", 3: "Thuộc lòng" };
 const DOUBLE_TAP_MS = 300; // các nút thay nhau ở cùng một chỗ, nên bỏ qua cú chạm thừa
@@ -164,10 +165,8 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     </header>
   );
 
-  if (!item || !card) return <main className="page">{bar}{problem}{end}</main>;
-
-  /** Báo đúng sai rồi đọc từ, hoặc đọc `text`. Có meow thì giọng đọc chờ meow dứt. Trả về số mili giây phải chờ thêm. */
-  const respond = (correct: boolean, streak: number, text = spoken(card)): number => {
+  /** Báo đúng sai rồi đọc `text`. Có meow thì giọng đọc chờ meow dứt. Trả về số mili giây phải chờ thêm. */
+  const respond = (correct: boolean, streak: number, text: string): number => {
     const { mood, meow } = cheer(correct, streak, momo);
     setMood(mood);
     if (!meow) {
@@ -182,8 +181,45 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   };
   const flashes = <div className="flash" role="status">{flash && <p key={turn + flash}>{flash}</p>}</div>;
 
-  const sentence = isDrill(item) ? sentences.get(item.id) : undefined;
+  /** Sang thẻ sau ít nhất `wait` mili giây, và khi giọng đọc xong: thẻ cuối bài mà sang sớm thì nhạc mừng đè lên tiếng Đức. */
+  const leaveAfter = (wait: number) => {
+    const latest = Date.now() + READ_MAX_MS;
+    const leave = () => {
+      if (speech.busy() && Date.now() < latest) timer.current = window.setTimeout(leave, LISTEN_MS);
+      else advance();
+    };
+    timer.current = window.setTimeout(leave, wait);
+  };
+
+  if (item?.kind === "pairs") {
+    /** Trượt rồi mới xong thì vẫn là xong: không khen to, không đứt chuỗi đúng, và không bắt nối lại. */
+    const connected = (slips: number, last: Card) => {
+      if (next.current) return;
+      changedAt.current = Date.now();
+      let extra = 0;
+      if (slips === 0) extra = respond(true, ++combo.current, spoken(last));
+      else {
+        play("right");
+        say(spoken(last));
+      }
+      setUndo({ study, lesson });
+      setFlash(slips === 0 ? flashText("right", true, undefined, combo.current) : null);
+      next.current = drilled(lesson, true);
+      leaveAfter(RIGHT_MS + extra);
+    };
+    return (
+      <main className="page study">
+        {bar}
+        {flashes}
+        {problem}
+        <StudyPairs key={`${turn}-${round}`} cards={item.ids.map((id) => cards.get(id)!)} deck={deck} mood={mood} onMatch={(matched) => say(spoken(matched))} onDone={connected} />
+      </main>
+    );
+  }
+  if (!item || !card) return <main className="page">{bar}{problem}{end}</main>;
+
   if (isDrill(item)) {
+    const sentence = sentences.get(item.id);
     /** Không gọi `save`: xếp sai trật tự không có nghĩa là quên từ, nên lịch ôn đứng yên. */
     const arranged = ({ right, model }: Verdict) => {
       if (next.current) return;
@@ -193,14 +229,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       setUndo({ study, lesson });
       setFlash(right ? flashText("right", true, undefined, combo.current) : null);
       next.current = drilled(lesson, right);
-      if (!model) return;
-      // Giọng đọc xong mới sang: thẻ cuối bài mà sang sớm thì nhạc mừng đè lên câu tiếng Đức.
-      const latest = Date.now() + READ_MAX_MS;
-      const leave = () => {
-        if (speech.busy() && Date.now() < latest) timer.current = window.setTimeout(leave, LISTEN_MS);
-        else advance();
-      };
-      timer.current = window.setTimeout(leave, READ_MS + extra);
+      if (model) leaveAfter(READ_MS + extra);
     };
     return (
       <main className="page study">
@@ -228,13 +257,13 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       return;
     }
     combo.current = correct ? combo.current + 1 : 0;
-    respond(correct, combo.current);
+    respond(correct, combo.current, spoken(card));
   };
   /** Chấm một bài kiểm tra: đúng thì cho xem một chút rồi sang thẻ, sai thì dừng lại xem đáp án. */
   const check = (correct: boolean) => {
     changedAt.current = Date.now();
     setResult(correct);
-    const extra = respond(correct, correct ? combo.current + 1 : 0);
+    const extra = respond(correct, correct ? combo.current + 1 : 0, spoken(card));
     reply(correct ? "right" : "wrong", correct ? RIGHT_MS + extra : null);
   };
   const meet = () => {

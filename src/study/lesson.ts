@@ -11,10 +11,13 @@ export type Word = {
   /** Luyện thêm: không đổi lịch ôn. */
   practice: boolean;
 };
-/** Bài luyện sau các từ: xếp lại câu ví dụ của thẻ `id`. Không đụng tới lịch ôn. `again`: đang làm lại vì lần trước sai. */
-export type Drill = { kind: "order"; id: string; again: boolean };
+/**
+ * Bài luyện sau các từ, không đụng tới lịch ôn. order: xếp lại câu ví dụ của thẻ `id`. pairs: nối các từ `ids` với nghĩa.
+ * `again`: đang làm lại vì lần trước sai.
+ */
+export type Drill = { kind: "order"; id: string; again: boolean } | { kind: "pairs"; id: "pairs"; ids: string[]; again: boolean };
 export type Item = Word | Drill;
-export const isDrill = (item: Item): item is Drill => item.kind === "order";
+export const isDrill = (item: Item): item is Drill => item.kind === "order" || item.kind === "pairs";
 /** `words`: số từ đã xong. `answered`: số thẻ đã qua. */
 export type Lesson = { queue: Item[]; answered: number; words: number };
 

@@ -113,7 +113,7 @@ test("hoàn tác ngay sau khi chấm: câu trống lại, xếp được lần n
   await an.clock.fastForward(7000);
 });
 
-test("Cứu lửa: hết từ là xong, không có bài xếp câu", async () => {
+test("Cứu lửa: hết từ là xong, không có bài luyện", async () => {
   await an.clock.setSystemTime(Date.now() + 24 * 3600_000);
   await an.evaluate(() => localStorage.setItem("gio", "21"));
   await an.reload();
@@ -121,7 +121,7 @@ test("Cứu lửa: hết từ là xong, không có bài xếp câu", async () =>
   await an.getByRole("button", { name: /^Cứu lửa/ }).click();
   await expect(an.locator(".study__card")).toBeVisible();
   while (await an.locator(".study__card").isVisible()) {
-    await expect(drill(an)).toHaveCount(0);
+    await expect(an.locator("[data-drill]")).toHaveCount(0);
     await doCard(an);
   }
   await expect(an.locator(".hero--end")).toBeVisible();

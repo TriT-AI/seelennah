@@ -22,3 +22,19 @@
 .drill__tile--before::before, .drill__tile--after::after { content: ""; position: absolute; inset-block: 4px; width: 4px; border-radius: 2px; background: var(--accent); }
 .drill__tile--before::before { left: -6px; }
 .drill__tile--after::after { right: -6px; }
+/* Nối cặp: hai cột cao bằng nhau, hàng nào ra hàng nấy dù có nghĩa dài hai dòng. */
+.pairs__board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; width: 100%; grid-auto-rows: minmax(52px, auto); }
+.pairs__column { display: contents; }
+.pairs__column:first-child .pairs__tile { grid-column: 1; }
+.pairs__column:last-child .pairs__tile { grid-column: 2; }
+.pairs__board .pairs__tile:nth-child(1) { grid-row: 1; }
+.pairs__board .pairs__tile:nth-child(2) { grid-row: 2; }
+.pairs__board .pairs__tile:nth-child(3) { grid-row: 3; }
+.pairs__board .pairs__tile:nth-child(4) { grid-row: 4; }
+.pairs__board .pairs__tile:nth-child(5) { grid-row: 5; }
+.pairs__tile { position: relative; min-height: 52px; padding: 4px 8px; border-radius: 16px; background: var(--soft); color: var(--text); font-size: calc(var(--f) * 0.95); font-weight: 600; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; box-shadow: 0 0 0 1px var(--line); }
+.pairs__tile[aria-pressed="true"] { background: var(--surface); box-shadow: 0 0 0 3px var(--accent); }
+.pairs__tile--slip { box-shadow: 0 0 0 3px var(--die); animation: shake 0.4s; }
+.pairs__tile--matched:disabled { background: none; box-shadow: 0 0 0 1px var(--line); opacity: 0.5; }
+.pairs__tile--matched::after { content: "✓" / ""; position: absolute; top: 2px; right: 8px; color: var(--das); font-size: calc(var(--f) * 0.8); }
+.pairs__foot { align-items: flex-start; }
