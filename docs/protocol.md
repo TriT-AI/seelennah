@@ -11,12 +11,13 @@ Mọi giá trị nhị phân truyền đi ở dạng base64url không đệm. `|
 
 ## Bản sao khóa
 
-XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi, khóa của từng phòng, và `jobKey` nếu đã mở Tìm việc (bản sao cũ không có trường này vẫn mở được).
+XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi, khóa của từng phòng, `jobKey` nếu đã mở Tìm việc, và `studyKey` nếu đã mở Học (bản sao cũ không có hai trường này vẫn mở được).
 
 Tương thích về sau: trường ở cấp ngoài cùng mà bản app này không biết (do bản app mới hơn thêm vào) được **giữ nguyên** trong vault và ghi lại mỗi khi máy này ghi bản sao. Không giữ thì máy chạy bản cũ lặng lẽ xóa dữ liệu của bản mới mỗi lần đổi tên hay đổi mã.
 
-- Trường lạ không bao giờ đè trường đã biết (`name`, `rooms`, `jobKey`): khi ghi, trường đã biết luôn lấy từ vault, và trường lạ trùng tên trường đã biết bị bỏ. `__proto__` cũng bị bỏ.
+- Trường lạ không bao giờ đè trường đã biết (`name`, `rooms`, `jobKey`, `studyKey`): khi ghi, trường đã biết luôn lấy từ vault, và trường lạ trùng tên trường đã biết bị bỏ. `__proto__` cũng bị bỏ.
 - Trường lạ theo luật "bản sao thắng": mỗi lần gộp bản sao mới hơn, tập trường lạ trong vault được **thay** bằng tập của bản sao, không cộng dồn.
+- Bản app cũ giữ một khóa riêng như trường lạ, rồi được cập nhật và nay biết khóa đó: khi ghi bản sao, khóa lấy từ vault, không có thì lấy từ trường lạ đang giữ. Chỉ lọc bỏ mà không lấy thì khóa rơi mất ngay lần đổi tên đầu tiên.
 - Không cần giới hạn riêng cho cỡ: chỉ ai có `backupKey` mới tạo được bản sao mở ra được, và server chỉ nhận bản sao tối đa 20.000 ký tự base64url. Vì thay chứ không cộng dồn, trường lạ trong vault không bao giờ lớn hơn một bản sao server đã nhận.
 
 ## Mở bản sao bằng passkey
@@ -450,6 +451,43 @@ Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/Job
 
 **Server biết gì, không giấu được.** Người này có bật Tự động; giờ chạy; hồ sơ gọn (dạng đọc được lúc báo thức chạy, trong bộ nhớ); tên máy chủ AI, và vì chính server gọi AI nên cả token lúc chạy; số tin chấm mỗi ngày và `last_count`. Server **không** biết nội dung từng hộp (mọi hộp dài bằng nhau nhờ đệm, nên độ dài không tiết lộ gì) và không đọc lại được hộp đã niêm phong. Số hộp và giờ ghi thì biết, và hệ quả: `last_count` cùng số hộp mỗi ngày bằng số tin MỚI khớp bộ lọc (khi chưa chạm `daily_cap`). Kẻ chỉ ĐỌC được D1 có sẵn `job_cache`, nên ghép nhiều ngày thì thử được giả thuyết "chức danh X ở vùng Y" (đệm đã che độ dài hộp nhưng không che SỐ hộp). Chưa đóng: muốn đóng thì mỗi lượt phải ghi đủ `daily_cap` hộp, phần thiếu là hộp giả mà máy lặng lẽ bỏ.
 
+## Tiến độ học
+
+Từ đã học, độ nhớ, lịch ôn và ngày học của một người được mã hóa bằng khóa riêng của người đó, để mất máy không mất bài. Bạn hay quên từ nào là chuyện riêng: người ấy không có khóa này, và server cũng không.
+
+### Khóa
+
+- `studyKey` = 32 byte ngẫu nhiên, tạo **một lần**, cất trong vault và trong bản sao khóa. Không dùng thẳng `backupKey`, vì khóa đó đổi theo mã khôi phục. Không dùng khóa phòng, vì người ấy cũng giữ khóa phòng.
+- Cùng luật với `jobKey`: bản sao trên server đã có khóa thì khóa đó thắng. Bản sao chưa có khóa mà server đã có ô thì khóa thật đang ở máy khác: máy không tạo khóa mới.
+
+### Ô dữ liệu
+
+- `slot` = HKDF-SHA256(`studyKey`, info `seelennah/study-slot/v1:<tên ô>`), 16 byte, dạng 22 ký tự base64url. Tên ô là `days`, hoặc `lesson:<mã chủ đề>`.
+- `box` = XChaCha20-Poly1305 với `studyKey`, nonce ngẫu nhiên 24 byte, dạng `nonce(24) || bản mã`. AAD là JSON `["seelennah/study/v1", userId, slot]`. Trần byte và cách đệm như ô Tìm việc: JSON tối đa 32.000 byte, khối 1.024 byte, `box` dài 40 đến 45.000 ký tự.
+
+| Ô | Chứa |
+|---|---|
+| `days` | Những ngày đã học đủ, và các từ đã xong hôm nay |
+| `lesson:<mã chủ đề>` | Trạng thái ôn và độ nhớ của từng từ trong chủ đề |
+
+### Gộp hai máy
+
+- Mỗi từ giữ trạng thái có **số lần ôn lớn hơn**, bằng nhau thì lần ôn gần hơn. Ngày học lấy hợp. Gộp không bao giờ làm mất một ngày hay giảm số lần ôn, nên server trả bản cũ cũng không kéo lùi được máy đã có bản mới.
+- Không xét lần ôn gần nhất trước: máy mới chưa kéo xong mà học lại một từ đã thuộc thì một lần học sẽ xóa cả lịch sử dài. Đổi lại, hai máy cùng ôn một từ lúc mất mạng thì lần ôn ở nhánh ngắn hơn bị bỏ.
+- Ô không mở được thì không bị ghi đè. Chỉ xóa khi người dùng đồng ý.
+
+### API ô tiến độ
+
+Đều phải đăng nhập, và chỉ thao tác trên ô của chính người gọi.
+
+| API | Việc |
+|---|---|
+| `GET /api/study` | Lấy mọi ô của mình: `slot`, `box`, `version` |
+| `PUT /api/study/:slot` | Ghi một ô, body `{box, version}` |
+| `DELETE /api/study` | Xóa mọi ô của mình |
+
+Luật `version` và các lỗi 400 `invalid`, 409 `stale`, 409 `full` giống API ô Tìm việc. Mỗi người tối đa 32 ô và tổng 200.000 ký tự `box`, tính riêng với Tìm việc: đầy bên này không chặn bên kia. Xóa tài khoản thì mọi ô bị xóa theo.
+
 ## Hạn mức của phòng
 
 Mối đe dọa: người ấy (hay máy bị chiếm) gửi dồn tin, vị trí hay lệnh tải tin để đốt hạn mức gói miễn phí, vốn tính cho **cả tài khoản** (100.000 hàng ghi và 5 triệu hàng đọc mỗi ngày, 5 GB; đặt lại lúc 00:00 UTC). Hết hạn mức thì mọi cặp cùng lỗi.
@@ -471,6 +509,8 @@ Người kia đốt hết hạn mức của họ thì hạn mức của mình v�
 ## Giới hạn đã biết
 
 - Xem trước link: khi đã bật, server (và người deploy bản sửa) thấy link nào do ai gửi, lúc gửi. Tên miền công khai trỏ DNS về địa chỉ nội bộ không bị chặn ở tầng này; Workers không đi vào mạng riêng.
+- Tiến độ học: server biết ai dùng phần Học, có bao nhiêu ô, ô nào vừa đổi lúc nào, và cỡ ô làm tròn 1 KB (khoảng 13 từ), nên đoán được bạn học lúc nào và học nhiều hay ít. Không biết từ nào hay chủ đề nào.
+- Tiến độ học: máy mới chưa có gì để so, nên server giấu ô hay trả bản cũ thì máy mới không biết. Máy đã có bản mới thì không bị kéo lùi.
 - Ảnh và tin thoại: server biết ai gửi, lúc nào, và cỡ làm tròn 16 KB (tin thoại: suy ra được độ dài, khoảng 4 giây một khối). Người ấy lưu ảnh về máy thì xóa trên server không thu lại được, và máy đang mở app còn giữ bản đã tải tới khi mở lại.
 - Sticker: server biết máy đã tải gói hình, nhưng máy nào mở chat cũng tải nên không suy ra được ai dùng. Giờ gửi và số tin vẫn lộ như mọi tin. Tối đa 5 hình chuyển động trong danh sách tin là để máy kia không làm nóng máy này, không phải để giấu gì.
 - Thả tim: server không phân biệt được với tin ngắn, nên người ấy vẫn nhận thông báo "Bạn có tin nhắn mới". Mỗi lượt thả, đổi hay bỏ tính là một tin trong hạn mức ngày.
