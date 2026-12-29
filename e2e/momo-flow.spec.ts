@@ -194,5 +194,8 @@ test("iPhone thấp nhất, từ dài nhất bộ thẻ: Momo không đè chữ 
   });
   await shot(an, "momo-tu-dai");
   expect(found).toEqual([]);
+  await an.evaluate(() => document.documentElement.classList.add("keyboard")); // bàn phím mở: chỗ còn lại là của câu hỏi
+  await expect(an.locator(".momo--peek")).toBeHidden();
+  await an.evaluate(() => document.documentElement.classList.remove("keyboard"));
   await an.setViewportSize({ width: 390, height: 844 });
 });
