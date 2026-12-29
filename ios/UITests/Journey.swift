@@ -629,8 +629,10 @@ final class Journey: Phone {
 
     /// Đăng xuất phải ra được màn chào (từng treo ở đây), rồi chỉ passkey là đọc lại được tin:
     /// khóa PRF lấy lúc tạo và lúc quét phải là một.
+    /// Đăng xuất xóa sạch máy, nên vào lại cũng là thử "máy mới": số từ đã gặp phải về đủ từ bản sao mã hóa.
     func test6_SignOut() {
         web.activate()
+        let learned = progress("ban-sao-truoc")
         tap(web, "Chat", until: find(web, "Cài đặt", .button))
         tap(web, "Cài đặt", until: find(web, "Đăng xuất", .button))
         see(web, "Đọc tin ở máy mới")
@@ -647,6 +649,17 @@ final class Journey: Phone {
         confirmPasskey("vao-lai")
         see(web, "Yêu bạn", .staticText, within: 60)
         shot("doc-lai-tin", web)
+        XCTAssertEqual(progress("ban-sao-sau"), learned, "đăng nhập lại mà tiến độ học không về đủ")
+    }
+
+    /// Dòng chủ đề đang học ("Đang học · 10/116") sau khi bản sao đã lưu xong.
+    private func progress(_ name: String) -> String {
+        tap(web, "Học", until: web.staticTexts.matching(NSPredicate(format: "label == 'Đã lưu bản sao'")).firstMatch)
+        let topic = web.buttons.matching(NSPredicate(format: "label CONTAINS 'Đang học'")).firstMatch.label
+        XCTAssertTrue(topic.contains("/"), "không thấy số từ đã gặp: \(topic)")
+        reach("Đã lưu bản sao", .staticText)
+        shot(name, web)
+        return topic
     }
 
     /// Sai “người ấy” (ios/partner.mjs) làm một việc và đợi xong.

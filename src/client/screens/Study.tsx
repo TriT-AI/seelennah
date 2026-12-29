@@ -109,10 +109,10 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
     title: "Tạo bản sao mới?", text: "Xóa bản sao cũ và lưu lại từ máy này. Từ chỉ có trong bản sao cũ sẽ mất.", action: "Tạo bản sao mới",
     run: async () => { sync(lessonOf, true); setAsk(null); },
   });
-  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} copy={<Copy state={store.copy} onRestart={askRestart} />} /></Tabbed>;
+  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} copy={store.copy} onRestart={askRestart} /></Tabbed>;
 }
 
-type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; copy: React.ReactNode };
+type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; copy: CopyState | null; onRestart: () => void };
 
 const COPY_TEXT: Record<CopyState, string> = {
   saved: "Đã lưu bản sao",
@@ -122,17 +122,10 @@ const COPY_TEXT: Record<CopyState, string> = {
   unreadable: "Không đọc được bản sao.",
 };
 
-/** Bản sao trên server thế nào. Chỉ khi máy này không tự gỡ được thì mới có nút. */
-function Copy({ state, onRestart }: { state: CopyState | null; onRestart: () => void }) {
-  return (
-    <div className="copy">
-      <p className="hint" role="status">{state && COPY_TEXT[state]}</p>
-      {(state === "elsewhere" || state === "unreadable") && <button type="button" className="secondary" onClick={onRestart}>Tạo bản sao mới</button>}
-    </div>
-  );
-}
+/** Người dùng phải làm gì đó thì mới xong: báo ngay dưới lửa. Còn lại thì một dòng nhỏ ở cuối là đủ. */
+const needsHelp = (state: CopyState | null) => state === "stale" || state === "elsewhere" || state === "unreadable";
 
-function StudyHome({ deck, study, couple, problem, onStart, copy }: HomeProps) {
+function StudyHome({ deck, study, couple, problem, onStart, copy, onRestart }: HomeProps) {
   const today = todayFor(study, couple);
   // Chủ đề đang học: chủ đề đầu tiên còn từ chưa gặp.
   const current = deck.lessons.findIndex((lesson) => lesson.cards.some((card) => !study.cards[card.id]));
@@ -155,6 +148,12 @@ function StudyHome({ deck, study, couple, problem, onStart, copy }: HomeProps) {
               {today.action === "rescue" ? `Cứu lửa: ${left} từ thôi` : left < DAY_GOAL ? `Học tiếp, còn ${left} từ` : `Học ${DAY_GOAL} từ hôm nay`}
             </button>}
       </section>
+      {copy && needsHelp(copy) && (
+        <section className="copy" role="status">
+          <p>{COPY_TEXT[copy]}</p>
+          {copy !== "stale" && <button type="button" className="secondary" onClick={onRestart}>Tạo bản sao mới</button>}
+        </section>
+      )}
       {behind && <p className="hint path__note">Đang ôn bù, tạm chưa thêm từ mới.</p>}
       <ol className="path">
         {deck.lessons.map((lesson, i) => {
@@ -175,7 +174,7 @@ function StudyHome({ deck, study, couple, problem, onStart, copy }: HomeProps) {
           );
         })}
       </ol>
-      {copy}
+      {copy && !needsHelp(copy) && <p className="hint path__note">{COPY_TEXT[copy]}</p>}
       <details className="card">
         <summary>Học thế nào?</summary>
         <p>Từ mới: xem trước, vài thẻ sau mới hỏi.</p>

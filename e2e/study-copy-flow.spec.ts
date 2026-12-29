@@ -66,6 +66,7 @@ test("đổi máy: có lửa trước cả khi mở Học, rồi đủ 10 từ, 
   await expect(saved(two)).toBeVisible();
   expect(await path(two)).toEqual(await path(one));
   expect(await slots(two)).toEqual(before);
+  await saved(two).scrollIntoViewIfNeeded();
   await shot(two, "ban-sao");
 });
 
@@ -133,9 +134,11 @@ test("ô bị sửa: không đè, hỏi rồi mới tạo bản sao mới, khôn
   await tab(two, "Chat").click();
   await openApp(two, "Học tiếng Đức");
   await expect(two.getByText("Không đọc được bản sao.")).toBeVisible();
+  await expect(two.getByRole("button", { name: "Tạo bản sao mới" })).toBeInViewport({ ratio: 1 }); // không phải cuộn đi tìm
   expect((await slots(two)).every(({ box }) => box === "A".repeat(80))).toBe(true);
   for (const scheme of ["light", "dark"] as const) await layout(two, testInfo, "ban-sao-hong", scheme);
   await two.emulateMedia({ colorScheme: "light" });
+  await shot(two, "ban-sao-hong");
 
   await two.getByRole("button", { name: "Tạo bản sao mới" }).click();
   await expect(two.getByText("Từ chỉ có trong bản sao cũ sẽ mất.")).toBeVisible();
