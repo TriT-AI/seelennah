@@ -8,6 +8,7 @@ import "./styles/prank.css";
 import "./styles/momo.css";
 import "./styles/drills.css";
 import "./styles/grammar.css";
+import "./styles/plan.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

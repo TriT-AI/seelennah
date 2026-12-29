@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { type GrammarSentence, type Point, type Question, type Typed, judgeTyped } from "../../study/grammar";
+import { type GrammarSentence, type Point, type Question, type Typed } from "../../study/grammar";
 import type { Verdict } from "../../study/order";
 import { shuffled } from "../../study/random";
 import { Burst } from "../Flame";
@@ -10,7 +10,7 @@ import { Write } from "./StudyWrite";
 const endings = (text: string) => text.replace(/(^|[\s(])-(?=\p{L})/gu, "$1\u2011");
 
 type Props = {
-  point: Point; lang: string;
+  title: string; lang: string;
   /** Có giá trị sau khi trả lời, ở theme có Momo. */
   mood: MomoMood | null;
   /** Nút nghe một câu. */
@@ -19,7 +19,7 @@ type Props = {
 };
 
 /** Quy tắc và hai câu ví dụ, trước khi luyện. */
-export function GrammarRule({ point, lang, listen, onNext }: Omit<Props, "mood">) {
+export function GrammarRule({ point, lang, listen, onNext }: Omit<Props, "mood" | "title"> & { point: Point }) {
   return (
     <>
       <div className="study__card study__card--quiz drill" data-drill="rule">
@@ -41,7 +41,9 @@ export function GrammarRule({ point, lang, listen, onNext }: Omit<Props, "mood">
 }
 
 /** Bậc hiểu: đọc câu, chọn nghĩa. Phải nhìn dạng từ mới trả lời được. */
-export function GrammarQuestion({ point, question, lang, mood, listen, tapped, onAnswer, onNext }: Props & {
+export function GrammarQuestion({ title, question, lang, mood, listen, hidden, tapped, onAnswer, onNext }: Props & {
+  /** Câu nghe: hiện cái này thay cho chữ, tới khi trả lời. */
+  hidden?: ReactNode;
   question: Question; onAnswer: (right: boolean) => void;
   /** Bỏ qua cú chạm thừa: các lựa chọn hiện ra đúng chỗ nút vừa bấm. */
   tapped: (action: () => void) => () => void;
@@ -52,8 +54,8 @@ export function GrammarQuestion({ point, question, lang, mood, listen, tapped, o
   return (
     <>
       <div className={`study__card study__card--quiz drill ${chosen !== null && !right ? "study__card--wrong" : ""}`} data-drill="question">
-        <p className="study__kind">{point.title} 👀</p>
-        <div className="study__line"><p className="grammar__text" lang={lang}>{question.text}</p>{listen(question.text)}</div>
+        <p className="study__kind">{title} {hidden ? "🎧" : "👀"}</p>
+        {hidden && chosen === null ? hidden : <div className="study__line"><p className="grammar__text" lang={lang}>{question.text}</p>{listen(question.text)}</div>}
         <p className="drill__ask">{question.ask}</p>
         <Result mood={mood} verdict={chosen === null ? null : { right, model: right, why: right ? null : question.why }}>
           <p className="drill__model">{question.right}</p>
@@ -73,11 +75,11 @@ export function GrammarQuestion({ point, question, lang, mood, listen, tapped, o
 }
 
 /** Bậc gõ: từ nghĩa tiếng Việt và các từ ở dạng gốc, tự viết ra cả câu. */
-export function GrammarType({ point, item, lang, mood, listen, onAnswer, onNext }: Props & { item: GrammarSentence; onAnswer: (verdict: Typed) => void }) {
+export function GrammarType({ title, item, judge, lang, mood, listen, onAnswer, onNext }: Props & { item: Pick<GrammarSentence, "text" | "meaning" | "cue">; judge: (typed: string) => Typed; onAnswer: (verdict: Typed) => void }) {
   const [typed, setTyped] = useState("");
   const [verdict, setVerdict] = useState<Typed | null>(null);
   const check = (text: string) => {
-    const result = judgeTyped(point, item, text);
+    const result = judge(text);
     setVerdict(result);
     onAnswer(result);
   };
@@ -85,7 +87,7 @@ export function GrammarType({ point, item, lang, mood, listen, onAnswer, onNext 
   return (
     <>
       <div className={`study__card study__card--quiz drill ${verdict && !verdict.right ? "study__card--wrong" : ""}`} data-drill="type">
-        <p className="study__kind">{point.title} ✍️</p>
+        <p className="study__kind">{title} ✍️</p>
         <p className="drill__ask">{item.meaning}</p>
         <p className="hint" lang={lang}><span className="visually-hidden" lang="vi">Gợi ý: </span>{item.cue}</p>
         <Result mood={mood} verdict={verdict}>

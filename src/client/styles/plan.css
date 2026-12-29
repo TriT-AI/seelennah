@@ -1,0 +1,21 @@
+/* Lộ trình và kiểm tra chặng. */
+.plan__when { display: grid; justify-items: center; gap: 4px; padding: 6px 8px; text-align: center; }
+.plan__when h2 { font-size: calc(var(--f) * 1.9); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance; }
+.plan__when .hint { text-wrap: balance; }
+.plan__choice { min-width: 0; margin: 0; padding: 0; border: 0; }
+.plan__choice legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
+.plan__choice > div { display: flex; gap: 6px; }
+.plan__choice label { flex: 1; position: relative; }
+.plan__choice span { min-height: 48px; display: grid; place-items: center; border-radius: 18px; background: var(--soft); font-weight: 700; }
+.plan__choice input:checked + span { background: var(--accent); color: var(--on-accent); }
+.plan__choice input:focus-visible + span { outline: 3px solid var(--cool); outline-offset: 2px; }
+.plan input[type="date"] { background: var(--bg); }
+.plan__goal { display: grid; gap: 8px; }
+.plan__memory { gap: 6px; }
+.plan__percent { font-size: calc(var(--f) * 2.4); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.plan__score { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.plan__score li { padding: 8px 14px; border-radius: 16px; background: var(--surface); }
+.plan__review { justify-items: center; text-align: center; gap: 10px; }
+.plan__review > div { display: grid; gap: 8px; width: 100%; }
+.path li { display: grid; gap: 8px; }
+.path__check { min-height: 52px; padding: 6px 16px; background: var(--soft); justify-content: space-between; }

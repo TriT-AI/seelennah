@@ -84,3 +84,18 @@ export function isPlan(value: unknown): value is Plan {
   return typeof on === "boolean" && SESSIONS.includes(sessions as never) && MINUTES.includes(minutes as never) && (goal === null || isDay(goal)) && isDay(seen)
     && typeof at === "number" && Number.isSafeInteger(at) && at >= 0;
 }
+
+/** Khoảng xong, nói bằng tháng. */
+export function whenText({ from, to }: { from: string; to: string }): string {
+  const month = (day: string) => `tháng ${Number(day.slice(5, 7))}`, year = (day: string) => day.slice(0, 4);
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${month(to)}/${year(to)}`;
+  return `${month(from)}${year(from) === year(to) ? "" : `/${year(from)}`} đến ${month(to)}/${year(to)}`;
+}
+
+/** Ít hơn chừng này lần thì một câu sai đã làm con số nhảy hơn 5 điểm, nên chưa nói. */
+export const ENOUGH_RECALLS = 20;
+/** Tỉ lệ còn nhớ ở lần gặp lại đầu tiên sau ít nhất 7 ngày. */
+export function memoryOf(recalls: Record<string, 0 | 1>): { asked: number; right: number; percent: number | null } {
+  const all = Object.values(recalls), right = all.filter((value) => value === 1).length;
+  return { asked: all.length, right, percent: all.length < ENOUGH_RECALLS ? null : Math.round((right / all.length) * 100) };
+}

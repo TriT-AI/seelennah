@@ -1,7 +1,7 @@
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { spoken, spokenPlural } from "../../study/audio";
 import { type Exercise, cloze, clozeChoices, exerciseFor, judge } from "../../study/exercise";
-import { exerciseOf } from "../../study/grammar";
+import { exerciseOf, judgeTyped } from "../../study/grammar";
 import { type Answer, type Item, type Lesson, type Level, answer, begin, drilled, finishes, isDrill, levelAfter, progress, seen } from "../../study/lesson";
 import type { Verdict } from "../../study/order";
 import { pluralChoices } from "../../study/plural";
@@ -9,7 +9,7 @@ import { quizChoices } from "../../study/quiz";
 import { shuffled } from "../../study/random";
 import { grade, isSoon } from "../../study/schedule";
 import { practised } from "../../study/skill";
-import type { Card, Deck } from "../../study/types";
+import type { Card, Deck, GrammarSentence } from "../../study/types";
 import { cheer } from "../cheer";
 import { EDGE_PX, useEdgeBack } from "../edgeBack";
 import { Burst } from "../Flame";
@@ -240,7 +240,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   };
   if (item?.kind === "rule" || item?.kind === "grammar") {
     const point = points.get(item.id)!;
-    const shared = { point, lang: deck.speech, mood, listen: (text: string) => (whole(text) ? <Listen label="Nghe câu" text={text} speech={speech} /> : null) };
+    const shared = { lang: deck.speech, mood, listen: (text: string) => (whole(text) ? <Listen label="Nghe câu" text={text} speech={speech} /> : null) };
     const read = () => {
       play("flip");
       setUndo({ study, lesson });
@@ -268,13 +268,13 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
         {bar}
         {flashes}
         {problem}
-        {item.kind === "rule" ? <GrammarRule key={`${turn}-${round}`} {...shared} onNext={tapped(read)} />
-          : now.stage === 1 ? <GrammarQuestion key={`${turn}-${round}`} {...shared} question={now.question} tapped={tapped} onAnswer={(right) => answered(right, right, now.question.text)} onNext={tapped(advance)} />
+        {item.kind === "rule" ? <GrammarRule key={`${turn}-${round}`} {...shared} point={point} onNext={tapped(read)} />
+          : now.stage === 1 ? <GrammarQuestion key={`${turn}-${round}`} {...shared} title={point.title} question={now.question} tapped={tapped} onAnswer={(right) => answered(right, right, now.question.text)} onNext={tapped(advance)} />
           : now.stage === 2 ? <StudyOrder key={`${turn}-${round}`} sentence={now.item.sentence} label={point.title} ask={now.item.meaning} model={now.item.text} lang={deck.speech} mood={mood}
               listen={shared.listen(now.item.text)} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />
           : now.stage === 4 ? <StudySay key={`${turn}-${round}`} {...shared} label={point.title} text={now.item.text} meaning={now.item.meaning} speech={speech} tapped={tapped}
               onAnswer={(right) => answered(right, right, "")} onNext={tapped(advance)} onSkip={skip} />
-          : <GrammarType key={`${turn}-${round}`} {...shared} item={now.item} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />}
+          : <GrammarType key={`${turn}-${round}`} {...shared} title={point.title} item={now.item} judge={(typed) => judgeTyped(point, now.item as GrammarSentence, typed)} onAnswer={({ right, model }) => answered(right, model, now.item.text)} onNext={tapped(advance)} />}
       </main>
     );
   }

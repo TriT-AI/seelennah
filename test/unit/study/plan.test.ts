@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type Plan, edited, forecast, goalOf, isPlan, paceOf, reviewOf, sessionsIn, weekOf } from "../../../src/study/plan";
+import { type Plan, edited, forecast, goalOf, isPlan, memoryOf, paceOf, reviewOf, sessionsIn, weekOf, whenText } from "../../../src/study/plan";
 import { dayOf, shift } from "../../../src/study/days";
 
 const now = new Date(2027, 0, 6, 20, 0), today = "2027-01-06"; // thứ Tư
@@ -96,4 +96,17 @@ test("đọc từ ngoài vào: sai khuôn thì bỏ", () => {
   expect(isPlan(plan())).toBe(true);
   for (const bad of [null, [], {}, { ...plan(), sessions: 0 }, { ...plan(), sessions: 1e9 }, { ...plan(), sessions: 2.5 }, { ...plan(), minutes: 7 }, { ...plan(), goal: "mai" },
     { ...plan(), seen: "" }, { ...plan(), at: -1 }, { ...plan(), at: Infinity }, { ...plan(), on: "true" }]) expect(isPlan(bad), JSON.stringify(bad)).toBe(false);
+});
+
+test("nói khoảng xong bằng tháng, vì ước lượng theo ngày là giả vờ biết", () => {
+  expect(whenText({ from: "2027-08-03", to: "2027-10-20" })).toBe("tháng 8 đến tháng 10/2027");
+  expect(whenText({ from: "2027-08-03", to: "2027-08-20" })).toBe("tháng 8/2027");
+  expect(whenText({ from: "2027-11-03", to: "2028-02-20" })).toBe("tháng 11/2027 đến tháng 2/2028");
+});
+
+test("còn nhớ sau 7 ngày: dưới 20 lần thì chưa nói con số", () => {
+  const recalls = (count: number, right: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`2027-01-01 w${i}`, (i < right ? 1 : 0) as 0 | 1]));
+  expect(memoryOf({})).toEqual({ asked: 0, right: 0, percent: null });
+  expect(memoryOf(recalls(19, 19))).toEqual({ asked: 19, right: 19, percent: null });
+  expect(memoryOf(recalls(20, 15))).toEqual({ asked: 20, right: 15, percent: 75 });
 });

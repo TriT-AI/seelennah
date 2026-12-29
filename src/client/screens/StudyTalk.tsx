@@ -19,6 +19,13 @@ type Props = {
   onNext: () => void;
 };
 
+export const Replay = ({ text, speech }: { text: string; speech: Speech }) => (
+  <div className="talk__play">
+    <button type="button" className="secondary" onClick={() => speech.say(text)}><Icon name="sound" />Nghe lại</button>
+    <button type="button" className="secondary" onClick={() => speech.say(text, true)}>Chậm hơn</button>
+  </div>
+);
+
 /** Nghe một câu rồi chép lại. Nghĩa chỉ hiện sau khi trả lời, để phải dựa vào tai. */
 export function StudyHear({ text, meaning, lang, speech, mood, listen, onAnswer, onNext }: Omit<Props, "tapped"> & { listen: React.ReactNode; onAnswer: (verdict: Typed) => void }) {
   const [typed, setTyped] = useState("");
@@ -33,12 +40,7 @@ export function StudyHear({ text, meaning, lang, speech, mood, listen, onAnswer,
     <>
       <div className={`study__card study__card--quiz drill ${wrong ? "study__card--wrong" : ""}`} data-drill="hear">
         <p className="study__kind">Nghe rồi chép 🎧</p>
-        {!verdict && (
-          <div className="talk__play">
-            <button type="button" className="secondary" onClick={() => speech.say(text)}><Icon name="sound" />Nghe lại</button>
-            <button type="button" className="secondary" onClick={() => speech.say(text, true)}>Chậm hơn</button>
-          </div>
-        )}
+        {!verdict && <Replay text={text} speech={speech} />}
         <Result mood={mood} verdict={verdict}>
           {typed.trim() && <p className="grammar__typed" lang={lang}><span className="visually-hidden" lang="vi">Bạn gõ: </span>{typed}</p>}
           <div className="study__line"><Model text={text} missing={verdict?.missing ?? []} lang={lang} />{listen}</div>
