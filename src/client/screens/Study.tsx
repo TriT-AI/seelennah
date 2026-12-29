@@ -9,7 +9,7 @@ import { spoken } from "../../study/audio";
 import type { CheckResult } from "../../study/copy";
 import { type Skill, pickSkills } from "../../study/skill";
 import { passed } from "../../study/checks";
-import { type Plan, edited, reviewOf, sessionsIn, weekOf, whenText, wordsIn } from "../../study/plan";
+import { type Plan, edited, reviewOf, sessionsIn, weekOf, whenShort, whenText, wordsIn } from "../../study/plan";
 import { planLesson } from "../../study/planLesson";
 import { talkLesson } from "../../study/talk";
 import { shuffled } from "../../study/random";
@@ -288,8 +288,7 @@ function PlanRow({ deck, study, plan, onOpen }: { deck: Deck; study: Study; plan
     <button type="button" className="lesson" onClick={onOpen}>
       <span className="path__name">
         <b>Lộ trình</b>
-        <small>Tuần này {done}/{plan.sessions} buổi{done >= plan.sessions && " ✓"}</small>
-        <small>{when ? `Xong A1 khoảng ${whenText(when)}` : "Đã gặp hết A1"}</small>
+        <small>Tuần này {done}/{plan.sessions} buổi{done >= plan.sessions && " ✓"} · {when ? `xong ${whenShort(when)}` : "đã gặp hết A1"}</small>
       </span>
       <span aria-hidden="true">🗺️</span>
     </button>

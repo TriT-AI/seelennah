@@ -92,6 +92,13 @@ export function whenText({ from, to }: { from: string; to: string }): string {
   return `${month(from)}${year(from) === year(to) ? "" : `/${year(from)}`} đến ${month(to)}/${year(to)}`;
 }
 
+/** Như trên, gọn cho một dòng: "8 – 10/2027". */
+export function whenShort({ from, to }: { from: string; to: string }): string {
+  const month = (day: string) => Number(day.slice(5, 7)), end = `${month(to)}/${to.slice(0, 4)}`;
+  if (from.slice(0, 7) === to.slice(0, 7)) return end;
+  return `${month(from)}${from.slice(0, 4) === to.slice(0, 4) ? "" : `/${from.slice(0, 4)}`} – ${end}`;
+}
+
 /** Ít hơn chừng này lần thì một câu sai đã làm con số nhảy hơn 5 điểm, nên chưa nói. */
 export const ENOUGH_RECALLS = 20;
 /** Tỉ lệ còn nhớ ở lần gặp lại đầu tiên sau ít nhất 7 ngày. */

@@ -19,3 +19,6 @@
 .plan__review > div { display: grid; gap: 8px; width: 100%; }
 .path li { display: grid; gap: 8px; }
 .path__check { min-height: 52px; padding: 6px 16px; background: var(--soft); justify-content: space-between; }
+.path__check small { margin-left: 4px; color: var(--muted); font-weight: 500; }
+.lesson { flex: none; } /* trang là cột co giãn: không có dòng này thì hàng hai dòng chữ bị ép thấp hơn chữ của nó */
+.hero--end > p { text-wrap: balance; }

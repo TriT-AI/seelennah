@@ -31,6 +31,11 @@ const later = async (days: number) => {
   await openApp(an, "Học tiếng Đức");
   await expect(row()).toBeVisible();
 };
+/** Câu trả lời đầu tuần đã xuống máy. Ghi mất vài phần nghìn giây, mà test thì mở lại app ngay sau cú chạm. */
+const kept = async () => {
+  const monday = new Date(Date.now() + ahead * DAY - ((new Date(Date.now() + ahead * DAY).getDay() + 6) % 7) * DAY).toLocaleDateString("sv");
+  await expect.poll(async () => (await secret(an, "study")).plan.seen).toBe(monday);
+};
 const goal = (days: number) => an.getByLabel("Ngày muốn xong (không bắt buộc)").fill(new Date(Date.now() + (ahead + days) * DAY).toISOString().slice(0, 10));
 /** Trả lời một câu kiểm tra. */
 const reply = async (check: Check, right: boolean) => {
@@ -84,7 +89,7 @@ test("bật: nút chính là buổi học; học xong một buổi thì tuần n
   sent.length = 0;
   await tap(an, "Bật lộ trình");
   await expect(row()).toContainText("Tuần này 0/4 buổi");
-  await expect(row()).toContainText("Xong A1 khoảng tháng");
+  await expect(row()).toContainText(/xong \d+(\/\d{4})? – \d+\/\d{4}/);
   await expect(an.getByRole("button", { name: "Học buổi hôm nay · 15 phút" })).toBeVisible();
   await both("hoc-co-lo-trinh", info);
   await start(an);
@@ -111,15 +116,6 @@ test("tấn công: chỉ API tiến độ được gọi, và chỉ nhận bản
   }
 });
 
-test("máy thứ hai vào bằng mã khôi phục: có lại lộ trình", async ({ browser }) => {
-  const two = await restored(browser, code, IP);
-  await openApp(two, "Học tiếng Đức");
-  await expect(row(two)).toContainText("Tuần này 1/4 buổi");
-  // Mỗi tài khoản một phiên: chép cookie về máy một để nó vẫn đăng nhập (như study-copy-flow).
-  await an.context().addCookies(await two.context().cookies());
-  await two.context().close();
-});
-
 test("sang tuần: hỏi một lần, chạm một cái là xong, mở lại không hỏi nữa", async ({}, info) => {
   await later(7);
   await expect(an.getByRole("heading", { name: "Tuần qua bạn học 1 buổi" })).toBeVisible();
@@ -128,6 +124,7 @@ test("sang tuần: hỏi một lần, chạm một cái là xong, mở lại kh�
   await tap(an, "Giảm còn 2 buổi");
   await expect(an.getByRole("heading", { name: /^Tuần/ })).toHaveCount(0);
   await expect(row()).toContainText("Tuần này 0/2 buổi");
+  await kept();
   await later(0);
   await expect(an.getByRole("heading", { name: /^Tuần/ })).toHaveCount(0);
 });
@@ -140,7 +137,8 @@ test("nghỉ hai tuần rồi mở lại: không thấy nợ, không đếm bu�
   expect(text).not.toMatch(/nợ|lỡ|trễ|bù|quá hạn|0 buổi$/im);
   expect(await an.locator("main .error, main .danger").count()).toBe(0);
   await tap(an, "Giữ 2 buổi mỗi tuần");
-  await expect(row()).toContainText("Tuần này 0/2 buổi");
+  await expect(an.getByRole("heading", { name: /^Tuần/ })).toHaveCount(0);
+  await kept();
 });
 
 test("gặp hết từ của chủ đề thì có bài kiểm tra; câu nghe giấu chữ, thoát giữa chừng thì không ghi gì", async ({}, info) => {
@@ -215,5 +213,18 @@ test("đủ 20 lần gặp lại thì có con số; tắt lộ trình thì màn 
   await expect(an.getByRole("button", { name: /^Kiểm tra chặng/ })).toHaveCount(0);
   await row().click();
   await expect(an.getByRole("radio", { name: "2", exact: true })).toBeChecked();
+  await tap(an, "Bật lộ trình");
+  await expect(row()).toContainText("Tuần này 0/2 buổi");
+});
+
+// Để cuối: vào bằng máy thứ hai là thay passkey, máy một mở lại sẽ bị khóa.
+test("máy thứ hai vào bằng mã khôi phục: có lại lộ trình và kết quả kiểm tra", async ({ browser }) => {
   await tab(an, "Chat").click();
+  await openApp(an, "Học tiếng Đức");
+  await expect(an.getByText("Đã lưu bản sao")).toBeVisible();
+  const two = await restored(browser, code, IP);
+  await openApp(two, "Học tiếng Đức");
+  await expect(row(two)).toContainText("/2 buổi");
+  await expect(two.getByRole("button", { name: /^Kiểm tra chặng/ })).toContainText("12/12 ✓");
+  await two.context().close();
 });

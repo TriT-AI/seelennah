@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type Plan, edited, forecast, goalOf, isPlan, memoryOf, paceOf, reviewOf, sessionsIn, weekOf, whenText } from "../../../src/study/plan";
+import { type Plan, edited, forecast, goalOf, isPlan, memoryOf, paceOf, reviewOf, sessionsIn, weekOf, whenShort, whenText } from "../../../src/study/plan";
 import { dayOf, shift } from "../../../src/study/days";
 
 const now = new Date(2027, 0, 6, 20, 0), today = "2027-01-06"; // thứ Tư
@@ -102,6 +102,7 @@ test("nói khoảng xong bằng tháng, vì ước lượng theo ngày là giả
   expect(whenText({ from: "2027-08-03", to: "2027-10-20" })).toBe("tháng 8 đến tháng 10/2027");
   expect(whenText({ from: "2027-08-03", to: "2027-08-20" })).toBe("tháng 8/2027");
   expect(whenText({ from: "2027-11-03", to: "2028-02-20" })).toBe("tháng 11/2027 đến tháng 2/2028");
+  expect([["2027-08-03", "2027-10-20"], ["2027-08-03", "2027-08-20"], ["2027-11-03", "2028-02-20"]].map(([from, to]) => whenShort({ from: from!, to: to! }))).toEqual(["8 – 10/2027", "8/2027", "11/2027 – 2/2028"]);
 });
 
 test("còn nhớ sau 7 ngày: dưới 20 lần thì chưa nói con số", () => {
