@@ -438,6 +438,32 @@ final class Journey: Phone {
         see(web, "Ghi tin thoại", .button, within: 5)
     }
 
+    /// Vào bài học, trả lời vài câu để thấy Momo: một câu sai, rồi các câu bấm đại nên đúng hay sai tùy lượt.
+    private func lesson() {
+        web.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Học 10' OR label BEGINSWITH 'Học tiếp' OR label BEGINSWITH 'Học thêm'")).firstMatch.tap()
+        sleep(2)
+        shot("bai-tu-moi", web)
+        let next = find(web, "Tiếp", .button), quiz = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'Nghĩa là gì?'")).firstMatch
+        var right = 0, wrong = 0
+        for _ in 0..<24 where right < 1 || wrong < 1 {
+            if next.exists { next.tap(); sleep(1); continue }
+            guard quiz.exists else { break } // dạng khác: đã đủ thấy bố cục
+            if right + wrong == 0 { shot("bai-dang-hoi", web) }
+            quiz.buttons.element(boundBy: 0).tap()
+            usleep(350_000)
+            if find(web, "Nhớ lại nè").exists {
+                if wrong == 0 { sleep(1); shot("bai-sai", web) }
+                wrong += 1
+            } else {
+                if right == 0 { shot("bai-dung", web) }
+                right += 1
+                sleep(2)
+            }
+        }
+        tap(web, "Dừng học")
+        sleep(1)
+    }
+
     /// Giao diện và mèo Momo: từng theme trong bảng chọn, rồi cả app mặc Dâu tây. Xem bản tối: LOOK=dark npm run iphone.
     func test5_Xtheme() {
         web.activate()
@@ -457,7 +483,13 @@ final class Journey: Phone {
         sleep(1)
         tap(web, "Học")
         sleep(2)
-        shot("hoc-dau", web)
+        shot("hoc-dau", web) // hôm nay chưa ai học: chỉ có Momo đắp chăn
+        see(web, "Vuốt ve Momo", .button).tap()
+        usleep(500_000)
+        shot("momo-vuot-ve", web)
+        sleep(23) // để yên: Momo ngủ
+        shot("momo-ngu", web)
+        lesson()
         tap(web, "Chat")
         sleep(1)
         shot("chat-dau", web)
