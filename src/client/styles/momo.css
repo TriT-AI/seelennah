@@ -1,0 +1,26 @@
+/* Mèo Momo: một hình tĩnh, chuyển động bằng CSS. Người tắt hiệu ứng chuyển động thì luật chung trong styles.css dừng hết. */
+.momo { position: relative; flex: none; display: block; pointer-events: none; }
+.momo img { display: block; width: auto; height: 100%; transform-origin: 50% 100%; }
+.momo--hero { height: 1em; } /* 1em là cỡ của .hero__flame */
+.momo--peek { height: 96px; }
+.momo--inline { height: 52px; }
+
+.momo--idle img { animation: momo-breathe 3s ease-in-out infinite; }
+.momo--nod img { animation: momo-nod 0.5s var(--ease-ios); }
+.momo--cheer img { animation: momo-jump 0.45s ease-out 2; }
+.momo--tilt img { transform: rotate(6deg); animation: momo-tilt 0.4s var(--spring); }
+@keyframes momo-breathe { 50% { transform: scaleY(1.015); } }
+@keyframes momo-nod { 40% { transform: scale(1.05, 0.9); } 70% { transform: scale(0.98, 1.04); } }
+@keyframes momo-jump { 0%, 100% { transform: scale(1.04, 0.95); } 45% { transform: translateY(-14%) scale(0.98, 1.03); } }
+@keyframes momo-tilt { from { transform: none; } }
+
+.momo i { position: absolute; top: 6%; left: 50%; width: 16px; height: 16px; background: var(--warm); opacity: 0; clip-path: path("M8 15S1 10 1 5.5C1 2 5 1 8 4.5 11 1 15 2 15 5.5 15 10 8 15 8 15z"); animation: momo-heart 1.1s ease-out 0.15s; }
+.momo i:nth-of-type(2) { background: var(--cool); animation-delay: 0.3s; --x: -230%; }
+.momo i:nth-of-type(3) { animation-delay: 0.45s; --x: 130%; }
+@keyframes momo-heart { from { opacity: 1; transform: translate(var(--x, -50%), 60%) scale(0.5); } to { opacity: 0; transform: translate(var(--x, -50%), -190%) scale(1.15); } }
+
+/* Momo ngồi trái, Bé Lửa phải, cùng một mặt đất. Bé Lửa lớn dần theo chuỗi (tối đa 1,48em), nên cỡ chung phải chừa đủ bề ngang. */
+.hero__flame:has(.momo), .themes__stage { display: flex; align-items: flex-end; justify-content: center; gap: 0.06em; }
+.hero__flame:has(.momo) { font-size: min(calc(var(--f) * 7.2), calc((100vw - 48px) / 2.4)); }
+.hero--end .hero__flame:has(.momo) { font-size: min(calc(var(--f) * 9.5), calc((100vw - 48px) / 2.4)); }
+.themes__stage { height: 1.15em; font-size: calc(var(--f) * 6); }

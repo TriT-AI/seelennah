@@ -39,4 +39,4 @@ export function chooseTheme(id: ThemeId): void {
 }
 
 export const useTheme = (): ThemeId =>
-  useSyncExternalStore((tell) => { watchers.add(tell); return () => void watchers.delete(tell); }, savedTheme);
+  useSyncExternalStore((tell) => { watchers.add(tell); return () => void watchers.delete(tell); }, savedTheme, savedTheme);

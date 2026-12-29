@@ -438,6 +438,41 @@ final class Journey: Phone {
         see(web, "Ghi tin thoại", .button, within: 5)
     }
 
+    /// Giao diện và mèo Momo: từng theme ở bản sáng, rồi cả app ở bản tối. Để lại theme Dâu tây cho các màn sau.
+    func test5_Xtheme() {
+        web.activate()
+        tap(web, "Chat", until: find(web, "Cài đặt", .button))
+        tap(web, "Cài đặt", until: find(web, "Giao diện", .button))
+        tap(web, "Giao diện", until: find(web, "Mặc định", .radioButton))
+        shot("giao-dien-mac-dinh", web)
+        for (name, file) in [("Latte", "latte"), ("Oải hương", "oai-huong"), ("Matcha", "matcha"), ("Dâu tây", "dau")] {
+            tap(web, name, .radioButton)
+            sleep(1)
+            shot("giao-dien-\(file)", web)
+        }
+        tap(web, "Đóng")
+        sleep(1)
+        shot("cai-dat-dau", web)
+        XCUIDevice.shared.appearance = .dark
+        sleep(2)
+        shot("cai-dat-dau-toi", web)
+        tap(web, "Quay lại")
+        sleep(1)
+        shot("chat-dau-toi", web)
+        tap(web, "Học")
+        sleep(2)
+        shot("hoc-dau-toi", web)
+        XCUIDevice.shared.appearance = .light
+        sleep(2)
+        shot("hoc-dau", web)
+        tap(web, "Chat")
+        sleep(1)
+        shot("chat-dau", web)
+        tap(web, "Việc")
+        sleep(2)
+        shot("viec-dau", web)
+    }
+
     /// Đăng xuất phải ra được màn chào (từng treo ở đây), rồi chỉ passkey là đọc lại được tin:
     /// khóa PRF lấy lúc tạo và lúc quét phải là một.
     func test6_SignOut() {

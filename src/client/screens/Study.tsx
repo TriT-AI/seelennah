@@ -7,6 +7,7 @@ import { spoken } from "../../study/audio";
 import type { Card, Deck } from "../../study/types";
 import { Burst, Flame } from "../Flame";
 import { Icon } from "../Icon";
+import { Momo } from "../Momo";
 import { Orbs, type Tone, other } from "../Orbs";
 import { PrankSheet } from "../PrankScene";
 import type { Prank } from "../prank";
@@ -153,13 +154,14 @@ function saying({ mine, theirs, streak, action }: Today, partner: string | undef
   return partner ? `Cùng ${partner} nhóm lửa nhé` : "Nhóm lửa hôm nay nhé";
 }
 
-/** Bé Lửa, con số, và hai vòng tròn: ai học xong thì sáng, cả hai xong thì nhập lại. */
+/** Bé Lửa (có Momo ngồi cạnh nếu theme có mèo), con số, và hai vòng tròn: ai học xong thì sáng, cả hai xong thì nhập lại. */
 function Fire({ today: { mood, streak, mine, theirs }, couple, party = false }: { today: Today; couple: Couple | undefined; party?: boolean }) {
   const before = useRef(mood);
   const celebrate = party || (mood === "happy" && before.current !== "happy"); // người kia vừa xong lúc mình đang xem
   return (
     <>
       <div className="hero__flame">
+        <Momo size="hero" />
         <Flame key={mood} mood={party ? "happy" : mood} streak={streak} />
         {celebrate && <Burst />}
       </div>

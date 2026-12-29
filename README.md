@@ -44,3 +44,5 @@ Merge vào `main` là GitHub chạy test, qua hết thì sửa database rồi de
 ## Công nghệ
 
 React, TypeScript, Hono, Cloudflare Workers, D1, Durable Objects, libsodium. Giấy phép [AGPL-3.0](LICENSE).
+
+Hình mèo Momo (`src/client/momo.webp`) không thuộc giấy phép AGPL. Muốn dùng lại thì phải hỏi.
