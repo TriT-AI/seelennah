@@ -453,7 +453,7 @@ Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/Job
 
 ## Tiến độ học
 
-Từ đã học, độ nhớ, lịch ôn và ngày học của một người được mã hóa bằng khóa riêng của người đó, để mất máy không mất bài. Khóa, ô và API đã có; máy chưa đồng bộ (bản app sau). Bạn hay quên từ nào là chuyện riêng: người ấy không có khóa này, và server cũng không.
+Từ đã học, độ nhớ, lịch ôn và ngày học của một người được mã hóa bằng khóa riêng của người đó, để mất máy không mất bài. Bạn hay quên từ nào là chuyện riêng: người ấy không có khóa này, và server cũng không.
 
 ### Khóa
 
@@ -475,6 +475,10 @@ Từ đã học, độ nhớ, lịch ôn và ngày học của một người đ
 
 - Mỗi từ giữ trạng thái có **số lần ôn lớn hơn**, bằng nhau thì lần ôn gần hơn. Ngày học lấy hợp. Gộp không bao giờ làm mất một ngày hay giảm số lần ôn, nên server trả bản cũ cũng không kéo lùi được máy đã có bản mới.
 - Không xét lần ôn gần nhất trước: máy mới chưa kéo xong mà học lại một từ đã thuộc thì một lần học sẽ xóa cả lịch sử dài. Đổi lại, hai máy cùng ôn một từ lúc mất mạng thì lần ôn ở nhánh ngắn hơn bị bỏ.
+- Máy ghi một ô bằng nội dung đang có trên server gộp với phần của mình, kể cả những từ máy này không biết: máy kia có thể chạy app mới hơn.
+- Mỗi ô có số phiên bản khuôn `v` (nay là 1). Gặp `v` lớn hơn thì không đọc, không ghi đè, và không mời người dùng xóa.
+- Chỉ nhớ các từ của ngày gần nhất: hai máy mỗi bên học nửa ngày mà hôm sau mới gộp thì ngày đó có thể không được tính.
+- Đồng bộ khi mở màn Học, khi học xong một bài và khi đóng bài. Máy vừa khôi phục, chưa có từ nào, thì kéo về ngay khi mở app.
 - Ô không mở được thì không bị ghi đè. Chỉ xóa khi người dùng đồng ý.
 
 ### API ô tiến độ

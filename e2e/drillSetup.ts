@@ -5,7 +5,10 @@ import { keepCode, newPhone, openApp } from "./phone";
 import { lineOf, tap, toDrill } from "./study";
 
 /** Một máy mới, theme Dâu tây, đang ở màn Học. Giờ lấy từ localStorage "gio", mặc định 15. */
-export async function learner(browser: Browser, ipBase: number): Promise<Page> {
+export const learner = async (browser: Browser, ipBase: number): Promise<Page> => (await learnerWithCode(browser, ipBase)).page;
+
+/** Như trên, kèm mã khôi phục để vào bằng máy thứ hai. */
+export async function learnerWithCode(browser: Browser, ipBase: number): Promise<{ page: Page; code: string }> {
   const page = await newPhone(browser, { latitude: 0, longitude: 0 }, ipBase);
   page.setDefaultTimeout(5000); // hụt một nút thì báo ngay, không treo tới hết giờ của test
   await page.addInitScript(() => {
@@ -16,9 +19,9 @@ export async function learner(browser: Browser, ipBase: number): Promise<Page> {
   await page.getByRole("button", { name: "Bắt đầu" }).click();
   await page.getByLabel("Tên gọi").fill("An");
   await page.getByRole("button", { name: "Tạo bằng passkey" }).click();
-  await keepCode(page);
+  const code = await keepCode(page);
   await openApp(page, "Học tiếng Đức");
-  return page;
+  return { page, code };
 }
 export async function start(page: Page) {
   const done = page.getByRole("button", { name: "Xong", exact: true });

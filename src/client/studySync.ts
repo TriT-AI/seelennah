@@ -15,7 +15,8 @@ import { loadVault } from "./vault";
 export type CopyState = "saved" | "waiting" | "elsewhere" | "stale" | "unreadable";
 /** `remote`: phần đọc được từ server. Người gọi tự gộp vào tiến độ đang có, vì trong lúc chờ mạng nó có thể đã đổi. */
 export type SyncResult = { state: CopyState; remote: Progress | null };
-type LessonOf = (id: string) => string | undefined;
+/** Từ này thuộc chủ đề nào. */
+export type LessonOf = (id: string) => string | undefined;
 type Row = { slot: string; box: string; version: number };
 
 const ATTEMPTS = 3;
