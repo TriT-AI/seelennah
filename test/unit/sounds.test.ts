@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { SOUNDS, notes, play, setSound, soundOn } from "../../src/client/sounds";
+import { MEOW_MS, SOUNDS, notes, play, setSound, soundOn } from "../../src/client/sounds";
 
 const end = (list: ReturnType<typeof notes>) => Math.max(...list.map((n) => n.at + n.decay));
 
@@ -47,4 +47,44 @@ test("máy không có hoặc chặn âm thanh: học vẫn bình thường", () 
   for (const name of SOUNDS) expect(() => play(name)).not.toThrow();
   vi.stubGlobal("AudioContext", class { constructor() { throw new Error("chặn"); } });
   expect(() => play("right")).not.toThrow();
+});
+
+test("meow: lên rồi xuống, dứt trước khi giọng đọc bắt đầu", () => {
+  for (const i of [0, 1, 2]) {
+    const [up, down] = notes("meow", i);
+    expect(up!.bend).toBeLessThan(1); // trượt lên
+    expect(down!.bend).toBeGreaterThan(1); // trượt xuống
+    expect(end(notes("meow", i)) * 1000).toBeLessThanOrEqual(MEOW_MS);
+  }
+  expect(end(notes("meowLong"))).toBeGreaterThan(end(notes("meow")));
+});
+
+test("ba tiếng meow khác nhau, hết vòng thì lặp lại", () => {
+  expect(new Set([0, 1, 2].map((i) => JSON.stringify(notes("meow", i)))).size).toBe(3);
+  expect(notes("meow", 3)).toEqual(notes("meow", 0));
+});
+
+test("tiếng cũ không đổi", () => {
+  for (const name of SOUNDS) if (!name.startsWith("meow")) for (const n of notes(name)) expect(n.glide, name).toBe(0.045);
+});
+
+/** Ghi lại lúc bắt đầu và cao độ đích của từng tiếng. */
+function fakeAudio() {
+  const ramps: { hz: number; at: number }[] = [], starts: number[] = [];
+  const param = (pitch: boolean) => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime(hz: number, at: number) { if (pitch) ramps.push({ hz, at }); } });
+  const node = () => ({ gain: param(false), delayTime: param(false), frequency: param(true), connect: (to: unknown) => to, start: (at: number) => starts.push(at), stop() {} });
+  vi.stubGlobal("AudioContext", class { state = "running"; currentTime = 10; destination = {}; createGain = node; createDelay = node; createOscillator = node; });
+  return { ramps, starts };
+}
+
+test("chờ `after` giây rồi mới kêu, và trượt đúng bằng `glide`", async () => {
+  fakeStorage();
+  vi.resetModules();
+  const { ramps, starts } = fakeAudio();
+  const fresh = await import("../../src/client/sounds");
+  fresh.play("meow", 0, 1.2);
+  expect(Math.min(...starts)).toBeCloseTo(11.21);
+  const [up] = fresh.notes("meow", 0);
+  expect(ramps[0]).toEqual({ hz: up!.hz, at: expect.closeTo(11.21 + up!.glide) });
 });

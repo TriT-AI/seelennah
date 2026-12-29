@@ -2,18 +2,25 @@
  * Âm thanh của phần học và của cú quậy màn hình. Tự tạo bằng Web Audio: không có file để tải nên CSP giữ nguyên, không dính bản quyền.
  * Trên iPhone, Web Audio nghe theo nút gạt im lặng và không cắt nhạc đang phát.
  */
-export const SOUNDS = ["flip", "knew", "forgot", "right", "wrong", "done", "meo", "ca", "hon", "muoi", "swat"] as const;
+export const SOUNDS = ["flip", "knew", "forgot", "right", "wrong", "done", "meo", "ca", "hon", "muoi", "swat", "meow", "meowLong"] as const;
 export type Sound = (typeof SOUNDS)[number];
 
-/** Một tiếng gõ mềm như kalimba. `bend`: lúc bắt đầu lệch bao nhiêu lần so với `hz`, tạo tiếng "bóp" tròn. `knock`: tiếng gõ ở đầu. */
-export type Note = { at: number; hz: number; decay: number; gain: number; bend: number; knock: number };
+/** Một tiếng gõ mềm như kalimba. `bend`: lúc bắt đầu lệch bao nhiêu lần so với `hz`, tạo tiếng "bóp" tròn. `glide`: trượt về `hz` trong bao nhiêu giây. `knock`: tiếng gõ ở đầu. */
+export type Note = { at: number; hz: number; decay: number; gain: number; bend: number; knock: number; glide: number };
 
-const note = (at: number, hz: number, decay: number, gain: number, bend = 0.97, knock = 0.16): Note => ({ at, hz, decay, gain, bend, knock });
+const note = (at: number, hz: number, decay: number, gain: number, bend = 0.97, knock = 0.16, glide = 0.045): Note => ({ at, hz, decay, gain, bend, knock, glide });
 
 const FIFTH = 1.5;
 const COMBO = [659.26, 739.99, 880, 987.77, 1108.73]; // ngũ cung La trưởng: nốt nào đi với nốt nào cũng êm
 
-/** `combo`: đã đúng liên tiếp bao nhiêu lần trước đó. */
+const MEOWS = [1, 1.12, 0.88]; // ba giọng mèo, để nghe nhiều không chán
+/** Meow dài bao lâu. Giọng đọc tiếng Đức chờ hết meow mới nói, để không đè lên nhau. */
+export const MEOW_MS = 550;
+/** Lên nhanh (mi) rồi trượt xuống chậm (ao). Nốt sau bắt đầu đúng cao độ nốt trước vừa tới. */
+const meow = (pitch: number, tail: number): Note[] =>
+  [note(0, 980 * pitch, 0.2, 0.34, 0.62, 0, 0.12), note(0.13, 560 * pitch, tail, 0.36, 1.75, 0, 0.28)];
+
+/** `combo`: đã đúng liên tiếp bao nhiêu lần trước đó; với "meow" thì là chọn giọng nào. */
 export function notes(sound: Sound, combo = 0): Note[] {
   switch (sound) {
     case "flip":
@@ -38,6 +45,10 @@ export function notes(sound: Sound, combo = 0): Note[] {
       return [0, 0.09, 0.18, 0.27].map((at, i) => note(at, i % 2 ? 640 : 690, 0.12, 0.14, 1.04, 0));
     case "swat":
       return [note(0, 330, 0.1, 0.5, 2.2, 0.5)];
+    case "meow":
+      return meow(MEOWS[combo % MEOWS.length]!, 0.4);
+    case "meowLong":
+      return meow(1, 0.8);
     case "done":
       return [
         ...[659.26, 880, 1108.73, 1318.51].map((hz, i) => note(i * 0.1, hz, 0.45, 0.36)),
@@ -56,10 +67,10 @@ export function schedule(audio: BaseAudioContext, list: Note[], start: number): 
   out.connect(audio.destination);
   out.connect(echo).connect(echoLevel).connect(audio.destination);
 
-  const tone = (at: number, hz: number, from: number, decay: number, gain: number) => {
+  const tone = (at: number, hz: number, from: number, decay: number, gain: number, glide = 0.045) => {
     const osc = audio.createOscillator(), level = audio.createGain();
     osc.frequency.setValueAtTime(from, at);
-    osc.frequency.exponentialRampToValueAtTime(hz, at + 0.045);
+    osc.frequency.exponentialRampToValueAtTime(hz, at + glide);
     level.gain.setValueAtTime(0, at);
     level.gain.linearRampToValueAtTime(gain, at + 0.006);
     level.gain.exponentialRampToValueAtTime(0.0001, at + decay);
@@ -67,9 +78,9 @@ export function schedule(audio: BaseAudioContext, list: Note[], start: number): 
     osc.start(at);
     osc.stop(at + decay);
   };
-  for (const { at, hz, decay, gain, bend, knock } of list) {
-    tone(start + at, hz, hz * bend, decay, gain);
-    tone(start + at, hz * 2, hz * 2 * bend, decay * 0.6, gain * 0.18); // thêm quãng tám cho loa nhỏ nghe rõ
+  for (const { at, hz, decay, gain, bend, knock, glide } of list) {
+    tone(start + at, hz, hz * bend, decay, gain, glide);
+    tone(start + at, hz * 2, hz * 2 * bend, decay * 0.6, gain * 0.18, glide); // thêm quãng tám cho loa nhỏ nghe rõ
     if (knock > 0) tone(start + at, hz * 3.98, hz * 3.98, 0.05, gain * knock);
   }
 }
@@ -80,13 +91,13 @@ export const setSound = (on: boolean): void => localStorage.setItem(KEY, on ? "o
 
 let audio: AudioContext | null = null;
 
-/** Phải gọi trong lúc người dùng chạm, không thì iPhone không cho phát. Không phát được thì thôi. */
-export function play(sound: Sound, combo = 0): void {
+/** Phải gọi trong lúc người dùng chạm, không thì iPhone không cho phát. Không phát được thì thôi. `after`: chờ bao nhiêu giây mới kêu. */
+export function play(sound: Sound, combo = 0, after = 0): void {
   if (!soundOn()) return;
   try {
     audio ??= new AudioContext();
     if (audio.state !== "running") audio.resume().catch(() => undefined); // vừa quay lại app thì iPhone tạm ngắt
-    schedule(audio, notes(sound, combo), audio.currentTime + 0.01);
+    schedule(audio, notes(sound, combo), audio.currentTime + 0.01 + after);
   } catch {
     // Máy không có Web Audio: học không có tiếng.
   }
