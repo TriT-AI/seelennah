@@ -90,7 +90,7 @@ export async function doCard(page: Page) {
   const before = await bar(page), drilling = await drill(page).isVisible();
   await answerCard(page);
   if (await page.getByText("Nhớ lại nè").isVisible()) await tap(page, "Tiếp");
-  await page.clock.fastForward(drilling ? 2500 : 1600); // khỏi chờ thẻ bay đi, kể cả khi có thêm một tiếng meow
+  await page.clock.fastForward(drilling ? 7000 : 1600); // khỏi chờ thẻ bay đi, kể cả khi có thêm một tiếng meow
   // Thẻ nào xong thanh cũng phải nhích lên.
   await expect.poll(() => bar(page)).toBeGreaterThan(before);
   await settled(page);

@@ -55,8 +55,8 @@ export function parseSentences(lang: string, cards: Card[], text: string): Sente
 export function bankOf(sentence: Sentence, random: Random = Math.random): string[] {
   const { tiles, extra, orders } = sentence;
   let mixed = shuffled(tiles, random);
-  // Xáo trúng câu đúng thì đẩy miếng đầu xuống cuối: động từ rời chỗ của nó, nên chắc chắn thành câu sai.
-  if (orders.some((order) => same(order, mixed))) mixed = [...mixed.slice(1), mixed[0]!];
+  // Xáo trúng câu đúng thì đẩy miếng đầu xuống cuối, tới khi thành câu sai.
+  for (let i = 1; i < tiles.length && orders.some((order) => same(order, mixed)); i++) mixed = [...mixed.slice(1), mixed[0]!];
   if (!extra) return mixed;
   const at = Math.floor(random() * (mixed.length + 1));
   return [...mixed.slice(0, at), extra.tile, ...mixed.slice(at)];

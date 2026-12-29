@@ -15,6 +15,13 @@ test("thả vào câu: tìm hàng gần ngón tay nhất, rồi xem đã qua n�
   expect(dropAt(line, [], 100, 150)).toBe(0);
 });
 
+test("thả xuống khoảng trống dưới hàng cuối là thêm vào cuối câu, dù ngón tay ở bên trái", () => {
+  const row = tiles.slice(0, 2);
+  expect(dropAt(line, row, 60, 185)).toBe(2);
+  expect(dropAt(line, row, 120, 185)).toBe(2);
+  expect(dropAt(line, row, 25, 152)).toBe(0); // hụt xuống một chút thì vẫn là hàng đó
+});
+
 test("thả ra ngoài khung thì không vào câu; lệch vài điểm ảnh thì vẫn tính", () => {
   expect(dropAt(line, tiles, 100, 400)).toBeNull();
   expect(dropAt(line, tiles, 100, 20)).toBeNull();

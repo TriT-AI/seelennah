@@ -7,7 +7,7 @@
 .drill__line--right { border-style: solid; border-color: var(--das); }
 .drill__line--wrong { border-style: solid; border-color: var(--die); }
 .drill__result { display: grid; justify-items: center; gap: 8px; }
-.drill__result:empty { display: none; }
+.drill__result:empty { margin-top: -12px; } /* vẫn nằm đó: VoiceOver chỉ đọc vùng báo tin đã có từ trước. Bù lại khe của thẻ. */
 .drill__model { font-size: calc(var(--f) * 1.1); font-weight: 700; }
 .drill__bank { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 8px; min-height: 104px; }
 /* touch-action none: trên miếng thì ngón tay là kéo, không phải cuộn. Quanh miếng vẫn cuộn được. */

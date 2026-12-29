@@ -33,6 +33,7 @@ test("đang xếp thì không có Momo; đúng thì hiện ra, đọc cả câu 
   const sentence = await next(an);
   await expect(an.locator(".study .momo")).toHaveCount(0);
   await expect(an.getByRole("button", { name: "Kiểm tra", exact: true })).toBeDisabled();
+  await expect(drill(an).getByRole("status"), "VoiceOver chỉ đọc vùng báo tin đã có sẵn từ trước").toBeAttached();
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "xep", scheme);
   await an.emulateMedia({ colorScheme: "light" });
   const kept = await vault();
@@ -41,10 +42,23 @@ test("đang xếp thì không có Momo; đúng thì hiện ra, đọc cả câu 
   await expect(an.locator(".study .momo--peek")).toBeVisible();
   await expect(an.locator(".drill__line--done")).toHaveText(new RegExp(sentence.tiles.at(-1)!, "i"));
   await shot(an, "xep-dung");
-  await an.clock.fastForward(3000);
+  await an.clock.fastForward(7000);
   await expect(an.locator(".drill__line--done")).toHaveCount(0);
   expect(await vault()).toBe(kept);
   expect(asked).toEqual([]);
+});
+
+test("giọng còn đang đọc câu thì chưa sang thẻ, để nhạc cuối bài không đè lên; đọc mãi không dứt thì cũng sang", async () => {
+  const sentence = await next(an);
+  await an.evaluate(() => Object.defineProperty(HTMLMediaElement.prototype, "paused", { configurable: true, get: () => false }));
+  await an.evaluate(() => Object.defineProperty(HTMLMediaElement.prototype, "ended", { configurable: true, get: () => false }));
+  await arrange(an, sentence.tiles);
+  await an.clock.fastForward(3500);
+  await expect(an.locator(".drill__line--done")).toBeVisible();
+  await an.clock.fastForward(6000);
+  await expect(an.locator(".drill__line--done")).toHaveCount(0);
+  await an.reload(); // trả lại máy nghe thật
+  await openApp(an, "Học tiếng Đức");
 });
 
 test("đủ 10 từ là giữ được lửa, dù thoát ở bài xếp câu", async () => {
@@ -93,7 +107,7 @@ test("hoàn tác ngay sau khi chấm: câu trống lại, xếp được lần n
   await expect(an.locator(".study .momo")).toHaveCount(0);
   await arrange(an, (await sentenceOf(an)).tiles);
   await expect(an.locator(".study .momo--peek")).toBeVisible();
-  await an.clock.fastForward(3000);
+  await an.clock.fastForward(7000);
 });
 
 test("Cứu lửa: hết từ là xong, không có bài xếp câu", async () => {

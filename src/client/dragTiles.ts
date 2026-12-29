@@ -3,6 +3,7 @@ import { EDGE_PX, swallowClick } from "./edgeBack";
 
 const MOVE_PX = 8; // đi chưa tới chừng này thì vẫn là một cú chạm
 const SLACK_PX = 12; // thả lệch khung một chút vẫn tính là vào câu
+const UNDER_PX = 8; // hụt xuống dưới hàng cuối chừng này thì vẫn là hàng đó
 
 export type Box = { left: number; right: number; top: number; bottom: number };
 
@@ -12,6 +13,8 @@ export type Box = { left: number; right: number; top: number; bottom: number };
  */
 export function dropAt(line: Box, tiles: Box[], x: number, y: number): number | null {
   if (x < line.left - SLACK_PX || x > line.right + SLACK_PX || y < line.top - SLACK_PX || y > line.bottom + SLACK_PX) return null;
+  // Khung luôn chừa sẵn hai hàng. Thả vào hàng còn trống là muốn thêm vào cuối, không phải chen lên đầu.
+  if (tiles.length > 0 && y > Math.max(...tiles.map((tile) => tile.bottom)) + UNDER_PX) return tiles.length;
   const away = (tile: Box) => Math.abs((tile.top + tile.bottom) / 2 - y);
   const near = tiles.reduce<Box | null>((best, tile) => (!best || away(tile) < away(best) ? tile : best), null);
   if (!near) return 0;
@@ -43,7 +46,7 @@ export function useTileDrag({ enabled, line, onDrop }: Options) {
 
   const onPointerDown = (tile: number) => (e: ReactPointerEvent<HTMLElement>) => {
     // Sát mép trái là cú vuốt quay lại (edgeBack), không phải nhấc miếng.
-    if (!enabled || stop.current || !e.isPrimary || e.button !== 0 || e.clientX < EDGE_PX) return;
+    if (!enabled || stop.current || !e.isPrimary || e.button !== 0 || e.clientX <= EDGE_PX) return;
     const el = e.currentTarget, id = e.pointerId, x = e.clientX, y = e.clientY;
     let moved = false;
     const where = (event: PointerEvent) => {

@@ -21,7 +21,9 @@ import { StudyOrder } from "./StudyOrder";
 const LEVELS: Record<Level, string> = { 0: "Mới gặp", 1: "Quen mặt", 2: "Thân quen", 3: "Thuộc lòng" };
 const DOUBLE_TAP_MS = 300; // các nút thay nhau ở cùng một chỗ, nên bỏ qua cú chạm thừa
 const RIGHT_MS = 900; // cho xem mình đúng rồi mới sang thẻ
-const READ_MS = 1800; // xếp đúng cả câu: để nghe và đọc lại câu đó
+const READ_MS = 1800; // xếp đúng cả câu: để đọc lại câu đó, ít nhất chừng này
+const READ_MAX_MS = 6000; // câu dài nhất đọc 4,3 giây. Quá chừng này thì cứ sang thẻ, kẻo máy nghe bị kẹt là đứng luôn
+const LISTEN_MS = 150;
 const FLY_MS = 180;
 const FLASH_MS = 1700;
 
@@ -191,7 +193,14 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
       setUndo({ study, lesson });
       setFlash(right ? flashText("right", true, undefined, combo.current) : null);
       next.current = drilled(lesson, right);
-      if (model) timer.current = window.setTimeout(advance, READ_MS + extra);
+      if (!model) return;
+      // Giọng đọc xong mới sang: thẻ cuối bài mà sang sớm thì nhạc mừng đè lên câu tiếng Đức.
+      const latest = Date.now() + READ_MAX_MS;
+      const leave = () => {
+        if (speech.busy() && Date.now() < latest) timer.current = window.setTimeout(leave, LISTEN_MS);
+        else advance();
+      };
+      timer.current = window.setTimeout(leave, READ_MS + extra);
     };
     return (
       <main className="page study">

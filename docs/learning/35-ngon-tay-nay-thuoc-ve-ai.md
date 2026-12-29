@@ -47,6 +47,7 @@ Kết quả xếp câu cũng không lưu và không gửi. Hiện chưa có gì 
 - Kéo rồi gửi `pointercancel`: miếng về chỗ cũ, câu không đổi.
 - Chạm và kéo cho cùng một câu.
 - Làm bài luyện: không có lượt nào ra mạng.
+- Đặt ngón tay đúng vạch 24 px: chỉ một bên được nhận. Bản đầu viết `<` ở một nơi và `<=` ở nơi kia, nên đúng vạch thì cả trang lẫn miếng cùng chạy.
 - Trên iPhone giả lập: kéo thật bằng ngón tay, tiêu đề phải đứng yên. Trang mà cuộn theo thì nó xê dịch.
 
 Mỗi lớp chặn được phá thử một lần, để chắc rằng đúng test của nó đỏ. Test chưa từng đỏ thì chưa biết nó canh cái gì.

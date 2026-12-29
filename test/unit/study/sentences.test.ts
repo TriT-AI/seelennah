@@ -35,8 +35,10 @@ test("hơn nửa số câu có miếng thừa; miếng thừa khác mọi miến
   expect(breaking(({ extra }) => extra !== undefined && (extra.why.length > 90 || !extra.why.endsWith(".")))).toEqual([]);
 });
 
-test("cách xếp nào cũng giữ động từ đúng chỗ và miếng cuối ở cuối, không ghi trùng cách nào", () => {
-  expect(breaking(({ tiles, verb, last, orders }) => orders.some((order) => order[verb] !== tiles[verb] || (last !== undefined && order.at(-1) !== last)))).toEqual([]);
+test("cách xếp nào cũng giữ động từ đúng chỗ và miếng cuối ở cuối, trừ các câu đã xét từng câu; không ghi trùng cách nào", () => {
+  // Động từ đứng thứ hai là tính theo cụm, còn ở đây đếm theo miếng: hai miếng có khi là một cụm ("Auch ich komme…", "Bitte schick mir…").
+  expect(breaking(({ tiles, verb, last, orders }) => orders.some((order) => order[verb] !== tiles[verb] || (last !== undefined && order.at(-1) !== last))).sort())
+    .toEqual(["auch", "foto", "geboren", "gewitter", "grillen", "joggen", "liter", "mehl", "moechten", "pfannkuchen", "termin"].map((code) => `de-${code}`));
   expect(breaking(({ orders }) => new Set(orders.map((order) => order.join("/"))).size !== orders.length)).toEqual([]);
 });
 
@@ -52,4 +54,18 @@ test("câu kể có trạng ngữ ở giữa hay cuối thì phải nhận ít n
 test("câu mẫu nào cũng đã thu giọng", () => {
   const recorded = new Set(spokenTexts(deck));
   expect(breaking((sentence) => !recorded.has(written(sentence, sentence.tiles)))).toEqual([]);
+});
+
+test.each([
+  ["auch", "Auch ich komme aus Asien."], ["auch", "Aus Asien komme auch ich."], ["foto", "Bitte schick mir ein Foto!"], ["schicken", "Schick mir von dir ein Foto!"],
+  ["liter", "Zwei Liter am Tag trinke ich."], ["geboren", "Geboren bin ich in Da Nang."], ["mehl", "Mehl für den Teig brauchst du."],
+  ["termin", "Einen Termin um drei habe ich."], ["moechten", "Ich möchte zahlen bitte."],
+])("không chê oan câu đúng: %s, %s", (code, line) => {
+  const sentence = sentences.find(({ id }) => id === `de-${code}`)!;
+  expect(sentence.orders.map((order) => written(sentence, order))).toContain(line);
+});
+
+test.each([["moechten", "Bitte möchte ich zahlen."], ["lauch", "In die Suppe kommt Lauch noch."], ["lauch", "Noch kommt Lauch in die Suppe."]])("không khen câu không ai nói: %s, %s", (code, line) => {
+  const sentence = sentences.find(({ id }) => id === `de-${code}`)!;
+  expect(sentence.orders.map((order) => written(sentence, order))).not.toContain(line);
 });

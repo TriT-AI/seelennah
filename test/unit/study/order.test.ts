@@ -51,3 +51,12 @@ test("kho miếng: đủ miếng và miếng thừa, không bao giờ bày sẵn
     }
   }
 });
+
+test("xáo trúng câu đúng, đẩy miếng đầu xuống cuối lại ra một câu đúng khác: vẫn không được bày sẵn", () => {
+  const [photo] = parseSentences("de", cards, "foto | *schick / mir / bitte / ein Foto | | bitte / schick / mir / ein Foto ~ schick / mir / ein Foto / bitte");
+  const draws = [0, 0.3, 0.55, 0.8];
+  for (const a of draws) for (const b of draws) for (const c of draws) for (const d of draws) {
+    const list = [a, b, c, d];
+    expect(judgeOrder(photo!, bankOf(photo!, () => list.shift() ?? 0)).right).toBe(false);
+  }
+});

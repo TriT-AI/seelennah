@@ -10,7 +10,7 @@ sie-formal | *lernen / Sie / schon lange / Deutsch | lernst = Với Sie lịch s
 wer | wer / *ist / die Frau / dort | sind = Die Frau là một người nên dùng ist. | wer / ist / dort / die Frau
 sein | wir / *sind / zu Hause | seid = Với wir, sein thành sind; seid đi với ihr. | zu Hause / sind / wir
 was | was / *möchtest / du / heute / ^machen | macht = Sau möchten, động từ thứ hai giữ nguyên mẫu ở cuối: machen. | =
-auch | ich / *komme / auch / aus Asien | kommst = Với ich, động từ có đuôi -e: ich komme. | aus Asien / komme / ich / auch ~ auch / komme / ich / aus Asien
+auch | ich / *komme / auch / aus Asien | kommst = Với ich, động từ có đuôi -e: ich komme. | aus Asien / komme / ich / auch ~ auch / komme / ich / aus Asien ~ auch / ich / komme / aus Asien ~ aus Asien / komme / auch / ich
 kommen | Linh / *kommt / aus Hanoi | kommst = Với Linh (er, sie), động từ có đuôi -t: Linh kommt. | aus Hanoi / kommt / Linh
 land | Vietnam / *ist / ein schönes Land | eine schöne Land = Das Land giống trung nên là ein schönes Land. | ein schönes Land / ist / Vietnam
 buchstabe | das Wort / *hat / fünf Buchstaben | fünf Buchstabe = Sau fünf phải dùng số nhiều: Buchstaben. | fünf Buchstaben / hat / das Wort
@@ -46,7 +46,7 @@ jetzt | ich / *muss / jetzt / ^gehen | gehe = Sau müssen, động từ thứ ha
 kuessen | sie / *küsst / ihn / zum Abschied | ihm = küssen cần Akkusativ: ihn. | zum Abschied / küsst / sie / ihn ~ ihn / küsst / sie / zum Abschied ~ sie / küsst / zum Abschied / ihn
 umarmen | *umarm / mich / ganz fest | mir = umarmen cần Akkusativ: mich. | =
 gut | mir / *geht / es / heute / gut | ich = Nói về sức khỏe thì dùng Dativ: mir geht es gut. | es / geht / mir / heute / gut ~ heute / geht / es / mir / gut ~ es / geht / mir / gut / heute ~ mir / geht / es / gut / heute ~ gut / geht / es / mir / heute
-geboren | ich / *bin / in Da Nang / ^geboren | habe = geboren luôn đi với sein: ich bin geboren. | in Da Nang / bin / ich / geboren
+geboren | ich / *bin / in Da Nang / ^geboren | habe = “Được sinh ra” là geboren sein: ich bin geboren. | in Da Nang / bin / ich / geboren ~ geboren / bin / ich / in Da Nang
 pause | nach der Pause / *lernen / wir / ^weiter | nach die Pause = nach luôn đi với Dativ: nach der Pause. | wir / lernen / nach der Pause / weiter
 vermissen | ich / *vermisse / dich / so sehr | dir = vermissen cần Akkusativ: dich. | dich / vermisse / ich / so sehr ~ so sehr / vermisse / ich / dich
 lachen | mit dir / *lache / ich / am meisten | mit dich = mit luôn đi với Dativ: mit dir. | ich / lache / mit dir / am meisten ~ am meisten / lache / ich / mit dir ~ ich / lache / am meisten / mit dir
@@ -74,10 +74,10 @@ obst | in Vietnam / *gibt / es / viel Obst | viele Obst = Obst không đếm đ�
 tee | *trinkst / du / Tee / mit Zucker | trinkt = Với du, động từ có đuôi -st: du trinkst. | =
 salz | die Suppe / *braucht / Salz | brauchen = Die Suppe là số ít nên động từ có đuôi -t: braucht. | Salz / braucht / die Suppe
 kaese | der Käse / *kommt / aus Holland | den Käse = Der Käse là chủ ngữ của kommt nên giữ der. | aus Holland / kommt / der Käse
-moechten | ich / *möchte / bitte / ^zahlen | zahle = Sau möchten, động từ thứ hai giữ nguyên mẫu ở cuối: zahlen. | bitte / möchte / ich / zahlen
+moechten | ich / *möchte / bitte / ^zahlen | zahle = Sau möchten, động từ thứ hai giữ nguyên mẫu ở cuối: zahlen. | ich / möchte / zahlen / bitte
 moegen | ich / *mag / keine Oliven | mögen = Với ich, mögen thành mag: ich mag. | keine Oliven / mag / ich
 finden | ich / *finde / die Nudeln / nicht | findet = Với ich, động từ có đuôi -e: ich finde. | die Nudeln / finde / ich / nicht
-liter | ich / *trinke / zwei Liter / am Tag | trinkt = Với ich, động từ có đuôi -e: ich trinke. | am Tag / trinke / ich / zwei Liter ~ zwei Liter / trinke / ich / am Tag ~ ich / trinke / am Tag / zwei Liter
+liter | ich / *trinke / zwei Liter / am Tag | trinkt = Với ich, động từ có đuôi -e: ich trinke. | am Tag / trinke / ich / zwei Liter ~ zwei Liter / trinke / ich / am Tag ~ ich / trinke / am Tag / zwei Liter ~ zwei Liter / am Tag / trinke / ich
 kosten | was / *kostet / die Tasche | kosten = Die Tasche là một cái nên động từ có đuôi -t: kostet. | =
 schmecken | wie / *schmeckt / dir / die Suppe | dich = schmecken cần Dativ: dir. | wie / schmeckt / die Suppe / dir
 sonderangebot | heute / *gibt / es / ein Sonderangebot | | es / gibt / heute / ein Sonderangebot ~ ein Sonderangebot / gibt / es / heute ~ es / gibt / ein Sonderangebot / heute
@@ -90,14 +90,14 @@ noch | *haben / Sie / noch / einen Wunsch | ein Wunsch = haben cần Akkusativ, 
 backen | am Sonntag / *backe / ich / einen Kuchen | ein Kuchen = backen cần Akkusativ, nên ein Kuchen thành einen Kuchen. | ich / backe / am Sonntag / einen Kuchen ~ einen Kuchen / backe / ich / am Sonntag ~ ich / backe / einen Kuchen / am Sonntag
 schinken | ich / *nehme / den Schinken dort | der Schinken dort = nehmen cần Akkusativ, nên der Schinken thành den Schinken. | den Schinken dort / nehme / ich
 karotte | der Hase / *frisst / eine Karotte | fresst = fressen đổi âm với er: der Hase frisst. | eine Karotte / frisst / der Hase
-pfannkuchen | zum Frühstück / *gibt / es / Pfannkuchen | geben = Cụm es gibt không đổi, dù món đó là số nhiều. | es / gibt / zum Frühstück / Pfannkuchen ~ Pfannkuchen / gibt / es / zum Frühstück ~ es / gibt / Pfannkuchen / zum Frühstück
+pfannkuchen | zum Frühstück / *gibt / es / Pfannkuchen | geben = Cụm es gibt không đổi, dù món đó là số nhiều. | es / gibt / zum Frühstück / Pfannkuchen ~ Pfannkuchen / gibt / es / zum Frühstück ~ es / gibt / Pfannkuchen / zum Frühstück ~ Pfannkuchen / zum Frühstück / gibt / es
 stueck | *möchtest / du / ein Stück Torte | möchte = Với du, möchten thành möchtest: du möchtest. | =
 vergleichen | ich / *vergleiche / immer / die Preise | den Preise = Die Preise là số nhiều, Akkusativ vẫn là die Preise. | immer / vergleiche / ich / die Preise ~ die Preise / vergleiche / ich / immer ~ ich / vergleiche / die Preise / immer
 wuerstchen | die Würstchen / *liegen / auf dem Grill | auf den Grill = Nằm ở đâu thì auf dùng Dativ: auf dem Grill. | auf dem Grill / liegen / die Würstchen
-mehl | für den Teig / *brauchst / du / Mehl | für dem Teig = für luôn đi với Akkusativ: für den Teig. | du / brauchst / für den Teig / Mehl ~ du / brauchst / Mehl / für den Teig ~ Mehl / brauchst / du / für den Teig
+mehl | für den Teig / *brauchst / du / Mehl | für dem Teig = für luôn đi với Akkusativ: für den Teig. | du / brauchst / für den Teig / Mehl ~ du / brauchst / Mehl / für den Teig ~ Mehl / brauchst / du / für den Teig ~ Mehl / für den Teig / brauchst / du
 tuete | *brauchen / Sie / eine Tüte | ein Tüte = Die Tüte giống cái nên là eine Tüte. | =
 spinat | mit Spinat / *wird / man / stark | werden = Với man, werden thành wird: man wird. | man / wird / mit Spinat / stark ~ stark / wird / man / mit Spinat ~ man / wird / stark / mit Spinat
-lauch | in die Suppe / *kommt / noch / Lauch | in der Suppe = Cho vào đâu thì in dùng Akkusativ: in die Suppe. | Lauch / kommt / noch / in die Suppe ~ in die Suppe / kommt / Lauch / noch ~ noch / kommt / Lauch / in die Suppe
+lauch | in die Suppe / *kommt / noch / Lauch | in der Suppe = Cho vào đâu thì in dùng Akkusativ: in die Suppe. | Lauch / kommt / noch / in die Suppe
 haette-gern | ich / *hätte / gern / einen Tee | ein Tee = hätte gern cần Akkusativ, nên ein Tee thành einen Tee. | einen Tee / hätte / ich / gern ~ gern / hätte / ich / einen Tee ~ ich / hätte / einen Tee / gern
 markt | samstags / *gehe / ich / auf den Markt | geht = Với ich, động từ có đuôi -e: ich gehe. | ich / gehe / samstags / auf den Markt ~ auf den Markt / gehe / ich / samstags ~ ich / gehe / auf den Markt / samstags
 teig | der Teig / *muss / eine Stunde / ^ruhen | ruht = Sau müssen, động từ thứ hai giữ nguyên mẫu ở cuối: ruhen. | eine Stunde / muss / der Teig / ruhen
@@ -158,9 +158,9 @@ ausgehen | heute / *gehen / wir / zu zweit / ^aus | ausgehen = ausgehen tách đ
 um | *treffen / wir / uns / um acht | am acht = Nói giờ thì dùng um: um acht. | =
 muede | nach der Arbeit / *bin / ich / müde | nach die Arbeit = nach luôn đi với Dativ: nach der Arbeit. | ich / bin / nach der Arbeit / müde ~ müde / bin / ich / nach der Arbeit ~ ich / bin / müde / nach der Arbeit
 ankommen | wann / *kommst / du / in Berlin / ^an | nach Berlin = ankommen hỏi “ở đâu” nên dùng in: in Berlin. | =
-termin | ich / *habe / um drei / einen Termin | ein Termin = haben cần Akkusativ, nên ein Termin thành einen Termin. | um drei / habe / ich / einen Termin ~ einen Termin / habe / ich / um drei ~ ich / habe / einen Termin / um drei
+termin | ich / *habe / um drei / einen Termin | ein Termin = haben cần Akkusativ, nên ein Termin thành einen Termin. | um drei / habe / ich / einen Termin ~ einen Termin / habe / ich / um drei ~ ich / habe / einen Termin / um drei ~ einen Termin / um drei / habe / ich
 abfahren | der letzte Bus / *fährt / um elf / ^ab | abfährt = abfahren tách đôi: fährt đứng thứ hai, ab về cuối. | um elf / fährt / der letzte Bus / ab
-schicken | *schick / mir / ein Foto / von dir | mich = Gửi cho ai thì người đó ở Dativ: mir. | =
+schicken | *schick / mir / ein Foto / von dir | mich = Gửi cho ai thì người đó ở Dativ: mir. | schick / mir / von dir / ein Foto
 kindergarten | mein Sohn / *liebt / den Kindergarten | der Kindergarten = lieben cần Akkusativ: den Kindergarten. | den Kindergarten / liebt / mein Sohn
 geschaeft | sonntags / *sind / die Geschäfte / zu | ist = Die Geschäfte là số nhiều nên dùng sind. | die Geschäfte / sind / sonntags / zu ~ zu / sind / die Geschäfte / sonntags ~ die Geschäfte / sind / zu / sonntags
 vorbereiten | ich / *bereite / das Abendessen / ^vor | vorbereite = vorbereiten tách đôi: bereite đứng thứ hai, vor về cuối. | das Abendessen / bereite / ich / vor
@@ -185,9 +185,9 @@ schnee | in Hanoi / *gibt / es / keinen Schnee | kein Schnee = es gibt cần Akk
 fruehling | im Frühling / *blühen / die Bäume | blüht = Die Bäume là số nhiều nên dùng blühen. | die Bäume / blühen / im Frühling
 sommer | im Sommer / *fahren / wir / ans Meer | fahrt = Với wir, động từ có đuôi -en: wir fahren. | wir / fahren / im Sommer / ans Meer ~ ans Meer / fahren / wir / im Sommer ~ wir / fahren / ans Meer / im Sommer
 schlecht | mir / *geht / es / heute / schlecht | ich = Nói về sức khỏe thì dùng Dativ: mir geht es schlecht. | es / geht / mir / heute / schlecht ~ heute / geht / es / mir / schlecht ~ es / geht / mir / schlecht / heute ~ mir / geht / es / schlecht / heute ~ schlecht / geht / es / mir / heute
-foto | *schick / mir / bitte / ein Foto | mich = Gửi cho ai thì người đó ở Dativ: mir. | schick / mir / ein Foto / bitte ~ schick / bitte / mir / ein Foto
+foto | *schick / mir / bitte / ein Foto | mich = Gửi cho ai thì người đó ở Dativ: mir. | schick / mir / ein Foto / bitte ~ schick / bitte / mir / ein Foto ~ bitte / schick / mir / ein Foto
 getraenk | welches Getränk / *möchtest / du | welcher Getränk = Das Getränk giống trung nên là welches Getränk. | =
-grillen | bei Sonne / *grillen / wir / im Park | in den Park = Làm gì ở đâu thì in dùng Dativ: im Park. | wir / grillen / bei Sonne / im Park ~ im Park / grillen / wir / bei Sonne ~ wir / grillen / im Park / bei Sonne
+grillen | bei Sonne / *grillen / wir / im Park | in den Park = Làm gì ở đâu thì in dùng Dativ: im Park. | wir / grillen / bei Sonne / im Park ~ im Park / grillen / wir / bei Sonne ~ wir / grillen / im Park / bei Sonne ~ bei Sonne / im Park / grillen / wir
 treffen | heute / *treffe / ich / Lan | trefft = Với ich, động từ có đuôi -e: ich treffe. | ich / treffe / heute / Lan ~ Lan / treffe / ich / heute ~ ich / treffe / Lan / heute
 leider | leider / *habe / ich / keine Zeit | kein Zeit = Die Zeit giống cái nên là keine Zeit. | ich / habe / leider / keine Zeit ~ keine Zeit / habe / ich / leider ~ ich / habe / keine Zeit / leider
 schwimmen | ich / *kann / nicht / schwimmen | schwimme = Sau können, động từ thứ hai giữ nguyên mẫu: schwimmen. | schwimmen / kann / ich / nicht
@@ -196,12 +196,12 @@ hunger | ich / *habe / noch / keinen Hunger | kein Hunger = haben cần Akkusati
 vergessen | ich / *vergesse / dich / nie | dir = vergessen cần Akkusativ: dich. | dich / vergesse / ich / nie ~ nie / vergesse / ich / dich
 wandern | wir / *wandern / in den Bergen | in dem Bergen = Die Berge là số nhiều, Dativ là in den Bergen. | in den Bergen / wandern / wir
 steigen | wir / *steigen / auf den Turm | auf der Turm = Leo lên đâu thì auf dùng Akkusativ: auf den Turm. | auf den Turm / steigen / wir
-joggen | morgens / *jogge / ich / am Fluss | joggt = Với ich, động từ có đuôi -e: ich jogge. | ich / jogge / morgens / am Fluss ~ am Fluss / jogge / ich / morgens ~ ich / jogge / am Fluss / morgens
+joggen | morgens / *jogge / ich / am Fluss | joggt = Với ich, động từ có đuôi -e: ich jogge. | ich / jogge / morgens / am Fluss ~ am Fluss / jogge / ich / morgens ~ ich / jogge / am Fluss / morgens ~ morgens / am Fluss / jogge / ich
 schenken | was / *schenkst / du / deiner Mutter | deine Mutter = Tặng cho ai thì người đó ở Dativ: deiner Mutter. | =
 reisen | wir / *reisen / gern / mit dem Zug | mit den Zug = mit luôn đi với Dativ: mit dem Zug. | mit dem Zug / reisen / wir / gern ~ gern / reisen / wir / mit dem Zug ~ wir / reisen / mit dem Zug / gern
 fliegen | im Dezember / *fliegen / wir / nach Hause | zu Hause = Đi về nhà là nach Hause; zu Hause là đang ở nhà. | wir / fliegen / im Dezember / nach Hause ~ nach Hause / fliegen / wir / im Dezember ~ wir / fliegen / nach Hause / im Dezember
 sich-interessieren | *interessierst / du / dich / für Kunst | dir = sich interessieren cần Akkusativ: dich. | =
-gewitter | bei Gewitter / *habe / ich / Angst | hat = Với ich, haben thành habe: ich habe. | ich / habe / bei Gewitter / Angst ~ Angst / habe / ich / bei Gewitter ~ ich / habe / Angst / bei Gewitter
+gewitter | bei Gewitter / *habe / ich / Angst | hat = Với ich, haben thành habe: ich habe. | ich / habe / bei Gewitter / Angst ~ Angst / habe / ich / bei Gewitter ~ ich / habe / Angst / bei Gewitter ~ Angst / bei Gewitter / habe / ich
 feiern | wie / *feiert / ihr / Neujahr | feierst = Với ihr, động từ có đuôi -t: ihr feiert. | =
 traeumen | ich / *träume / oft / von dir | von dich = von luôn đi với Dativ: von dir. | oft / träume / ich / von dir ~ von dir / träume / ich / oft ~ ich / träume / von dir / oft
 einladen | ich / *lade / dich / zum Essen / ^ein | einlade = einladen tách đôi: lade đứng thứ hai, ein về cuối. | zum Essen / lade / ich / dich / ein ~ dich / lade / ich / zum Essen / ein ~ ich / lade / zum Essen / dich / ein

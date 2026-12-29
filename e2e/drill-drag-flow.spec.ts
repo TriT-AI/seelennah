@@ -34,7 +34,7 @@ test("chạm và kéo ra cùng một câu, cùng được chấm đúng", async 
   expect(await placed(an)).toEqual(low(tiles));
   await tap(an, "Kiểm tra");
   await expect(an.locator(".study .momo--peek")).toBeVisible();
-  await an.clock.fastForward(3000);
+  await an.clock.fastForward(7000);
 });
 
 test("kéo để đổi chỗ trong câu; kéo ra ngoài thì về kho; bị ngắt giữa chừng thì về chỗ cũ", async () => {
@@ -68,9 +68,12 @@ test("vuốt từ mép trái, bắt đầu trên một miếng: quay lại màn 
   const tile = lineOf(an).getByRole("button").first();
   await tile.evaluate((el) => { el.style.marginLeft = "-40px"; }); // miếng nằm sát mép
   const [, y] = await middle(tile);
-  await swipe(an, [10, y], [280, y + 4], "none");
-  expect(await tile.evaluate((el) => el.style.transform)).toBe("");
-  await expect(an.locator(".page.study")).toHaveAttribute("style", /translateX/);
+  for (const x of [24, 10]) { // 24: đúng vạch, chỉ một bên được nhận
+    await swipe(an, [x, y], [280, y + 4], "none");
+    expect(await tile.evaluate((el) => el.style.transform), `bắt đầu ở x = ${x}`).toBe("");
+    await expect(an.locator(".page.study")).toHaveAttribute("style", /translateX/);
+    await swipe(an, [x, y], [x + 2, y], "pointercancel");
+  }
   await swipe(an, [10, y], [280, y + 4]);
   await an.clock.fastForward(400);
   await expect(an.locator(".path")).toBeVisible();
@@ -90,7 +93,7 @@ test("chỉ dùng bàn phím cũng làm được cả bài, con trỏ không rơ
   await expect(check).toBeFocused();
   await an.keyboard.press("Enter");
   await expect(an.locator(".study .momo--peek")).toBeVisible();
-  await an.clock.fastForward(3000);
+  await an.clock.fastForward(7000);
 });
 
 test("iPhone thấp nhất, câu nhiều chữ nhất: vẫn thấy nút Kiểm tra và không miếng nào bị cắt", async () => {
