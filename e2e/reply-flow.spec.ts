@@ -22,14 +22,25 @@ const box = (page: Page) => page.getByLabel("Tin nhắn mới");
 const say = async (page: Page, text: string) => { await box(page).fill(text); await page.getByRole("button", { name: "Gửi", exact: true }).click(); };
 const row = (page: Page, text: string) => page.locator(".messages__row", { has: page.locator(".bubble", { hasText: text }) });
 const menu = (page: Page) => page.getByRole("dialog", { name: "Tin nhắn" });
-/** Nhấn giữ như ngón tay. */
-const hold = async (page: Page, target: string, ms = 600) => {
+/** Nhấn giữ như ngón tay tới khi bảng mở rồi mới nhả. Đếm giờ từ ngoài thì máy chậm nhận lúc nhấn trễ hơn lúc nhả, thành một cú chạm. */
+const hold = async (page: Page, target: string) => {
   const at = (await page.locator(target).last().boundingBox())!;
   await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(ms);
+  await expect(menu(page)).toBeVisible();
   await page.mouse.up();
 };
+/** Đặt tay lên tin, đi dọc `dy` ngay, nhả sau `ms`, rồi chờ quá giờ nhấn giữ. Chạy hẳn trong trang: đồng hồ của test và của app là một. */
+const press = (page: Page, text: string, dy: number, ms: number) => row(page, text).locator(".bubble").evaluate(async (bubble, [dy, ms]) => {
+  const { x, y } = bubble.getBoundingClientRect();
+  const fire = (type: string, dy: number) => bubble.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 5, pointerType: "touch", isPrimary: true, clientX: x + 40, clientY: y + 10 + dy }));
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  fire("pointerdown", 0);
+  if (dy) fire("pointermove", dy);
+  await wait(ms);
+  fire("pointerup", dy);
+  await wait(600);
+}, [dy, ms] as const);
 const openMenu = async (page: Page, text: string) => {
   await row(page, text).locator(".bubble").click({ button: "right" });
   await expect(menu(page)).toBeVisible();
@@ -98,8 +109,15 @@ test("trả lời: thanh trích, bàn phím mở, khung trích ở cả hai máy
   await expect(row(an, "Phở bò").locator(".quote")).toHaveText("Trả lời: BìnhTối nay ăn phở nha");
   await expect(row(binh, "Phở bò").locator(".quote")).toHaveText("Trả lời: BạnTối nay ăn phở nha");
   await shot(binh, "tim-4-khung-trich");
+  // Tin gốc chỉ sáng 1,2 giây, hỏi từ ngoài có thể trượt: canh sẵn trong trang trước khi chạm.
+  const lit = binh.locator(".messages").evaluate((list) => new Promise<string>((resolve) => {
+    new MutationObserver(() => {
+      const goal = list.querySelector(".messages__row--goal");
+      if (goal) resolve(goal.textContent!);
+    }).observe(list, { subtree: true, attributeFilter: ["class"] });
+  }));
   await row(binh, "Phở bò").locator(".quote").click();
-  await expect(binh.locator(".messages__row--goal")).toContainText("Tối nay");
+  expect(await lit).toContain("Tối nay");
   await say(an, "Tin sau thì không trích nữa");
   await expect(row(binh, "Tin sau").locator(".quote")).toHaveCount(0);
 });
@@ -122,17 +140,12 @@ test("chạm nhanh, cuộn từ trên bong bóng: không mở bảng; giữ trú
   await say(binh, "Quán đây https://vi.wikipedia.org/wiki/Pho");
   const link = an.locator(".bubble a").last();
   await expect(link).toBeVisible();
-  await hold(an, ".bubble", 100);
-  const at = (await row(an, "Uống trà đá luôn").locator(".bubble").boundingBox())!;
-  await an.mouse.move(at.x + 20, at.y + 10);
-  await an.mouse.down();
-  await an.mouse.move(at.x + 20, at.y + 60, { steps: 4 });
-  await an.waitForTimeout(600);
-  await an.mouse.up();
+  await press(an, "Uống trà đá luôn", 0, 100);
+  await expect(menu(an)).toHaveCount(0);
+  await press(an, "Uống trà đá luôn", 50, 600);
   await expect(menu(an)).toHaveCount(0);
   const pages = an.context().pages().length;
   await hold(an, ".bubble a");
-  await expect(menu(an)).toBeVisible();
   await an.waitForTimeout(300);
   expect(an.context().pages()).toHaveLength(pages);
   await menu(an).getByRole("button", { name: "Sao chép" }).click();
@@ -141,6 +154,7 @@ test("chạm nhanh, cuộn từ trên bong bóng: không mở bảng; giữ trú
 
 /** Kéo ngang bong bóng `dx` điểm, từ giữa bong bóng. */
 const drag = async (page: Page, text: string, dx: number, dy = 0) => {
+  await expect(page.locator("[data-pull]")).toHaveCount(0); // tin còn đang trượt về chỗ thì đo ra vị trí lệch
   const at = (await row(page, text).locator(".bubble").boundingBox())!;
   const x = at.x + at.width / 2, y = at.y + at.height / 2;
   await swipe(page, [x, y], [x + dx, y + dy]);
@@ -177,6 +191,19 @@ test("kéo tin sang phải hay sang trái là trả lời ngay, tin của ai cũ
 test("kéo chưa tới, cuộn dọc, hay kéo từ mép trái: không trả lời gì; đang kéo thì danh sách không trượt ngang", async () => {
   await drag(an, "Uống trà đá luôn", 14);
   await drag(an, "Uống trà đá luôn", 40, 120);
+  // Đặt tay lại lên tin còn đang trượt về chỗ, giữ quá lúc nó về tới nơi, rồi mới cuộn dọc: tin không được kẹt cờ đang kéo.
+  await row(an, "Uống trà đá luôn").locator(".bubble").evaluate(async (bubble) => {
+    const { x, y } = bubble.getBoundingClientRect();
+    const fire = (type: string, dx: number, dy = 0) => bubble.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 8, pointerType: "touch", isPrimary: true, clientX: x + 60 + dx, clientY: y + 10 + dy }));
+    fire("pointerdown", 0);
+    fire("pointermove", 14);
+    fire("pointerup", 14);
+    fire("pointerdown", 0);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    fire("pointermove", 0, 40);
+    fire("pointerup", 0, 40);
+  });
+  await expect(an.locator("[data-pull]")).toHaveCount(0);
   const at = (await row(an, "Uống trà đá luôn").locator(".bubble").boundingBox())!;
   await swipe(an, [at.x + 3, at.y + 10], [at.x + 140, at.y + 12]);
   await expect(an.locator(".replying")).toHaveCount(0);
@@ -222,7 +249,7 @@ test("mất mạng lúc thả tim: có mạng lại thì tự gửi", async () =
 test("mở lại app: biểu tượng và khung trích còn nguyên, không báo động; 375 px không tràn ngang", async () => {
   await binh.setViewportSize({ width: 375, height: 700 });
   await binh.reload();
-  await expect(row(binh, "Tối nay").locator(".reactions")).toContainText("😂");
+  await expect(row(binh, "Tối nay").locator(".reactions")).toContainText("😂", { timeout: 20_000 }); // tải lại trang rồi nối lại phòng
   await expect(row(binh, "Phở bò").locator(".quote")).toContainText("Tối nay ăn phở nha");
   await expect(binh.getByText("tin bị sửa")).toHaveCount(0);
   expect(await binh.locator(".messages").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
