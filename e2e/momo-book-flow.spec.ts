@@ -108,7 +108,7 @@ test("sổ đủ 18 trang: vừa ba cỡ iPhone, sáng và tối", async ({}, te
 test("chơi với Momo và mở sổ không gọi gì ra mạng", async () => {
   await wear(an, "dau");
   await expect(an.locator(".hero .momo")).toBeVisible();
-  await an.waitForLoadState("networkidle");
+  await expect(an.getByText("Đã lưu bản sao")).toBeVisible(); // mở màn Học thì app đồng bộ tiến độ: xong hẳn rồi mới đếm. Mạng chậm thì "networkidle" tới trước cả lượt đó
   sent.length = 0;
   await an.evaluate(() => localStorage.removeItem("momo-so"));
   await pokeBerry(an);
