@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { unpackAudio } from "../study/audio";
 import packUrl from "./momo.bin?url";
 import { loadClips } from "./sounds";
@@ -54,14 +54,44 @@ function useArt() {
 /** Có Momo để vẽ không: theme có mèo và hình đã tải xong. */
 export const useMomo = (): boolean => useArt() !== null;
 
-/** Mèo Momo. Chỉ để nhìn: ý nghĩa luôn có chữ đi kèm. Không vẽ gì ở theme Mặc định, hoặc khi chưa có hình. */
-export function Momo({ mood = "idle", size }: { mood?: MomoMood; size: "hero" | "peek" | "inline" }) {
+const MINI = { width: 166, height: 216 }; // gấp ba cỡ hiện trong sổ, cho màn hình 3x
+const IN_BOOK = ["tail", "body", "folded", "head", "closed", "happy", "mouth", "frown", "pout", "blep", "hands"];
+let small: ReadonlyMap<string, string> | null = null;
+/**
+ * Bản thu nhỏ cho sổ Momo, làm ngay trên máy. Mỗi lớp gốc mở ra hơn 2 MB bộ nhớ; 18 con mèo, mỗi con 11 lớp,
+ * mà dùng hình gốc thì iPhone có thể tắt trang vì hết bộ nhớ.
+ */
+async function shrink(layers: ReadonlyMap<string, string>): Promise<ReadonlyMap<string, string>> {
+  return new Map(await Promise.all(IN_BOOK.map(async (name) => {
+    const image = new Image(), canvas = Object.assign(document.createElement("canvas"), MINI);
+    image.src = layers.get(name)!;
+    await image.decode();
+    canvas.getContext("2d")!.drawImage(image, 0, 0, MINI.width, MINI.height);
+    return [name, canvas.toDataURL()] as const;
+  })));
+}
+/** Bản thu nhỏ đã sẵn sàng chưa. */
+export function useSmallMomo(): boolean {
   const layers = useArt();
+  const [ready, setReady] = useState(small !== null);
+  useEffect(() => {
+    if (ready || !layers) return;
+    let gone = false;
+    shrink(layers).then((made) => { small = made; if (!gone) setReady(true); }, () => undefined); // hỏng thì sổ chỉ có chữ
+    return () => { gone = true; };
+  }, [layers, ready]);
+  return ready;
+}
+
+/** Mèo Momo. Chỉ để nhìn: ý nghĩa luôn có chữ đi kèm. Không vẽ gì ở theme Mặc định, hoặc khi chưa có hình. */
+export function Momo({ mood = "idle", size, live = false }: { mood?: MomoMood; size: "hero" | "peek" | "inline" | "mini"; /** Cỡ mini đứng yên, trừ khi đang diễn. */ live?: boolean }) {
+  const full = useArt();
+  const layers = size === "mini" ? full && small : full;
   if (!layers) return null;
   // decoding="sync": mọi lớp hiện cùng một khung hình, không có lúc nào thiếu đầu
   const layer = (name: string) => <img className={`momo__${name}`} src={layers.get(name)} alt="" draggable={false} decoding="sync" onError={() => show(null)} />;
   return (
-    <span className={`momo momo--${size} momo--${mood}`} aria-hidden="true">
+    <span className={`momo momo--${size} momo--${mood}${live ? " momo--live" : ""}`} aria-hidden="true">
       {mood === "bed"
         ? <span className="momo__pose momo__pose--bed">
             {layer("pillow")}{layer("berry")}{layer("blanket")}{layer("paw-left")}{layer("paw-right")}

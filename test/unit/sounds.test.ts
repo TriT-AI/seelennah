@@ -109,12 +109,12 @@ async function withClips(broken: string[] = []) {
   const Fake = AudioContext as unknown as { prototype: { createBufferSource?: () => unknown } };
   Fake.prototype.createBufferSource = () => {
     const mine = { clip: "", rate: 1, loop: false, at: 0, stopped: null as number | null };
-    const source = { buffer: null as string | null, loop: false, playbackRate: { value: 1 }, onended: null, connect: (to: unknown) => to,
-      start(at: number) { played.push(Object.assign(mine, { clip: source.buffer!, rate: source.playbackRate.value, loop: source.loop, at })); },
+    const source = { buffer: null as unknown, loop: false, playbackRate: { value: 1 }, onended: null, connect: (to: unknown) => to,
+      start(at: number) { played.push(Object.assign(mine, { clip: String(source.buffer), rate: source.playbackRate.value, loop: source.loop, at })); },
       stop(at: number) { mine.stopped = at; } };
     return source;
   };
-  vi.stubGlobal("OfflineAudioContext", class { decodeAudioData(data: ArrayBuffer) { const name = new TextDecoder().decode(data); return broken.includes(name) ? Promise.reject(new Error("hỏng")) : Promise.resolve(name); } });
+  vi.stubGlobal("OfflineAudioContext", class { decodeAudioData(data: ArrayBuffer) { const name = new TextDecoder().decode(data); return broken.includes(name) ? Promise.reject(new Error("hỏng")) : Promise.resolve(Object.assign(new String(name), { duration: 1 })); } });
   const fresh = await import("../../src/client/sounds");
   await fresh.loadClips(fresh.CLIPS.map((clip) => [clip, new TextEncoder().encode(clip)] as const));
   return { fresh, played, starts };
@@ -141,6 +141,15 @@ test("một con mèo một giọng: tiếng mới cắt tiếng cũ, làm im hai
   expect(played[1]!.stopped).toBeNull();
   stop(); // hẹn giờ tắt của tiếng gừ cũ tới muộn: không được tắt nhầm tiếng mới
   expect(played[1]!.stopped).toBeNull();
+});
+
+test("biết tiếng kêu dài bao lâu, để câu tiếng Đức tới sau tiếng meow; không kêu được thì là 0", async () => {
+  fakeStorage();
+  const { fresh } = await withClips(["mew"]);
+  expect(fresh.clipMs("long", 2)).toBe(500); // bản giả nào cũng dài một giây
+  expect(fresh.clipMs("mew")).toBe(0);
+  fresh.setSound(false);
+  expect(fresh.clipMs("long")).toBe(0);
 });
 
 test("tắt tiếng thì Momo im hẳn", async () => {

@@ -148,6 +148,9 @@ function ready(): AudioContext {
   return audio;
 }
 
+/** Tiếng này kêu bao lâu; 0 nếu không kêu được. */
+export const clipMs = (clip: Clip, rate = 1): number => (soundOn() ? ((clips.get(clip)?.duration ?? 0) * 1000) / rate : 0);
+
 const FADE = 0.06;
 let hush: () => void = () => undefined;
 /**

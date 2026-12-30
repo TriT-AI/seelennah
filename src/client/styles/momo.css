@@ -157,3 +157,20 @@
 /* Đang gõ: bàn phím lấy nửa màn, chỗ còn lại là của câu hỏi. */
 .keyboard .momo--peek { display: none; }
 .keyboard .study__card--momo { padding-bottom: 10px; }
+
+/* Sổ Momo: trang đã gặp thì đứng yên, chạm mới diễn. Đứng yên nên dáng nhảy, nhột, xoay phải khác nhau sẵn. */
+.book { list-style: none; margin: 0 -6px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.book li { display: grid; }
+.book__page { display: grid; justify-items: center; align-content: start; gap: 6px; width: 100%; min-height: 0; padding: 12px 6px; border-radius: 22px; background: var(--surface); color: var(--text); font-size: calc(var(--f) * 0.8); font-weight: 500; line-height: 1.25; text-align: center; box-shadow: none; }
+.book__page--new { background: none; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--muted); }
+.book__line { min-height: 2.5em; font-size: 0.94em; color: var(--muted); } /* chừa sẵn hai dòng: đổi sang nghĩa thì ô không giãn */
+.book__art { display: grid; place-items: center; height: 76px; font-size: calc(var(--f) * 1.7); font-weight: 700; }
+.momo--mini { height: 72px; }
+.momo--mini:not(.momo--live) :is(*, *::before, *::after) { animation: none; }
+.momo--mini:not(.momo--live):is(.momo--hop, .momo--twirl, .momo--feast) .momo__pose { translate: 0 -6%; }
+.momo--mini:not(.momo--live).momo--twirl .momo__pose { scale: -1 1; }
+.momo--mini:not(.momo--live).momo--giggle .momo__pose { rotate: -7deg; }
+.momo--mini:not(.momo--live).momo--munch .momo__hands { translate: 0 -5%; }
+.momo--mini:not(.momo--live):is(.momo--cheer, .momo--feast) i:first-of-type { opacity: 1; left: 88%; top: -4%; }
+.momo__say .momo__news { color: var(--accent, var(--muted)); font-weight: 700; }
+.momo__news:not(:first-child) { margin-top: 2px; }

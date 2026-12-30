@@ -63,6 +63,17 @@ Luật nằm trong `src/client/momoPlay.ts`, thuần, không đụng giao diện
 
 Tiếng là bản thu mèo thật, CC0, nằm chung gói với hình. Không trách, không phạt: vắng lâu không mất gì, dỗi có trần.
 
+## Momo nói tiếng Đức và sổ Momo (2026-12-30)
+
+- Khoảng một nửa số lần Momo nói bằng tiếng Đức, có nghĩa tiếng Việt ngay dưới và đọc thành tiếng sau tiếng meow. Lời thân mật (du) như người yêu nói: vui thì "Hab dich lieb!", giận thì "Jetzt reicht’s!", dỗi thì "Lass mich in Ruhe!". Lần gặp đầu tiên và gợi ý làm lành luôn là tiếng Việt, vì phải hiểu ngay.
+- Đọc bằng giọng Đức có sẵn trên máy, chỉ giọng chạy tại máy. Không có giọng thì vẫn có chữ.
+- Sổ Momo: 18 trang, mỗi kiểu phản ứng gặp lần đầu thì vào sổ, kèm câu tiếng Đức của tâm trạng đó. Chưa gặp thì chỉ có gợi ý. Chạm để nghe lại. Trang "Ăn mừng" phải học xong một bài mới có.
+- Vắng mặt không mở được trang nào. Momo tự chơi hay tự chào không tính.
+- Sổ chỉ nằm trên máy (`momo-so`), không có trong bản sao mã hóa: đổi máy thì bắt đầu lại.
+- Hình trong sổ là bản thu nhỏ làm ngay trên máy. Dùng hình gốc thì 18 con mèo có thể mở ra hàng trăm MB bộ nhớ.
+
+Câu tiếng Đức do AI soạn, chưa có người biết tiếng Đức duyệt.
+
 ## Mối đe dọa
 
 Ai: người đọc được nhật ký server. Muốn gì: biết lúc nào bạn học, lúc nào thôi. Cách: nếu mỗi dáng một file thì lượt tải "mèo ngủ" nói rằng bạn đã để máy yên.
