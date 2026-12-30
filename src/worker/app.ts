@@ -9,6 +9,7 @@ import { linkPreview } from "./linkPreview";
 import { pairs } from "./pairs";
 import { photos } from "./photos";
 import { push } from "./push";
+import { study } from "./study";
 import { apiHeaders, rateLimit, requireSameOrigin } from "./security";
 import type { AppEnv } from "./types";
 
@@ -27,6 +28,7 @@ app.route("/api", push);
 app.route("/api", jobSearch); // trước `jobs`: đường /jobs/search có hạn mức riêng và trần thân riêng
 app.route("/api", jobsAuto); // trước `jobs`: các đường /jobs/auto và /jobs/inbox có hạn mức và trần thân riêng
 app.route("/api", jobs);
+app.route("/api", study);
 app.route("/api", linkPreview);
 app.route("/api", photos);
 app.route("/api", pairs);

@@ -26,6 +26,13 @@ export function goesBack(dx: number, ms: number, width: number): boolean {
   return dx > width / 3 || (dx > 40 && dx / Math.max(ms, 1) > 0.5);
 }
 
+/** Ngón tay nhả ra trên một nút thì đừng bấm luôn nút đó. */
+export function swallowClick() {
+  const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+  window.addEventListener("click", stop, { capture: true, once: true });
+  window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), CLICK_MS);
+}
+
 type Drag = At & { t: number; id: number; tracking: boolean; page: HTMLElement };
 
 /** Gắn vào phần đầu màn hình có nút quay lại. Cả màn (`.page` chứa nó) trượt theo ngón tay. */
@@ -41,12 +48,6 @@ export function useEdgeBack(anchor: RefObject<Element | null>, onBack: (() => vo
     const place = (page: HTMLElement, dx: number, animate: boolean) => {
       page.style.transition = animate ? `transform ${SETTLE_MS}ms ease-out` : "none";
       page.style.transform = dx > 0 ? `translateX(${dx}px)` : "";
-    };
-    // Ngón tay nhả ra trên một nút thì đừng bấm luôn nút đó.
-    const swallowClick = () => {
-      const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
-      window.addEventListener("click", stop, { capture: true, once: true });
-      window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), CLICK_MS);
     };
 
     const down = (e: PointerEvent) => {

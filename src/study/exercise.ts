@@ -3,8 +3,8 @@ import type { Random } from "./random";
 import { sameMeaning } from "./quiz";
 import type { Card } from "./types";
 
-/** choice: chọn nghĩa. listen: nghe rồi chọn nghĩa. recall: lật thẻ tự chấm. write: gõ tiếng Đức. cloze: điền vào câu. */
-export type Exercise = "choice" | "listen" | "recall" | "write" | "cloze";
+/** frame: chọn khuôn của động từ. choice: chọn nghĩa. listen: nghe rồi chọn nghĩa. recall: lật thẻ tự chấm. write: gõ tiếng Đức. cloze: điền vào câu. */
+export type Exercise = "choice" | "listen" | "recall" | "write" | "cloze" | "frame";
 
 export const canWrite = (card: Card): boolean => card.word.length <= 25 && /^[\p{L} -]+$/u.test(card.word);
 
@@ -16,11 +16,11 @@ export function cloze(card: Card): { before: string; answer: string; after: stri
   return { before: card.example.slice(0, found.index), answer: found[0], after: card.example.slice(found.index + found[0].length) };
 }
 
-/** Nhớ càng chắc thì bài càng khó: nhận ra, rồi nhớ lại, rồi tự viết ra. */
-export function exerciseFor(card: Card, level: Level, hear: boolean, random: Random = Math.random): Exercise {
+/** Nhớ càng chắc thì bài càng khó: nhận ra, rồi nhớ lại, rồi tự viết ra. `framed`: động từ này có khuôn, và người học đủ ngữ pháp để được hỏi. */
+export function exerciseFor(card: Card, level: Level, hear: boolean, random: Random = Math.random, framed = false): Exercise {
   const kinds: Exercise[] = level === 0 ? [] : level === 1
     ? ["recall", "choice", ...(hear ? ["listen" as const] : [])]
-    : [...(canWrite(card) ? ["write" as const, "write" as const] : []), ...(cloze(card) ? ["cloze" as const] : [])];
+    : [...(canWrite(card) ? ["write" as const, "write" as const] : []), ...(cloze(card) ? ["cloze" as const] : []), ...(framed ? ["frame" as const] : [])];
   return kinds[Math.floor(random() * kinds.length)] ?? "choice";
 }
 

@@ -11,8 +11,10 @@ import type { Vault } from "../vault";
 import { endSession, leave } from "../leave";
 import { LocationConsent, type LocationSharing } from "./Chat";
 import { CodeInput, Form, Header } from "./Welcome";
+import { ThemeSheet } from "./SettingsTheme";
 import { push } from "../nav";
 import { hintsOn, setHints } from "../stickerPack";
+import { THEMES, useTheme } from "../theme";
 import { saveLinkConsent, useLinkConsent } from "../useLinkPreview";
 
 type Props = {
@@ -31,6 +33,8 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
   const links = useLinkConsent() === "yes";
   const [hints, setHintsShown] = useState(hintsOn);
   const [askFaceId, setAskFaceId] = useState(false);
+  const theme = useTheme();
+  const [pickTheme, setPickTheme] = useState(false);
 
   useEffect(() => {
     void syncPush().then(setPushOn);
@@ -107,6 +111,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
         <section className="rows">
           <h2>{vault.name}</h2>
           <button type="button" className="row" aria-label="Đổi tên gọi" onClick={() => push(() => setName(vault.name))}><Icon name="pen" />Tên gọi<Icon name="next" /></button>
+          <button type="button" className="row" onClick={() => setPickTheme(true)}><Icon name="theme" />Giao diện<span className="row__state">{THEMES.find(({ id }) => id === theme)!.name}</span><Icon name="next" /></button>
           {pushOn
             ? <button type="button" className="row" aria-label="Tắt thông báo" disabled={busy} onClick={() => run(async () => { await turnOffPush(); setPushOn(false); })}><Icon name="bell" />Thông báo<span className="switch switch--on" /></button>
             : <button type="button" className="row" aria-label="Bật thông báo" disabled={busy} onClick={() => run(async () => { await enablePush(); setPushOn(true); })}><Icon name="bell" />Thông báo<span className="switch" /></button>}
@@ -125,7 +130,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           <button type="button" className="row" onClick={() => push(() => setFaceId("code"))}><Icon name="face" />Đặt lại passkey</button>
           <button type="button" className="row" onClick={() => setAsk({
             title: "Đăng xuất?",
-            text: `Xóa khóa trên máy này. Lần sau cần ${faceIdOn(me) ? "passkey hoặc mã khôi phục" : "mã khôi phục"} để đọc tin. Mất tiến độ học trên máy.`,
+            text: `Xóa khóa trên máy này. Lần sau cần ${faceIdOn(me) ? "passkey hoặc mã khôi phục" : "mã khôi phục"} để đọc tin. Tiến độ học chưa có bản sao sẽ mất.`,
             action: "Đăng xuất",
             run: async () => { await leave(endSession); await reload(); },
           })}><Icon name="leave" />Đăng xuất</button>
@@ -133,6 +138,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
         <details className="card">
           <summary><Icon name="shield" />Quyền riêng tư</summary>
           <p>Tin nhắn, ảnh, tên, vị trí mã hóa trên máy bạn. Máy chủ chỉ biết ai ghép ai, giờ nhắn, độ dài tin và ảnh.</p>
+          <p>Tiến độ học cũng mã hóa. Máy chủ biết bạn học lúc nào và nhiều hay ít, không biết học từ nào.</p>
           <p>Bật xem trước link thì máy chủ thấy link bạn gửi, đúng lúc lấy thông tin trang. Không lưu lại.</p>
           <p>Sau khi xóa, nhà cung cấp máy chủ có thể còn giữ bản mã hóa một thời gian ngắn.</p>
           <p>Người vận hành không đọc được tin, nhưng về lý thuyết có thể phát hành app bị sửa. Mã nguồn công khai để kiểm tra.</p>
@@ -157,6 +163,7 @@ export function SettingsScreen({ vault, me, reload, onBack, onNewCode, pair }: P
           })}><Icon name="trash" />Xóa tài khoản</button>
         </section>
       </div>
+      {pickTheme && <ThemeSheet onClose={() => setPickTheme(false)} />}
     </main>
   );
 }

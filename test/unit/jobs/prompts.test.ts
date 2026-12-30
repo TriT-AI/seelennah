@@ -10,6 +10,7 @@ import {
   parseTurn,
   questionMessages,
 } from "../../../src/jobs/prompts";
+import { expectFast } from "../fast";
 
 const profile: LeanProfile = {
   titles: ["Softwareentwickler"],
@@ -95,9 +96,7 @@ test("parseAnalysis: khối ngoài cân đối nhưng không hợp lệ thì kh�
 });
 
 test("parseAnalysis không bị làm chậm bởi hàng vạn dấu { liên tiếp", () => {
-  const bắt = performance.now();
-  expect(parseAnalysis("{".repeat(50_000))).toBeNull();
-  expect(performance.now() - bắt).toBeLessThan(1000);
+  expectFast(() => expect(parseAnalysis("{".repeat(50_000))).toBeNull(), 1000);
 });
 
 // ---------- parseTurn ----------

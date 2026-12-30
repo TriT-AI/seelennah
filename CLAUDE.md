@@ -5,6 +5,7 @@ App chat mã hóa đầu cuối cho cặp đôi. Chủ dự án làm để **h�
 ## Lệnh
 
 - `npm test`: đơn vị + tấn công server. `npm run e2e`: toàn bộ hành trình. `npm run typecheck`.
+- `npm run e2e:lap -- --project=chromium <tên file>`: chạy lặp 5 lần qua mạng chậm, để tìm test chập chờn.
 - iPhone giả lập: `npm run iphone`, chỉ trên Mac có Xcode, không chạy trên GitHub. Xem ảnh theo `docs/tu-dong/iphone.md`.
 - `npm run dev`: chạy tại http://localhost:4173.
 
@@ -33,4 +34,9 @@ App chat mã hóa đầu cuối cho cặp đôi. Chủ dự án làm để **h�
 1. Nêu mối đe dọa: ai, muốn gì, làm cách nào.
 2. Viết test tấn công, chạy để thấy nó **hỏng**.
 3. Viết code chặn, chạy lại toàn bộ test.
-4. Nhánh nhỏ, PR nhỏ. Ghi bài học vào `docs/learning/`.
+4. Trước khi push: spec e2e mới hoặc vừa sửa phải xanh với `e2e:lap` (WebKit thì `--project=webkit`). Test đỏ thì tìm nguyên nhân, không bật `retries`.
+   - Chờ điều app hiện ra rồi mới bấm hoặc đo; không đo ngay sau `goto`, không chờ bằng số giây.
+   - Không tìm chuỗi ngắn trong dữ liệu ngẫu nhiên (khóa, chữ ký, bản mã): sẽ có lúc trùng.
+   - Token giả phải có chữ `SEELENNAH-FAKE`, ví dụ `sk-test-SEELENNAH-FAKE-1234`, để gitleaks không báo nhầm.
+   - Test chống treo máy dùng `expectFast` (`test/unit/fast.ts`), không tự đo bằng đồng hồ.
+5. Nhánh nhỏ, PR nhỏ. Ghi bài học vào `docs/learning/`.
