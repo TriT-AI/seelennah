@@ -20,11 +20,12 @@ test("thẻ nào cũng ra bốn nghĩa, đúng một nghĩa đúng", () => {
 test("mọi thẻ: đáp án sai không bao giờ là một nghĩa của chính từ đó", () => {
   // Cố ý không dùng sameMeaning, để hàm đó hỏng thì test này vẫn bắt được.
   const senses = (meaning: string) => meaning.replace(/ *\(.*?\)/g, "").split(/[;,] */).map((sense) => sense.trim()).filter(Boolean);
+  // Thử từng cặp: chỉ đưa thẻ đó và một thẻ khác. Bốc ngẫu nhiên thì chậm mà vẫn có thể bỏ sót cặp.
   for (const { cards: pool } of lessons) {
     for (const card of pool) {
-      for (let i = 0; i < 20; i++) {
-        const wrong = quizChoices(card, pool).filter((choice) => choice !== card.meaning);
-        expect(wrong.flatMap(senses).filter((sense) => senses(card.meaning).includes(sense)), card.word).toEqual([]);
+      for (const other of pool) {
+        const wrong = quizChoices(card, [card, other]).filter((choice) => choice !== card.meaning);
+        expect(wrong.flatMap(senses).filter((sense) => senses(card.meaning).includes(sense)), `${card.word} / ${other.word}`).toEqual([]);
       }
     }
   }
