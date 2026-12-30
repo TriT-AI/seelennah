@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 import { AD_HOSTS, AD_LIMITS, cleanLine, cleanText, isSafeAdUrl, parseJobAd, type JobAd } from "../../../src/jobs/ads";
+import { expectFast } from "../fast";
 
 // Mối đe dọa: tin tuyển dụng do người lạ viết (nhà tuyển dụng hay kẻ chèn vào nguồn) và nguồn có thể bị chiếm.
 //  - Chèn thẻ/script để chạy mã ở máy người đọc, hoặc để "dạy" AI làm theo (prompt injection).
@@ -99,11 +100,7 @@ describe("cleanText", () => {
   it("đầu vào thù địch chạy xong nhanh: không có backtracking", () => {
     const inputs = ["<".repeat(1_000_000), "<script".repeat(50_000), "<!--".repeat(250_000), "&#x".repeat(300_000), "<a ".repeat(300_000), "&".repeat(1_000_000)];
     for (const input of inputs) {
-      for (const fn of [cleanText, cleanLine]) {
-        const start = performance.now();
-        fn(input, 1000);
-        expect(performance.now() - start).toBeLessThan(200);
-      }
+      for (const fn of [cleanText, cleanLine]) expectFast(() => fn(input, 1000), 200);
     }
   });
 });
@@ -254,10 +251,10 @@ describe("parseJobAd", () => {
   });
 
   it("chạy nhanh với tin khổng lồ", () => {
-    const start = performance.now();
-    parseJobAd({ ...sample(), text: "x".repeat(5_000_000) });
-    parseJobAd({ ...sample(), tags: Array(1_000_000).fill("a") });
-    expect(performance.now() - start).toBeLessThan(200);
+    expectFast(() => {
+      parseJobAd({ ...sample(), text: "x".repeat(5_000_000) });
+      parseJobAd({ ...sample(), tags: Array(1_000_000).fill("a") });
+    }, 200);
   });
 });
 

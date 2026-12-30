@@ -60,6 +60,7 @@ test("tiến độ lưu từ bản cũ vẫn mở được; hôm nay đã đủ 
   const state = grade(grade(undefined, 3, now), 3, now);
   const old = { userId: "u", cards: { a: state, b: grade(undefined, 1, now) }, days: ["2026-12-11"], today: { day: "2026-12-11", count: 14, fresh: 10 } };
   const study = usable(old as never, "u");
+  expect(study.grammar).toEqual({}); // bản trước chưa có ngữ pháp
   expect(doneToday(study, now)).toBe(true);
   expect(learn(study, "c").days).toEqual(["2026-12-11"]);
   expect([levelOf(study, "a"), levelOf(study, "b"), levelOf(study, "chua-gap")]).toEqual([1, 0, 0]);
@@ -70,4 +71,39 @@ test("tấn công: tài khoản khác trên cùng máy không thấy tiến đ�
   expect(usable(mine, "u")).toEqual(mine);
   expect(usable(mine, "khac")).toEqual(emptyStudy("khac"));
   expect(usable(null, "u")).toEqual(emptyStudy("u"));
+});
+
+// ---------- Còn nhớ sau 7 ngày ----------
+
+const on = (day: number, hour = 20) => new Date(2026, 11, day, hour, 0);
+
+test("gặp lại sau đúng 7 ngày thì ghi, dù chưa đủ từng giờ; sớm hơn thì không", () => {
+  const met = learn(emptyStudy("u"), "a", { at: on(1) });
+  expect(met.recalls).toEqual({}); // lần đầu không phải là gặp lại
+  expect(learn(met, "a", { at: on(7, 23) }).recalls).toEqual({});
+  const back = learn(met, "a", { at: on(8, 9) });
+  expect(back.recalls).toEqual({ "2026-12-08 a": 1 });
+  expect(learn(back, "a", { at: on(8, 10) }).recalls).toEqual({ "2026-12-08 a": 1 }); // chỉ lần đầu
+});
+
+test("quên thì ghi 0, và trả lời đúng ngay sau đó không sửa lại được", () => {
+  const met = learn(emptyStudy("u"), "a", { at: on(1) });
+  const forgot = recorded(met, { id: "a", finished: false, right: false, state: grade(met.cards.a, 1, on(9)), level: 0 }, on(9));
+  expect(forgot.recalls).toEqual({ "2026-12-09 a": 0 });
+  expect(learn(forgot, "a", { at: on(9, 21) }).recalls).toEqual({ "2026-12-09 a": 0 });
+});
+
+test("nhớ nhưng lịch còn muốn hỏi lại ngay: vẫn là nhớ", () => {
+  const met = learn(emptyStudy("u"), "a", { at: on(1) });
+  expect(recorded(met, { id: "a", finished: false, right: true, state: grade(met.cards.a, 3, on(9)), level: 1 }, on(9)).recalls).toEqual({ "2026-12-09 a": 1 });
+});
+
+test("luyện thêm không tính: nó không đổi lần chấm trước, nên một từ cũ sẽ bị đếm nhiều lần", () => {
+  const met = learn(emptyStudy("u"), "a", { at: on(1) });
+  expect(learn(met, "a", { at: on(9), practice: true }).recalls).toEqual({});
+});
+
+test("tiến độ của bản app cũ chưa có lộ trình: thêm vào, không mất gì", () => {
+  const { plan: _p, checks: _c, recalls: _r, ...old } = words(emptyStudy("u"), 3);
+  expect(usable(old as S, "u")).toEqual({ ...old, plan: null, checks: {}, recalls: {} });
 });

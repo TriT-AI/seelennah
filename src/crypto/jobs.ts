@@ -1,9 +1,7 @@
-import sodium from "libsodium-wrappers";
-import { open, seal } from "./aead";
-import { type Bytes, fromUtf8, hkdf, randomBytes, toBase64Url, utf8 } from "./encoding";
+import { type Bytes, hkdf, randomBytes, toBase64Url } from "./encoding";
+import { openSlot, sealSlot } from "./slot";
 
-const BLOCK = 1024;
-export const MAX_JSON_BYTES = 32_000;
+export { MAX_JSON_BYTES } from "./slot";
 
 /** Tên ô chỉ nằm trong máy: server chỉ thấy `slot` (đã băm), không thấy tên. */
 export type FixedSlotName = "ai" | "cv" | "answers" | "profile" | "settings" | "contact" | "drafts" | "tracker" | "written";
@@ -28,18 +26,5 @@ export async function jobSlot(jobKey: Bytes, name: JobSlotName): Promise<string>
   return toBase64Url(await hkdf(jobKey, `seelennah/jobs-slot/v1:${name}`, 16));
 }
 
-export async function sealJobSlot(jobKey: Bytes, userId: string, slot: string, value: unknown): Promise<string> {
-  await sodium.ready;
-  // undefined, hàm, symbol: JSON.stringify trả undefined, hộp sẽ rỗng và không bao giờ mở lại được. Từ chối.
-  const text = JSON.stringify(value) as string | undefined;
-  if (text === undefined) throw new Error("no_value");
-  const json = utf8(text);
-  if (json.length > MAX_JSON_BYTES) throw new Error("too_big");
-  return seal(jobKey, sodium.pad(json, BLOCK), aad(userId, slot));
-}
-
-export async function openJobSlot(jobKey: Bytes, userId: string, slot: string, box: string): Promise<unknown> {
-  await sodium.ready;
-  const padded = await open(jobKey, box, aad(userId, slot));
-  return JSON.parse(fromUtf8(sodium.unpad(padded, BLOCK)));
-}
+export const sealJobSlot = (jobKey: Bytes, userId: string, slot: string, value: unknown): Promise<string> => sealSlot(jobKey, aad(userId, slot), value);
+export const openJobSlot = (jobKey: Bytes, userId: string, slot: string, box: string): Promise<unknown> => openSlot(jobKey, aad(userId, slot), box);

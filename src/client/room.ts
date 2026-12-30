@@ -1,9 +1,9 @@
 import { isActive, subscribe } from "./lock";
-import { type LinkCard, type Photo, jpegSize, MAX_SIDE, parseLinkCard, parsePhoto } from "../chat/media";
+import { type LinkCard, type Photo, type Voice, isMp4, jpegSize, MAX_SIDE, parseLinkCard, parsePhoto, parseVoice } from "../chat/media";
 import { type Answer, type Daily, type DailyDay, MAX_ANSWER, cleanAnswer, parseAnswer, questionFor } from "../chat/daily";
 import { type React, type Reaction, type Ref, type Undo, parseReact, parseRef, parseUndo, reactText, reactionsOf, undone } from "../chat/marks";
 import { type Bytes, fromBase64Url, randomBytes, toBase64Url } from "../crypto/encoding";
-import { type BlobKind, type BoxHeader, openBox, openPhoto, sealBox, sealPhoto } from "../crypto/message";
+import { type BlobKind, type BoxHeader, openBox, openFile, sealBox, sealFile } from "../crypto/message";
 import { ApiError } from "./errors";
 import { type Run, dayOf, isDay, joinRuns, parseRun } from "../study/days";
 import type { Point } from "./distance";
@@ -27,6 +27,7 @@ export type Message = {
   win?: Win;
   cheer?: Cheer;
   photo?: Photo; // src/chat/media.ts, cũng đã kiểm khuôn
+  voice?: Voice;
   link?: LinkCard;
   prank?: Prank;
   re?: Ref; // đang trả lời tin nào
@@ -89,10 +90,10 @@ export const HOLD_MS = 4_000;
 /** Ẩn app mà còn tin đang gửi thì chờ hồi âm tối đa bao lâu rồi mới ngắt. */
 const LINGER_MS = 2_000;
 
-/** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong KINDS; `re` chỉ đi cùng chữ, ảnh hay thẻ link. */
-export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; link?: LinkCard; prank?: Prank; react?: React; undo?: Undo; re?: Ref };
-const KINDS = ["miss", "draft", "win", "cheer", "photo", "link", "prank", "react", "undo"] as const;
-const REPLY_WITH: readonly string[] = ["photo", "link"];
+/** Phần mở rộng của tin. `far` đi cùng `miss`. Mỗi tin chỉ mang MỘT trong KINDS; `re` chỉ đi cùng chữ, ảnh, tin thoại hay thẻ link. */
+export type Extra = { miss?: Miss; far?: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; voice?: Voice; link?: LinkCard; prank?: Prank; react?: React; undo?: Undo; re?: Ref };
+const KINDS = ["miss", "draft", "win", "cheer", "photo", "voice", "link", "prank", "react", "undo"] as const;
+const REPLY_WITH: readonly string[] = ["photo", "voice", "link"];
 const EMPTY_PAGES = 10; // trang toàn thả tim thì tự tải tiếp, tối đa chừng này trang liền
 
 const canReply = (content: object): boolean => KINDS.every((kind) => (content as Record<string, unknown>)[kind] === undefined || REPLY_WITH.includes(kind));
@@ -124,6 +125,10 @@ function checkExtra(extra: Extra, today: string, people: readonly string[]): Ext
   if (extra.photo !== undefined) {
     clean.photo = parsePhoto(extra.photo) ?? undefined;
     if (!clean.photo) throw new Error("bad_photo");
+  }
+  if (extra.voice !== undefined) {
+    clean.voice = parseVoice(extra.voice) ?? undefined;
+    if (!clean.voice) throw new Error("bad_voice");
   }
   if (extra.link !== undefined) {
     clean.link = parseLinkCard(extra.link) ?? undefined;
@@ -159,14 +164,14 @@ export function boxLength(content: unknown): number {
   return Math.ceil((bytes * 4) / 3);
 }
 
-type Shown = { text: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; link?: LinkCard; prank?: Prank; react?: React; undo?: Undo; re?: Ref };
+type Shown = { text: string; draft?: DraftShare; win?: Win; cheer?: Cheer; photo?: Photo; voice?: Voice; link?: LinkCard; prank?: Prank; react?: React; undo?: Undo; re?: Ref };
 
 /**
  * Thứ hiển thị cho một tin có thể có draft, win, cheer: kiểm khuôn lại từng trường và dựng chữ từ trường có cấu trúc. Máy nhận
  * dùng nó cho tin của người kia, và `sendText` dùng nó cho tin của chính mình, để "thứ tôi thấy mình đã gửi" đúng là thứ người
  * kia sẽ thấy. `today` là ngày để kiểm khuôn; `shownDay` là ngày lịch để nói "Hôm nay" hay ngày dd/mm.
  */
-function present(content: { text: string; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; link?: unknown; prank?: unknown; react?: unknown; undo?: unknown; re?: unknown }, today: string, shownDay: string, people: readonly string[]): Shown {
+function present(content: { text: string; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; voice?: unknown; link?: unknown; prank?: unknown; react?: unknown; undo?: unknown; re?: unknown }, today: string, shownDay: string, people: readonly string[]): Shown {
   let text = content.text;
   const draft = parseDraftShare(content.draft) ?? undefined;
   const win = parseWin(content.win, today) ?? undefined;
@@ -180,9 +185,9 @@ function present(content: { text: string; draft?: unknown; win?: unknown; cheer?
     if (phrase === "") cheer = undefined;
     else text = phrase;
   } else if (cheer) text = cheerText(cheer, "");
-  const photo = parsePhoto(content.photo), link = parseLinkCard(content.link);
+  const photo = parsePhoto(content.photo), voice = parseVoice(content.voice), link = parseLinkCard(content.link);
   const react = parseReact(content.react, people), undo = parseUndo(content.undo), re = canReply(content) ? parseRef(content.re, people) : null;
-  return { text, ...(draft && { draft }), ...(win && { win }), ...(cheer && { cheer }), ...(photo && { photo }), ...(link && { link }), ...(prank && { prank }), ...(react && { react }), ...(undo && { undo }), ...(re && { re }) };
+  return { text, ...(draft && { draft }), ...(win && { win }), ...(cheer && { cheer }), ...(photo && { photo }), ...(voice && { voice }), ...(link && { link }), ...(prank && { prank }), ...(react && { react }), ...(undo && { undo }), ...(re && { re }) };
 }
 
 /** Server có giấu, lặp hay đảo tin không? Mỗi người tự đánh số tin của mình, số nằm trong bản mã. */
@@ -497,7 +502,7 @@ export class Room {
     let shown: Shown | null = null;
     // Bản mã trống thì để `text` là null như mọi tin không đọc được: chỉ lệnh thu hồi mã hóa của chính người gửi mới gỡ được (`withdraw`).
     try {
-      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; link?: unknown; prank?: unknown; react?: unknown; undo?: unknown; re?: unknown };
+      const content = (await openBox(this.key, this.header(wire.from, wire.id, "msg"), wire.box)) as { n: unknown; text: unknown; miss?: unknown; draft?: unknown; win?: unknown; cheer?: unknown; photo?: unknown; voice?: unknown; link?: unknown; prank?: unknown; react?: unknown; undo?: unknown; re?: unknown };
       if (typeof content.text === "string" && Number.isSafeInteger(content.n)) {
         text = content.text;
         n = content.n as number;
@@ -595,8 +600,8 @@ export class Room {
       if (!target || target.withdrawn) continue;
       const order = undone(target, orders);
       if (!order) continue;
-      const { id, at, seq, n, photo, link } = target;
-      for (const picture of [photo, link?.photo]) if (picture) this.photos.delete(picture.id);
+      const { id, at, seq, n, photo, voice, link } = target;
+      for (const file of [photo, voice, link?.photo]) if (file) this.forget(file.id);
       this.messages.set(`${from}:${id}`, { id, from, at, seq, n: target.text === null ? order.n : n, text: "", state: "sent", withdrawn: true });
     }
   }
@@ -666,7 +671,7 @@ export class Room {
     const target = this.messages.get(`${userId}:${id}`);
     if (!target || target.seq === undefined || target.withdrawn || target.react || target.undo) return;
     if ([...this.messages.values()].some((m) => m.from === userId && m.undo?.id === id)) return;
-    await this.sendText("Đã thu hồi một tin", { undo: { id, n: target.n } }, undefined, true, (target.photo ?? target.link?.photo)?.id);
+    await this.sendText("Đã thu hồi một tin", { undo: { id, n: target.n } }, undefined, true, (target.photo ?? target.voice ?? target.link?.photo)?.id);
   }
 
   /**
@@ -693,44 +698,65 @@ export class Room {
     void this.sendText(text, this.heldExtra).catch(() => undefined);
   }
 
-  private photos = new Map<string, Promise<Bytes>>(); // ảnh đã mở, chỉ trong bộ nhớ
+  // Ảnh và bản ghi đã mở, chỉ trong bộ nhớ. Khóa có cả loại và NGƯỜI GỬI: chỉ theo mã thì tin của người ấy trỏ vào bản ghi của
+  // mình sẽ lấy thẳng từ đây ra, không qua AAD, và giọng mình hiện như thể họ nói.
+  private files = new Map<string, Promise<Bytes>>();
 
-  /** Mã hóa và cất ảnh lên server. Chưa gửi tin nào: người gọi đưa kết quả vào `sendText(..., { photo })` hoặc vào thẻ link. */
-  async uploadPhoto(image: { bytes: Bytes; w: number; h: number }): Promise<Photo> {
-    const id = toBase64Url(randomBytes(16));
-    const box = await sealPhoto(this.key, { room: this.options.roomId, from: this.options.userId, id }, image.bytes);
+  /** Mã hóa và cất lên server. Chưa gửi tin nào. Server không được báo đây là ảnh hay tin thoại. */
+  private async uploadFile(kind: "photo" | "voice", bytes: Bytes): Promise<string> {
+    const id = toBase64Url(randomBytes(16)), from = this.options.userId;
+    const box = await sealFile(this.key, { room: this.options.roomId, from, id, kind }, bytes);
     const res = await fetch(`/api/room/photos?id=${id}`, { method: "POST", body: box, headers: { "Content-Type": "application/octet-stream" } });
     if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).error ?? "unknown");
-    this.keepPhoto(id, Promise.resolve(image.bytes));
-    return { id, w: image.w, h: image.h };
+    this.keepFile(`${kind}:${from}:${id}`, Promise.resolve(bytes));
+    return id;
   }
 
-  /** `from` là người gửi TIN: ảnh của người khác bị tráo vào thì AAD không khớp và không mở được. */
-  loadPhoto(from: string, id: string): Promise<Bytes> {
-    const kept = this.photos.get(id);
+  /** `from` là người gửi TIN: tệp của người khác bị tráo vào thì AAD không khớp và không mở được. */
+  private loadFile(kind: "photo" | "voice", from: string, id: string, check: (bytes: Bytes) => boolean): Promise<Bytes> {
+    const key = `${kind}:${from}:${id}`, kept = this.files.get(key);
     if (kept) return kept;
     const loading = (async () => {
       const res = await fetch(`/api/room/photos/${id}`);
-      if (!res.ok) throw new ApiError(res.status, "photo");
-      const bytes = await openPhoto(this.key, { room: this.options.roomId, from, id }, new Uint8Array(await res.arrayBuffer()));
-      const size = jpegSize(bytes);
-      if (!size || Math.max(size.w, size.h) > MAX_SIDE) throw new Error("bad_photo");
+      if (!res.ok) throw new ApiError(res.status, kind);
+      const bytes = await openFile(this.key, { room: this.options.roomId, from, id, kind }, new Uint8Array(await res.arrayBuffer()));
+      if (!check(bytes)) throw new Error(`bad_${kind}`);
       return bytes;
     })();
-    this.keepPhoto(id, loading);
-    loading.catch(() => this.photos.delete(id));
+    this.keepFile(key, loading);
+    loading.catch(() => this.files.delete(key));
     return loading;
   }
 
-  private keepPhoto(id: string, bytes: Promise<Bytes>) {
-    this.photos.set(id, bytes);
-    if (this.photos.size > 40) this.photos.delete(this.photos.keys().next().value!);
+  private keepFile(key: string, bytes: Promise<Bytes>) {
+    this.files.set(key, bytes);
+    if (this.files.size > 40) this.files.delete(this.files.keys().next().value!);
   }
+
+  private forget(id: string) {
+    for (const key of [...this.files.keys()]) if (key.endsWith(`:${id}`)) this.files.delete(key);
+  }
+
+  /** Người gọi đưa kết quả vào `sendText(..., { photo })` hoặc vào thẻ link. */
+  async uploadPhoto({ bytes, w, h }: { bytes: Bytes; w: number; h: number }): Promise<Photo> {
+    return { id: await this.uploadFile("photo", bytes), w, h };
+  }
+
+  async uploadVoice({ bytes, s }: { bytes: Bytes; s: number }): Promise<Voice> {
+    return { id: await this.uploadFile("voice", bytes), s };
+  }
+
+  loadPhoto = (from: string, id: string) => this.loadFile("photo", from, id, (bytes) => {
+    const size = jpegSize(bytes);
+    return size !== null && Math.max(size.w, size.h) <= MAX_SIDE;
+  });
+
+  loadVoice = (from: string, id: string) => this.loadFile("voice", from, id, isMp4);
 
   async deletePhoto(id: string): Promise<void> {
     const res = await fetch(`/api/room/photos/${id}`, { method: "DELETE" });
     if (!res.ok) throw new ApiError(res.status, "photo");
-    this.photos.delete(id);
+    this.forget(id);
     this.update({ gone: [...this.snapshot.gone, id] });
   }
 

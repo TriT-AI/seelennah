@@ -11,12 +11,13 @@ Mọi giá trị nhị phân truyền đi ở dạng base64url không đệm. `|
 
 ## Bản sao khóa
 
-XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi, khóa của từng phòng, và `jobKey` nếu đã mở Tìm việc (bản sao cũ không có trường này vẫn mở được).
+XChaCha20-Poly1305 với `backupKey`, AAD `seelennah/backup/v1`, dạng `nonce(24) || bản mã`. Nội dung JSON: tên gọi, khóa của từng phòng, `jobKey` nếu đã mở Tìm việc, và `studyKey` nếu đã mở Học (bản sao cũ không có hai trường này vẫn mở được).
 
 Tương thích về sau: trường ở cấp ngoài cùng mà bản app này không biết (do bản app mới hơn thêm vào) được **giữ nguyên** trong vault và ghi lại mỗi khi máy này ghi bản sao. Không giữ thì máy chạy bản cũ lặng lẽ xóa dữ liệu của bản mới mỗi lần đổi tên hay đổi mã.
 
-- Trường lạ không bao giờ đè trường đã biết (`name`, `rooms`, `jobKey`): khi ghi, trường đã biết luôn lấy từ vault, và trường lạ trùng tên trường đã biết bị bỏ. `__proto__` cũng bị bỏ.
+- Trường lạ không bao giờ đè trường đã biết (`name`, `rooms`, `jobKey`, `studyKey`): khi ghi, trường đã biết luôn lấy từ vault, và trường lạ trùng tên trường đã biết bị bỏ. `__proto__` cũng bị bỏ.
 - Trường lạ theo luật "bản sao thắng": mỗi lần gộp bản sao mới hơn, tập trường lạ trong vault được **thay** bằng tập của bản sao, không cộng dồn.
+- Bản app cũ giữ một khóa riêng như trường lạ, rồi được cập nhật và nay biết khóa đó: khi ghi bản sao, khóa lấy từ vault, không có thì lấy từ trường lạ đang giữ. Chỉ lọc bỏ mà không lấy thì khóa rơi mất ngay lần đổi tên đầu tiên.
 - Không cần giới hạn riêng cho cỡ: chỉ ai có `backupKey` mới tạo được bản sao mở ra được, và server chỉ nhận bản sao tối đa 20.000 ký tự base64url. Vì thay chứ không cộng dồn, trường lạ trong vault không bao giờ lớn hơn một bản sao server đã nhận.
 
 ## Mở bản sao bằng passkey
@@ -60,8 +61,8 @@ Sau bước 3, A chỉ chấp nhận đúng pubB đã lộ khóa cho. Server đ�
 
 XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seelennah/box/v1", roomId, người gửi, id, loại]`, loại là `msg`, `loc`, `profile`, `streak` hoặc `daily`. Nội dung JSON được đệm theo khối 256 byte (ISO/IEC 7816-4).
 
-- `msg`: `{n, text, miss?, far?, draft?, win?, cheer?, photo?, link?, prank?, react?, undo?, re?}`; `n` là bộ đếm tăng dần của người gửi. `text` luôn có, để tin vẫn hiện được trên máy cũ.
-  - `miss` (lời nhớ) và `far` (khoảng cách) có từ trước. Ba trường dưới đây là của "Người ấy đồng hành" (Tìm việc, PR 5). **Mỗi tin chỉ mang một** trong `miss`, `draft`, `win`, `cheer`, `photo`, `link`, `prank`, `react`, `undo`: tin mang hai thứ trở lên thì máy nhận bỏ hết và hiện `text` như tin thường. Tất cả nằm trong bản mã của `msg`, nên server không thấy; server cũng không đổi (vẫn nhận hộp tối đa 12.000 ký tự).
+- `msg`: `{n, text, miss?, far?, draft?, win?, cheer?, photo?, voice?, link?, prank?, react?, undo?, re?}`; `n` là bộ đếm tăng dần của người gửi. `text` luôn có, để tin vẫn hiện được trên máy cũ.
+  - `miss` (lời nhớ) và `far` (khoảng cách) có từ trước. Ba trường dưới đây là của "Người ấy đồng hành" (Tìm việc, PR 5). **Mỗi tin chỉ mang một** trong `miss`, `draft`, `win`, `cheer`, `photo`, `voice`, `link`, `prank`, `react`, `undo`: tin mang hai thứ trở lên thì máy nhận bỏ hết và hiện `text` như tin thường. Tất cả nằm trong bản mã của `msg`, nên server không thấy; server cũng không đổi (vẫn nhận hộp tối đa 12.000 ký tự).
   - `draft`: `{kind: "letter" | "cv", role, body}`. `kind` chỉ hai giá trị đó. `role` là tên vị trí (người gửi gõ, hoặc lấy từ phần AI đọc tin), 0 đến 80 ký tự (đếm theo code point). `body` là chữ thuần (các đoạn thư, hoặc nội dung CV), 1 đến 7.000 byte, xuống dòng bằng `\n`, không ký tự điều khiển nào khác. **Cỡ `body` đo như JSON** (`\n`, `"` và `\` tính hai byte), không đo UTF-8 thô: nếu đo thô thì 7.000 dấu xuống dòng thành 14.000 byte trong bản mã và vượt trần 12.000 ký tự của hộp. Với phép đo này và `text` của `draftIntro` (tối đa khoảng 94 ký tự), `role` 80 emoji, hộp tối đa **10.635 ký tự** (đo thật bằng `sealBox`: 7.000 + `role` + `text` + phần đệm 256 byte + nonce, tag, rồi base64). Trần của server là `MAX_BOX_LENGTH = 12.000` (`src/jobs/share.ts`, khớp `BOX` trong `src/worker/RoomDO.ts`; test đọc cả hai nơi): `sendText` đo độ dài hộp TRƯỚC khi xếp hàng và ném `too_big` nếu vượt, vì một hộp bị server từ chối sẽ đứng đầu hàng đợi và chặn mọi tin sau, kể cả sau khi mở lại app. Vì vậy `text` đi kèm bản nháp không có trần riêng mà bị giới hạn bởi trần hộp. **Không có thông tin liên hệ** (tên, địa chỉ, email, điện thoại): bộ dựng không nhận `Contact`.
   - `win`: `{day, count, streak}`. `day` dạng `YYYY-MM-DD` (ngày lịch trên máy người gửi), thật sự có trong lịch, không quá ngày mai và **không cũ hơn 7 ngày** so với máy nhận (cũ hơn thì bỏ cả trường, tin hiện bằng `text`). Chữ hiển thị nói "Hôm nay" chỉ khi `day` trùng hôm nay của máy hiện chữ, ngược lại nói ngày dd/mm. `count` là số nguyên 1 đến 99 (số đơn đã nộp trong ngày đó). `streak` là số nguyên 1 đến 999, số ngày liền có nộp đơn tính tới `day`. Không có tên công ty, tên vị trí hay link.
   - `cheer`: `{kind, day}`. `kind` là `tiepluc`, `tuhao`, `ancung` (câu chọn sẵn) hoặc `rieng` (tự viết); `day` dạng và luật như `win.day` (kể cả giới hạn 7 ngày). Câu chữ của `rieng` nằm ở `text`, máy nhận làm gọn: bỏ ký tự vô hình, gộp khoảng trắng, tối đa 60 ký tự; rỗng thì bỏ `cheer`. Câu chọn sẵn thì máy nhận tự dựng chữ từ `kind` và bỏ qua `text`.
@@ -70,7 +71,7 @@ XChaCha20-Poly1305 với `K`, nonce ngẫu nhiên 24 byte. AAD là JSON `["seele
   - **Sticker** không phải trường mới: tin có `text` đúng bằng một emoji trong bảng cố định 27 hình (`STICKERS`, `src/chat/stickers.ts`) thì máy nhận tự vẽ thành hình động. Máy cũ hiện emoji thường, và hộp dài bằng hộp của tin ngắn. Hình lấy từ một gói chung cho cả bộ, tải một lần khi mở chat dù có dùng sticker hay không. Từ khóa chỉ dò trên máy.
   - Chỉ gửi khi người dùng chủ động bấm, sau một màn xác nhận nói rõ người ấy sẽ đọc được gì. Không có công tắc "luôn gửi" và không gửi ngầm.
   Tin chưa gửi xong được cất trên máy dưới dạng bản mã. Mở lại app thì chờ tải tin mới nhất rồi mới gửi. Nếu `n` đã có tin khác dùng thì đánh số lại và dùng id mới.
-  - `photo`: `{id, w, h}`, xem "Ảnh". `link`: `{title, desc?, site?, photo?}`, xem "Xem trước link". Cùng luật: sai khuôn thì bỏ cả trường (`src/chat/media.ts`).
+  - `photo`: `{id, w, h}`, xem "Ảnh". `voice`: `{id, s}`, xem "Tin thoại". `link`: `{title, desc?, site?, photo?}`, xem "Xem trước link". Cùng luật: sai khuôn thì bỏ cả trường (`src/chat/media.ts`).
   - `react`, `re`, `undo`: xem "Thả tim, trả lời, thu hồi".
 - `loc`: `{t, lat, lon, acc}`; máy nhận bỏ qua bản có `t` cũ hơn bản đã thấy.
 - `profile`: `{name, love?}`. `love` là ngày yêu, `{day, t}` đúng hai khóa: `day` là ngày bắt đầu (`YYYY-MM-DD`, từ 1950-01-01 tới ngày mai) hoặc rỗng khi bỏ, `t` là lúc đặt (mili giây). Sai khuôn, hay `t` quá một ngày so với đồng hồ máy nhận, thì bỏ `love` mà vẫn nhận `name`. Hai máy cùng lấy bản có `t` lớn hơn, bằng nhau thì `day` lớn hơn. Hộp vẫn đệm lên 256 byte nên server không biết có ngày yêu hay không.
@@ -90,7 +91,7 @@ Luật nằm ở `src/chat/marks.ts`. `from` là một trong hai người của 
 - `undo`: `{id, n}`, thu hồi tin `id` có số thứ tự `n` của **chính người gửi lệnh**. Có hiệu lực khi lệnh đứng sau tin đó và hai giờ server ghi cách nhau không quá 24 giờ. Máy nhận tự xét, không tin server đã xét.
 - `react` và `undo` không hiện thành bong bóng nhưng vẫn có số thứ tự, nên giấu chúng cũng bị phát hiện như giấu tin.
 - Tin trên server có `box` rỗng: có `undo` hợp lệ thì hiện "Tin đã thu hồi" và lấy số thứ tự từ `undo.n`. **Không có thì cảnh báo "tin bị sửa"**, vì server được xóa bản mã chứ không được nói thay người gửi.
-- Khung mang lệnh thu hồi: `{t:"msg", id, box, drop, photo?}`. `drop` là mã tin cần xóa, `photo` là mã ảnh đi kèm (ảnh của tin hay của thẻ link). Hai trường này nằm **ngoài** bản mã, vì server phải biết xóa hàng nào. Sai khuôn, hay có `photo` mà thiếu `drop`, thì cả khung bị từ chối.
+- Khung mang lệnh thu hồi: `{t:"msg", id, box, drop, photo?}`. `drop` là mã tin cần xóa, `photo` là mã tệp đi kèm (ảnh của tin, ảnh của thẻ link, hay bản ghi của tin thoại). Hai trường này nằm **ngoài** bản mã, vì server phải biết xóa hàng nào. Sai khuôn, hay có `photo` mà thiếu `drop`, thì cả khung bị từ chối.
 - Server cất tin `undo` như mọi tin, rồi **trong cùng lượt ghi** đặt `box = ''` cho tin `drop` và xóa bản mã của `photo`. Chỉ làm khi tin đó của chính người gọi, đứng trước lệnh, còn bản mã và chưa quá 24 giờ; ảnh cũng phải của chính người gọi. Không đủ điều kiện thì **vẫn nhận tin `undo`** và không xóa gì: từ chối thì số thứ tự của các tin xếp sau bị hụt và máy kia báo động giả.
 - Máy gửi chỉ bỏ nội dung khi server đã nhận lệnh. Lệnh kẹt quá 24 giờ mới tới nơi thì không còn hiệu lực ở cả hai máy, và người gửi thấy "Quá 24 giờ, không thu hồi được".
 - Lệnh thu hồi có hiệu lực thì không đẩy thông báo. Tin bị thu hồi trong lúc server còn chờ máy kia xác nhận thì cũng thôi đẩy.
@@ -122,6 +123,17 @@ Mối đe dọa: người ấy sửa app để đọc câu của mình rồi m�
 | `DELETE /api/room/photos/:id` | Người gửi xóa ảnh của mình. Bản mã mất hẳn, còn một hàng rỗng để đếm hạn mức. |
 
 Trần mỗi người mỗi ngày (UTC): 60 ảnh và 15.000.000 byte, tính cả ảnh đã xóa và ảnh nhỏ của thẻ link; quá thì `409 photo_quota`. Cả phòng tối đa 60.000.000 byte ảnh; quá thì `409 photo_full`. Trần 100 MB của phòng giữ nguyên, nên ảnh đầy vẫn còn chỗ cho tin. Mỗi người 60 lượt gọi mỗi phút (`PHOTO_LIMIT`).
+
+### Tin thoại
+
+- Đi đúng đường của ảnh: cùng API, cùng cách đệm 16.384 byte, cùng hạn mức (60 tệp mỗi ngày gồm cả ảnh và tin thoại). Khác một chỗ: AAD có loại **`"voice"`**, nên server đưa ảnh vào chỗ tin thoại hay ngược lại thì không mở được. Server không được báo đây là tin thoại, nhưng đoán được từ cỡ, và từ đó đoán độ dài tới khoảng 4 giây.
+- Tin mang `voice: {id, s}`; `s` là số giây, nguyên, 1 đến 120, chỉ để hiện trước khi tải. Máy cũ hiện `text` "🎤 Tin thoại". Có thể đi cùng `re`.
+- Ghi bằng `audio/mp4;codecs=mp4a.40.2`, vì đó là định dạng cả iPhone lẫn Chromium cùng phát được. Tối đa 120 giây và 688.000 byte trước khi đệm. Tệp có giờ ghi (`mvhd`), không có vị trí; giờ đó người nhận đã biết từ tin.
+- Máy nhận mở bằng AAD có người gửi của tin, rồi kiểm phải là MP4 (`ftyp`). Thiếu bước này thì máy kia đưa được danh sách phát HLS, và Safari sẽ đi tải các địa chỉ trong đó. Phát bằng `blob:`; CSP `media-src 'self' blob:` là lớp chặn thứ hai.
+- Tệp đã mở được nhớ theo **loại, người gửi và mã**. Nhớ chỉ theo mã thì tin của người ấy trỏ vào mã bản ghi của bạn sẽ phát giọng bạn như thể họ nói, không qua AAD.
+- Micro chỉ mở từ lúc chạm 🎤 tới lúc dừng, bỏ, rời chat, ẩn hay khóa app. Quyền tới sau khi đã bỏ thì tắt ngay. Bản ghi chưa gửi chỉ nằm trong bộ nhớ.
+- Phần Học dùng cùng bộ ghi. **Nói theo** không bao giờ gửi đi: bản ghi nằm trong bộ nhớ của một thẻ, sang thẻ khác là bỏ. **Nhiệm vụ nói** là một tin thoại thường, có bản ghi riêng, và chỉ đi khi bấm Gửi. Không dùng nhận giọng nói của trình duyệt, vì nó gửi âm thanh cho hãng khác.
+- Thu hồi thì bản mã của bản ghi mất khỏi server như ảnh. Quá 24 giờ thì không xóa riêng được.
 
 ### Xem trước link
 
@@ -440,6 +452,55 @@ Chi tiết đã chốt khi viết code (`src/worker/autoRun.ts`, `src/worker/Job
 
 **Server biết gì, không giấu được.** Người này có bật Tự động; giờ chạy; hồ sơ gọn (dạng đọc được lúc báo thức chạy, trong bộ nhớ); tên máy chủ AI, và vì chính server gọi AI nên cả token lúc chạy; số tin chấm mỗi ngày và `last_count`. Server **không** biết nội dung từng hộp (mọi hộp dài bằng nhau nhờ đệm, nên độ dài không tiết lộ gì) và không đọc lại được hộp đã niêm phong. Số hộp và giờ ghi thì biết, và hệ quả: `last_count` cùng số hộp mỗi ngày bằng số tin MỚI khớp bộ lọc (khi chưa chạm `daily_cap`). Kẻ chỉ ĐỌC được D1 có sẵn `job_cache`, nên ghép nhiều ngày thì thử được giả thuyết "chức danh X ở vùng Y" (đệm đã che độ dài hộp nhưng không che SỐ hộp). Chưa đóng: muốn đóng thì mỗi lượt phải ghi đủ `daily_cap` hộp, phần thiếu là hộp giả mà máy lặng lẽ bỏ.
 
+## Tiến độ học
+
+Từ đã học, độ nhớ, lịch ôn và ngày học của một người được mã hóa bằng khóa riêng của người đó, để mất máy không mất bài. Bạn hay quên từ nào là chuyện riêng: người ấy không có khóa này, và server cũng không.
+
+### Khóa
+
+- `studyKey` = 32 byte ngẫu nhiên, tạo **một lần**, cất trong vault và trong bản sao khóa. Không dùng thẳng `backupKey`, vì khóa đó đổi theo mã khôi phục. Không dùng khóa phòng, vì người ấy cũng giữ khóa phòng.
+- Cùng luật với `jobKey`: bản sao trên server đã có khóa thì khóa đó thắng. Bản sao chưa có khóa mà server đã có ô thì khóa thật đang ở máy khác: máy không tạo khóa mới.
+- Khóa đã chốt chỉ được nhớ cho đúng tài khoản và đúng mã khôi phục đang dùng. Đổi mã là đổi bản sao, nên phải đối chiếu lại: bản sao mới có thể thiếu khóa mà máy này đang giữ.
+- Nhập mã khôi phục mới trên một máy từng mở đúng tài khoản này: khóa nào bản sao không có thì giữ khóa trong máy, vì đó có thể là bản cuối cùng. Luật này áp dụng cho cả `jobKey`.
+
+### Ô dữ liệu
+
+- `slot` = HKDF-SHA256(`studyKey`, info `seelennah/study-slot/v1:<tên ô>`), 16 byte, dạng 22 ký tự base64url. Tên ô là `days`, `grammar`, `plan`, hoặc `lesson:<mã chủ đề>` (mã chủ đề: hai chữ ngôn ngữ, gạch nối, 1 đến 40 ký tự `[\w-]`).
+- `box` = XChaCha20-Poly1305 với `studyKey`, nonce ngẫu nhiên 24 byte, dạng `nonce(24) || bản mã`. AAD là JSON `["seelennah/study/v1", userId, slot]`. Trần byte và cách đệm như ô Tìm việc: JSON tối đa 32.000 byte, khối 1.024 byte, `box` dài 40 đến 45.000 ký tự.
+
+| Ô | Chứa |
+|---|---|
+| `days` | Những ngày đã học đủ, và các từ đã xong hôm nay |
+| `lesson:<mã chủ đề>` | Trạng thái ôn và độ nhớ của từng từ trong chủ đề |
+| `grammar` | Bậc, số lần trả lời và lịch ôn của từng điểm ngữ pháp |
+| `plan` | Lộ trình (bật hay tắt, số buổi mỗi tuần, số phút, ngày đích), kết quả kiểm tra từng chủ đề, và 400 lần gặp lại gần nhất sau ít nhất 7 ngày (ngày, mã từ, đúng hay sai) |
+
+### Gộp hai máy
+
+- Mỗi từ giữ trạng thái có **số lần ôn lớn hơn**, bằng nhau thì lần ôn gần hơn. Ngày học lấy hợp. Gộp không bao giờ làm mất một ngày hay giảm số lần ôn, nên server trả bản cũ cũng không kéo lùi được máy đã có bản mới.
+- Điểm ngữ pháp cũng vậy: bên nào trả lời nhiều câu hơn thì thắng, bằng nhau thì lần trả lời gần hơn.
+- Lộ trình: bản sửa sau thắng. Mỗi lần sửa, `at` lấy giờ máy nhưng luôn lớn hơn `at` của bản đang thấy, nên máy chạy nhanh giờ không giữ phần thắng mãi. Kết quả kiểm tra: bên làm nhiều lần hơn thắng. Các lần gặp lại lấy hợp, rồi giữ 400 lần mới nhất.
+- Tỉ lệ "còn nhớ sau 7 ngày", số buổi trong tuần và khoảng xong A1 đều tính trên máy từ các ô trên. Không có API nào nhận chúng, và chúng không nằm trong tin nhắn hay `streak`.
+- Không xét lần ôn gần nhất trước: máy mới chưa kéo xong mà học lại một từ đã thuộc thì một lần học sẽ xóa cả lịch sử dài. Đổi lại, hai máy cùng ôn một từ lúc mất mạng thì lần ôn ở nhánh ngắn hơn bị bỏ.
+- Máy ghi một ô bằng nội dung đang có trên server gộp với phần của mình, kể cả những từ máy này không biết: máy kia có thể chạy app mới hơn.
+- Mỗi ô có số phiên bản khuôn `v` (nay là 1). Gặp `v` lớn hơn, hoặc tên ô chưa biết, thì không đọc, không ghi đè, và không mời người dùng xóa.
+- Ngày học ở tương lai vẫn được giữ khi ghi lại: có khi chính máy này chạy chậm giờ.
+- Chỉ nhớ các từ của ngày gần nhất: hai máy mỗi bên học nửa ngày mà hôm sau mới gộp thì ngày đó có thể không được tính. Bay sang múi giờ chậm hơn cũng vậy: trong vài giờ, các từ vừa học chưa được đếm vào 10 từ, còn lịch ôn thì vẫn đủ.
+- Đồng bộ khi mở màn Học, khi học xong một bài và khi đóng bài. Máy vừa khôi phục, chưa có từ nào, thì kéo về ngay khi mở app.
+- Ô không mở được thì không bị ghi đè. Chỉ xóa khi người dùng đồng ý.
+
+### API ô tiến độ
+
+Đều phải đăng nhập, và chỉ thao tác trên ô của chính người gọi. Mỗi lời gọi kèm header `X-User` là tài khoản mà máy đang làm việc cho; khác với phiên thì 409 `other_user`, không đọc hay ghi gì. Cookie chung cho mọi tab, nên một tab cũ còn mở tài khoản A có thể gọi bằng phiên của B. Header này không cấp quyền: quyền vẫn chỉ lấy từ phiên.
+
+| API | Việc |
+|---|---|
+| `GET /api/study` | Lấy mọi ô của mình: `slot`, `box`, `version` |
+| `PUT /api/study/:slot` | Ghi một ô, body `{box, version}` |
+| `DELETE /api/study` | Xóa mọi ô của mình |
+
+Luật `version` và các lỗi 400 `invalid`, 409 `stale`, 409 `full` giống API ô Tìm việc. Mỗi người tối đa 32 ô và tổng 200.000 ký tự `box`, tính riêng với Tìm việc: đầy bên này không chặn bên kia. Xóa tài khoản thì mọi ô bị xóa theo.
+
 ## Hạn mức của phòng
 
 Mối đe dọa: người ấy (hay máy bị chiếm) gửi dồn tin, vị trí hay lệnh tải tin để đốt hạn mức gói miễn phí, vốn tính cho **cả tài khoản** (100.000 hàng ghi và 5 triệu hàng đọc mỗi ngày, 5 GB; đặt lại lúc 00:00 UTC). Hết hạn mức thì mọi cặp cùng lỗi.
@@ -461,7 +522,9 @@ Người kia đốt hết hạn mức của họ thì hạn mức của mình v�
 ## Giới hạn đã biết
 
 - Xem trước link: khi đã bật, server (và người deploy bản sửa) thấy link nào do ai gửi, lúc gửi. Tên miền công khai trỏ DNS về địa chỉ nội bộ không bị chặn ở tầng này; Workers không đi vào mạng riêng.
-- Ảnh: server biết ai gửi ảnh, lúc nào, và cỡ làm tròn 16 KB. Người ấy lưu ảnh về máy thì xóa trên server không thu lại được, và máy đang mở app còn giữ bản đã tải tới khi mở lại.
+- Tiến độ học: server biết ai dùng phần Học, có bao nhiêu ô, ô nào vừa đổi lúc nào, và cỡ ô làm tròn 1 KB (khoảng 13 từ), nên đoán được bạn học lúc nào và học nhiều hay ít. Không biết từ nào hay chủ đề nào.
+- Tiến độ học: máy mới chưa có gì để so, nên server giấu ô hay trả bản cũ thì máy mới không biết. Máy đã có bản mới thì không bị kéo lùi.
+- Ảnh và tin thoại: server biết ai gửi, lúc nào, và cỡ làm tròn 16 KB (tin thoại: suy ra được độ dài, khoảng 4 giây một khối). Người ấy lưu ảnh về máy thì xóa trên server không thu lại được, và máy đang mở app còn giữ bản đã tải tới khi mở lại.
 - Sticker: server biết máy đã tải gói hình, nhưng máy nào mở chat cũng tải nên không suy ra được ai dùng. Giờ gửi và số tin vẫn lộ như mọi tin. Tối đa 5 hình chuyển động trong danh sách tin là để máy kia không làm nóng máy này, không phải để giấu gì.
 - Thả tim: server không phân biệt được với tin ngắn, nên người ấy vẫn nhận thông báo "Bạn có tin nhắn mới". Mỗi lượt thả, đổi hay bỏ tính là một tin trong hạn mức ngày.
 - Thu hồi: người ấy có thể đã đọc, chép hay chụp màn hình; lời nhớ đã hiện trên màn hình khóa thì không gỡ được. Server biết tin nào bị thu hồi và lúc nào. Server gian có thể giữ lại một bản mã, và hai máy không có cách nào biết. Server thật cũng chưa xóa tận gốc ngay: Cloudflare cho khôi phục kho SQLite của Durable Object về bất kỳ lúc nào trong 30 ngày gần nhất, nên bản mã còn lấy lại được trong thời gian đó (bởi người có quyền vào tài khoản Cloudflare, và vẫn cần `K` mới đọc được). Hết hạn mức ngày hay phòng đầy thì lệnh thu hồi phải chờ.

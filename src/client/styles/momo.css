@@ -1,0 +1,105 @@
+/* Mèo Momo: nhiều lớp hình xếp chồng (scripts/make-momo.py), chuyển động bằng CSS.
+   Dáng nằm ở translate/rotate/opacity, chuyển động nằm ở transform: người tắt hiệu ứng (luật chung trong styles.css) vẫn thấy đúng dáng, chỉ là đứng yên. */
+.momo { position: relative; flex: none; display: block; pointer-events: none; }
+.momo--hero { height: 1em; } /* 1em là cỡ của .hero__flame */
+.momo--peek { height: 96px; }
+.momo--inline { height: 52px; }
+.momo__pose { position: relative; display: block; height: 100%; aspect-ratio: 667 / 870; transform-origin: 50% 97%; }
+.momo__pose--bed { aspect-ratio: 760 / 800; }
+.momo__pose img, .momo__face { position: absolute; inset: 0; width: 100%; height: 100%; }
+.momo__face { transform-origin: 56% 58%; }
+.momo__folded, .momo__happy, .momo__mouth, .momo__closed { opacity: 0; }
+
+/* Lúc nào cũng sống: thở, chớp mắt, vẫy đuôi */
+.momo__body { transform-origin: 50% 97%; animation: momo-breathe 3s ease-in-out infinite; }
+.momo__face, .momo__hands, .momo__folded { animation: momo-lift 3s ease-in-out infinite; }
+.momo__tail { transform-origin: 20% 88%; animation: momo-wag 3s ease-in-out infinite; }
+.momo__closed { animation: momo-blink 5s infinite; }
+@keyframes momo-breathe { 50% { transform: scaleY(1.018); } }
+@keyframes momo-lift { 50% { transform: translateY(-0.9%); } }
+@keyframes momo-wag { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(6deg); } }
+@keyframes momo-blink { 0%, 40%, 43%, 84%, 86.5%, 88.5%, 91%, 100% { opacity: 0; } 41%, 42.5%, 85%, 86%, 89.5%, 90.5% { opacity: 1; } }
+
+/* Vui: mắt cười. Meow: há miệng */
+:is(.momo--nod, .momo--cheer, .momo--pet, .momo--feast) .momo__happy, :is(.momo--cheer, .momo--pet) .momo__mouth { opacity: 1; }
+:is(.momo--nod, .momo--cheer, .momo--pet, .momo--feast) .momo__closed { animation: none; }
+:is(.momo--cheer, .momo--pet, .momo--feast) .momo__tail { animation-duration: 0.6s; }
+.momo--nod .momo__face { animation: momo-nod 0.6s var(--ease-ios); }
+.momo--cheer .momo__pose, .momo--feast .momo__pose { animation: momo-jump 0.45s ease-out 2; }
+.momo--pet .momo__face { animation: momo-sway 0.8s ease-in-out infinite; }
+.momo--tilt .momo__face { rotate: 7deg; animation: momo-tilt 0.4s var(--spring); }
+.momo--feast .momo__hands { animation: momo-eat 0.42s ease-in-out 1.1s 6; }
+.momo--feast .momo__face { animation: momo-chew 0.42s ease-in-out 1.1s 6; }
+@keyframes momo-nod { 35%, 80% { transform: translateY(3.5%) rotate(3deg); } 58% { transform: translateY(-1.5%); } }
+@keyframes momo-jump { 0%, 100% { transform: scale(1.04, 0.95); } 45% { transform: translateY(-14%) scale(0.98, 1.03); } }
+@keyframes momo-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
+@keyframes momo-tilt { from { rotate: 0deg; } }
+@keyframes momo-eat { 50% { transform: translateY(-5%); } }
+@keyframes momo-chew { 50% { transform: translateY(1.4%); } }
+
+/* Ngủ gật: nhắm mắt, gục xuống, rồi mới buông dâu. Quả dâu bay lên thành giấc mơ. */
+.momo--doze .momo__closed { opacity: 1; animation: none; }
+.momo--doze .momo__face { translate: -4.9% 5.7%; rotate: -7deg; transition: translate 0.6s var(--ease-ios), rotate 0.6s var(--ease-ios); animation: momo-drowse 6s ease-in-out 1s infinite; }
+.momo--doze .momo__hands { opacity: 0; animation: momo-let-go 0.75s; }
+.momo--doze .momo__folded { opacity: 1; animation: momo-hold 0.75s, momo-lift 4s ease-in-out 0.75s infinite; }
+.momo--doze .momo__body { animation-duration: 4s; }
+.momo--doze .momo__tail { animation-duration: 7s; }
+@keyframes momo-let-go { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes momo-hold { 0%, 60% { opacity: 0; } 80%, 100% { opacity: 1; } }
+@keyframes momo-drowse { 0%, 100% { transform: none; } 30% { transform: rotate(-3deg) translateY(1.2%); } 36% { transform: rotate(4deg) translateY(-1.6%); } 44% { transform: rotate(3deg); } 75% { transform: rotate(-2deg) translateY(0.8%); } }
+.momo__drop { position: absolute; left: 57.4%; top: 46.2%; width: 18.1%; aspect-ratio: 121 / 142; opacity: 0; animation: momo-drop 1.5s ease-in-out 0.6s; }
+@keyframes momo-drop { 0% { opacity: 1; } 90% { opacity: 1; transform: translate(200%, -312%) rotate(20deg); } 100% { opacity: 0; transform: translate(200%, -312%) scale(0.8); } }
+.momo__dream { position: absolute; left: 88%; top: -9%; width: 31%; aspect-ratio: 1.12; border-radius: 50%; background: #fff6f7; box-shadow: 0 0 0 0.014em var(--warm); animation: momo-dream 2.1s ease-out; }
+.momo__dream img { inset: 13% 24%; width: 52%; height: 74%; object-fit: contain; animation: momo-sway 3s ease-in-out infinite; }
+.momo__dream::before, .momo__dream::after { content: ""; position: absolute; border-radius: 50%; background: inherit; box-shadow: 0 0 0 0.011em var(--warm); }
+.momo__dream::before { left: -4%; top: 94%; width: 21%; aspect-ratio: 1; }
+.momo__dream::after { left: -16%; top: 118%; width: 11%; aspect-ratio: 1; }
+@keyframes momo-dream { 0%, 85% { opacity: 0; transform: scale(0.4); } }
+.momo__nose { position: absolute; left: 62%; top: 40%; width: 14%; aspect-ratio: 1; border-radius: 50%; opacity: 0; transform-origin: 0 20%; background: radial-gradient(circle at 32% 28%, #fff 0 12%, #cfeaffb0 16%, #a9d6f799 100%); box-shadow: inset 0 0 0 1px #8fbfe0; animation: momo-bubble 5s ease-in-out 2s infinite; }
+@keyframes momo-bubble { 0%, 4% { opacity: 0; transform: scale(0.1); } 10% { opacity: 1; transform: scale(0.3); } 35% { opacity: 1; transform: scale(0.9); } 52% { opacity: 1; transform: scale(0.55); } 80% { opacity: 1; transform: scale(1.1); } 82%, 100% { opacity: 0; transform: scale(1.5); } }
+
+/* Đắp chăn: chăn phập phồng, hai tay thay nhau nhồi */
+.momo__pose--bed .momo__closed { opacity: 1; animation: none; }
+.momo__pose--bed .momo__face { left: -3.5%; top: 3.9%; width: 87.8%; height: 108.8%; rotate: -6deg; transform-origin: 54.3% 31.4%; animation: momo-dreamy 4s ease-in-out infinite; }
+.momo__pose--bed .momo__berry { left: 73.6%; top: 48.1%; width: 19.1%; height: auto; rotate: 16deg; animation: momo-dreamy 4s ease-in-out infinite; }
+.momo__blanket { transform-origin: 50% 100%; animation: momo-breathe 4s ease-in-out infinite; }
+.momo__paw-left, .momo__paw-right { animation: momo-knead 4s ease-in-out infinite; }
+.momo__paw-right { animation-delay: -0.5s; }
+@keyframes momo-dreamy { 50% { transform: translateY(-1.2%) rotate(1deg); } }
+@keyframes momo-knead { 0%, 50%, 100% { transform: none; } 8%, 33% { transform: translateY(2.6%); } 20%, 42% { transform: translateY(-1.1%); } }
+.momo b { position: absolute; right: 2%; top: -2%; font-size: 0.11em; line-height: 1; color: var(--warm); opacity: 0; animation: momo-zzz 4s infinite; }
+.momo b:nth-of-type(2) { font-size: 0.14em; animation-delay: 0.7s; }
+.momo b:nth-of-type(3) { font-size: 0.17em; animation-delay: 1.4s; }
+@keyframes momo-zzz { 0% { opacity: 0; transform: none; } 15% { opacity: 1; } 65%, 100% { opacity: 0; transform: translate(40%, -170%); } }
+
+.momo i { position: absolute; top: 6%; left: 50%; width: 16px; height: 16px; background: var(--warm); opacity: 0; clip-path: path("M8 15S1 10 1 5.5C1 2 5 1 8 4.5 11 1 15 2 15 5.5 15 10 8 15 8 15z"); animation: momo-heart 1.1s ease-out 0.15s; }
+.momo i:nth-of-type(2) { background: var(--cool); animation-delay: 0.3s; --x: -230%; }
+.momo i:nth-of-type(3) { animation-delay: 0.45s; --x: 130%; }
+@keyframes momo-heart { from { opacity: 1; transform: translate(var(--x, -50%), 60%) scale(0.5); } to { opacity: 0; transform: translate(var(--x, -50%), -190%) scale(1.15); } }
+
+/* Vuốt ve: cả con mèo là một nút, nhưng trông vẫn là con mèo */
+.momo__pet { display: block; flex: none; width: auto; min-height: 0; padding: 0; border: 0; border-radius: 0.2em; background: none; box-shadow: none; font-size: inherit; color: inherit; }
+
+/* Màn Học: mỗi lúc một nhân vật (heroOf trong momoRest.ts). Momo ngồi trên bóng của mình, trong một vầng sáng cùng màu theme, nên thuộc về nền chứ không như hình dán lên. */
+.hero__flame:has(.momo) { display: grid; justify-items: center; font-size: calc(var(--f) * 9); }
+.hero--end .hero__flame:has(.momo) { font-size: calc(var(--f) * 11.5); }
+.themes__stage { height: 1.15em; font-size: calc(var(--f) * 6.6); display: flex; align-items: flex-end; justify-content: center; }
+.momo--hero::before, .momo--hero::after { content: ""; position: absolute; z-index: -1; left: 50%; translate: -50% 0; border-radius: 50%; }
+.momo--hero::before { width: 1.7em; height: 1.35em; top: -0.12em; background: radial-gradient(closest-side, color-mix(in srgb, var(--warm) 30%, transparent), transparent); }
+.momo--hero::after { width: 0.95em; height: 0.16em; bottom: -0.05em; background: radial-gradient(closest-side, color-mix(in srgb, #3d1a26 38%, transparent), transparent); }
+.hero__flame, .themes__stage, .momo--hero { isolation: isolate; }
+/* Con số chuỗi: Momo đang đứng thì ngọn lửa nhỏ cạnh số nói đây là chuỗi; xám là hôm nay chưa học */
+.hero__days .flame { display: inline-block; vertical-align: -0.1em; margin-right: 0.14em; font-size: 0.72em; animation: none; }
+.hero__days :is(.flame__face, .flame__zzz) { display: none; }
+
+/* Trong bài học Momo chỉ hiện sau khi trả lời: ló lên từ mép dưới thẻ, hoặc nhỏ xíu cạnh câu nhận xét.
+   Thẻ kiểm tra chừa sẵn chỗ từ lúc còn hỏi, để trả lời xong chữ không nhảy lên. */
+.study__card--momo { padding-bottom: 104px; }
+.momo--peek { position: absolute; bottom: 0; left: 50%; translate: -50% 0; clip-path: inset(-120px -90px 0); }
+.momo--peek .momo__pose { animation: momo-rise 0.3s var(--ease-ios); }
+.momo--peek.momo--cheer .momo__pose { animation: momo-rise 0.25s var(--ease-ios), momo-jump 0.45s ease-out 0.25s 2; }
+@keyframes momo-rise { from { transform: translateY(100%); } }
+.study__said { display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* Đang gõ: bàn phím lấy nửa màn, chỗ còn lại là của câu hỏi. */
+.keyboard .momo--peek { display: none; }
+.keyboard .study__card--momo { padding-bottom: 10px; }

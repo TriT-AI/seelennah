@@ -1,12 +1,17 @@
+import { parseFrames } from "../frames";
+import { parseSentences } from "../order";
 import { parseLessons } from "../parse";
 import type { Deck } from "../types";
+import { parseGrammar } from "../grammar";
+import { parseChecks } from "../checks";
+import { DE_CHECKS } from "./deChecks";
+import { DE_FRAMES, DE_FRAME_NEEDS } from "./deFrames";
+import { DE_GRAMMAR } from "./deGrammar";
+import { DE_ORDERS } from "./deOrders";
 
 // Mỗi dòng: mã | từ | số nhiều (động từ: ngôi er, Perfekt) | nghĩa | ví dụ | nghĩa ví dụ. Không đổi mã: tiến độ của người học gắn với nó.
-export const deck: Deck = {
-  title: "tiếng Đức",
-  speech: "de-DE",
-  articles: ["der", "die", "das"],
-  lessons: parseLessons("de", ["der", "die", "das"], `
+const articles = ["der", "die", "das"];
+const lessons = parseLessons("de", articles, `
 # begruessung | Begrüßung | Chào hỏi
 hallo | hallo |  | xin chào | Hallo Mai, schön dich zu sehen! | Chào Mai, vui được gặp bạn!
 guten-morgen | Guten Morgen |  | chào buổi sáng | Guten Morgen, mein Schatz. | Chào buổi sáng, anh/em yêu.
@@ -863,5 +868,18 @@ was-ist-los | Was ist los? |  | Có chuyện gì vậy? | Du weinst ja! Was ist 
 auf-jeden-fall | auf jeden Fall |  | chắc chắn | Ich komme auf jeden Fall. | Mình chắc chắn sẽ tới.
 auf-keinen-fall | auf keinen Fall |  | tuyệt đối không | Das darfst du auf keinen Fall vergessen! | Bạn tuyệt đối không được quên điều đó!
 gar-nicht | gar nicht |  | hoàn toàn không | Das ist gar nicht schwer. | Cái này không khó chút nào.
-`),
+`);
+
+const cards = lessons.flatMap((lesson) => lesson.cards), sentences = parseSentences("de", cards, DE_ORDERS);
+
+export const deck: Deck = {
+  title: "tiếng Đức",
+  speech: "de-DE",
+  articles,
+  lessons,
+  sentences,
+  grammar: parseGrammar("de", lessons.map((lesson) => lesson.id), cards, sentences, DE_GRAMMAR),
+  frames: parseFrames("de", cards, DE_FRAMES),
+  frameNeeds: DE_FRAME_NEEDS,
+  checks: parseChecks("de", lessons.map((lesson) => lesson.id), DE_CHECKS),
 };

@@ -1,0 +1,81 @@
+/* Bốn bộ màu. Chỉ đổi biến, không đổi bố cục. Selector không kèm :root, để ô mẫu trong Cài đặt mặc được màu của theme khác.
+   der, die, das không đổi ở theme nào: người học nhớ mạo từ bằng màu. test/unit/theme.test.ts giữ tương phản tối thiểu 4,5:1. */
+[data-theme="dau"] {
+  --bg: light-dark(#fdf3f4, #1c1014);
+  --top: light-dark(#f8dbe2, #43222d);
+  --surface: light-dark(#ffffff, #2a181e);
+  --soft: light-dark(#f6e3e7, #3a232b);
+  --text: light-dark(#3d1a26, #fbeef1);
+  --muted: light-dark(#7a5561, #c9a5b0);
+  --line: light-dark(#eed5db, #4a2e37);
+  --accent: light-dark(#b23a5c, #ffd9e2);
+  --on-accent: light-dark(#ffffff, #3d1a26);
+  --warm: #ff9aa8;
+  --cool: #a8cf8e;
+  --ink: #3d1a26;
+}
+[data-theme="matcha"] {
+  --bg: light-dark(#f5f7ee, #11170f);
+  --top: light-dark(#dfe9cc, #26331f);
+  --surface: light-dark(#ffffff, #1b2418);
+  --soft: light-dark(#e6edd8, #283523);
+  --text: light-dark(#1f2d1a, #f1f6ea);
+  --muted: light-dark(#56654c, #a9b99d);
+  --line: light-dark(#dbe4cb, #32422b);
+  --accent: light-dark(#3f6b32, #dff0cf);
+  --on-accent: light-dark(#ffffff, #1f2d1a);
+  --warm: #f4b183;
+  --cool: #9ccb86;
+  --ink: #1f2d1a;
+}
+[data-theme="oaihuong"] {
+  --bg: light-dark(#f6f3fb, #13101f);
+  --top: light-dark(#e2d8f5, #2d2548);
+  --surface: light-dark(#ffffff, #1e1931);
+  --soft: light-dark(#ebe4f7, #2b2446);
+  --text: light-dark(#271c45, #f4f0fd);
+  --muted: light-dark(#655a83, #b0a5cf);
+  --line: light-dark(#e2d9f2, #372e57);
+  --accent: light-dark(#6245a8, #e6dcff);
+  --on-accent: light-dark(#ffffff, #271c45);
+  --warm: #f5a3c7;
+  --cool: #a99bf0;
+  --ink: #271c45;
+}
+[data-theme="latte"] {
+  --bg: light-dark(#faf5ef, #17110c);
+  --top: light-dark(#eeddc9, #3a2a1d);
+  --surface: light-dark(#ffffff, #231a13);
+  --soft: light-dark(#f1e6d9, #33271c);
+  --text: light-dark(#35241a, #f8f0e7);
+  --muted: light-dark(#705c4c, #c2ac98);
+  --line: light-dark(#e8d9c7, #43342a);
+  --accent: light-dark(#8a5230, #f6dcc4);
+  --on-accent: light-dark(#ffffff, #35241a);
+  --warm: #f2a97e;
+  --cool: #8fbcc4;
+  --ink: #35241a;
+}
+[data-theme]:not([data-theme="macdinh"]) {
+  --flame-warm: var(--warm);
+  --flame-cool: var(--cool);
+  --days-warm: light-dark(var(--accent), var(--warm)); /* con số to trên nền sáng: --warm quá nhạt để đọc */
+  --days-cool: light-dark(var(--accent), var(--cool));
+}
+
+/* Bảng chọn trong Cài đặt. Ô mẫu mang data-theme riêng nên luôn hiện đúng màu của theme đó. */
+.themes { display: grid; gap: 4px; margin-inline: -12px; } /* đệm của dòng thò ra lề, để ô mẫu thẳng hàng với tiêu đề */
+.themes__row { position: relative; font-weight: 600; }
+.themes__row input { position: absolute; inset: 0; min-height: 0; height: 100%; margin: 0; padding: 0; opacity: 0; }
+.themes__row:has(:checked) { background: var(--soft); }
+.themes__row:focus-within { outline: none; }
+.themes__row:has(:focus-visible) { outline: 3px solid var(--cool); outline-offset: 2px; }
+.row.themes__row > .svg:last-child { color: var(--text); font-size: var(--f); }
+.themes__sample { flex: none; width: 58px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 13px; background: linear-gradient(var(--top), var(--bg)); box-shadow: inset 0 0 0 1px var(--line); }
+.themes__sample i { width: 18px; height: 18px; border-radius: 50%; background: var(--warm); }
+.themes__sample i + i { margin-left: -4px; background: var(--cool); }
+/* iOS không nhìn xuyên qua bảng để lấy lại màu thanh trạng thái, nên bảng này tự mang một dải màu ở mép trên màn: chọn theme là thanh đổi theo ngay.
+   Lúc bảng còn trượt, `fixed` tính theo bảng chứ không theo màn hình, nên dải chỉ hiện khi bảng đã đứng yên. */
+.sheet > .stack > .top-edge { animation: theme-edge 0.6s backwards; }
+.sheet--closing > .stack > .top-edge { display: none; }
+@keyframes theme-edge { from, 99% { visibility: hidden; } }

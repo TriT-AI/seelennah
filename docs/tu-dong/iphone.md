@@ -10,6 +10,7 @@ iPhone thật của Apple ở dạng giả lập, Safari thật, passkey và bà
 
 1. Lần đầu: mở Xcode một lần để đồng ý điều khoản, rồi `xcodebuild -downloadPlatform iOS`.
 2. Tắt `npm run dev` (cùng cổng 4173), rồi `npm run iphone`. Khoảng 5 phút, kết quả ở `test-results/iphone/`.
+   Đang sửa một chỗ thì chạy vài bước cho nhanh: `npm run iphone -- test1_Install test2_SignUp test5_Xtheme`. Trước khi mở PR vẫn chạy đủ. Xem bản tối thì thêm `LOOK=dark` ở đầu lệnh.
 3. Đọc `BAO-CAO.md`, rồi **mở từng ảnh `.png`** theo số thứ tự. Báo cáo chỉ bắt được lỗi đo được; ảnh mới cho thấy màn có ổn không.
 4. Có lỗi do PR của bạn thì sửa, chạy lại. Lỗi có sẵn từ trước thì ghi vào `backlog.md`.
 5. Ghi vào PR: đã xem những màn nào, thấy gì, sửa gì.

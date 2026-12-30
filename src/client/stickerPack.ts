@@ -11,7 +11,7 @@ let pack: ReadonlyMap<string, Art> | null = null;
 let started = false;
 const listeners = new Set<() => void>();
 
-const webpUrl = (bytes: Uint8Array): string => {
+export const webpUrl = (bytes: Uint8Array): string => {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return `data:image/webp;base64,${btoa(binary)}`;

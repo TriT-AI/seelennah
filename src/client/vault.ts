@@ -24,10 +24,11 @@ export type Vault = {
   /** Lời nhớ tự viết. Để ở đây chứ không ở localStorage, vì đây là chữ riêng tư. */
   missPhrase?: string;
   /**
-   * Khóa Tìm việc (base64url). Có trong máy chưa chắc server đã nhận: chỉ ensureJobKey được
-   * quyết định khóa nào là thật, sau khi đã đọc bản sao trên server.
+   * Khóa Tìm việc và khóa tiến độ học (base64url). Có trong máy chưa chắc server đã nhận: chỉ ensureJobKey và
+   * ensureStudyKey được quyết định khóa nào là thật, sau khi đã đọc bản sao trên server.
    */
   jobKey?: string;
+  studyKey?: string;
   /**
    * Trường lạ trong bản sao, do bản app mới hơn ghi. Giữ để ghi lại nguyên vẹn mỗi lần ghi bản sao,
    * không thì máy chạy bản cũ xóa mất chúng. Bị thay (không cộng dồn) mỗi lần gộp bản sao mới hơn.
