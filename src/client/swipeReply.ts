@@ -49,7 +49,8 @@ export function useSwipeReply(list: RefObject<HTMLElement | null>, arrow: RefObj
       place(at, 0);
       at.row.dataset.pull = "back";
       // Không chờ transitionend: người tắt hiệu ứng chuyển động thì sự kiện đó không bao giờ tới.
-      window.setTimeout(() => { if (drag?.row !== at.row) delete at.row.dataset.pull; }, SETTLE_MS);
+      // Chỉ nhường khi tin đó đang được kéo lại. Ngón tay mới đặt lên thì chưa: nó có thể chỉ chạm, hay cuộn dọc, và cờ sẽ kẹt.
+      window.setTimeout(() => { if (!drag?.side || drag.row !== at.row) delete at.row.dataset.pull; }, SETTLE_MS);
     };
 
     const down = (e: PointerEvent) => {
@@ -80,8 +81,7 @@ export function useSwipeReply(list: RefObject<HTMLElement | null>, arrow: RefObj
       const at = drag;
       if (!at || e.pointerId !== at.id) return;
       drag = null;
-      // Chỉ chạm (không kéo) vào tin vừa thả: hàm hẹn giờ của `release` đã nhường cho cú chạm này nên cờ còn lại.
-      if (!at.side) return void delete at.row.dataset.pull;
+      if (!at.side) return;
       swallowClick(); // nhả tay trên ảnh hay link thì đừng mở nó
       release(at);
       // Gọi ngay trong sự kiện này: iPhone chỉ mở bàn phím khi ô soạn được chọn trong lúc người dùng chạm.
