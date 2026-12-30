@@ -7,5 +7,5 @@ export function cheer(correct: boolean, streak: number, momo: boolean): { mood: 
   if (!momo) return { mood: null, meow: false };
   if (!correct) return { mood: "tilt", meow: false };
   const big = streak > 0 && streak % EVERY === 0;
-  return { mood: big ? "cheer" : "nod", meow: big };
+  return { mood: big ? "cheer" : streak % EVERY === 2 ? "wink" : "nod", meow: big }; // sắp đủ ba câu thì nháy mắt
 }

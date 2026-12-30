@@ -12,10 +12,10 @@ export function heroOf({ flame, celebrate, together }: { flame: Mood; celebrate:
 
 /**
  * Không ai làm gì thì Momo ở dáng nào.
- * `still`: màn hình để yên một lúc rồi. `woken`: vừa được vuốt ve, nên chưa ngủ lại.
+ * `still`: màn hình để yên một lúc rồi. `woken`: vừa mở màn hay vừa được chạm, nên khuya vẫn chưa ngủ lại.
  */
 export function restOf({ flame, hour, still, woken }: { flame: Mood; hour: number; still: boolean; woken: boolean }): "idle" | "doze" | "bed" {
-  const bedtime = flame === "sleep" || hour >= NIGHT || hour < MORNING;
-  if (bedtime && (still || !woken)) return "bed";
-  return still ? "doze" : "idle";
+  const night = hour >= NIGHT || hour < MORNING;
+  if (still) return night || flame === "sleep" ? "bed" : "doze";
+  return night && !woken ? "bed" : "idle";
 }

@@ -1,0 +1,117 @@
+import { expect, test } from "vitest";
+import { type Act, CROSS, type Spot, type Temper, after, calm, greeting, nextIdle, onItsOwn, spotAt, stroked, sulking, touched } from "../../src/client/momoPlay";
+
+/** Số giả ngẫu nhiên có hạt: hỏng là chạy lại được đúng ca đó. */
+const dice = (seed: number) => { let x = seed + 1; return () => (x = (x * 48271) % 2147483647) / 2147483647; };
+/** Chạm `times` lần, cách nhau `gap` mili giây. */
+function tap(times: number, gap: number, { spot = "head" as Spot, seed = 7, from = calm(), at = 0 } = {}) {
+  const random = dice(seed), acts: Act[] = [];
+  let temper: Temper = from, now = at;
+  for (let i = 0; i < times; i++, now += gap) {
+    const next = touched(temper, { spot, now }, random);
+    temper = next.temper;
+    acts.push(next.act);
+  }
+  return { acts, temper, now: now - gap };
+}
+const moods = (acts: Act[]) => acts.map((act) => act.mood);
+const SPOTS: Spot[] = ["head", "nose", "berry", "tummy", "feet", "tail"];
+
+test("chạm thong thả thì không bao giờ bực, và không lặp lại y như lần trước", () => {
+  for (const spot of SPOTS.filter((spot) => spot !== "tail")) for (let seed = 0; seed < 50; seed++) {
+    const { acts } = tap(40, 3000, { spot, seed });
+    expect(moods(acts).filter((mood) => mood === "frown" || mood === "sulk"), `${spot} hạt ${seed}`).toEqual([]);
+    for (let i = 1; i < acts.length; i++) expect(acts[i], `${spot} hạt ${seed} lần ${i}`).not.toEqual(acts[i - 1]);
+  }
+});
+
+test("chỗ khác nhau thì phản ứng khác nhau; cả con mèo có hơn mười kiểu", () => {
+  const kinds = SPOTS.map((spot) => new Set(moods(tap(60, 6000, { spot }).acts)));
+  for (const kind of kinds) expect(kind.size).toBeGreaterThanOrEqual(spotKinds(kind));
+  expect(new Set(kinds.flatMap((kind) => [...kind])).size).toBeGreaterThanOrEqual(10);
+  expect(kinds[2]).toContain("guard");
+  expect(kinds[5]).toContain("swish");
+});
+const spotKinds = (kind: Set<string>) => (kind.has("swish") ? 1 : 3);
+
+test("chọc dồn dập: vui, rồi bực, rồi dỗi, theo đúng thứ tự đó", () => {
+  const seen = moods(tap(14, 250).acts);
+  const cross = seen.indexOf("frown"), sulk = seen.indexOf("sulk");
+  expect(cross).toBeGreaterThan(3); // vài cú đầu vẫn vui
+  expect(sulk).toBeGreaterThan(cross + 1); // có báo trước
+  expect(sulk).toBeLessThan(14);
+  expect(moods(tap(5, 250, { spot: "tail" }).acts)).toContain("sulk"); // đuôi thì mau dỗi hơn
+});
+
+test("đang dỗi mà chọc tiếp thì chỉ hừ; dù chọc mãi cũng không dỗi quá 15 giây", () => {
+  const { temper, acts, now } = tap(14, 250);
+  expect(acts.at(-1)!.mood).toBe("sulk");
+  const start = temper.sulk!.from;
+  const more = tap(200, 100, { from: temper, at: now });
+  const freed = more.acts.findIndex((act) => act.mood !== "sulk");
+  expect(freed * 100 + now - start).toBeLessThanOrEqual(15_100);
+  expect(freed).toBeGreaterThan(0);
+});
+
+test("vuốt thì làm lành ngay, và nguội hẳn", () => {
+  const { temper, now } = tap(14, 250);
+  const made = stroked(temper, { spot: "head", now: now + 500 });
+  expect(made.act).toMatchObject({ mood: "purr", say: "Thôi, tha đó" });
+  expect(sulking(made.temper, now + 600)).toBe(false);
+  expect(made.temper.heat).toBe(0);
+  expect(stroked(made.temper, { spot: "head", now: now + 900 }).act.say).toBeUndefined(); // gừ thôi, không nói lại
+});
+
+test("vuốt đuôi thì không thích", () =>
+  expect(stroked(calm(), { spot: "tail", now: 0 }, dice(1)).act.mood).toBe("swish"));
+
+test("không ai dỗ thì tự hết dỗi, và không ai chạm thì tự nguội", () => {
+  const { temper, now } = tap(14, 250);
+  expect(sulking(temper, now + 15_001)).toBe(false);
+  expect(after({ mood: "sulk", ms: 1 })).toMatchObject({ say: "Hết dỗi rồi" });
+  expect(after({ mood: "pet", ms: 1 })).toBeNull();
+  const hot = tap(6, 100).temper;
+  expect(hot.heat).toBeGreaterThan(CROSS - 1);
+  expect(touched(hot, { spot: "head", now: 60_000 }, dice(3)).temper.heat).toBeCloseTo(0.8);
+});
+
+test("đang ngủ mà bị chạm thì ngáp trước đã", () =>
+  expect(touched(calm(), { spot: "head", now: 0, asleep: true }, dice(1)).act.mood).toBe("yawn"));
+
+test("lâu lâu có điều bất ngờ; khoe từ thì chỉ khoe từ người học đã gặp", () => {
+  const words = [{ text: "die Katze", meaning: "con mèo" }], random = dice(5);
+  let temper = calm();
+  const acts = Array.from({ length: 600 }, (_, i) => { const next = touched(temper, { spot: "head", now: i * 5000, words }, random); temper = next.temper; return next.act; });
+  const rare = acts.filter((act) => act.mood === "twirl" || act.word);
+  expect(rare.length).toBeGreaterThan(20);
+  expect(rare.length).toBeLessThan(80);
+  expect(new Set(acts.flatMap((act) => act.word?.text ?? []))).toEqual(new Set(["die Katze"]));
+  expect(tap(600, 5000).acts.some((act) => act.word)).toBe(false); // chưa học từ nào
+});
+
+test("tự cử động thì im lặng, và không lặp lại ngay", () => {
+  const random = dice(9);
+  let last: Act | null = null;
+  for (let i = 0; i < 200; i++) {
+    const act = onItsOwn(last, random);
+    expect(act.sound).toBeUndefined();
+    expect(act.say).toBeUndefined();
+    expect(act).not.toEqual(last);
+    last = act;
+    expect(nextIdle(random)).toBeGreaterThanOrEqual(6000);
+  }
+});
+
+test("chào một lần mỗi ngày; vắng từ hai ngày thì nói nhớ, không trách", () => {
+  expect(greeting("2026-12-30", "2026-12-30", 9)).toBeNull();
+  expect(greeting("2026-12-29", "2026-12-30", 9)!.say).toBe("Chào buổi sáng");
+  expect(greeting("2026-12-20", "2026-12-30", 9)!.say).toBe("Nhớ bạn ghê!");
+  expect(greeting(null, "2026-12-30", 9)!.say).toBe("Chào, Momo nè");
+  expect(greeting("hỏng", "2026-12-30", 20)).not.toBeNull();
+  expect(greeting("2026-12-29", "2026-12-30", 20)!.sound).toBeUndefined(); // chưa ai chạm thì không kêu
+});
+
+test("chạm trúng chỗ nào trên hình thì ra đúng chỗ đó", () => {
+  const at: Record<Spot, [number, number]> = { head: [0.4, 0.2], nose: [0.61, 0.41], berry: [0.66, 0.55], tummy: [0.6, 0.72], feet: [0.42, 0.92], tail: [0.12, 0.7] };
+  for (const spot of SPOTS) expect(spotAt(...at[spot]), spot).toBe(spot);
+});

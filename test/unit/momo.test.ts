@@ -3,10 +3,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MomoMood } from "../../src/client/Momo";
+import { CLIPS } from "../../src/client/sounds";
 import { unpackAudio } from "../../src/study/audio";
 
 const FILE = "src/client/momo.bin";
-const LAYERS = ["berry", "blanket", "body", "closed", "folded", "hands", "happy", "head", "mouth", "paw-left", "paw-right", "pillow", "tail"];
+const LAYERS = ["berry", "blanket", "blep", "body", "closed", "folded", "frown", "hands", "happy", "head", "mouth", "paw-left", "paw-right", "pillow", "pout", "tail"];
+const SOUND = "sound/";
 const bytes = () => { const file = readFileSync(FILE); return file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer; };
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise<void>((r) => setImmediate(r)); };
 let theme: string | null;
@@ -22,13 +24,18 @@ const load = () => import("../../src/client/Momo");
 const html = (momo: Awaited<ReturnType<typeof load>>, mood?: MomoMood) => renderToStaticMarkup(createElement(momo.Momo, { size: "hero", mood }));
 const answer = () => vi.fn(async () => new Response(bytes()));
 
-test("gói Momo đủ lớp, dưới 200 KB, không kèm thông tin máy chụp hay vị trí", () => {
+test("gói Momo đủ lớp và đủ tiếng, dưới 200 KB, không kèm thông tin máy chụp hay vị trí", () => {
   const pack = bytes();
   expect(pack.byteLength).toBeLessThan(200 * 1024);
   const files = unpackAudio(pack);
-  expect([...files.keys()].sort()).toEqual(LAYERS);
+  expect([...files.keys()].sort()).toEqual([...LAYERS, ...CLIPS.map((clip) => SOUND + clip)].sort());
   for (const [name, data] of files) {
     const text = new TextDecoder("latin1").decode(data);
+    if (name.startsWith(SOUND)) {
+      expect([data[0], data[1]! & 0xe0], `${name}: MP3 trần, không có thẻ ghi máy thu hay phần mềm`).toEqual([0xff, 0xe0]);
+      for (const tag of ["ID3", "TAG"]) expect(text.includes(tag) && (text.startsWith(tag) || text.slice(-128).startsWith(tag)), `${name} ${tag}`).toBe(false);
+      continue;
+    }
     expect(text.slice(0, 4) + text.slice(8, 12), name).toBe("RIFFWEBP");
     for (const chunk of ["EXIF", "XMP "]) expect(text.includes(chunk), `${name} ${chunk}`).toBe(false);
   }
@@ -65,7 +72,7 @@ test("dáng nào cũng vẽ từ gói đã tải: không thêm lượt tải, kh
   const momo = await load();
   momo.preloadMomo();
   await settle();
-  for (const mood of ["idle", "nod", "cheer", "tilt", "pet", "feast", "doze", "bed"] as const) {
+  for (const mood of momo.MOODS) {
     const sources = [...html(momo, mood).matchAll(/src="([^"]*)"/g)].map((found) => found[1]!);
     expect(sources.length, mood).toBeGreaterThan(5);
     for (const src of sources) expect(src.startsWith("data:image/webp;base64,"), mood).toBe(true);

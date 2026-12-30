@@ -1,4 +1,4 @@
-"""Cắt một hình Momo thành các lớp cử động được, rồi gộp thành một file. Dạng gói: xem src/study/audio.ts
+"""Cắt một hình Momo thành các lớp cử động được, rồi gộp cùng tiếng kêu (scripts/make-meow.py) thành một file. Dạng gói: xem src/study/audio.ts
 
 Một file cho mọi dáng: tải riêng từng dáng thì server biết lúc nào mèo ngủ, tức là lúc nào bạn thôi học.
 Chỉ chạy tay khi đổi hình: uv run --no-project --python 3.12 --with pillow==11.3.0 --with numpy==2.3.5 scripts/make-momo.py
@@ -9,6 +9,7 @@ import json
 import struct
 import sys
 from collections import deque
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -256,6 +257,20 @@ jaw = spline([(393, 357), (411, 353), (430, 351), (430, 372), (417, 387), (401, 
 mouth = ink(paint(mouth, (128, 44, 46), shape(jaw)), [*jaw, jaw[0]], 3.5, LID)
 mouth = patch(paint(mouth, (236, 128, 132), shape(oval(415, 377, 9, 6, -15)) * shape(jaw)))
 
+# cau có: mi trên sụp xéo về phía mũi, phần mắt bên dưới giữ nguyên
+frown = head.copy()
+LID_L = spline([(222, 325), (262, 326), (308, 334), (352, 349)], False)
+LID_R = spline([(438, 323), (468, 299), (508, 272), (551, 253)], False)
+over = np.maximum(shape([*LID_L, (365, 262), (205, 262)], 0) * EYE_L, shape([*LID_R, (560, 225), (430, 225)], 0) * EYE_R)[..., None]
+frown[..., :3] = frown[..., :3] * (1 - over) + bare[..., :3] * over
+for points in (LID_L, LID_R):
+    frown = ink(frown, points, 8, LID, True)
+frown = patch(frown)
+shut = fill(head, shape(oval(411, 357, 44, 18), 0) > 0.5, cream | (~dark & ~tan & solid & (xx > 360) & (xx < 455) & (yy > 335)), 900)
+pout = patch(ink(shut, spline([(393, 366), (401, 357), (412, 354), (423, 355), (433, 361)], False), 5.5, LID, True))
+tongue = spline([(401, 357), (412, 351), (425, 352), (427, 367), (418, 380), (406, 374)])
+blep = patch(ink(ink(paint(head, (240, 132, 138), shape(tongue)), [*tongue, tongue[0]], 3, LID), [(414, 357), (416, 368)], 2, (196, 84, 96)))
+
 # ----- Thân: đuôi rời, và phần áo bị tay che -----
 
 TAIL = shape([(0, 480), (215, 480), (208, 560), (196, 590), (150, 604), (128, 604), (126, 640), (131, 668), (116, 690), (114, 716), (118, 745), (118, 762), (0, 790)])
@@ -314,7 +329,7 @@ def sit(o):
 folded = place(SIT, arm_r, 455, 621, -78)
 folded.alpha_composite(place(SIT, arm_l, 372, 615, 68))
 LAYERS = {
-    "tail": sit(tail), "body": sit(body), "folded": folded, "head": sit(head), "closed": sit(closed), "happy": sit(happy), "mouth": sit(mouth), "hands": sit(hands),
+    "tail": sit(tail), "body": sit(body), "folded": folded, "head": sit(head), "closed": sit(closed), "happy": sit(happy), "mouth": sit(mouth), "frown": sit(frown), "pout": sit(pout), "blep": sit(blep), "hands": sit(hands),
     "berry": crop(sleepy), "pillow": to_image(pillow), "blanket": to_image(blanket), "paw-left": place(BED, arm_l, 236, 560, 163, 0.95), "paw-right": place(BED, arm_r, 452, 556, 190),
 }
 index, data = {}, b""
@@ -324,14 +339,17 @@ for name, image in LAYERS.items():
     index[name] = [len(data), len(buffer.getvalue())]
     data += buffer.getvalue()
     print(f"{name:10} {len(buffer.getvalue()) / 1024:5.1f} KB  {image.size}")
+for file in sorted(Path("scripts/art/meow").glob("*.mp3")):
+    index[f"sound/{file.stem}"] = [len(data), file.stat().st_size]
+    data += file.read_bytes()
 top = json.dumps(index, separators=(",", ":")).encode()
 with open(OUT, "wb") as file:
     file.write(b"SNA1" + struct.pack("<I", len(top)) + top + data)
 print(f"{OUT}: {(len(top) + len(data) + 8) / 1024:.0f} KB")
 
 if len(sys.argv) > 1:
-    sheet = Image.new("RGB", (W * 4, SIT[1]), "#7fa7c9")
-    for i, names in enumerate((["tail", "body", "head", "hands"], ["tail", "body", "head", "happy", "mouth", "hands"], ["tail", "body", "folded", "head", "closed"], ["tail", "body", "head", "closed", "hands"])):
+    sheet = Image.new("RGB", (W * 7, SIT[1]), "#7fa7c9")
+    for i, names in enumerate((["tail", "body", "head", "hands"], ["tail", "body", "head", "happy", "mouth", "hands"], ["tail", "body", "folded", "head", "closed"], ["tail", "body", "head", "closed", "hands"], ["tail", "body", "head", "frown", "pout", "hands"], ["tail", "body", "head", "closed", "pout", "hands"], ["tail", "body", "head", "blep", "hands"])):
         for name in names:
             sheet.paste(LAYERS[name], (i * W, 0), LAYERS[name])
     sheet.save(sys.argv[1])

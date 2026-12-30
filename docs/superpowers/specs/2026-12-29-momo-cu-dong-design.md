@@ -36,15 +36,32 @@ Chia theo việc, không chia theo chỗ:
 | Lúc nào | Dáng |
 |---|---|
 | Màn Học, có người học rồi | Thở, chớp mắt, vẫy đuôi (`idle`) |
-| Bé Lửa ngủ (hôm nay chưa ai học), hoặc từ 22 giờ tới 5 giờ | Đắp chăn, dâu ngủ cạnh (`bed`) |
-| Để yên màn Học 20 giây | Buông dâu, ngủ gật, mơ thấy dâu (`doze`); đang giờ đắp chăn thì đắp chăn |
-| Chạm vào Momo | Tỉnh, cười, meow, có tim (`pet`) |
+| Để yên 20 giây khi hôm nay chưa ai học, hoặc từ 22 giờ tới 5 giờ | Đắp chăn, dâu ngủ cạnh (`bed`) |
+| Để yên màn Học 20 giây, đã có người học | Buông dâu, ngủ gật, mơ thấy dâu (`doze`) |
+| Chạm, vuốt, chọc | Xem "Chơi với Momo" |
 | Đúng, đúng ba câu liền, sai | Gật (`nod`), nhảy há miệng meow (`cheer`), nghiêng đầu (`tilt`) |
 | Xong bài | Nhảy rồi ăn dâu (`feast`) |
 
 - Buổi tối mà chuỗi sắp mất thì Bé Lửa ra thay: Momo ngủ lúc đó là nói ngược với nút "Cứu lửa".
+- Mở màn là Momo thức để chào, kể cả khi chưa ai học. Trước đây Momo đắp chăn ngay, nên mở app lần đầu trong ngày chỉ thấy mèo ngủ.
 - Được vuốt thì thức cho tới khi màn hình để yên 20 giây.
 - Tắt chuyển động trong iOS: mọi dáng đứng yên nhưng vẫn đúng dáng.
+
+## Chơi với Momo (2026-12-30)
+
+Luật nằm trong `src/client/momoPlay.ts`, thuần, không đụng giao diện. Cư xử theo mèo thật (Ellis và cộng sự, 2015): thích vuốt má, ghét chạm đuôi, bực thì quật đuôi rồi quay đi.
+
+| Lúc | Momo |
+|---|---|
+| Lần đầu mở màn Học trong ngày | Nhún và chào theo giờ; vắng từ hai ngày thì "Nhớ bạn ghê!" |
+| Chạm má, mũi, dâu, bụng, chân, đuôi | Mỗi chỗ 2 đến 4 phản ứng, không lặp lại cái vừa rồi |
+| Khoảng 1 trong 14 cú chạm | Xoay vòng, hoặc khoe một từ tiếng Đức đã gặp |
+| Chạm dồn dập | Cau có, rồi khoanh tay quay lưng dỗi 9 giây, chọc tiếp thì lâu hơn, tối đa 15 giây |
+| Vuốt | Lim dim, gừ gừ tới khi buông tay; đang dỗi thì làm lành |
+| Chạm lúc đang ngủ | Ngáp dậy |
+| Không ai chạm | Cứ 6 đến 13 giây tự làm một việc, luôn im lặng |
+
+Tiếng là bản thu mèo thật, CC0, nằm chung gói với hình. Không trách, không phạt: vắng lâu không mất gì, dỗi có trần.
 
 ## Mối đe dọa
 
@@ -54,4 +71,4 @@ Chặn: mọi lớp nằm trong một gói `momo.bin`, tải một lần lúc m�
 
 ## Không làm
 
-Đi, quay lưng, nằm cuộn: phải có hình vẽ thêm. Giật tai: chỗ nối với mũ bị lộ.
+Đi, nằm cuộn: phải có hình vẽ thêm. Giật tai: chỗ nối với mũ bị lộ.

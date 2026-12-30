@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Mood } from "../study/flame";
+import { useSyncExternalStore } from "react";
 import { unpackAudio } from "../study/audio";
 import packUrl from "./momo.bin?url";
-import { restOf } from "./momoRest";
-import { play } from "./sounds";
+import { loadClips } from "./sounds";
 import { webpUrl } from "./stickerPack";
 import { hasMomo, useTheme } from "./theme";
 
 /**
  * idle: ngồi thở, chớp mắt. nod: gật một cái. cheer: nhảy, meow, có tim. tilt: nghiêng đầu động viên.
  * pet: được vuốt ve. feast: nhảy rồi ăn dâu. doze: ngủ gật, mơ thấy dâu. bed: đắp chăn.
+ * wink: nháy một mắt. lean: dụi đầu. sneeze: hắt xì. blep: lè lưỡi. guard: ôm dâu lắc đầu. munch: ăn dâu. giggle: nhột.
+ * hop: nhún. twirl: xoay vòng. swish: quật đuôi. frown: cau có. sulk: khoanh tay quay đi. purr: lim dim gừ gừ. yawn: ngáp. look: ngó quanh.
  */
-export type MomoMood = "idle" | "nod" | "cheer" | "tilt" | "pet" | "feast" | "doze" | "bed";
+export const MOODS = ["idle", "nod", "cheer", "tilt", "pet", "feast", "doze", "bed", "wink", "lean", "sneeze", "blep", "guard", "munch", "giggle", "hop", "twirl", "swish", "frown", "sulk", "purr", "yawn", "look"] as const;
+export type MomoMood = (typeof MOODS)[number];
+const HEARTS: readonly MomoMood[] = ["cheer", "pet", "feast", "purr"];
+const SOUND = "sound/";
 
 const RETRY_MS = 30_000;
 let art: ReadonlyMap<string, string> | null = null;
@@ -23,7 +26,9 @@ async function attempt() {
   try {
     const res = await fetch(packUrl);
     if (!res.ok) throw new Error("momo");
-    show(new Map([...unpackAudio(await res.arrayBuffer())].map(([name, data]) => [name, webpUrl(data)])));
+    const files = [...unpackAudio(await res.arrayBuffer())];
+    show(new Map(files.filter(([name]) => !name.startsWith(SOUND)).map(([name, data]) => [name, webpUrl(data)])));
+    void loadClips(files.filter(([name]) => name.startsWith(SOUND)).map(([name, data]) => [name.slice(SOUND.length), data]));
   } catch {
     setTimeout(() => void attempt(), RETRY_MS); // theo đồng hồ, không đợi tới lúc cần hình (docs/learning/28, 34)
   }
@@ -65,52 +70,11 @@ export function Momo({ mood = "idle", size }: { mood?: MomoMood; size: "hero" | 
           </span>
         : <span className="momo__pose">
             {layer("tail")}{layer("body")}{layer("folded")}
-            <span className="momo__face">{layer("head")}{layer("closed")}{layer("happy")}{layer("mouth")}{mood === "doze" && <span className="momo__nose" />}</span>
+            <span className="momo__face">{layer("head")}{layer("closed")}{layer("happy")}{layer("mouth")}{layer("frown")}{layer("pout")}{layer("blep")}{mood === "doze" && <span className="momo__nose" />}</span>
             {layer("hands")}
             {mood === "doze" && <><span className="momo__drop">{layer("berry")}</span><span className="momo__dream">{layer("berry")}</span></>}
           </span>}
-      {(mood === "cheer" || mood === "pet" || mood === "feast") && <><i /><i /><i /></>}
+      {HEARTS.includes(mood) && <><i /><i /><i /></>}
     </span>
-  );
-}
-
-const STILL_MS = 20_000, PET_MS = 1600;
-
-/** Momo ở màn Học: để yên thì ngủ, chạm vào thì tỉnh và meow. */
-export function MomoPet({ flame, celebrate }: { flame: Mood; celebrate: boolean }) {
-  const [still, setStill] = useState(false);
-  const [woken, setWoken] = useState(false);
-  const [petting, setPetting] = useState(false);
-  const pets = useRef(0);
-
-  useEffect(() => {
-    let timer = 0;
-    const touched = () => {
-      setStill(false);
-      clearTimeout(timer);
-      timer = window.setTimeout(() => { setStill(true); setWoken(false); }, STILL_MS);
-    };
-    touched();
-    const events = ["pointerdown", "keydown", "scroll"] as const;
-    for (const name of events) window.addEventListener(name, touched, { capture: true, passive: true });
-    return () => {
-      clearTimeout(timer);
-      for (const name of events) window.removeEventListener(name, touched, { capture: true });
-    };
-  }, []);
-  useEffect(() => {
-    if (!petting) return;
-    const timer = window.setTimeout(() => setPetting(false), PET_MS);
-    return () => clearTimeout(timer);
-  }, [petting]);
-
-  const mood = petting ? "pet" : celebrate ? "cheer" : restOf({ flame, hour: new Date().getHours(), still, woken });
-  return (
-    <button type="button" className="momo__pet" aria-label="Vuốt ve Momo" onClick={() => {
-      if (petting) return;
-      setWoken(true);
-      setPetting(true);
-      play("meow", pets.current++);
-    }}><Momo size="hero" mood={mood} /></button>
   );
 }

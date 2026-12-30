@@ -71,7 +71,7 @@ test("tiếng cũ không đổi", () => {
 /** Ghi lại lúc bắt đầu và cao độ đích của từng tiếng. */
 function fakeAudio() {
   const ramps: { hz: number; at: number }[] = [], starts: number[] = [];
-  const param = (pitch: boolean) => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {},
+  const param = (pitch: boolean) => ({ value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {},
     exponentialRampToValueAtTime(hz: number, at: number) { if (pitch) ramps.push({ hz, at }); } });
   const node = () => ({ gain: param(false), delayTime: param(false), frequency: param(true), connect: (to: unknown) => to, start: (at: number) => starts.push(at), stop() {} });
   vi.stubGlobal("AudioContext", class { state = "running"; currentTime = 10; destination = {}; createGain = node; createDelay = node; createOscillator = node; createBiquadFilter = () => ({ ...node(), Q: param(false), frequency: param(false) }); });
@@ -99,4 +99,65 @@ test("meow là một giọng liền, không phải hai tiếng gõ rời", async
   const [up, down] = fresh.notes("meow");
   expect(ramps.map((ramp) => ramp.hz)).toEqual([up!.hz, down!.hz]); // lên tới đỉnh rồi trượt xuống
   expect(down!.hz * down!.bend).toBeCloseTo(up!.hz); // nốt sau bắt đầu đúng chỗ nốt trước vừa tới
+});
+
+/** Máy có Web Audio, giải mã được mọi đoạn trừ những đoạn trong `broken`. */
+async function withClips(broken: string[] = []) {
+  vi.resetModules();
+  const { starts } = fakeAudio();
+  const played: { clip: string; rate: number; loop: boolean; at: number; stopped: number | null }[] = [];
+  const Fake = AudioContext as unknown as { prototype: { createBufferSource?: () => unknown } };
+  Fake.prototype.createBufferSource = () => {
+    const mine = { clip: "", rate: 1, loop: false, at: 0, stopped: null as number | null };
+    const source = { buffer: null as string | null, loop: false, playbackRate: { value: 1 }, onended: null, connect: (to: unknown) => to,
+      start(at: number) { played.push(Object.assign(mine, { clip: source.buffer!, rate: source.playbackRate.value, loop: source.loop, at })); },
+      stop(at: number) { mine.stopped = at; } };
+    return source;
+  };
+  vi.stubGlobal("OfflineAudioContext", class { decodeAudioData(data: ArrayBuffer) { const name = new TextDecoder().decode(data); return broken.includes(name) ? Promise.reject(new Error("hỏng")) : Promise.resolve(name); } });
+  const fresh = await import("../../src/client/sounds");
+  await fresh.loadClips(fresh.CLIPS.map((clip) => [clip, new TextEncoder().encode(clip)] as const));
+  return { fresh, played, starts };
+}
+
+test("Momo có tiếng thật thì dùng tiếng thật, cả lúc chạm lẫn lúc học", async () => {
+  fakeStorage();
+  const { fresh, played, starts } = await withClips();
+  fresh.voice("purr", { rate: 1.1, loop: true });
+  fresh.play("meow", 0, 1.2);
+  fresh.play("meowLong");
+  expect(played.map(({ clip }) => clip)).toEqual(["purr", "mew", "long"]);
+  expect(played[0]).toMatchObject({ rate: 1.1, loop: true, at: 10 });
+  expect(played[1]!.at).toBeCloseTo(11.2);
+  expect(starts, "không kêu thêm tiếng tổng hợp").toEqual([]);
+});
+
+test("một con mèo một giọng: tiếng mới cắt tiếng cũ, làm im hai lần cũng không sao", async () => {
+  fakeStorage();
+  const { fresh, played } = await withClips();
+  const stop = fresh.voice("purr", { loop: true })!;
+  fresh.voice("call");
+  expect(played[0]!.stopped).toBeGreaterThan(10);
+  expect(played[1]!.stopped).toBeNull();
+  stop(); // hẹn giờ tắt của tiếng gừ cũ tới muộn: không được tắt nhầm tiếng mới
+  expect(played[1]!.stopped).toBeNull();
+});
+
+test("tắt tiếng thì Momo im hẳn", async () => {
+  fakeStorage();
+  const { fresh, played } = await withClips();
+  fresh.setSound(false);
+  expect(fresh.voice("purr", { loop: true })).toBeNull();
+  fresh.play("meow");
+  expect(played).toEqual([]);
+});
+
+test("đoạn nào giải mã hỏng thì chỉ đoạn đó quay về tiếng cũ", async () => {
+  fakeStorage();
+  const { fresh, played, starts } = await withClips(["mew"]);
+  expect(fresh.voice("mew")).toBeNull();
+  fresh.play("meow", 0);
+  expect(starts).toHaveLength(1);
+  fresh.play("meow", 1);
+  expect(played.map(({ clip }) => clip)).toEqual(["call"]);
 });
