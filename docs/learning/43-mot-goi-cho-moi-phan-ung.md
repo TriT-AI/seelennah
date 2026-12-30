@@ -15,6 +15,9 @@ Cách làm tiện nhất là mỗi tiếng một file, cần thì tải. Khi đ�
 - Momo nhớ ngày gặp lần cuối và độ bực **chỉ trên máy**. Không có gì về Momo được gửi lên server hay sang máy người kia.
 - File tiếng không được mang thẻ ID3, vì thẻ hay ghi phần mềm và người thu. Test chặn điều đó.
 
+- Sổ Momo và câu tiếng Đức cũng theo luật đó. e2e bật sổ, chơi, nghe lại, rồi kiểm rằng không có lượt gọi nào ra mạng. Giọng đọc chỉ chọn loại chạy tại máy (`localService`), vì có giọng gửi chữ lên máy chủ của hãng để đọc.
+- Dữ liệu đọc từ `localStorage` vẫn là dữ liệu lạ: có thể hỏng hoặc bị sửa. Sổ chỉ nhận những mã trang có thật, còn lại bỏ qua, nên không có gì lạ lọt vào giao diện.
+
 ## Bài học về trạng thái
 
 Cú chạm gồm `pointerdown` rồi mới tới `click`. Bộ đếm "để yên" nghe `pointerdown` nên Momo đã được tính là tỉnh trước khi `click` hỏi "có đang ngủ không", và cảnh ngáp dậy không bao giờ hiện. Đây là lỗi *kiểm tra sau khi trạng thái đã đổi*, cùng họ với lỗi TOCTOU trong bảo mật. Cách sửa: chụp lại câu trả lời ngay lúc cử chỉ bắt đầu, rồi dùng bản chụp đó.

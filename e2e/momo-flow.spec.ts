@@ -1,5 +1,6 @@
 // Mèo Momo. Điều phải giữ: chỉ có ở theme của mình, không cản việc học, và lượt tải hình không kể cho server biết ai đang học tới đâu.
 import { type Page, expect, test } from "@playwright/test";
+import { GERMAN } from "../src/client/momoPlay";
 import { deck } from "../src/study/decks/de";
 import { layout } from "./layout";
 import { keepCode, newPhone, openApp } from "./phone";
@@ -33,6 +34,12 @@ async function wear(page: Page, theme: string) {
 test.beforeAll(async ({ browser }) => {
   an = await newPhone(browser, { latitude: 0, longitude: 0 }, 65);
   an.on("request", (r) => { if (/\/momo[^/]*\.bin/.test(r.url())) asked.push(r.url()); });
+  // Máy chạy test có giọng Đức hay không là hên xui: giả một giọng (như plan-flow).
+  await an.addInitScript(() => {
+    SpeechSynthesis.prototype.getVoices = () => [{ lang: "de-DE", name: "Test", localService: true, default: true, voiceURI: "test" } as SpeechSynthesisVoice];
+    SpeechSynthesis.prototype.speak = () => undefined;
+    Object.defineProperty(SpeechSynthesisUtterance.prototype, "voice", { set: () => undefined }); // chỉ nhận giọng thật
+  });
   await an.addInitScript(() => { Date.prototype.getHours = () => Number(localStorage.getItem("gio") ?? 15); }); // Momo đi ngủ lúc 22 giờ: test không được đổi theo giờ chạy
   await an.goto("/");
   await an.getByRole("button", { name: "Bắt đầu" }).click();
@@ -113,13 +120,13 @@ test("chọc mãi thì Momo cau có rồi dỗi, vuốt má thì làm lành; bó
   expect(seen[0], "một hai cú đầu thì chưa bực").not.toMatch(/frown|sulk/);
   expect(seen).toContain("frown");
   expect(seen.at(-1)).toBe("sulk");
-  await expect(says(an)).toHaveText("Dỗi rồi!");
+  await expect(says(an)).toContainText(/Dỗi rồi!|Ich bin sauer!/);
   expect(await below()).toBe(y);
   await shot(an, "momo-doi");
   await expect(says(an)).toHaveText("Vuốt má đi…"); // chưa ai dỗ thì Momo tự chỉ cách
   await stroke(an);
   await expect(an.locator(".momo--purr")).toBeVisible();
-  await expect(says(an)).toHaveText("Thôi, tha đó");
+  await expect(says(an)).toContainText(/Thôi, tha đó|Schon gut\./);
   await expect(an.locator(".path"), "vuốt không mở bài học").toBeVisible();
   for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "momo-choi", scheme);
   await an.emulateMedia({ colorScheme: "light" });
@@ -154,22 +161,67 @@ test("còn vuốt thì còn gừ, buông tay thì thôi; chạm đuôi thì qu�
   await expect(an.locator(".momo--idle")).toHaveCount(0);
 });
 
+/** Bỏ may rủi (chạm mũi là hắt xì và nói tiếng Đức), và ghi lại Momo nói gì, lúc nào. */
+async function alwaysGerman(page: Page) {
+  await wear(page, "dau");
+  await expect(page.locator(".momo--idle")).toBeVisible();
+  await page.evaluate(() => {
+    Math.random = () => 0.2;
+    (window as any).said = [];
+    SpeechSynthesis.prototype.speak = (line: SpeechSynthesisUtterance) => { (window as any).said.push({ text: line.text, at: performance.now() }); };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) { (window as any).meow = { at: performance.now(), ms: this.buffer!.duration * 1000 }; start.apply(this, args); };
+  });
+}
+const said = (page: Page): Promise<{ text: string; at: number }[]> => page.evaluate(() => (window as any).said);
+const NOSE = [0.616, 0.42] as const;
+
+test("Momo nói tiếng Đức: có nghĩa bên dưới, kêu xong mới nói", async () => {
+  await alwaysGerman(an);
+  await poke(an, ...NOSE);
+  await expect(says(an).locator("[lang=de]")).toHaveText("Hatschi!"); // lang: để trình đọc màn hình đọc bằng giọng Đức
+  await expect(says(an).locator("small").first()).toHaveText("Hắt xì!");
+  await expect.poll(async () => (await said(an)).map(({ text }) => text)).toEqual(["Hatschi!"]);
+  const meow = await an.evaluate(() => (window as any).meow as { at: number; ms: number });
+  expect((await said(an))[0]!.at - meow.at).toBeGreaterThan(meow.ms * 0.8);
+  await shot(an, "momo-tieng-duc");
+});
+
+test("đang chờ nói mà rời màn, hoặc đã tắt tiếng, thì không câu nào bật lên", async () => {
+  await alwaysGerman(an);
+  await poke(an, ...NOSE);
+  await start(an).click();
+  await expect(an.locator(".study__card")).toBeVisible();
+  await an.clock.fastForward(5000);
+  expect((await said(an)).map(({ text }) => text)).not.toContain("Hatschi!");
+
+  await alwaysGerman(an);
+  await an.getByRole("button", { name: "Tắt âm thanh" }).click();
+  await poke(an, ...NOSE);
+  await expect(says(an).locator("[lang=de]")).toHaveText("Hatschi!"); // vẫn có chữ để đọc
+  await an.clock.fastForward(5000);
+  expect(await said(an)).toEqual([]);
+  await an.getByRole("button", { name: "Bật âm thanh" }).click();
+});
+
 // Dáng nào cũng phải nằm gọn trong màn, và bóng nói dài nhất không được đè mặt mèo hay tràn mép iPhone hẹp nhất.
 test("iPhone hẹp nhất: bóng nói dài nhất vẫn nằm trong màn và không che mặt Momo", async () => {
   await an.setViewportSize({ width: 375, height: 667 });
   await wear(an, "dau");
   await poke(an, ...TAIL);
   await expect(says(an)).toBeVisible();
-  for (const text of ["Năm phút nữa…", "Chào buổi sáng", "die Schwester em gái, chị gái"]) {
+  const lines = [["Chào buổi sáng"], ["die Schwester", "em gái, chị gái"], ...GERMAN.map(({ text, meaning }) => [text, meaning, "Vào sổ · 17/18"])];
+  for (const text of lines) {
     const box = await says(an).evaluate((el, text) => {
-      el.textContent = text;
+      el.replaceChildren(...text.map((part, i) => Object.assign(document.createElement(i ? "small" : "span"), { textContent: part })));
       el.style.animation = "none";
       const r = el.getBoundingClientRect(), face = document.querySelector(".momo__pet")!.getBoundingClientRect();
-      return { left: r.left, right: r.right, bottom: r.bottom, wide: el.scrollWidth <= el.clientWidth, cheek: face.left + face.width * 0.9, page: innerWidth };
+      return { left: r.left, right: r.right, bottom: r.bottom, wide: el.scrollWidth <= el.clientWidth, cheek: face.left + face.width * 0.9, page: innerWidth, below: document.querySelector(".hero__say")!.getBoundingClientRect().top };
     }, text);
-    expect(box.right, text).toBeLessThanOrEqual(box.page - 8);
-    expect(box.left, text).toBeGreaterThanOrEqual(box.cheek);
-    expect(box.wide, text).toBe(true);
+    expect(box.right, text[0]).toBeLessThanOrEqual(box.page - 8);
+    expect(box.left, text[0]).toBeGreaterThanOrEqual(box.cheek);
+    expect(box.wide, text[0]).toBe(true);
+    expect(box.bottom, text[0]).toBeLessThanOrEqual(box.below);
   }
   await an.setViewportSize({ width: 390, height: 844 });
 });

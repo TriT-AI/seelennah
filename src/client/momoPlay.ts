@@ -7,7 +7,7 @@ import type { Clip } from "./sounds";
  */
 export type Spot = "head" | "nose" | "berry" | "tummy" | "feet" | "tail";
 /** Một phản ứng. `say`: chữ trong bóng nói. `rate`: tiếng cao hay trầm hơn bản thu bao nhiêu lần. */
-export type Act = { mood: MomoMood; ms: number; say?: string; sound?: Clip; rate?: number; /** Từ tiếng Đức Momo khoe. */ word?: Word };
+export type Act = { mood: MomoMood; ms: number; say?: string; sound?: Clip; rate?: number; /** Có thì `say` là tiếng Đức, đây là nghĩa. */ meaning?: string; /** Khoe một từ người học đã gặp. */ word?: true; /** Vừa được dỗ xong. */ forgiven?: true };
 export type Word = { text: string; meaning: string };
 export type Temper = {
   /** Đang bực chừng nào, lúc `at`. Nguội dần theo thời gian. */
@@ -27,57 +27,109 @@ export const CROSS = 5, FED_UP = 8.5; // bực, rồi dỗi
 const SULK_MS = 9000, HUFF_MS = 2000, SULK_MAX = 15_000;
 const RARE = 14; // cứ chừng này cú chạm thì có một điều bất ngờ
 
-const PLAY: Record<Spot, readonly Act[]> = {
+/**
+ * Câu Momo nói bằng tiếng Đức: lời thân mật (du) mà người yêu hay bạn bè nói thật khi vui, khi giận.
+ * Đừng viết câu nào có "Schwanz": là cái đuôi, nhưng cũng là tiếng lóng tục.
+ */
+export const DE = {
+  cozy: { text: "Das tut gut!", meaning: "Dễ chịu ghê!" },
+  love: { text: "Hab dich lieb!", meaning: "Thương bạn lắm!" },
+  flirt: { text: "Na, du?", meaning: "Này, bạn ơi~" },
+  cuddle: { text: "Komm kuscheln!", meaning: "Lại ôm cái nào!" },
+  sneeze: { text: "Hatschi!", meaning: "Hắt xì!" },
+  tease: { text: "Ätsch!", meaning: "Lêu lêu!" },
+  boop: { text: "Stups!", meaning: "Chạm mũi nè!" },
+  mine: { text: "Das ist meine!", meaning: "Của Momo mà!" },
+  yummy: { text: "Mmh, lecker!", meaning: "Ưm, ngon quá!" },
+  hands: { text: "Finger weg!", meaning: "Bỏ tay ra!" },
+  tickle: { text: "Das kitzelt!", meaning: "Nhột quá!" },
+  yay: { text: "Juhu!", meaning: "Hoan hô!" },
+  stopIt: { text: "Hör auf, hihi!", meaning: "Thôi mà, hihi!" },
+  five: { text: "Gib mir fünf!", meaning: "Đập tay nào!" },
+  fun: { text: "Das macht Spaß!", meaning: "Vui ghê!" },
+  silly: { text: "Du bist lustig!", meaning: "Bạn vui tính ghê!" },
+  leaveIt: { text: "Hey, lass das!", meaning: "Ê, đừng làm vậy!" },
+  dislike: { text: "Das mag ich nicht!", meaning: "Không thích đâu!" },
+  enough: { text: "Jetzt reicht’s!", meaning: "Đủ rồi đó!" },
+  annoying: { text: "Du nervst!", meaning: "Bạn phiền ghê!" },
+  seriously: { text: "Echt jetzt?", meaning: "Thật luôn hả?" },
+  look: { text: "Schau mal!", meaning: "Nhìn nè!" },
+  minutes: { text: "Noch fünf Minuten…", meaning: "Năm phút nữa…" },
+  tired: { text: "Ich bin so müde…", meaning: "Buồn ngủ quá…" },
+  mad: { text: "Ich bin sauer!", meaning: "Giận rồi!" },
+  alone: { text: "Lass mich in Ruhe!", meaning: "Để Momo yên!" },
+  hmph: { text: "Mir egal!", meaning: "Kệ bạn!" },
+  forgiven: { text: "Schon gut.", meaning: "Thôi, không sao." },
+  again: { text: "Alles wieder gut!", meaning: "Hết giận rồi!" },
+  morning: { text: "Guten Morgen!", meaning: "Chào buổi sáng!" },
+  there: { text: "Da bist du ja!", meaning: "Bạn đây rồi!" },
+  evening: { text: "Guten Abend!", meaning: "Chào buổi tối!" },
+  missed: { text: "Du hast mir gefehlt!", meaning: "Nhớ bạn ghê!" },
+  party: { text: "Gut gemacht!", meaning: "Làm tốt lắm!" },
+} as const satisfies Record<string, Word>;
+export const GERMAN: readonly Word[] = Object.values(DE);
+
+/** Phản ứng khi chưa chọn tiếng: `say` là câu tiếng Việt, `de` là câu tiếng Đức cùng tâm trạng. */
+type Line = Act & { de?: Word };
+
+const PLAY: Record<Spot, readonly Line[]> = {
   head: [
-    { mood: "pet", ms: 1600, say: "Meo~", sound: "soft" },
-    { mood: "wink", ms: 1400, say: "Hihi", sound: "small" },
-    { mood: "lean", ms: 1700, say: "Nữa đi", sound: "sweet" },
-    { mood: "pet", ms: 1600, sound: "trill" },
+    { mood: "pet", ms: 1600, say: "Meo~", sound: "soft", de: DE.cozy },
+    { mood: "wink", ms: 1400, say: "Hihi", sound: "small", de: DE.flirt },
+    { mood: "lean", ms: 1700, say: "Nữa đi", sound: "sweet", de: DE.cuddle },
+    { mood: "pet", ms: 1600, say: "Thích ghê", sound: "trill", de: DE.love },
   ],
   nose: [
-    { mood: "sneeze", ms: 1300, say: "Hắt xì!", sound: "shake" },
-    { mood: "blep", ms: 1600, say: "Lêu lêu", sound: "mew", rate: 1.12 },
-    { mood: "wink", ms: 1300, say: "Bíp!", sound: "call", rate: 1.1 },
+    { mood: "sneeze", ms: 1300, say: "Hắt xì!", sound: "shake", de: DE.sneeze },
+    { mood: "blep", ms: 1600, say: "Lêu lêu", sound: "mew", rate: 1.12, de: DE.tease },
+    { mood: "wink", ms: 1300, say: "Bíp!", sound: "call", rate: 1.1, de: DE.boop },
   ],
   berry: [
-    { mood: "guard", ms: 1600, say: "Dâu của Momo!", sound: "call" },
-    { mood: "munch", ms: 2100, say: "Măm măm" },
-    { mood: "guard", ms: 1600, say: "Không cho đâu", sound: "small", rate: 0.9 },
+    { mood: "guard", ms: 1600, say: "Dâu của Momo!", sound: "call", de: DE.mine },
+    { mood: "munch", ms: 2100, say: "Măm măm", de: DE.yummy },
+    { mood: "guard", ms: 1600, say: "Không cho đâu", sound: "small", rate: 0.9, de: DE.hands },
   ],
   tummy: [
-    { mood: "giggle", ms: 1400, say: "Nhột!", sound: "trill", rate: 1.1 },
-    { mood: "hop", ms: 1200, say: "Hấp!", sound: "mew" },
-    { mood: "giggle", ms: 1400, sound: "small", rate: 1.12 },
+    { mood: "giggle", ms: 1400, say: "Nhột!", sound: "trill", rate: 1.1, de: DE.tickle },
+    { mood: "hop", ms: 1200, say: "Hấp!", sound: "mew", de: DE.yay },
+    { mood: "giggle", ms: 1400, say: "Thôi mà", sound: "small", rate: 1.12, de: DE.stopIt },
   ],
   feet: [
-    { mood: "hop", ms: 1200, say: "Đập tay nè", sound: "call", rate: 1.06 },
-    { mood: "giggle", ms: 1400, say: "Đệm thịt đó", sound: "small" },
-    { mood: "blep", ms: 1500, sound: "mew" },
+    { mood: "hop", ms: 1200, say: "Đập tay nè", sound: "call", rate: 1.06, de: DE.five },
+    { mood: "giggle", ms: 1400, say: "Đệm thịt đó", sound: "small", de: DE.silly },
+    { mood: "blep", ms: 1500, say: "Hì hì", sound: "mew", de: DE.fun },
   ],
   tail: [
-    { mood: "swish", ms: 1500, say: "Ê, đuôi mà!", sound: "call", rate: 0.84 },
-    { mood: "swish", ms: 1500, say: "Đừng kéo", sound: "long", rate: 0.94 },
+    { mood: "swish", ms: 1500, say: "Ê, đuôi mà!", sound: "call", rate: 0.84, de: DE.leaveIt },
+    { mood: "swish", ms: 1500, say: "Đừng kéo", sound: "long", rate: 0.94, de: DE.dislike },
   ],
 };
-const CROSS_ACTS: readonly Act[] = [
-  { mood: "frown", ms: 1700, say: "Từ từ thôi", sound: "call", rate: 0.8 },
-  { mood: "frown", ms: 1700, say: "Ơ kìa…", sound: "long", rate: 0.88 },
-  { mood: "frown", ms: 1700, say: "Chọc hoài", sound: "small", rate: 0.76 },
+const CROSS_ACTS: readonly Line[] = [
+  { mood: "frown", ms: 1700, say: "Từ từ thôi", sound: "call", rate: 0.8, de: DE.enough },
+  { mood: "frown", ms: 1700, say: "Ơ kìa…", sound: "long", rate: 0.88, de: DE.seriously },
+  { mood: "frown", ms: 1700, say: "Chọc hoài", sound: "small", rate: 0.76, de: DE.annoying },
 ];
-const TWIRL: Act = { mood: "twirl", ms: 1500, say: "Xoay nè!", sound: "trill", rate: 1.06 };
-const WAKE: readonly Act[] = [
-  { mood: "yawn", ms: 2000, say: "Oáp…", sound: "long", rate: 1.08 },
-  { mood: "yawn", ms: 2000, say: "Năm phút nữa…", sound: "sweet", rate: 0.9 },
+const TWIRL: Line = { mood: "twirl", ms: 1500, say: "Xoay nè!", sound: "trill", rate: 1.06, de: DE.look };
+const WAKE: readonly Line[] = [
+  { mood: "yawn", ms: 2000, say: "Oáp…", sound: "long", rate: 1.08, de: DE.tired },
+  { mood: "yawn", ms: 2000, say: "Năm phút nữa…", sound: "sweet", rate: 0.9, de: DE.minutes },
 ];
 export const PURR: Act = { mood: "purr", ms: 1100 };
-const FORGIVEN: Act = { mood: "purr", ms: 1800, say: "Thôi, tha đó", sound: "sweet" };
-const HUFFS: readonly Act[] = [{ mood: "sulk", ms: 0, say: "Hừ!", sound: "small", rate: 0.72 }, { mood: "sulk", ms: 0, say: "Không chơi nữa", sound: "call", rate: 0.74 }];
-const OVER: Act = { mood: "wink", ms: 1500, say: "Hết dỗi rồi" };
+const FORGIVEN: Line = { mood: "purr", ms: 1800, say: "Thôi, tha đó", sound: "sweet", forgiven: true, de: DE.forgiven };
+const SULK: Line = { mood: "sulk", ms: SULK_MS, say: "Dỗi rồi!", sound: "long", rate: 0.8, de: DE.mad };
+const HUFFS: readonly Line[] = [{ mood: "sulk", ms: 0, say: "Hừ!", sound: "small", rate: 0.72, de: DE.hmph }, { mood: "sulk", ms: 0, say: "Không chơi nữa", sound: "call", rate: 0.74, de: DE.alone }];
+const OVER: Line = { mood: "wink", ms: 1500, say: "Hết dỗi rồi", de: DE.again };
+
+const READ_MS = 2600; // câu tiếng Đức kèm nghĩa thì để lâu hơn, đủ đọc và nghe hết
+/** Chọn tiếng: khoảng một nửa số lần là tiếng Đức. */
+function speak({ de, ...act }: Line, random: Random): Act {
+  return de && random() < 0.5 ? { ...act, say: de.text, meaning: de.meaning, ms: Math.max(act.ms, READ_MS) } : act;
+}
 
 type Random = () => number;
-const same = (a: Act, b: Act | null) => a.mood === b?.mood && a.say === b.say && a.sound === b.sound;
+const same = (a: Act, b: Act | null) => a.mood === b?.mood && a.sound === b.sound; // không so câu nói: cùng dáng, cùng tiếng kêu mà đổi ngôn ngữ vẫn là lặp lại
 /** Bốc một cái, trừ cái vừa làm. */
-function pick(from: readonly Act[], last: Act | null, random: Random): Act {
+function pick<T extends Act>(from: readonly T[], last: Act | null, random: Random): T {
   const others = from.filter((act) => !same(act, last));
   const pool = others.length > 0 ? others : from;
   return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]!;
@@ -102,30 +154,30 @@ export function touched(before: Temper, { spot, now, asleep = false, words = [] 
     // Chọc tiếp thì dỗi lâu hơn một chút, nhưng có trần: không bao giờ phạt người chơi mãi.
     const { from, until } = before.sulk!;
     const sulk = { from, until: Math.max(until, Math.min(now + HUFF_MS + 1500, from + SULK_MAX)) };
-    return done({ ...pick(HUFFS, before.last, random), ms: sulk.until - now }, { sulk });
+    return done({ ...speak(pick(HUFFS, before.last, random), random), ms: sulk.until - now }, { sulk });
   }
-  if (asleep) return done(pick(WAKE, before.last, random), { heat: 0, sulk: null });
+  if (asleep) return done(speak(pick(WAKE, before.last, random), random), { heat: 0, sulk: null });
   const heat = heatAt(before, now) + HEAT[spot];
-  if (heat >= FED_UP) return done({ mood: "sulk", ms: SULK_MS, say: "Dỗi rồi!", sound: "long", rate: 0.8 }, { heat: 0, sulk: { from: now, until: now + SULK_MS } });
+  if (heat >= FED_UP) return done(speak(SULK, random), { heat: 0, sulk: { from: now, until: now + SULK_MS } });
   const rest = { heat, sulk: null };
-  if (heat >= CROSS) return done(pick(CROSS_ACTS, before.last, random), rest);
+  if (heat >= CROSS) return done(speak(pick(CROSS_ACTS, before.last, random), random), rest);
   if (spot !== "tail" && !same(TWIRL, before.last) && !before.last?.word && random() < 1 / RARE) {
     const word = words[Math.floor(random() * words.length)];
-    return done(word && random() < 0.7 ? { mood: "pet", ms: 2600, say: word.text, word } : TWIRL, rest);
+    return done(word && random() < 0.5 ? { mood: "pet", ms: READ_MS, say: word.text, meaning: word.meaning, word: true } : speak(TWIRL, random), rest);
   }
-  return done(pick(PLAY[spot], before.last, random), rest);
+  return done(speak(pick(PLAY[spot], before.last, random), random), rest);
 }
 
 /** Vuốt một đoạn. Vuốt đúng chỗ thì nguội hẳn, và là cách làm lành khi Momo dỗi. */
 export function stroked(before: Temper, { spot, now }: Touch, random: Random = Math.random): { temper: Temper; act: Act } {
   if (spot === "tail" && !sulking(before, now)) return touched(before, { spot, now }, random);
-  const act = sulking(before, now) ? FORGIVEN : PURR;
+  const act = sulking(before, now) ? speak(FORGIVEN, random) : PURR;
   return { temper: { heat: 0, at: now, sulk: null, last: act }, act };
 }
 
 /** Phản ứng vừa hết giờ: có làm gì tiếp không. */
-export function after(act: Act): Act | null {
-  return act.mood === "sulk" ? OVER : null;
+export function after(act: Act, random: Random = Math.random): Act | null {
+  return act.mood === "sulk" ? speak(OVER, random) : null;
 }
 /** Dỗi được một lúc mà chưa ai dỗ: chỉ cách làm lành. */
 export const HINT_MS = 3500, HINT = "Vuốt má đi…";
@@ -139,9 +191,10 @@ export const nextIdle = (random: Random = Math.random): number => 6000 + random(
 
 const DAY_MS = 86_400_000;
 /** Lời chào lần đầu mở màn Học trong ngày. `seen`: ngày gặp lần trước, dạng 2026-12-31. */
-export function greeting(seen: string | null, today: string, hour: number): Act | null {
+export function greeting(seen: string | null, today: string, hour: number, random: Random = Math.random): Act | null {
   if (seen === today) return null;
-  const away = seen === null ? 0 : (Date.parse(today) - Date.parse(seen)) / DAY_MS;
-  const say = seen === null ? "Chào, Momo nè" : away >= 2 ? "Nhớ bạn ghê!" : hour < 11 ? "Chào buổi sáng" : hour < 18 ? "Bạn tới rồi!" : "Tối rồi, học nhé";
-  return { mood: "hop", ms: 2600, say };
+  if (seen === null) return { mood: "hop", ms: 2600, say: "Chào, Momo nè" };
+  const away = (Date.parse(today) - Date.parse(seen)) / DAY_MS;
+  const [say, de] = away >= 2 ? ["Nhớ bạn ghê!", DE.missed] : hour < 11 ? ["Chào buổi sáng", DE.morning] : hour < 18 ? ["Bạn tới rồi!", DE.there] : ["Tối rồi, học nhé", DE.evening];
+  return speak({ mood: "hop", ms: 2600, say, de }, random);
 }
