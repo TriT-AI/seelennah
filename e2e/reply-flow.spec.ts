@@ -152,6 +152,29 @@ test("chạm nhanh, cuộn từ trên bong bóng: không mở bảng; giữ trú
   expect(await an.evaluate(() => navigator.clipboard.readText())).toBe("Quán đây https://vi.wikipedia.org/wiki/Pho");
 });
 
+test("giữ link tới khi bảng mở rồi nhả: cú bấm rơi vào link không mở nó; chạm thường thì link vẫn mở", async () => {
+  // iPhone gửi cú bấm sau khi nhả tay cho đúng chỗ đã đặt tay, dù bảng đã che lên. Chuột của Playwright thì bấm vào bảng, nên phải tự phát.
+  const press = (ms: number) => an.locator(".bubble a").last().evaluate(async (link, ms) => {
+    const { x, y } = link.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, clientX: x + 5, clientY: y + 5 };
+    const fire = (type: string) => link.dispatchEvent(new PointerEvent(type, { ...at, pointerId: 6, pointerType: "touch", isPrimary: true }));
+    let opens = false; // cú bấm đi hết đường mà app không chặn; chặn ở đây để test không mở tab thật
+    const last = (e: Event) => { opens = !e.defaultPrevented; e.preventDefault(); };
+    window.addEventListener("click", last);
+    fire("pointerdown");
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    const menu = document.querySelector("dialog[open]") !== null;
+    fire("pointerup");
+    link.dispatchEvent(new MouseEvent("click", { ...at, detail: 1 }));
+    window.removeEventListener("click", last);
+    return { menu, opens };
+  }, ms);
+  expect(await press(600)).toEqual({ menu: true, opens: false });
+  await an.keyboard.press("Escape");
+  await expect(menu(an)).toHaveCount(0);
+  expect(await press(50)).toEqual({ menu: false, opens: true });
+});
+
 /** Kéo ngang bong bóng `dx` điểm, từ giữa bong bóng. */
 const drag = async (page: Page, text: string, dx: number, dy = 0) => {
   await expect(page.locator("[data-pull]")).toHaveCount(0); // tin còn đang trượt về chỗ thì đo ra vị trí lệch
