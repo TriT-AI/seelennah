@@ -46,3 +46,5 @@ Merge vào `main` là GitHub chạy test, qua hết thì sửa database rồi de
 React, TypeScript, Hono, Cloudflare Workers, D1, Durable Objects, libsodium. Giấy phép [AGPL-3.0](LICENSE).
 
 Hình mèo Momo (`scripts/art/momo.webp`, `src/client/momo.bin`) không thuộc giấy phép AGPL. Muốn dùng lại thì phải hỏi.
+
+Tiếng Momo (`scripts/art/meow/`) cắt từ bản thu mèo thật, giấy phép CC0, trên OpenGameArt: [Cat Purr & Meow](https://opengameart.org/content/cat-purr-meow) của Kerzoven, [Meow](https://opengameart.org/content/meow) của IgnasD, [Cat Flapping Ears sound](https://opengameart.org/content/cat-flapping-ears-sound) của Bashar3A.

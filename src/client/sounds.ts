@@ -117,18 +117,73 @@ export function scheduleMeow(audio: BaseAudioContext, [up, down]: Note[], start:
   throat.stop(end);
 }
 
+/** Tiếng Momo thu từ mèo thật (scripts/make-meow.py), nằm chung gói với hình nên không thêm lượt tải nào. */
+export const CLIPS = ["mew", "call", "small", "trill", "soft", "sweet", "long", "purr", "shake"] as const;
+export type Clip = (typeof CLIPS)[number];
+const IN_LESSON: readonly Clip[] = ["mew", "call", "small"]; // đều ngắn hơn MEOW_MS
+let clips: ReadonlyMap<string, AudioBuffer> = new Map();
+
+/** Giải mã sẵn lúc gói vừa về: chạm vào mới giải mã thì tiếng tới sau cú chạm. Hỏng đoạn nào thì đoạn đó im. */
+export async function loadClips(files: Iterable<readonly [string, Uint8Array]>): Promise<void> {
+  try {
+    const decoder = new OfflineAudioContext(1, 1, 44_100);
+    const all = await Promise.all([...files].map(async ([name, data]) => {
+      const sound = await decoder.decodeAudioData(data.slice().buffer as ArrayBuffer).catch(() => null);
+      return sound && ([name, sound] as const);
+    }));
+    clips = new Map(all.filter((one) => one !== null));
+  } catch {
+    // Máy không có Web Audio: Momo không có tiếng.
+  }
+}
+
 const KEY = "sounds";
 export const soundOn = (): boolean => localStorage.getItem(KEY) !== "off";
 export const setSound = (on: boolean): void => localStorage.setItem(KEY, on ? "on" : "off");
 
 let audio: AudioContext | null = null;
+function ready(): AudioContext {
+  audio ??= new AudioContext();
+  if (audio.state !== "running") audio.resume().catch(() => undefined); // vừa quay lại app thì iPhone tạm ngắt
+  return audio;
+}
+
+const FADE = 0.06;
+let hush: () => void = () => undefined;
+/**
+ * Momo kêu. Một con mèo chỉ có một giọng: tiếng mới cắt tiếng cũ. `rate`: cao hay trầm hơn bản thu.
+ * Trả về cách làm im, hay null nếu không kêu được.
+ */
+export function voice(clip: Clip, { rate = 1, after = 0, loop = false } = {}): (() => void) | null {
+  const sound = clips.get(clip);
+  if (!sound || !soundOn()) return null;
+  try {
+    const audio = ready(), source = audio.createBufferSource(), level = audio.createGain();
+    hush();
+    source.buffer = sound;
+    source.loop = loop;
+    source.playbackRate.value = rate;
+    source.connect(level).connect(audio.destination);
+    source.start(audio.currentTime + after);
+    const stop = () => {
+      level.gain.setTargetAtTime(0, audio.currentTime, FADE / 3); // tắt phụt thì nghe "bụp"
+      source.stop(audio.currentTime + FADE);
+    };
+    let over = false;
+    source.onended = () => { over = true; };
+    return (hush = () => { if (!over) { over = true; stop(); } });
+  } catch {
+    return null;
+  }
+}
 
 /** Phải gọi trong lúc người dùng chạm, không thì iPhone không cho phát. Không phát được thì thôi. `after`: chờ bao nhiêu giây mới kêu. */
 export function play(sound: Sound, combo = 0, after = 0): void {
   if (!soundOn()) return;
+  if (sound === "meow" && voice(IN_LESSON[combo % IN_LESSON.length]!, { after })) return;
+  if (sound === "meowLong" && voice("long", { after })) return;
   try {
-    audio ??= new AudioContext();
-    if (audio.state !== "running") audio.resume().catch(() => undefined); // vừa quay lại app thì iPhone tạm ngắt
+    const audio = ready();
     (sound.startsWith("meow") ? scheduleMeow : schedule)(audio, notes(sound, combo), audio.currentTime + 0.01 + after);
   } catch {
     // Máy không có Web Audio: học không có tiếng.

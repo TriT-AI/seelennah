@@ -13,6 +13,13 @@ const asked: string[] = []; // mọi lượt tải hình Momo
 const momo = (page: Page) => page.locator(".momo");
 const pet = (page: Page) => page.getByRole("button", { name: "Vuốt ve Momo" });
 const start = (page: Page) => page.getByRole("button", { name: "Học 10 từ hôm nay" });
+/** Để yên tới khi Momo ngủ. Momo có thể đang tự chơi dở, nên tua thêm vài giây tới khi ngủ hẳn. */
+async function asleep(page: Page) {
+  await expect(async () => {
+    await page.clock.fastForward(21_000);
+    await expect(page.locator(".momo--bed, .momo--doze")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
 const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
 
 async function wear(page: Page, theme: string) {
@@ -54,19 +61,117 @@ test("màn Học vừa ba cỡ iPhone, sáng và tối", async ({}, testInfo) =>
   await an.emulateMedia({ colorScheme: "light" });
 });
 
-test("Bé Lửa ngủ thì Momo đắp chăn; vuốt thì tỉnh và meow, để yên thì ngủ lại; không tải thêm hình", async ({}, testInfo) => {
+const says = (page: Page) => page.locator(".momo__say");
+/** Chạm Momo ở (x, y), tính theo phần của khung hình. */
+async function poke(page: Page, x: number, y: number) {
+  const box = (await pet(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+}
+/** Rê ngang trên má. `hold`: chưa buông tay. */
+async function stroke(page: Page, hold = false) {
+  const box = (await pet(page).boundingBox())!, y = box.y + box.height * 0.45;
+  await page.mouse.move(box.x + box.width * 0.35, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.75, y, { steps: 6 });
+  if (!hold) await page.mouse.up();
+}
+const CHEEK = [0.4, 0.45] as const, TAIL = [0.12, 0.75] as const;
+
+test("mỗi ngày gặp lần đầu thì Momo chào, mở lại trong ngày thì thôi", async () => {
+  await an.evaluate(() => localStorage.removeItem("momo"));
   await wear(an, "dau");
-  await expect(an.locator(".momo--bed")).toBeVisible();
+  await expect(says(an)).toHaveText("Chào, Momo nè");
+  await wear(an, "dau");
+  await expect(an.locator(".momo--idle")).toBeVisible();
+  await expect(says(an)).toHaveCount(0);
+});
+
+test("chưa ai học: để yên thì Momo đắp chăn, chạm thì ngáp dậy, để yên thì ngủ lại; không tải thêm hình", async ({}, testInfo) => {
+  await wear(an, "dau");
+  await expect(an.locator(".momo--idle")).toBeVisible();
+  await asleep(an);
   await layout(an, testInfo, "momo-ngu", "dark");
   await an.emulateMedia({ colorScheme: "light" });
-  await pet(an).click();
-  await expect(an.locator(".momo--pet")).toBeVisible();
-  await shot(an, "momo-vuot");
-  await an.clock.fastForward(1700);
-  await expect(an.locator(".momo--idle")).toBeVisible();
-  await an.clock.fastForward(20_000);
-  await expect(an.locator(".momo--bed")).toBeVisible();
+  await asleep(an);
+  await poke(an, ...CHEEK);
+  await expect(an.locator(".momo--yawn")).toBeVisible();
+  await shot(an, "momo-day");
+  await asleep(an);
   expect(asked).toHaveLength(1);
+});
+
+test("chọc mãi thì Momo cau có rồi dỗi, vuốt má thì làm lành; bóng nói không đẩy chữ bên dưới", async ({}, testInfo) => {
+  await wear(an, "dau");
+  await expect(an.locator(".momo--idle")).toBeVisible();
+  const below = async () => (await start(an).boundingBox())!.y;
+  const y = await below();
+  const seen: string[] = [];
+  for (let i = 0; i < 14 && seen.at(-1) !== "sulk"; i++) {
+    await poke(an, ...CHEEK);
+    seen.push((await an.locator(".hero .momo").getAttribute("class"))!.split("momo--").at(-1)!);
+  }
+  expect(seen[0], "một hai cú đầu thì chưa bực").not.toMatch(/frown|sulk/);
+  expect(seen).toContain("frown");
+  expect(seen.at(-1)).toBe("sulk");
+  await expect(says(an)).toHaveText("Dỗi rồi!");
+  expect(await below()).toBe(y);
+  await shot(an, "momo-doi");
+  await expect(says(an)).toHaveText("Vuốt má đi…"); // chưa ai dỗ thì Momo tự chỉ cách
+  await stroke(an);
+  await expect(an.locator(".momo--purr")).toBeVisible();
+  await expect(says(an)).toHaveText("Thôi, tha đó");
+  await expect(an.locator(".path"), "vuốt không mở bài học").toBeVisible();
+  for (const scheme of ["light", "dark"] as const) await layout(an, testInfo, "momo-choi", scheme);
+  await an.emulateMedia({ colorScheme: "light" });
+});
+
+test("đang dỗi mà sang màn khác rồi quay lại thì vẫn dỗi; không dỗ thì cũng tự hết", async () => {
+  await wear(an, "dau");
+  for (let i = 0; i < 6; i++) await poke(an, ...TAIL);
+  await expect(an.locator(".momo--sulk")).toBeVisible();
+  await start(an).click();
+  await expect(an.locator(".study__card")).toBeVisible();
+  await an.getByRole("button", { name: "Dừng học" }).click();
+  await expect(an.locator(".momo--sulk")).toBeVisible();
+  await an.clock.fastForward(16_000);
+  await expect(an.locator(".momo--sulk")).toHaveCount(0);
+});
+
+test("còn vuốt thì còn gừ, buông tay thì thôi; chạm đuôi thì quật đuôi; bàn phím cũng chơi được", async () => {
+  await wear(an, "dau");
+  await expect(an.locator(".momo--idle")).toBeVisible();
+  await stroke(an, true);
+  await expect(an.locator(".momo--purr")).toBeVisible();
+  await an.clock.fastForward(5000);
+  await expect(an.locator(".momo--purr")).toBeVisible();
+  await an.mouse.up();
+  await expect(an.locator(".momo--purr")).toHaveCount(0);
+  await poke(an, ...TAIL);
+  await expect(an.locator(".momo--swish")).toBeVisible();
+  await expect(an.locator(".momo--idle")).toBeVisible();
+  await pet(an).focus();
+  await an.keyboard.press("Enter");
+  await expect(an.locator(".momo--idle")).toHaveCount(0);
+});
+
+// Dáng nào cũng phải nằm gọn trong màn, và bóng nói dài nhất không được đè mặt mèo hay tràn mép iPhone hẹp nhất.
+test("iPhone hẹp nhất: bóng nói dài nhất vẫn nằm trong màn và không che mặt Momo", async () => {
+  await an.setViewportSize({ width: 375, height: 667 });
+  await wear(an, "dau");
+  await poke(an, ...TAIL);
+  await expect(says(an)).toBeVisible();
+  for (const text of ["Năm phút nữa…", "Chào buổi sáng", "die Schwester em gái, chị gái"]) {
+    const box = await says(an).evaluate((el, text) => {
+      el.textContent = text;
+      el.style.animation = "none";
+      const r = el.getBoundingClientRect(), face = document.querySelector(".momo__pet")!.getBoundingClientRect();
+      return { left: r.left, right: r.right, bottom: r.bottom, wide: el.scrollWidth <= el.clientWidth, cheek: face.left + face.width * 0.9, page: innerWidth };
+    }, text);
+    expect(box.right, text).toBeLessThanOrEqual(box.page - 8);
+    expect(box.left, text).toBeGreaterThanOrEqual(box.cheek);
+    expect(box.wide, text).toBe(true);
+  }
+  await an.setViewportSize({ width: 390, height: 844 });
 });
 
 test("vuốt Momo không mở bài học, và chạm hụt quanh Momo không trúng Momo", async () => {
@@ -170,9 +275,9 @@ test("học đủ hôm nay: để yên thì Momo ngủ gật, chạm chỗ nào 
     await tap(an, "Xong");
   }
   await expect(an.getByRole("button", { name: "Học thêm" })).toBeVisible();
-  await expect(an.locator(".momo--idle, .momo--cheer")).toBeVisible();
+  await expect(momo(an)).toBeVisible();
   await expect(an.locator(".hero__days .flame--happy")).toBeVisible(); // số chuỗi có ngọn lửa nhỏ, để biết đó là số gì
-  await an.clock.fastForward(20_000);
+  await asleep(an);
   await expect(an.locator(".momo--doze .momo__folded")).toBeVisible();
   await expect(an.locator(".momo--doze .momo__hands")).toHaveCSS("opacity", "0"); // ngủ thì không giơ dâu
   await expect(an.locator(".momo__dream")).toHaveCSS("opacity", "1");

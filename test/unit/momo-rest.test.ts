@@ -8,15 +8,17 @@ test("ban ngày thì thức; để yên thì ngủ gật", () => {
   expect(restOf({ ...day, still: true })).toBe("doze");
 });
 
-test("hôm nay chưa ai học, hoặc khuya rồi, thì Momo đắp chăn", () => {
-  expect(restOf({ ...day, flame: "sleep" })).toBe("bed");
+test("vừa mở màn thì Momo thức để chào; hôm nay chưa ai học mà để yên, hoặc khuya rồi, thì đắp chăn", () => {
+  expect(restOf({ ...day, flame: "sleep" })).toBe("idle");
+  expect(restOf({ ...day, flame: "sleep", still: true })).toBe("bed");
+  expect(restOf({ ...day, hour: 23, woken: true })).toBe("idle");
   for (const hour of [22, 23, 0, 4]) expect(restOf({ ...day, hour }), `${hour} giờ`).toBe("bed");
   for (const hour of [5, 21]) expect(restOf({ ...day, hour }), `${hour} giờ`).toBe("idle");
 });
 
 test("vuốt thì tỉnh, để yên thì ngủ lại", () => {
-  expect(restOf({ ...day, flame: "sleep", woken: true })).toBe("idle");
-  expect(restOf({ ...day, flame: "sleep", still: true })).toBe("bed");
+  expect(restOf({ ...day, hour: 23, woken: true })).toBe("idle");
+  expect(restOf({ ...day, hour: 23, still: true })).toBe("bed");
 });
 
 // Mỗi lúc một nhân vật: Bé Lửa là chuyện của chuỗi và của hai người, Momo là chuyện của người đang học.

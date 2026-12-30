@@ -483,10 +483,19 @@ final class Journey: Phone {
         sleep(1)
         tap(web, "Học")
         sleep(2)
-        shot("hoc-dau", web) // hôm nay chưa ai học: chỉ có Momo đắp chăn
-        see(web, "Vuốt ve Momo", .button).tap()
-        usleep(500_000)
-        shot("momo-vuot-ve", web)
+        shot("hoc-dau", web) // hôm nay chưa ai học: chỉ có Momo, vừa chào xong
+        let momo = see(web, "Vuốt ve Momo", .button)
+        let cheek = momo.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.45))
+        cheek.tap()
+        shot("momo-cham", web)
+        let tail = momo.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.75))
+        tail.tap()
+        shot("momo-cham-duoi", web)
+        for _ in 0..<8 { tail.tap() } // chọc mãi thì dỗi; máy thử bấm chậm, nên chọc chỗ Momo ghét nhất
+        shot("momo-doi", web)
+        cheek.press(forDuration: 0.05, thenDragTo: momo.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45)))
+        shot("momo-lam-lanh", web)
+        XCTAssertTrue(momo.exists, "vuốt Momo thì không được rời màn Học")
         sleep(23) // để yên: Momo ngủ
         shot("momo-ngu", web)
         lesson()

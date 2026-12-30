@@ -17,7 +17,9 @@ import type { Card, Deck, Lesson } from "../../study/types";
 import { type Ask, AskScreen } from "../Ask";
 import { Burst, Flame } from "../Flame";
 import { Icon } from "../Icon";
-import { Momo, MomoPet, useMomo } from "../Momo";
+import { Momo, useMomo } from "../Momo";
+import { MomoPet } from "../MomoPet";
+import type { Word } from "../momoPlay";
 import { heroOf } from "../momoRest";
 import { Orbs, type Tone, other } from "../Orbs";
 import { PrankSheet } from "../PrankScene";
@@ -170,10 +172,12 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
     title: "Tạo bản sao mới?", text: "Xóa bản sao cũ và lưu lại từ máy này. Từ chỉ có trong bản sao cũ sẽ mất.", action: "Tạo bản sao mới",
     run: async () => { stopRestart.current = sync(lessonOf, true); setAsk(null); },
   });
-  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} onPlanned={startPlan} onPlan={() => push(() => setPlanning(true))} savePlan={savePlan} onCheck={(lesson) => push(() => setChecking(lesson))} onGrammar={() => push(() => setListing(true))} onTalk={talkLesson(allCards, study.cards).length > 0 ? startTalk : undefined} copy={store.copy} onRestart={askRestart} /></Tabbed>;
+  return <Tabbed tabs={tabs}><StudyHome deck={deck} study={study} couple={couple} problem={problem} onStart={start} onPlanned={startPlan} onPlan={() => push(() => setPlanning(true))} savePlan={savePlan} onCheck={(lesson) => push(() => setChecking(lesson))} onGrammar={() => push(() => setListing(true))} onTalk={talkLesson(allCards, study.cards).length > 0 ? startTalk : undefined} onWord={(text) => { if (soundOn()) speech.say(text); }} copy={store.copy} onRestart={askRestart} /></Tabbed>;
 }
 
-type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; onPlanned: (plan: Plan) => void; onPlan: () => void; savePlan: (plan: Plan) => void; onCheck: (lesson: Lesson) => void; onGrammar: () => void; onTalk: (() => void) | undefined; copy: CopyState | null; onRestart: () => void };
+const SHORT = 14; // từ dài hơn thì không vừa bóng nói của Momo
+
+type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; onPlanned: (plan: Plan) => void; onPlan: () => void; savePlan: (plan: Plan) => void; onCheck: (lesson: Lesson) => void; onGrammar: () => void; onTalk: (() => void) | undefined; onWord: (text: string) => void; copy: CopyState | null; onRestart: () => void };
 
 const COPY_TEXT: Record<CopyState, string> = {
   saved: "Đã lưu bản sao",
@@ -187,7 +191,7 @@ const COPY_TEXT: Record<CopyState, string> = {
 /** Người dùng phải làm gì đó thì mới xong: báo ngay dưới lửa. Còn lại thì một dòng nhỏ ở cuối là đủ. */
 const needsHelp = (state: CopyState | null) => state === "stale" || state === "elsewhere" || state === "unreadable" || state === "signedOut";
 
-function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, savePlan, onCheck, onGrammar, onTalk, copy, onRestart }: HomeProps) {
+function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, savePlan, onCheck, onGrammar, onTalk, onWord, copy, onRestart }: HomeProps) {
   const today = todayFor(study, couple);
   // Chủ đề đang học: chủ đề đầu tiên còn từ chưa gặp.
   const current = deck.lessons.findIndex((lesson) => lesson.cards.some((card) => !study.cards[card.id]));
@@ -196,12 +200,13 @@ function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, s
   const upcoming = nextPoint(deck.grammar, study.grammar);
   const plan = study.plan?.on ? study.plan : null;
   const says = saying(today, couple?.partner);
+  const known = deck.lessons.flatMap((lesson) => lesson.cards).filter((card) => study.cards[card.id]).map((card) => ({ text: spoken(card), meaning: card.meaning })).filter(({ text }) => text.length <= SHORT);
   return (
     <main className="page">
       <Header title={`Học ${deck.title}`}><SoundSwitch /></Header>
       {problem}
       <section className="hero">
-        <Fire today={today} couple={couple} />
+        <Fire today={today} couple={couple} words={known} onWord={onWord} />
         {says && <p className="hero__say" role="status">{says}</p>}
         {today.action === "more"
           ? <div className="hero__more">
@@ -322,7 +327,7 @@ function saying({ mine, theirs, streak, action }: Today, partner: string | undef
 }
 
 /** Một nhân vật (Bé Lửa hoặc Momo), con số, và hai vòng tròn: ai học xong thì sáng, cả hai xong thì nhập lại. */
-function Fire({ today: { mood, streak, mine, theirs }, couple, party = false }: { today: Today; couple: Couple | undefined; party?: boolean }) {
+function Fire({ today: { mood, streak, mine, theirs }, couple, party = false, words, onWord }: { today: Today; couple: Couple | undefined; party?: boolean; words?: readonly Word[]; onWord?: (text: string) => void }) {
   const before = useRef(mood);
   const celebrate = party || (mood === "happy" && before.current !== "happy"); // người kia vừa xong lúc mình đang xem
   const showing = party ? "happy" : mood;
@@ -330,7 +335,7 @@ function Fire({ today: { mood, streak, mine, theirs }, couple, party = false }: 
   return (
     <>
       <div className="hero__flame">
-        {!momo ? <Flame key={mood} mood={showing} streak={streak} /> : party ? <Momo size="hero" mood="feast" /> : <MomoPet flame={mood} celebrate={celebrate} />}
+        {!momo ? <Flame key={mood} mood={showing} streak={streak} /> : party ? <Momo size="hero" mood="feast" /> : <MomoPet flame={mood} celebrate={celebrate} words={words} onWord={onWord} />}
         {celebrate && <Burst />}
       </div>
       {streak > 0 && <p key={streak} className={`hero__days ${mood === "sleep" || mood === "scared" ? "hero__days--cold" : ""}`}>{momo && <Flame mood={showing} />}<span className="visually-hidden">Chuỗi </span>{streak}<span className="visually-hidden"> ngày</span></p>}
