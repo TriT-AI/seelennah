@@ -65,9 +65,9 @@ Tiếng là bản thu mèo thật, CC0, nằm chung gói với hình. Không tr�
 
 ## Momo nói tiếng Đức và sổ Momo (2026-12-30)
 
-- Khoảng một nửa số lần Momo nói bằng tiếng Đức, có nghĩa tiếng Việt ngay dưới và đọc thành tiếng sau tiếng meow. Lời thân mật (du) như người yêu nói: vui thì "Hab dich lieb!", giận thì "Jetzt reicht’s!", dỗi thì "Lass mich in Ruhe!". Lần gặp đầu tiên và gợi ý làm lành luôn là tiếng Việt, vì phải hiểu ngay.
-- Đọc bằng giọng Đức có sẵn trên máy, chỉ giọng chạy tại máy. Không có giọng thì vẫn có chữ.
-- Sổ Momo: 18 trang, mỗi kiểu phản ứng gặp lần đầu thì vào sổ, kèm câu tiếng Đức của tâm trạng đó. Chưa gặp thì chỉ có gợi ý. Chạm để nghe lại. Trang "Ăn mừng" phải học xong một bài mới có.
+- Khoảng một nửa số lần Momo nói bằng tiếng Đức, có nghĩa tiếng Việt ngay dưới. Chỉ hiện chữ, Momo không nói tiếng người. Lời thân mật (du) như người yêu nói: vui thì "Hab dich lieb!", giận thì "Jetzt reicht’s!", dỗi thì "Lass mich in Ruhe!". Lần gặp đầu tiên và gợi ý làm lành luôn là tiếng Việt, vì phải hiểu ngay.
+- Momo kêu theo tâm trạng, bằng 17 đoạn thu mèo thật ghép thành chuỗi (`SONGS`): vui thì meow meow, được cưng thì ríu rít, giữ dâu hay bực thì gừ, ngái ngủ thì meow dài. Không kêu lại chuỗi vừa rồi.
+- Sổ Momo: 18 trang, mỗi kiểu phản ứng gặp lần đầu thì vào sổ, kèm câu tiếng Đức của tâm trạng đó. Chưa gặp thì chỉ có gợi ý. Chạm để xem lại và xem nghĩa. Trang "Ăn mừng" phải học xong một bài mới có.
 - Vắng mặt không mở được trang nào. Momo tự chơi hay tự chào không tính.
 - Sổ chỉ nằm trên máy (`momo-so`), không có trong bản sao mã hóa: đổi máy thì bắt đầu lại.
 - Hình trong sổ là bản thu nhỏ làm ngay trên máy. Dùng hình gốc thì 18 con mèo có thể mở ra hàng trăm MB bộ nhớ.

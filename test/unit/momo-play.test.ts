@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Act, CROSS, GERMAN, type Spot, type Temper, after, calm, greeting, nextIdle, onItsOwn, spotAt, stroked, sulking, touched } from "../../src/client/momoPlay";
+import { type Act, CROSS, GERMAN, SONGS, sing, type Spot, type Temper, after, calm, greeting, nextIdle, onItsOwn, spotAt, stroked, sulking, touched } from "../../src/client/momoPlay";
 
 /** Số giả ngẫu nhiên có hạt: hỏng là chạy lại được đúng ca đó. */
 const dice = (seed: number) => { let x = seed + 1; return () => (x = (x * 48271) % 2147483647) / 2147483647; };
@@ -94,7 +94,7 @@ test("tự cử động thì im lặng, và không lặp lại ngay", () => {
   let last: Act | null = null;
   for (let i = 0; i < 200; i++) {
     const act = onItsOwn(last, random);
-    expect(act.sound).toBeUndefined();
+    expect(act.tone).toBeUndefined();
     expect(act.say).toBeUndefined();
     expect(act).not.toEqual(last);
     last = act;
@@ -111,7 +111,7 @@ test("chào một lần mỗi ngày; vắng từ hai ngày thì nói nhớ, khô
   expect(greeting("2026-12-20", "2026-12-30", 9, viet)!.say).toBe("Nhớ bạn ghê!");
   expect(greeting(null, "2026-12-30", 9)!.say).toBe("Chào, Momo nè");
   expect(greeting("hỏng", "2026-12-30", 20)).not.toBeNull();
-  expect(greeting("2026-12-29", "2026-12-30", 20)!.sound).toBeUndefined(); // chưa ai chạm thì không kêu
+  expect(greeting("2026-12-29", "2026-12-30", 20)!.tone).toBeUndefined(); // chưa ai chạm thì không kêu
 });
 
 test("chạm trúng chỗ nào trên hình thì ra đúng chỗ đó", () => {
@@ -146,4 +146,25 @@ test("câu tiếng Đức: không trùng, vừa bóng nói, không dùng từ d�
     expect(meaning.length, meaning).toBeLessThanOrEqual(24);
     expect(text, "Schwanz là đuôi, nhưng cũng là tiếng lóng tục").not.toMatch(/schwanz/i);
   }
+});
+
+test("mỗi tâm trạng kêu nhiều kiểu, có cả meow meow liền nhau, và không kêu lại y như vừa rồi", () => {
+  for (const [tone, songs] of Object.entries(SONGS)) expect(new Set(songs.map((song) => JSON.stringify(song))).size, tone).toBeGreaterThanOrEqual(tone === "sneeze" ? 2 : 4);
+  expect(SONGS.happy.some((song) => song.length > 1)).toBe(true);
+  const random = dice(4);
+  let last = sing("happy", null, random);
+  for (let i = 0; i < 200; i++) { const next = sing("happy", last, random); expect(next).not.toEqual(last); last = next; }
+});
+
+test("bực và dỗi thì gừ, vui thì không bao giờ gừ", () => {
+  const growls = (tone: keyof typeof SONGS) => SONGS[tone].filter((song) => song.some(([clip]) => clip === "grr" || clip === "grumble")).length;
+  expect(growls("cross")).toBeGreaterThanOrEqual(3);
+  expect(growls("guard")).toBeGreaterThanOrEqual(2);
+  for (const tone of ["happy", "cozy", "sleepy"] as const) expect(growls(tone), tone).toBe(0);
+  expect(new Set(tap(14, 250).acts.filter((act) => act.mood === "frown" || act.mood === "sulk").map((act) => act.tone))).toEqual(new Set(["cross"]));
+});
+
+test("chạm nào cũng kêu, kể cả lúc ăn dâu và lúc khoe từ", () => {
+  const words = [{ text: "die Katze", meaning: "con mèo" }], random = dice(2);
+  for (const spot of SPOTS) for (let i = 0; i < 200; i++) expect(touched(calm(), { spot, now: 0, words }, random).act.tone, spot).toBeTruthy();
 });

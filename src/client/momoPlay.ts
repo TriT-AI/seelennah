@@ -1,13 +1,13 @@
 import type { MomoMood } from "./Momo";
-import type { Clip } from "./sounds";
+import type { Song } from "./sounds";
 
 /**
  * Momo phản ứng thế nào khi được chạm. Không đụng giao diện, để thử được cả nghìn cú chạm trong test.
  * Cư xử như mèo thật: thích được vuốt má và mặt, ghét nhất bị chạm đuôi, khó chịu thì quật đuôi rồi quay đi (Ellis và cộng sự, 2015).
  */
 export type Spot = "head" | "nose" | "berry" | "tummy" | "feet" | "tail";
-/** Một phản ứng. `say`: chữ trong bóng nói. `rate`: tiếng cao hay trầm hơn bản thu bao nhiêu lần. */
-export type Act = { mood: MomoMood; ms: number; say?: string; sound?: Clip; rate?: number; /** Có thì `say` là tiếng Đức, đây là nghĩa. */ meaning?: string; /** Khoe một từ người học đã gặp. */ word?: true; /** Vừa được dỗ xong. */ forgiven?: true };
+/** Một phản ứng. `say`: chữ trong bóng nói. */
+export type Act = { mood: MomoMood; ms: number; say?: string; /** Kêu bằng giọng nào; vắng thì im lặng. */ tone?: Tone; /** Câu gốc, để nhận ra cùng một phản ứng dù đổi ngôn ngữ. */ line?: string; /** Có thì `say` là tiếng Đức, đây là nghĩa. */ meaning?: string; /** Khoe một từ người học đã gặp. */ word?: true; /** Vừa được dỗ xong. */ forgiven?: true };
 export type Word = { text: string; meaning: string };
 export type Temper = {
   /** Đang bực chừng nào, lúc `at`. Nguội dần theo thời gian. */
@@ -74,60 +74,76 @@ type Line = Act & { de?: Word };
 
 const PLAY: Record<Spot, readonly Line[]> = {
   head: [
-    { mood: "pet", ms: 1600, say: "Meo~", sound: "soft", de: DE.cozy },
-    { mood: "wink", ms: 1400, say: "Hihi", sound: "small", de: DE.flirt },
-    { mood: "lean", ms: 1700, say: "Nữa đi", sound: "sweet", de: DE.cuddle },
-    { mood: "pet", ms: 1600, say: "Thích ghê", sound: "trill", de: DE.love },
+    { mood: "pet", tone: "cozy", ms: 1600, say: "Meo~", de: DE.cozy },
+    { mood: "wink", tone: "happy", ms: 1400, say: "Hihi", de: DE.flirt },
+    { mood: "lean", tone: "cozy", ms: 1700, say: "Nữa đi", de: DE.cuddle },
+    { mood: "pet", tone: "cozy", ms: 1600, say: "Thích ghê", de: DE.love },
   ],
   nose: [
-    { mood: "sneeze", ms: 1300, say: "Hắt xì!", sound: "shake", de: DE.sneeze },
-    { mood: "blep", ms: 1600, say: "Lêu lêu", sound: "mew", rate: 1.12, de: DE.tease },
-    { mood: "wink", ms: 1300, say: "Bíp!", sound: "call", rate: 1.1, de: DE.boop },
+    { mood: "sneeze", tone: "sneeze", ms: 1300, say: "Hắt xì!", de: DE.sneeze },
+    { mood: "blep", tone: "happy", ms: 1600, say: "Lêu lêu", de: DE.tease },
+    { mood: "wink", tone: "happy", ms: 1300, say: "Bíp!", de: DE.boop },
   ],
   berry: [
-    { mood: "guard", ms: 1600, say: "Dâu của Momo!", sound: "call", de: DE.mine },
-    { mood: "munch", ms: 2100, say: "Măm măm", de: DE.yummy },
-    { mood: "guard", ms: 1600, say: "Không cho đâu", sound: "small", rate: 0.9, de: DE.hands },
+    { mood: "guard", tone: "guard", ms: 1600, say: "Dâu của Momo!", de: DE.mine },
+    { mood: "munch", tone: "happy", ms: 2100, say: "Măm măm", de: DE.yummy },
+    { mood: "guard", tone: "guard", ms: 1600, say: "Không cho đâu", de: DE.hands },
   ],
   tummy: [
-    { mood: "giggle", ms: 1400, say: "Nhột!", sound: "trill", rate: 1.1, de: DE.tickle },
-    { mood: "hop", ms: 1200, say: "Hấp!", sound: "mew", de: DE.yay },
-    { mood: "giggle", ms: 1400, say: "Thôi mà", sound: "small", rate: 1.12, de: DE.stopIt },
+    { mood: "giggle", tone: "happy", ms: 1400, say: "Nhột!", de: DE.tickle },
+    { mood: "hop", tone: "happy", ms: 1200, say: "Hấp!", de: DE.yay },
+    { mood: "giggle", tone: "happy", ms: 1400, say: "Thôi mà", de: DE.stopIt },
   ],
   feet: [
-    { mood: "hop", ms: 1200, say: "Đập tay nè", sound: "call", rate: 1.06, de: DE.five },
-    { mood: "giggle", ms: 1400, say: "Đệm thịt đó", sound: "small", de: DE.silly },
-    { mood: "blep", ms: 1500, say: "Hì hì", sound: "mew", de: DE.fun },
+    { mood: "hop", tone: "happy", ms: 1200, say: "Đập tay nè", de: DE.five },
+    { mood: "giggle", tone: "happy", ms: 1400, say: "Đệm thịt đó", de: DE.silly },
+    { mood: "blep", tone: "happy", ms: 1500, say: "Hì hì", de: DE.fun },
   ],
   tail: [
-    { mood: "swish", ms: 1500, say: "Ê, đuôi mà!", sound: "call", rate: 0.84, de: DE.leaveIt },
-    { mood: "swish", ms: 1500, say: "Đừng kéo", sound: "long", rate: 0.94, de: DE.dislike },
+    { mood: "swish", tone: "cross", ms: 1500, say: "Ê, đuôi mà!", de: DE.leaveIt },
+    { mood: "swish", tone: "cross", ms: 1500, say: "Đừng kéo", de: DE.dislike },
   ],
 };
 const CROSS_ACTS: readonly Line[] = [
-  { mood: "frown", ms: 1700, say: "Từ từ thôi", sound: "call", rate: 0.8, de: DE.enough },
-  { mood: "frown", ms: 1700, say: "Ơ kìa…", sound: "long", rate: 0.88, de: DE.seriously },
-  { mood: "frown", ms: 1700, say: "Chọc hoài", sound: "small", rate: 0.76, de: DE.annoying },
+  { mood: "frown", tone: "cross", ms: 1700, say: "Từ từ thôi", de: DE.enough },
+  { mood: "frown", tone: "cross", ms: 1700, say: "Ơ kìa…", de: DE.seriously },
+  { mood: "frown", tone: "cross", ms: 1700, say: "Chọc hoài", de: DE.annoying },
 ];
-const TWIRL: Line = { mood: "twirl", ms: 1500, say: "Xoay nè!", sound: "trill", rate: 1.06, de: DE.look };
+const TWIRL: Line = { mood: "twirl", tone: "happy", ms: 1500, say: "Xoay nè!", de: DE.look };
 const WAKE: readonly Line[] = [
-  { mood: "yawn", ms: 2000, say: "Oáp…", sound: "long", rate: 1.08, de: DE.tired },
-  { mood: "yawn", ms: 2000, say: "Năm phút nữa…", sound: "sweet", rate: 0.9, de: DE.minutes },
+  { mood: "yawn", tone: "sleepy", ms: 2000, say: "Oáp…", de: DE.tired },
+  { mood: "yawn", tone: "sleepy", ms: 2000, say: "Năm phút nữa…", de: DE.minutes },
 ];
 export const PURR: Act = { mood: "purr", ms: 1100 };
-const FORGIVEN: Line = { mood: "purr", ms: 1800, say: "Thôi, tha đó", sound: "sweet", forgiven: true, de: DE.forgiven };
-const SULK: Line = { mood: "sulk", ms: SULK_MS, say: "Dỗi rồi!", sound: "long", rate: 0.8, de: DE.mad };
-const HUFFS: readonly Line[] = [{ mood: "sulk", ms: 0, say: "Hừ!", sound: "small", rate: 0.72, de: DE.hmph }, { mood: "sulk", ms: 0, say: "Không chơi nữa", sound: "call", rate: 0.74, de: DE.alone }];
+const FORGIVEN: Line = { mood: "purr", tone: "cozy", ms: 1800, say: "Thôi, tha đó", forgiven: true, de: DE.forgiven };
+const SULK: Line = { mood: "sulk", tone: "cross", ms: SULK_MS, say: "Dỗi rồi!", de: DE.mad };
+const HUFFS: readonly Line[] = [{ mood: "sulk", tone: "cross", ms: 0, say: "Hừ!", de: DE.hmph }, { mood: "sulk", tone: "cross", ms: 0, say: "Không chơi nữa", de: DE.alone }];
 const OVER: Line = { mood: "wink", ms: 1500, say: "Hết dỗi rồi", de: DE.again };
 
-const READ_MS = 2600; // câu tiếng Đức kèm nghĩa thì để lâu hơn, đủ đọc và nghe hết
+const READ_MS = 2600; // câu tiếng Đức kèm nghĩa thì để lâu hơn, đủ đọc hết
 /** Chọn tiếng: khoảng một nửa số lần là tiếng Đức. */
 function speak({ de, ...act }: Line, random: Random): Act {
-  return de && random() < 0.5 ? { ...act, say: de.text, meaning: de.meaning, ms: Math.max(act.ms, READ_MS) } : act;
+  return de && random() < 0.5 ? { ...act, line: act.say, say: de.text, meaning: de.meaning, ms: Math.max(act.ms, READ_MS) } : act;
 }
 
+/** Momo kêu theo tâm trạng, bằng tiếng mèo thật. Vui thì meow meow, ấm thì ríu rít, bực thì gừ. Momo không nói tiếng người: câu tiếng Đức chỉ hiện chữ. */
+export type Tone = "happy" | "cozy" | "guard" | "cross" | "sleepy" | "sneeze";
+export const SONGS: Record<Tone, readonly Song[]> = {
+  happy: [[["mew"]], [["kitten"]], [["tiny"], ["tiny", 1.12]], [["short", 1.1]], [["call", 1.06], ["small", 1.1]], [["chirp", 1.08]], [["mew", 1.1], ["mew", 1.2], ["kitten", 1.08]], [["brr", 1.15], ["tiny", 1.05]]],
+  cozy: [[["soft"]], [["sweet"]], [["trill"]], [["chirp"]], [["tiny", 0.94], ["soft", 1.06]], [["brr", 1.1], ["sweet", 1.05]]],
+  guard: [[["grr", 1.15]], [["grr", 1.25], ["huff", 1.15]], [["grumble", 1.2]], [["call"], ["grr", 1.2]]],
+  cross: [[["grumble", 1.1]], [["grr", 1.05]], [["huff"]], [["grr", 1.1], ["huff", 0.95]], [["call", 0.82]], [["grr", 1.2], ["grumble", 1.12]]],
+  sleepy: [[["long", 1.08]], [["sweet", 0.9]], [["soft", 0.88]], [["brr", 0.9], ["long", 1.12]]],
+  sneeze: [[["shake"], ["tiny", 1.1]], [["shake"], ["brr", 1.2]], [["shake", 1.1], ["shake"], ["mew", 1.12]]],
+};
+
 type Random = () => number;
-const same = (a: Act, b: Act | null) => a.mood === b?.mood && a.sound === b.sound; // không so câu nói: cùng dáng, cùng tiếng kêu mà đổi ngôn ngữ vẫn là lặp lại
+/** Bốc một chuỗi hợp tâm trạng, trừ chuỗi vừa kêu. */
+export function sing(tone: Tone, last: Song | null, random: Random = Math.random): Song {
+  const others = SONGS[tone].filter((song) => song !== last);
+  return others[Math.min(others.length - 1, Math.floor(random() * others.length))]!;
+}
+const same = (a: Act, b: Act | null) => a.mood === b?.mood && (a.line ?? a.say) === (b.line ?? b.say);
 /** Bốc một cái, trừ cái vừa làm. */
 function pick<T extends Act>(from: readonly T[], last: Act | null, random: Random): T {
   const others = from.filter((act) => !same(act, last));
@@ -163,7 +179,7 @@ export function touched(before: Temper, { spot, now, asleep = false, words = [] 
   if (heat >= CROSS) return done(speak(pick(CROSS_ACTS, before.last, random), random), rest);
   if (spot !== "tail" && !same(TWIRL, before.last) && !before.last?.word && random() < 1 / RARE) {
     const word = words[Math.floor(random() * words.length)];
-    return done(word && random() < 0.5 ? { mood: "pet", ms: READ_MS, say: word.text, meaning: word.meaning, word: true } : speak(TWIRL, random), rest);
+    return done(word && random() < 0.5 ? { mood: "pet", tone: "cozy", ms: READ_MS, say: word.text, meaning: word.meaning, word: true } : speak(TWIRL, random), rest);
   }
   return done(speak(pick(PLAY[spot], before.last, random), random), rest);
 }
