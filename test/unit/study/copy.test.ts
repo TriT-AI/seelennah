@@ -38,6 +38,7 @@ function random(seed: number): Progress {
   for (let i = 0; i < 3; i++) made.grammar[`g${roll(3)}`] = skilled(1 + roll(6), 1 + roll(3));
   made.days = Array.from({ length: roll(4) }, () => `2026-11-0${1 + roll(9)}`);
   made.today = { day: `2026-11-0${1 + roll(3)}`, words: Array.from({ length: roll(9) }, () => `w${roll(9)}`) }; // chưa đủ một ngày
+  for (let i = 0; i < 3; i++) made.earlier[`2026-${roll(2) ? "11-0" : "10-2"}${1 + roll(3)}`] = Array.from({ length: 1 + roll(9) }, () => `w${roll(12)}`);
   if (roll(3) > 0) made.plan = { on: roll(2) === 0, sessions: 2 + roll(6), minutes: 15, goal: null, seen: "2026-11-02", at: roll(3) };
   for (let i = 0; i < 2; i++) made.checks[`c${roll(2)}`] = { right: roll(12), total: 12, n: 1 + roll(2), at: roll(3) };
   for (let i = 0; i < 4; i++) made.recalls[`2026-11-0${1 + roll(3)} w${roll(2)}`] = roll(2) as 0 | 1;
@@ -92,12 +93,35 @@ test("hôm nay học một nửa ở máy này, một nửa ở máy kia: tính 
   expect(merged.days).toEqual(["2026-11-05"]);
 });
 
-// Giới hạn đã biết: chỉ nhớ các từ của ngày gần nhất. Ngày đã tính thì không bao giờ mất.
-test("hai máy mỗi bên nửa ngày, chưa kịp gộp thì sang ngày mới: ngày cũ có thể không được tính, từ thì còn đủ", () => {
+test("hai máy mỗi bên nửa ngày, hôm sau mới gộp: ngày cũ vẫn được tính, gộp theo thứ tự nào cũng vậy", () => {
   const [a, b, c] = [onDay(words(0, 6)), onDay(words(6, 10)), onDay(["w1"], "2026-11-06")];
-  expect(mergeProgress(mergeProgress(a, b), c).days).toEqual(["2026-11-05"]);
-  expect(mergeProgress(a, mergeProgress(b, c)).days).toEqual([]);
-  expect(mergeProgress(mergeProgress(mergeProgress(a, b), c), mergeProgress(b, c)).days).toEqual(["2026-11-05"]);
+  for (const merged of [mergeProgress(mergeProgress(a, b), c), mergeProgress(a, mergeProgress(b, c)), mergeProgress(mergeProgress(a, c), b)]) {
+    expect(merged.days).toEqual(["2026-11-05"]);
+    expect(merged.today).toEqual({ day: "2026-11-06", words: ["w1"] });
+    expect(merged.earlier).toEqual({}); // đã tính rồi thì không giữ từ nữa
+  }
+});
+
+test("ngày dở chỉ nhớ trong hai tuần, kể từ ngày mới nhất", () => {
+  const old = onDay(words(0, 6), "2026-11-05");
+  expect(mergeProgress(old, onDay(["w1"], "2026-11-18")).earlier).toEqual({ "2026-11-05": words(0, 6) });
+  expect(mergeProgress(old, onDay(["w1"], "2026-11-19")).earlier).toEqual({});
+});
+
+test("app cũ đọc và ghi lại ô ngày mà bỏ phần ngày dở: không hỏng gì, máy này đưa lên lại", () => {
+  const mine = mergeProgress(onDay(words(0, 6)), onDay(["w1"], "2026-11-06"));
+  const slot = JSON.parse(JSON.stringify(encodeSlot("days", mine)));
+  expect(slot.earlier).toEqual([["2026-11-05", words(0, 6)]]);
+  expect((decodeSlot(slot, now) as Progress).earlier).toEqual(mine.earlier);
+  delete slot.earlier;
+  expect(mergeProgress(mine, decodeSlot(slot, now) as Progress)).toEqual(mine);
+  expect(encodeSlot("days", onDay(["a"]))).not.toHaveProperty("earlier"); // không có gì thì ô y như app cũ ghi
+});
+
+test("tấn công: phần ngày dở sai khuôn thì bỏ riêng hàng đó", () => {
+  const slot = { v: 1, name: "days", days: [], today: { day: "2026-12-29", words: ["a"] }, earlier: [["2026-12-28", ["b", 5, "__proto__"]], ["2026-02-30", ["c"]], ["2030-01-01", ["d"]], ["__proto__", ["e"]], "x", ["2026-12-27", "f"], null] };
+  expect((decodeSlot(slot, now) as Progress).earlier).toEqual({ "2026-12-28": ["b"] });
+  for (const earlier of [5, {}, null]) expect((decodeSlot({ ...slot, earlier }, now) as Progress).earlier).toEqual({});
 });
 
 test("từ trùng nhau ở hai máy không tính hai lần; khác ngày thì giữ ngày sau", () => {
@@ -113,6 +137,7 @@ const everything = (): Progress => {
   const state: CardState = { stability: 12345.12345678, difficulty: 9.12345678, scheduled_days: 36500, reps: 999, lapses: 99, learning_steps: 10, state: 2, due: 4951961274068, last: 1796127274068 };
   return {
     cards: Object.fromEntries(all.map(({ id }) => [id, { ...state }])), levels: Object.fromEntries(all.map(({ id }) => [id, 3 as const])),
+    earlier: Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`2026-12-${16 + i}`, [...all].sort((a, b) => b.id.length - a.id.length).slice(0, 9).map(({ id }) => id).sort()])),
     days: Array.from({ length: 5 * 365 }, (_, i) => new Date(Date.UTC(2022, 0, 1 + i)).toISOString().slice(0, 10)),
     today: { day: "2026-12-29", words: all.map(({ id }) => id).sort() },
     grammar: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`de-mot-diem-ngu-phap-${i}`, { stage: 3, hits: 0, lessons: 3, n: 9999, last: 1796127274068, card: state }])),

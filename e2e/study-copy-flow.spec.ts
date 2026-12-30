@@ -32,7 +32,8 @@ test("học xong một bài: bản sao đã lên server ngay ở màn chúc mừ
   await expect(saved(one)).toBeVisible(); // chưa học gì thì không có ô nào
   expect(await slots(one)).toEqual([]);
   await learn(one);
-  await expect.poll(async () => (await slots(one)).length).toBe(2); // một chủ đề, và ô ngày
+  await expect.poll(async () => (await slots(one)).length, { timeout: 15_000 }).toBe(2); // một chủ đề, và ô ngày
+  await expect(one.getByRole("button", { name: "Hoàn tác" }), "đã lên bản sao thì không hoàn tác được nữa").toHaveCount(0);
   await tap(one, "Xong");
   await expect(saved(one)).toBeVisible();
   expect(await met(one)).toBe(10);
@@ -94,6 +95,35 @@ test("Review Focus 2: phần kéo về tới giữa bài không đổi bài đan
   await expect(saved(one)).toBeVisible();
 });
 
+test("hoàn tác ở màn chúc mừng rồi thoát ngay: câu đó không quay lại từ bản sao", async () => {
+  const id = deck.grammar[0]!.id;
+  await two.getByRole("button", { name: /^Ngữ pháp/ }).click();
+  await two.locator(".grammar__point").first().click();
+  await finishLesson(two);
+  await expect(two.locator(".hero--end")).toBeVisible();
+  const full = (await secret(two, "study")).grammar[id].n as number;
+  await tap(two, "Hoàn tác");
+  await expect.poll(async () => (await secret(two, "study")).grammar[id].n).toBe(full - 1);
+  await two.getByRole("button", { name: "Dừng học" }).click();
+  await two.getByRole("button", { name: "Quay lại" }).click(); // về danh sách ngữ pháp trước, rồi mới về màn Học
+  await expect(saved(two)).toBeVisible();
+  expect((await secret(two, "study")).grammar[id].n).toBe(full - 1);
+});
+
+test("tắt app ngay ở màn chúc mừng: bản sao lên luôn, không chờ hết giờ hoàn tác", async () => {
+  const before = await slots(two);
+  await learn(two);
+  await two.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(two.getByRole("button", { name: "Hoàn tác" })).toHaveCount(0);
+  await expect.poll(() => slots(two)).not.toEqual(before);
+  await two.evaluate(() => { delete (document as { hidden?: boolean }).hidden; document.dispatchEvent(new Event("visibilitychange")); });
+  await tap(two, "Xong");
+  await expect(saved(two)).toBeVisible();
+});
+
 test("mất mạng: vẫn học được, app nói chưa lưu; có mạng lại thì lưu", async () => {
   await two.context().setOffline(true);
   await learn(two);
@@ -146,4 +176,15 @@ test("dò toàn bộ dữ liệu server: không có từ, chủ đề, ngày h�
     for (const secret of secrets) expect(data.includes(secret), `${file.name} chứa ${secret}`).toBe(false);
   }
   expect(sawSlots).toBe(true);
+});
+
+test("chưa ghép cặp mà hết phiên: nói rõ, bấm một nút là tới màn đăng nhập", async ({}, testInfo) => {
+  await two.context().clearCookies();
+  await tab(two, "Chat").click();
+  await openApp(two, "Học tiếng Đức");
+  await expect(two.getByText("Phiên đăng nhập đã hết.")).toBeVisible();
+  await expect(two.getByRole("button", { name: "Tạo bản sao mới" })).toHaveCount(0);
+  await layout(two, testInfo, "het-phien", "light");
+  await two.getByRole("button", { name: "Đăng nhập lại" }).click();
+  await expect(two.getByText("Bạn đã bị đăng xuất")).toBeVisible();
 });

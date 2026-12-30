@@ -145,9 +145,8 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
 
   if (items) {
     const close = () => pop(() => setItems(null));
-    const onShow = () => { sync(lessonOf)(); };
-    return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={close}
-      end={topic === "talk" ? <TalkEnd couple={couple} onShow={onShow} onBack={close} /> : topic && topic !== "plan" ? <GrammarEnd point={topic} skill={study.grammar[topic.id]} onShow={onShow} onBack={close} /> : <End onShow={onShow} today={todayFor(study, couple)} couple={couple} extra={extra.current} speaking={topic === "plan"} left={wordsLeft(study, new Date())} onBack={close}
+    return <StudySession deck={deck} study={study} items={items} speech={speech} save={save} news={news} problem={problem} onBack={close} onSettled={() => { sync(lessonOf)(); }}
+      end={topic === "talk" ? <TalkEnd couple={couple} onBack={close} /> : topic && topic !== "plan" ? <GrammarEnd point={topic} skill={study.grammar[topic.id]} onBack={close} /> : <End today={todayFor(study, couple)} couple={couple} extra={extra.current} speaking={topic === "plan"} left={wordsLeft(study, new Date())} onBack={close}
         learned={deck.lessons.flatMap((lesson) => lesson.cards).filter((card) => items.some((item) => !isDrill(item) && item.id === card.id))} />} />;
   }
   if (checking) {
@@ -182,10 +181,11 @@ const COPY_TEXT: Record<CopyState, string> = {
   stale: "Mã đã đổi ở máy khác. Mở lại app, nhập mã mới.",
   elsewhere: STUDY_KEY_ELSEWHERE,
   unreadable: "Không đọc được bản sao.",
+  signedOut: "Phiên đăng nhập đã hết. Tiến độ vẫn còn trên máy này.",
 };
 
 /** Người dùng phải làm gì đó thì mới xong: báo ngay dưới lửa. Còn lại thì một dòng nhỏ ở cuối là đủ. */
-const needsHelp = (state: CopyState | null) => state === "stale" || state === "elsewhere" || state === "unreadable";
+const needsHelp = (state: CopyState | null) => state === "stale" || state === "elsewhere" || state === "unreadable" || state === "signedOut";
 
 function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, savePlan, onCheck, onGrammar, onTalk, copy, onRestart }: HomeProps) {
   const today = todayFor(study, couple);
@@ -215,7 +215,8 @@ function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, s
       {copy && needsHelp(copy) && (
         <section className="copy" role="status">
           <p>{COPY_TEXT[copy]}</p>
-          {copy !== "stale" && <button type="button" className="secondary" onClick={onRestart}>Tạo bản sao mới</button>}
+          {copy === "signedOut" && <button type="button" className="secondary" onClick={() => window.location.reload()}>Đăng nhập lại</button>}
+          {copy !== "stale" && copy !== "signedOut" && <button type="button" className="secondary" onClick={onRestart}>Tạo bản sao mới</button>}
         </section>
       )}
       {behind && <p className="hint path__note">Đang ôn từ cũ trước, rồi mới thêm từ mới.</p>}
@@ -401,8 +402,7 @@ function Share({ couple, words }: { couple: Couple; words: Card[] }) {
 }
 
 /** Xong bài của một điểm ngữ pháp. Không nhắc tới lửa: ngữ pháp không tính vào số từ mỗi ngày. */
-function GrammarEnd({ point, skill, onShow, onBack }: { point: Point; skill: Skill | undefined; onShow: () => void; onBack: () => void }) {
-  useEffect(onShow, []);
+function GrammarEnd({ point, skill, onBack }: { point: Point; skill: Skill | undefined; onBack: () => void }) {
   const momo = useMomo();
   return (
     <>
@@ -444,8 +444,7 @@ function Mission({ couple }: { couple: Couple }) {
 }
 
 /** Xong bài nghe nói. Có người kia thì mời nói một câu thật cho họ nghe; không gửi cũng được. */
-function TalkEnd({ couple, onShow, onBack }: { couple: Couple | undefined; onShow: () => void; onBack: () => void }) {
-  useEffect(onShow, []);
+function TalkEnd({ couple, onBack }: { couple: Couple | undefined; onBack: () => void }) {
   const momo = useMomo();
   return (
     <>
@@ -460,9 +459,7 @@ function TalkEnd({ couple, onShow, onBack }: { couple: Couple | undefined; onSho
   );
 }
 
-function End({ today, couple, extra, speaking, left, learned, onBack, onShow }: { onShow: () => void; today: Today; couple: Couple | undefined; extra: boolean; /** Buổi có phần nói: mời nói cho người kia nghe, thay cho viết. */ speaking: boolean; left: number; learned: Card[]; onBack: () => void }) {
-  // Nhiều người học xong là tắt app luôn ở màn này: lưu bản sao ngay, không chờ bấm "Xong".
-  useEffect(onShow, []);
+function End({ today, couple, extra, speaking, left, learned, onBack }: { today: Today; couple: Couple | undefined; extra: boolean; /** Buổi có phần nói: mời nói cho người kia nghe, thay cho viết. */ speaking: boolean; left: number; learned: Card[]; onBack: () => void }) {
   return (
     <>
       <section className="hero hero--end" role="status">

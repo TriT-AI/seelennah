@@ -470,7 +470,7 @@ Từ đã học, độ nhớ, lịch ôn và ngày học của một người đ
 
 | Ô | Chứa |
 |---|---|
-| `days` | Những ngày đã học đủ, và các từ đã xong hôm nay |
+| `days` | Những ngày đã học đủ, các từ đã xong hôm nay, và các từ của những ngày còn dở trong hai tuần gần nhất (`earlier`, vắng khi không có) |
 | `lesson:<mã chủ đề>` | Trạng thái ôn và độ nhớ của từng từ trong chủ đề |
 | `grammar` | Bậc, số lần trả lời và lịch ôn của từng điểm ngữ pháp |
 | `plan` | Lộ trình (bật hay tắt, số buổi mỗi tuần, số phút, ngày đích), kết quả kiểm tra từng chủ đề, và 400 lần gặp lại gần nhất sau ít nhất 7 ngày (ngày, mã từ, đúng hay sai) |

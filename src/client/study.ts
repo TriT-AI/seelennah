@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Progress, emptyProgress, mergeProgress } from "../study/copy";
+import { type Progress, emptyProgress, mergeDays, mergeProgress } from "../study/copy";
 import { DAY_GOAL, dayOf, shift } from "../study/days";
 import type { Level } from "../study/lesson";
 import { type CardState, isLearning } from "../study/schedule";
@@ -16,10 +16,13 @@ export const emptyStudy = (userId: string): Study => ({ userId, ...emptyProgress
 /** Tiến độ của tài khoản khác trên máy này thì không dùng. Bản cũ còn thiếu mục nào thì thêm vào. */
 export function usable(saved: Study | null, userId: string): Study {
   if (saved?.userId !== userId) return emptyStudy(userId);
-  return { ...saved, levels: saved.levels ?? {}, grammar: saved.grammar ?? {}, plan: saved.plan ?? null, checks: saved.checks ?? {}, recalls: saved.recalls ?? {}, today: { day: saved.today.day, words: saved.today.words ?? [] } };
+  return { ...saved, levels: saved.levels ?? {}, grammar: saved.grammar ?? {}, plan: saved.plan ?? null, checks: saved.checks ?? {}, recalls: saved.recalls ?? {}, today: { day: saved.today.day, words: saved.today.words ?? [] }, earlier: saved.earlier ?? {} };
 }
 
-const wordsOf = ({ today }: Study, now: Date) => (today.day === dayOf(now) ? today.words : []);
+const wordsOf = ({ today, earlier }: Study, now: Date) => {
+  const day = dayOf(now);
+  return today.day === day ? today.words : earlier[day] ?? [];
+};
 
 export const doneToday = (study: Study, now: Date): boolean => study.days.includes(dayOf(now));
 /** Còn mấy từ nữa thì đủ bài hôm nay. */
@@ -50,14 +53,13 @@ export function recorded(before: Study, { id, finished, right = finished, state,
   // Luyện thêm không có `state` và không đổi `last`, nên không tính: không thì một từ cũ được đếm nhiều lần.
   const study = state ? recalled(before, id, before.cards[id]?.last, right, now) : before;
   const day = dayOf(now);
-  const old = wordsOf(study, now);
-  const words = finished && !old.includes(id) ? [...old, id] : old;
+  // "Hôm nay" nằm quá ngày mai là do đồng hồ từng chạy sai: bỏ, không thì nó đứng mãi ở vị trí ngày mới nhất.
+  const sane = study.today.day > shift(day, 1) ? { ...study, today: { day: "", words: [] }, earlier: {} } : study;
   return {
     ...study,
-    today: { day, words },
+    ...mergeDays(sane, { days: [], today: { day, words: finished ? [id] : [] }, earlier: {} }),
     cards: state ? { ...study.cards, [id]: state } : study.cards,
     levels: level !== undefined ? { ...study.levels, [id]: level } : study.levels,
-    days: words.length >= DAY_GOAL && !doneToday(study, now) ? [...study.days, day] : study.days,
   };
 }
 

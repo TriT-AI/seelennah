@@ -71,10 +71,10 @@ export function StudyOrder({ sentence, label, ask, model, lang, mood, listen, on
       <div className={`study__card study__card--quiz drill ${answered && !verdict.right ? "study__card--wrong" : ""}`} data-drill="order">
         <p className="study__kind">{label} 🧩</p>
         <p className="drill__ask">{ask}</p>
-        <div ref={line} role="group" aria-label="Câu đang xếp" lang={lang}
+        <div ref={line} role="group" aria-label="Câu đang xếp"
           className={`drill__line ${drag?.at != null ? "drill__line--over" : ""} ${verdict ? (verdict.right ? "drill__line--right" : "drill__line--wrong") : ""} ${done ? "drill__line--done" : ""}`}>
           {placed.map((tile, i) => (
-            <button key={tile} type="button" data-tile={tile} disabled={answered} className={`drill__tile ${mark(tile)} ${drag?.tile === tile ? "drill__tile--drag" : ""}`}
+            <button key={tile} type="button" lang={lang} data-tile={tile} disabled={answered} className={`drill__tile ${mark(tile)} ${drag?.tile === tile ? "drill__tile--drag" : ""}`}
               onPointerDown={onPointerDown(tile)} onClick={() => remove(tile)}>{shown(tile, i)}</button>
           ))}
         </div>
@@ -93,11 +93,11 @@ export function StudyOrder({ sentence, label, ask, model, lang, mood, listen, on
         </div>
       </div>
       {(!answered || done) && (
-        <div ref={store} role="group" aria-label="Các miếng" className="drill__bank" lang={lang}>
+        <div ref={store} role="group" aria-label="Các miếng" className="drill__bank">
           {bank.map((text, tile) => {
             const used = placed.includes(tile);
             return (
-              <button key={tile} type="button" disabled={used || answered} aria-hidden={used || undefined}
+              <button key={tile} type="button" lang={lang} disabled={used || answered} aria-hidden={used || undefined}
                 className={`drill__tile ${used ? "drill__tile--used" : ""} ${done ? "drill__tile--gone" : ""} ${drag?.tile === tile && !used ? "drill__tile--drag" : ""}`}
                 onPointerDown={onPointerDown(tile)} onClick={() => add(tile)}>{text}</button>
             );

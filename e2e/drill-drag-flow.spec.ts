@@ -4,7 +4,7 @@ import { deck } from "../src/study/decks/de";
 import { learner, low, next, placed, shot, start } from "./drillSetup";
 import { swipe } from "./gestures";
 import { openApp } from "./phone";
-import { bankOf, lineOf, place, tap } from "./study";
+import { bankOf, lineOf, place, sentenceOf, tap } from "./study";
 
 test.describe.configure({ mode: "serial" });
 test.setTimeout(60_000);
@@ -62,6 +62,42 @@ test("kéo để đổi chỗ trong câu; kéo ra ngoài thì về kho; bị ng�
   expect(await placed(an)).toEqual(before.slice(1));
   await expect(an.getByRole("button", { name: "Kiểm tra", exact: true })).toBeDisabled();
   await shot(an, "xep-dang-do");
+});
+
+test("mất tín hiệu nhả tay: chạm lại vẫn kéo được, miếng cũ về chỗ", async () => {
+  const buttons = lineOf(an).getByRole("button");
+  const before = await placed(an), bank = (await bankOf(an).boundingBox())!;
+  const out: [number, number] = [bank.x + bank.width / 2, bank.y + bank.height - 4];
+  const [one, two] = [await middle(buttons.first()), await middle(buttons.nth(1))];
+  await swipe(an, one, out, "none"); // máy nuốt cả pointerup lẫn pointercancel
+  await swipe(an, two, out);
+  expect(await placed(an)).toEqual([before[0], ...before.slice(2)]);
+  expect(await buttons.first().evaluate((el) => el.style.transform)).toBe("");
+});
+
+test("đang giữ một miếng mà ngón khác bấm Kiểm tra: câu đã chấm đứng yên", async () => {
+  while (await bankOf(an).locator("button:enabled").count() > 0) await bankOf(an).locator("button:enabled").first().click();
+  while (await lineOf(an).getByRole("button").count() > (await sentenceOf(an)).tiles.length) await lineOf(an).getByRole("button").last().click();
+  const buttons = lineOf(an).getByRole("button"), before = await placed(an);
+  await lineOf(an).evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))));
+  const [from, box] = [await middle(buttons.last()), (await buttons.first().boundingBox())!];
+  await swipe(an, from, [box.x + 2, box.y + box.height / 2], "none");
+  await an.getByRole("button", { name: "Kiểm tra", exact: true }).click();
+  await expect(buttons.first()).toBeDisabled();
+  await an.evaluate(([x, y]) => window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y })), [box.x + 2, box.y + box.height / 2] as const);
+  expect(await placed(an)).toEqual(before);
+  expect(await buttons.last().evaluate((el) => el.style.transform)).toBe("");
+  const more = an.getByRole("button", { name: "Tiếp", exact: true });
+  if (await more.isVisible()) await tap(an, "Tiếp"); else await an.clock.fastForward(7000); // xếp trúng câu mẫu thì tự sang thẻ
+  await expect(buttons.first()).toBeHidden();
+});
+
+test("VoiceOver: nhãn tiếng Việt không nằm trong vùng tiếng Đức, chữ trên miếng thì có", async () => {
+  await next(an);
+  for (const group of [lineOf(an), bankOf(an)]) expect(await group.evaluate((el) => el.closest("[lang]")!.getAttribute("lang"))).toBe("vi");
+  await expect(bankOf(an).getByRole("button").first()).toHaveAttribute("lang", "de-DE");
+  await bankOf(an).getByRole("button").first().click();
+  await expect(lineOf(an).getByRole("button").first()).toHaveAttribute("lang", "de-DE");
 });
 
 test("vuốt từ mép trái, bắt đầu trên một miếng: quay lại màn Học chứ không nhấc miếng", async () => {

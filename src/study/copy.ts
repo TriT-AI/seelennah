@@ -1,4 +1,4 @@
-import { DAY_GOAL, dayOf, isDay } from "./days";
+import { DAY_GOAL, dayOf, isDay, shift } from "./days";
 import type { Level } from "./lesson";
 import type { CardState, States } from "./schedule";
 import { type Plan, isPlan } from "./plan";
@@ -10,8 +10,10 @@ export type Progress = {
   levels: Record<string, Level>;
   /** Những ngày đã học đủ. */
   days: string[];
-  /** Các từ đã xong hôm nay. */
+  /** Các từ đã xong trong ngày học mới nhất. */
   today: { day: string; words: string[] };
+  /** Những ngày trước đó còn học dở: máy kia có thể giữ nửa còn lại, hoặc đồng hồ vừa lùi về ngày ấy (bay về phía tây). */
+  earlier: Record<string, string[]>;
   /** Các điểm ngữ pháp đã gặp. */
   grammar: Skills;
   /** Lộ trình. null: chưa bật bao giờ. */
@@ -26,7 +28,7 @@ export type CheckResult = { right: number; total: number; n: number; at: number 
 export type Recalls = Record<string, 0 | 1>;
 export type SlotName = "days" | "grammar" | "plan" | `lesson:${string}`;
 
-export const emptyProgress = (): Progress => ({ cards: {}, levels: {}, days: [], today: { day: "", words: [] }, grammar: {}, plan: null, checks: {}, recalls: {} });
+export const emptyProgress = (): Progress => ({ cards: {}, levels: {}, days: [], today: { day: "", words: [] }, earlier: {}, grammar: {}, plan: null, checks: {}, recalls: {} });
 
 /** Một từ, xếp gọn: ghi tên trường cho từng từ thì ô lớn gấp hơn hai lần. Đổi thứ tự là phải tăng VERSION. */
 type Row = [
@@ -37,11 +39,12 @@ const VERSION = 1;
 /** Một điểm ngữ pháp. Lịch ôn là một `Row` không có mã và độ nhớ. */
 type PointRow = [id: string, stage: Skill["stage"], hits: Skill["hits"], lessons: number, n: number, last: number, card: number[] | null];
 type CheckRow = [lesson: string, right: number, total: number, n: number, at: number];
-type Slot = { v: typeof VERSION; name: "plan"; plan: Plan | null; checks: CheckRow[]; recalls: [string, 0 | 1][] } | { v: typeof VERSION; name: "grammar"; points: PointRow[] } | { v: typeof VERSION; name: `lesson:${string}`; cards: Row[] } | { v: typeof VERSION; name: "days"; days: string[]; today: Progress["today"] };
+type Slot = { v: typeof VERSION; name: "plan"; plan: Plan | null; checks: CheckRow[]; recalls: [string, 0 | 1][] } | { v: typeof VERSION; name: "grammar"; points: PointRow[] } | { v: typeof VERSION; name: `lesson:${string}`; cards: Row[] } | { v: typeof VERSION; name: "days"; days: string[]; today: Progress["today"]; /** Vắng khi không có, để ô y hệt ô của app cũ. */ earlier?: [day: string, words: string[]][] };
 
 /** Ô chỉ chứa 32.000 byte: giữ hơn năm năm ngày học, và số từ hôm nay đủ để biết đã xong bài. */
 const MAX_DAYS = 2000;
 const MAX_WORDS = 50;
+const EARLIER_DAYS = 14;
 export const MAX_RECALLS = 400;
 
 type Numbers = Row extends [string, Level | null, ...infer Rest] ? Rest : never;
@@ -56,8 +59,7 @@ const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort
 
 /**
  * Gộp tiến độ của hai máy. Đổi thứ tự hay gộp lại nhiều lần đều ra một kết quả, nên hai máy ghi xen kẽ thế nào cũng hội tụ,
- * và server trả bản cũ thì gộp vào không kéo lùi được gì. Một ngoại lệ: chỉ nhớ các từ của ngày gần nhất, nên hai máy mỗi bên
- * học nửa ngày mà tới hôm sau mới gộp thì ngày đó có thể không được tính.
+ * và server trả bản cũ thì gộp vào không kéo lùi được gì.
  *
  * Từ nào ôn nhiều lần hơn thì thắng, không phải từ nào ôn gần đây hơn: máy mới chưa kéo xong mà học lại một từ đã thuộc
  * thì một lần học không được xóa cả lịch sử dài.
@@ -72,9 +74,7 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
   }
   const grammar: Skills = {};
   for (const id of sorted([...Object.keys(a.grammar), ...Object.keys(b.grammar)])) grammar[id] = further(id, a.grammar[id], b.grammar[id]);
-  const today = mergeToday(a.today, b.today);
-  const days = sorted([...a.days, ...b.days, ...(today.words.length >= DAY_GOAL ? [today.day] : [])]);
-  return { cards, levels, days, today, grammar, plan: laterPlan(a.plan, b.plan), checks: mergeChecks(a.checks, b.checks), recalls: mergeRecalls(a.recalls, b.recalls) };
+  return { cards, levels, ...mergeDays(a, b), grammar, plan: laterPlan(a.plan, b.plan), checks: mergeChecks(a.checks, b.checks), recalls: mergeRecalls(a.recalls, b.recalls) };
 }
 
 const planOf = ({ on, sessions, minutes, goal, seen, at }: Plan): Plan => ({ on, sessions, minutes, goal, seen, at });
@@ -120,15 +120,26 @@ function further(id: string, x: Skill | undefined, y: Skill | undefined): Skill 
   return JSON.stringify(pointRowOf(id, x)) >= JSON.stringify(pointRowOf(id, y)) ? x : y;
 }
 
-function mergeToday(a: Progress["today"], b: Progress["today"]): Progress["today"] {
-  if (a.day !== b.day) return a.day > b.day ? { day: a.day, words: sorted(a.words) } : { day: b.day, words: sorted(b.words) };
-  return { day: a.day, words: sorted([...a.words, ...b.words]) };
+type Days = Pick<Progress, "days" | "today" | "earlier">;
+
+/** Ngày nào đủ từ thì vào `days` và thôi giữ từ của ngày đó. Ngày mới nhất luôn nằm ở `today`, để app cũ vẫn đọc được. */
+export function mergeDays(a: Days, b: Days): Days {
+  const words = new Map<string, Set<string>>();
+  for (const [day, list] of [a, b].flatMap(({ today, earlier }) => [[today.day, today.words] as const, ...Object.entries(earlier)])) {
+    const old = words.get(day) ?? new Set();
+    for (const id of list) old.add(id);
+    words.set(day, old);
+  }
+  const latest = [...words.keys()].sort().at(-1)!;
+  const days = sorted([...a.days, ...b.days, ...[...words].filter(([, ids]) => ids.size >= DAY_GOAL).map(([day]) => day)]);
+  const unfinished = [...words.keys()].sort().filter((day) => day !== "" && day !== latest && words.get(day)!.size > 0 && !days.includes(day) && day > shift(latest, -EARLIER_DAYS));
+  return { days, today: { day: latest, words: sorted(words.get(latest)!) }, earlier: Object.fromEntries(unfinished.map((day) => [day, sorted(words.get(day)!)])) };
 }
 
 /** Chia tiến độ theo ô. Từ không thuộc chủ đề nào của app này (thẻ đã gỡ) thì ở lại trên máy. */
 export function splitProgress(progress: Progress, lessonOf: (id: string) => string | undefined): Map<SlotName, Progress> {
   const parts = new Map<SlotName, Progress>();
-  if (progress.days.length > 0 || progress.today.words.length > 0) parts.set("days", { ...emptyProgress(), days: progress.days, today: progress.today });
+  if (progress.days.length > 0 || progress.today.words.length > 0) parts.set("days", { ...emptyProgress(), days: progress.days, today: progress.today, earlier: progress.earlier });
   if (Object.keys(progress.grammar).length > 0) parts.set("grammar", { ...emptyProgress(), grammar: progress.grammar });
   const { plan, checks, recalls } = progress;
   if (plan || Object.keys(checks).length > 0 || Object.keys(recalls).length > 0) parts.set("plan", { ...emptyProgress(), plan, checks, recalls });
@@ -146,12 +157,15 @@ export function splitProgress(progress: Progress, lessonOf: (id: string) => stri
 }
 
 /** Nội dung một ô. Cùng tiến độ thì cùng JSON, để biết có cần ghi lại không. */
-export function encodeSlot(name: SlotName, { cards, levels, days, today, grammar, plan, checks, recalls }: Progress): Slot {
+export function encodeSlot(name: SlotName, { cards, levels, days, today, earlier, grammar, plan, checks, recalls }: Progress): Slot {
   if (name === "plan") return {
     v: VERSION, name, plan: plan && planOf(plan), checks: Object.keys(checks).sort().map((id) => checkRowOf(id, checks[id]!)),
     recalls: Object.keys(recalls).sort().slice(-MAX_RECALLS).map((key) => [key, recalls[key]!]),
   };
-  if (name === "days") return { v: VERSION, name, days: sorted(days).slice(-MAX_DAYS), today: { day: today.day, words: sorted(today.words).slice(0, MAX_WORDS) } };
+  if (name === "days") {
+    const before = Object.keys(earlier).sort().map((day): [string, string[]] => [day, sorted(earlier[day]!)]);
+    return { v: VERSION, name, days: sorted(days).slice(-MAX_DAYS), today: { day: today.day, words: sorted(today.words).slice(0, MAX_WORDS) }, ...(before.length > 0 && { earlier: before }) };
+  }
   if (name === "grammar") return { v: VERSION, name, points: Object.keys(grammar).sort().map((id) => pointRowOf(id, grammar[id]!)) };
   return { v: VERSION, name, cards: Object.keys(cards).sort().map((id) => rowOf(id, cards[id]!, levels[id])) };
 }
@@ -211,6 +225,11 @@ export function decodeSlot(value: unknown, now: Date): Progress | "newer" | null
     progress.days = sorted(value.days.filter(isDay));
     const tomorrow = dayOf(new Date(now.getTime() + 86_400_000));
     if (isDay(value.today.day) && value.today.day <= tomorrow) progress.today = { day: value.today.day, words: sorted(value.today.words.filter(isId)) };
+    for (const row of Array.isArray(value.earlier) ? (value.earlier as unknown[]) : []) {
+      if (!Array.isArray(row)) continue;
+      const [day, words] = row as unknown[];
+      if (isDay(day) && day <= tomorrow && Array.isArray(words)) progress.earlier[day] = sorted(words.filter(isId));
+    }
     return progress;
   }
   if (value.name === "grammar") {
