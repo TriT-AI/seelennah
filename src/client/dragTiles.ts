@@ -43,10 +43,13 @@ export function useTileDrag({ enabled, line, onDrop }: Options) {
   latest.current = onDrop;
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
+  // Ngón khác vừa bấm Kiểm tra: miếng đang giữ về chỗ, thả sau đó không đổi câu đã chấm nữa.
+  useEffect(() => { if (!enabled) stop.current?.(); }, [enabled]);
 
   const onPointerDown = (tile: number) => (e: ReactPointerEvent<HTMLElement>) => {
     // Sát mép trái là cú vuốt quay lại (edgeBack), không phải nhấc miếng.
-    if (!enabled || stop.current || !e.isPrimary || e.button !== 0 || e.clientX <= EDGE_PX) return;
+    if (!enabled || !e.isPrimary || e.button !== 0 || e.clientX <= EDGE_PX) return;
+    stop.current?.(); // một ngón chính mới chạm xuống nghĩa là ngón trước đã nhả, dù máy không báo
     const el = e.currentTarget, id = e.pointerId, x = e.clientX, y = e.clientY;
     let moved = false;
     const where = (event: PointerEvent) => {
@@ -90,7 +93,7 @@ export function useTileDrag({ enabled, line, onDrop }: Options) {
       swallowClick();
       latest.current(tile, at);
     };
-    stop.current = end;
+    stop.current = () => end();
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);

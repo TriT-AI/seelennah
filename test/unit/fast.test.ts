@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import { expectFast } from "./fast";
 
-const burn = (ms: number) => { for (const end = performance.now() + ms; performance.now() < end;); };
+/** Đốt đúng `ms` giờ CPU, cùng thước với `expectFast`: đốt theo đồng hồ treo tường thì máy bận sẽ đốt thiếu. */
+const spent = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
+const burn = (ms: number) => { for (const end = spent() + ms; spent() < end;); };
 
 test("chậm một lần vì máy bận thì bỏ qua", () => {
   let runs = 0;

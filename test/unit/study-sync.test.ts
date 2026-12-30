@@ -69,7 +69,7 @@ const reviewed = (times: number): CardState => {
 };
 const study = (cards: Record<string, number>, days: string[] = [], userId = "u"): Study => ({
   userId, cards: Object.fromEntries(Object.entries(cards).map(([id, times]) => [id, reviewed(times)])),
-  levels: Object.fromEntries(Object.keys(cards).map((id) => [id, 1 as const])), days, today: { day: "", words: [] }, grammar: {}, plan: null, checks: {}, recalls: {},
+  levels: Object.fromEntries(Object.keys(cards).map((id) => [id, 1 as const])), days, today: { day: "", words: [] }, earlier: {}, grammar: {}, plan: null, checks: {}, recalls: {},
 });
 const puts = () => fake.calls.filter((method) => method === "PUT").length;
 const sync = (mine: Study) => syncStudy(mine, lessonOf);
@@ -191,7 +191,6 @@ test.each([
   ["mất mạng lúc ghi", "PUT", () => new TypeError("Failed to fetch")],
   ["server lỗi", "PUT", () => new ApiError(500, "internal")],
   ["hết chỗ", "PUT", () => new ApiError(409, "full")],
-  ["phiên đã hết", "GET", () => new ApiError(401, "unauthorized")],
 ])("%s: báo waiting, không ném lỗi, lần sau lưu được", async (_name, method, error) => {
   fake.fail = { method, error };
   expect((await sync(study({ f1: 1 }))).state).toBe("waiting");
@@ -205,6 +204,18 @@ test("khóa ở máy khác, hay mã đã đổi: nói đúng lý do, không ghi 
   fake.keyError = new Error("mã đã đổi");
   expect((await sync(study({ f1: 1 }))).state).toBe("stale");
   expect(puts()).toBe(0);
+});
+
+test("hết phiên đăng nhập: nói là phải đăng nhập lại, không hứa lần sau thử lại", async () => {
+  const error = () => new ApiError(401, "unauthorized");
+  fake.fail = { method: "GET", error };
+  expect((await sync(study({ f1: 1 }))).state).toBe("signedOut");
+  fake.fail = { method: "DELETE", error };
+  expect((await restartCopy(study({ f1: 1 }), lessonOf)).state).toBe("signedOut");
+  fake.fail = null; fake.keyError = error();
+  expect((await sync(study({ f1: 1 }))).state).toBe("signedOut");
+  fake.keyError = null;
+  expect((await sync(study({ f1: 1 }))).state).toBe("saved"); // đăng nhập lại là lưu được
 });
 
 test("Review Focus 5: đổi tài khoản hay đăng xuất giữa lúc đồng bộ: không ghi ô nào nữa", async () => {

@@ -10,9 +10,9 @@ import { loadVault } from "./vault";
 
 /**
  * saved: server đã có đủ. waiting: chưa ghi hết, lần sau thử lại. elsewhere: khóa ở máy khác.
- * stale: mã khôi phục đã đổi ở máy khác. unreadable: có ô của mình mà không đọc được.
+ * stale: mã khôi phục đã đổi ở máy khác. unreadable: có ô của mình mà không đọc được. signedOut: hết phiên đăng nhập.
  */
-export type CopyState = "saved" | "waiting" | "elsewhere" | "stale" | "unreadable";
+export type CopyState = "saved" | "waiting" | "elsewhere" | "stale" | "unreadable" | "signedOut";
 /** `remote`: phần đọc được từ server. Người gọi tự gộp vào tiến độ đang có, vì trong lúc chờ mạng nó có thể đã đổi. */
 export type SyncResult = { state: CopyState; remote: Progress | null };
 /** Từ này thuộc chủ đề nào. */
@@ -22,6 +22,9 @@ type Row = { slot: string; box: string; version: number };
 const ATTEMPTS = 3;
 /** Server không nhận riêng ô này: hết chỗ, hay sai khuôn. */
 const REFUSED = ["full", "invalid", "too_big"];
+
+/** Đã ghép cặp thì phòng chat tự nhận ra và đưa về màn đăng nhập; chưa ghép cặp thì chỉ có chỗ này biết. */
+const failed = (error: unknown): CopyState => (error instanceof ApiError && error.status === 401 ? "signedOut" : "waiting");
 
 /** Đọc một ô: tiến độ, "newer" (app mới hơn ghi), hay null (không mở được, sai khuôn). */
 const read = async (key: Bytes, userId: string, { slot, box }: Row): Promise<Progress | "newer" | null> => {
@@ -64,8 +67,8 @@ export const restartCopy = (study: Study, lessonOf: LessonOf): Promise<SyncResul
   try {
     if (!(await isMine(study.userId))) return { state: "waiting", remote: null };
     await api("DELETE", "/study", undefined, study.userId);
-  } catch {
-    return { state: "waiting", remote: null };
+  } catch (error) {
+    return { state: failed(error), remote: null };
   }
   return run(study, lessonOf);
 });
@@ -85,6 +88,7 @@ async function run(study: Study, lessonOf: LessonOf): Promise<SyncResult> {
     const message = error instanceof Error ? error.message : "";
     if (message === STUDY_KEY_ELSEWHERE) return { state: "elsewhere", remote };
     if (message === staleVault().message) return { state: "stale", remote };
+    return { state: failed(error), remote };
   }
   return { state: "waiting", remote };
 }

@@ -34,6 +34,7 @@ const READ_MAX_MS = 6000; // câu dài nhất đọc 4,3 giây. Quá chừng nà
 const LISTEN_MS = 150;
 const FLY_MS = 180;
 const FLASH_MS = 1700;
+const UNDO_MS = 5000; // ở màn chúc mừng còn hoàn tác được chừng này, rồi mới lưu bản sao
 
 /** Câu hỏi "… komme aus Hanoi" giấu một từ: đọc lên thì nghe như câu sai. */
 const whole = (text: string) => !text.includes("…");
@@ -43,9 +44,11 @@ type Props = {
   news: ReactNode; problem: ReactNode; onBack: () => void;
   /** Màn hình khi học xong. */
   end: ReactNode;
+  /** Đã xong hẳn, không hoàn tác được nữa: lưu bản sao. */
+  onSettled: () => void;
 };
 
-export function StudySession({ deck, study, items, speech, save, news, problem, onBack, end }: Props) {
+export function StudySession({ deck, study, items, speech, save, news, problem, onBack, end, onSettled }: Props) {
   const [lesson, setLesson] = useState<Lesson>(() => begin(items));
   const [flipped, setFlipped] = useState(false);
   const [guess, setGuess] = useState<string | null>(null); // mạo từ đã chọn
@@ -103,6 +106,19 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     const hide = window.setTimeout(() => setFlash(null), FLASH_MS);
     return () => clearTimeout(hide);
   }, [flash, turn]);
+
+  const ended = lesson.queue.length === 0;
+  // Lên bản sao rồi thì không rút lại được: bên ôn nhiều lần hơn thắng, nên câu vừa hoàn tác sẽ quay lại. Vì vậy hết hạn
+  // hoàn tác mới lưu. Nhiều người xem xong là tắt app ở màn này, nên app vừa bị che thì lưu luôn.
+  useEffect(() => {
+    if (!ended) return;
+    const settle = () => { stop(); setUndo(null); onSettled(); };
+    const covered = () => { if (document.hidden) settle(); };
+    const wait = window.setTimeout(settle, UNDO_MS);
+    const stop = () => { clearTimeout(wait); document.removeEventListener("visibilitychange", covered); };
+    document.addEventListener("visibilitychange", covered);
+    return stop;
+  }, [ended]);
 
   const tapped = (action: () => void) => () => {
     if (Date.now() - changedAt.current > DOUBLE_TAP_MS) action();

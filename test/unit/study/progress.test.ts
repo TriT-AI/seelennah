@@ -48,6 +48,20 @@ test("sang ngày mới thì đếm lại từ đầu, tính cho ngày mới", ()
   expect(learn(study, "x", { at: tomorrow }).today).toEqual({ day: "2026-12-12", words: ["x"] });
 });
 
+test("bay về phía tây, đồng hồ lùi sang ngày hôm trước: học tiếp ngày đó, không đếm lại từ đầu, và ngày kia vẫn còn", () => {
+  let study = words(emptyStudy("u"), 6); // ngày 11
+  study = learn(study, "x", { at: tomorrow }); // ngày 12
+  expect(wordsLeft(study, now)).toBe(DAY_GOAL - 6);
+  for (const id of ["y1", "y2", "y3", "y4"]) study = learn(study, id);
+  expect(study.days).toEqual(["2026-12-11"]);
+  expect(wordsLeft(study, tomorrow)).toBe(DAY_GOAL - 1);
+});
+
+test("đồng hồ từng chạy sai tới năm 2030: chỉnh lại thì hôm nay vẫn học đủ ngày được", () => {
+  const study = ["a", "b", "c"].reduce((s, id) => learn(s, id, { at: new Date(2030, 0, 1, 12) }), emptyStudy("u"));
+  expect(words(study, DAY_GOAL).days).toEqual(["2026-12-11"]);
+});
+
 test("luyện thêm tính vào ngày học nhưng không đổi lịch ôn", () => {
   const before = learn(emptyStudy("u"), "a");
   const after = learn(before, "b", { practice: true });
