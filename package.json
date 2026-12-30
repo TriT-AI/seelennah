@@ -24,7 +24,7 @@
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.0",
     "fflate": "0.8.4",
-    "hono": "^5.0.3",
+    "hono": "^5.0.6",
     "jsqr": "^1.4.0",
     "libsodium-wrappers": "^0.8.4",
     "pdf-lib": "1.17.1",

@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { randomBytes, toBase64Url } from "../../src/crypto/encoding";
 import { type BoxKeys, boxKeysFromJobKey, openBox, openRunBox } from "../support/box-keys";
-import { DAILY_MS } from "../../src/worker/AiRunDO";
+import { AiRunDO, DAILY_MS } from "../../src/worker/AiRunDO";
 import { b64, newUser, request, type User } from "./helpers";
 
 // Mối đe dọa (server giữ hộ lượt AI, AiRunDO):
@@ -339,4 +339,35 @@ test("nối lại và xóa có hạn mức theo người dùng, chặn trước 
   const AI_RUNS = { getByName: () => { throw new Error("không được chạm"); } };
   for (const method of ["GET", "DELETE"]) expect((await request(method, `/api/ai/runs/${runId()}`, { user, env: { RUN_LIMIT, AI_RUNS } })).status).toBe(429);
   expect(seen).toEqual([user.id, user.id]);
+});
+
+// Kẻ tấn công đã đăng nhập gửi HEAD lặp lại tới lượt đang chạy để mỗi lần để lại một luồng không ai đọc, đốt hạn mức Durable Object
+// của cả app. Hono trước 5.0.5 chạy handler GET cho HEAD rồi bỏ thân mà không hủy (GHSA-mw99-gmf7-9h45).
+test("HEAD tới lượt đang chạy không để lại luồng nào mở", async () => {
+  const ai = provider(), id = runId();
+  await readUntil(await start(id), (events) => events.length >= 0);
+  let opened = 0, canceled = 0;
+  const proto = AiRunDO.prototype as unknown as { follow: (run: unknown, from: number) => ReadableStream<Uint8Array> };
+  const follow = proto.follow;
+  vi.spyOn(proto, "follow").mockImplementation(function (this: unknown, run, from) {
+    const reader = follow.call(this, run, from).getReader();
+    opened += 1;
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+      cancel() {
+        canceled += 1;
+        return reader.cancel();
+      },
+    });
+  });
+  const res = await request("HEAD", `/api/ai/runs/${id}`, { user });
+  expect(res.status).toBe(200);
+  expect(opened).toBe(1);
+  // Lệnh hủy đi qua RPC tới Durable Object khi có chữ mới được ghi vào luồng.
+  await until(() => { ai.calls[0]?.send("x"); return canceled === 1; });
+  await end(id);
 });
