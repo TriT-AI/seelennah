@@ -27,7 +27,7 @@ async function pokeBerry(page: Page) {
 
 test.beforeAll(async ({ browser }) => {
   an = await newPhone(browser, { latitude: 0, longitude: 0 }, 67);
-  an.on("request", (r) => sent.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`));
+  an.on("request", (r) => { if (!/^(blob|data):/.test(r.url())) sent.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`); }); // blob, data: đã nằm trong máy
   await an.addInitScript(() => { Date.prototype.getHours = () => 15; });
   await an.goto("/");
   await an.getByRole("button", { name: "Bắt đầu" }).click();
@@ -117,5 +117,5 @@ test("chơi với Momo và mở sổ không gọi gì ra mạng", async () => {
   await book(an).getByRole("listitem").getByRole("button").first().click();
   await expect(book(an).locator(".momo--live")).toHaveCount(1);
   // icon-192.png: trình duyệt tự tải biểu tượng trang sau khi mở, có chơi hay không cũng vậy
-  expect(sent.filter((line) => !/ data:|\/icons\/icon-192\.png $/.test(line))).toEqual([]);
+  expect(sent.filter((line) => !line.endsWith("/icons/icon-192.png "))).toEqual([]);
 });
