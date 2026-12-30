@@ -123,7 +123,7 @@ async function withClips(broken: string[] = []) {
 test("Momo có tiếng thật thì dùng tiếng thật, cả lúc chạm lẫn lúc học", async () => {
   fakeStorage();
   const { fresh, played, starts } = await withClips();
-  fresh.voice("purr", { rate: 1.1, loop: true });
+  fresh.voice([["purr", 1.1]], { loop: true });
   fresh.play("meow", 0, 1.2);
   fresh.play("meowLong");
   expect(played.map(({ clip }) => clip)).toEqual(["purr", "mew", "long"]);
@@ -135,28 +135,31 @@ test("Momo có tiếng thật thì dùng tiếng thật, cả lúc chạm lẫn 
 test("một con mèo một giọng: tiếng mới cắt tiếng cũ, làm im hai lần cũng không sao", async () => {
   fakeStorage();
   const { fresh, played } = await withClips();
-  const stop = fresh.voice("purr", { loop: true })!;
-  fresh.voice("call");
+  const stop = fresh.voice([["purr"]], { loop: true })!;
+  fresh.voice([["call"]]);
   expect(played[0]!.stopped).toBeGreaterThan(10);
   expect(played[1]!.stopped).toBeNull();
   stop(); // hẹn giờ tắt của tiếng gừ cũ tới muộn: không được tắt nhầm tiếng mới
   expect(played[1]!.stopped).toBeNull();
 });
 
-test("biết tiếng kêu dài bao lâu, để câu tiếng Đức tới sau tiếng meow; không kêu được thì là 0", async () => {
+test("meow meow: kêu nối nhau, làm im thì im cả chuỗi, thiếu một đoạn thì bỏ qua đoạn đó", async () => {
   fakeStorage();
-  const { fresh } = await withClips(["mew"]);
-  expect(fresh.clipMs("long", 2)).toBe(500); // bản giả nào cũng dài một giây
-  expect(fresh.clipMs("mew")).toBe(0);
-  fresh.setSound(false);
-  expect(fresh.clipMs("long")).toBe(0);
+  const { fresh, played } = await withClips(["mew"]);
+  const stop = fresh.voice([["call", 2], ["mew"], ["small"]])!;
+  expect(played.map(({ clip, rate }) => [clip, rate])).toEqual([["call", 2], ["small", 1]]);
+  expect(played[0]!.at).toBe(10);
+  expect(played[1]!.at).toBeCloseTo(10.5 + 0.07); // "call" dài một giây, kêu nhanh gấp đôi, rồi nghỉ một nhịp
+  stop();
+  expect(played.every(({ stopped }) => stopped !== null)).toBe(true);
+  expect(fresh.voice([["mew"]])).toBeNull();
 });
 
 test("tắt tiếng thì Momo im hẳn", async () => {
   fakeStorage();
   const { fresh, played } = await withClips();
   fresh.setSound(false);
-  expect(fresh.voice("purr", { loop: true })).toBeNull();
+  expect(fresh.voice([["purr"]], { loop: true })).toBeNull();
   fresh.play("meow");
   expect(played).toEqual([]);
 });
@@ -164,7 +167,7 @@ test("tắt tiếng thì Momo im hẳn", async () => {
 test("đoạn nào giải mã hỏng thì chỉ đoạn đó quay về tiếng cũ", async () => {
   fakeStorage();
   const { fresh, played, starts } = await withClips(["mew"]);
-  expect(fresh.voice("mew")).toBeNull();
+  expect(fresh.voice([["mew"]])).toBeNull();
   fresh.play("meow", 0);
   expect(starts).toHaveLength(1);
   fresh.play("meow", 1);

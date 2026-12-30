@@ -24,9 +24,9 @@ const load = () => import("../../src/client/Momo");
 const html = (momo: Awaited<ReturnType<typeof load>>, mood?: MomoMood) => renderToStaticMarkup(createElement(momo.Momo, { size: "hero", mood }));
 const answer = () => vi.fn(async () => new Response(bytes()));
 
-test("gói Momo đủ lớp và đủ tiếng, dưới 200 KB, không kèm thông tin máy chụp hay vị trí", () => {
+test("gói Momo đủ lớp và đủ tiếng, dưới 240 KB, không kèm thông tin máy chụp hay vị trí", () => {
   const pack = bytes();
-  expect(pack.byteLength).toBeLessThan(200 * 1024);
+  expect(pack.byteLength).toBeLessThan(240 * 1024);
   const files = unpackAudio(pack);
   expect([...files.keys()].sort()).toEqual([...LAYERS, ...CLIPS.map((clip) => SOUND + clip)].sort());
   for (const [name, data] of files) {

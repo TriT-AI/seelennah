@@ -1,6 +1,6 @@
 # 43. Một gói cho mọi phản ứng
 
-Momo giờ có 23 dáng và 9 đoạn tiếng: chạm má thì nháy mắt, chạm đuôi thì quật đuôi, chọc mãi thì dỗi.
+Momo giờ có 23 dáng và 17 đoạn tiếng: chạm má thì nháy mắt, chạm đuôi thì quật đuôi, chọc mãi thì dỗi.
 
 ## Mối đe dọa
 
@@ -11,11 +11,11 @@ Cách làm tiện nhất là mỗi tiếng một file, cần thì tải. Khi đ�
 ## Cách chặn
 
 - Hình và tiếng nằm chung một gói `momo.bin`, tải **một lần** lúc mở app, dù sau đó có chạm hay không. Mọi người dùng theme có mèo đều để lại đúng một dòng log giống nhau.
-- Giá phải trả là gói nặng hơn: 117 KB thành 190 KB. Test giữ trần 200 KB, và e2e đếm lượt tải: chạm, ngủ, học hết bài vẫn là một.
+- Giá phải trả là gói nặng hơn: 117 KB thành 224 KB. Test giữ trần 240 KB, và e2e đếm lượt tải: chạm, ngủ, học hết bài vẫn là một.
 - Momo nhớ ngày gặp lần cuối và độ bực **chỉ trên máy**. Không có gì về Momo được gửi lên server hay sang máy người kia.
 - File tiếng không được mang thẻ ID3, vì thẻ hay ghi phần mềm và người thu. Test chặn điều đó.
 
-- Sổ Momo và câu tiếng Đức cũng theo luật đó. e2e bật sổ, chơi, nghe lại, rồi kiểm rằng không có lượt gọi nào ra mạng. Giọng đọc chỉ chọn loại chạy tại máy (`localService`), vì có giọng gửi chữ lên máy chủ của hãng để đọc.
+- Sổ Momo và câu tiếng Đức cũng theo luật đó. e2e bật sổ, chơi, xem lại, rồi kiểm rằng không có lượt gọi nào ra mạng.
 - Dữ liệu đọc từ `localStorage` vẫn là dữ liệu lạ: có thể hỏng hoặc bị sửa. Sổ chỉ nhận những mã trang có thật, còn lại bỏ qua, nên không có gì lạ lọt vào giao diện.
 
 ## Bài học về trạng thái

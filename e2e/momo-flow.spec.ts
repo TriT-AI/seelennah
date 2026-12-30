@@ -161,46 +161,42 @@ test("còn vuốt thì còn gừ, buông tay thì thôi; chạm đuôi thì qu�
   await expect(an.locator(".momo--idle")).toHaveCount(0);
 });
 
-/** Bỏ may rủi (chạm mũi là hắt xì và nói tiếng Đức), và ghi lại Momo nói gì, lúc nào. */
+/** Bỏ may rủi (chạm mũi là hắt xì và nói tiếng Đức), và ghi lại mọi tiếng phát ra. */
 async function alwaysGerman(page: Page) {
   await wear(page, "dau");
   await expect(page.locator(".momo--idle")).toBeVisible();
   await page.evaluate(() => {
     Math.random = () => 0.2;
-    (window as any).said = [];
-    SpeechSynthesis.prototype.speak = (line: SpeechSynthesisUtterance) => { (window as any).said.push({ text: line.text, at: performance.now() }); };
+    const heard: string[] = ((window as any).heard = []);
+    SpeechSynthesis.prototype.speak = () => { heard.push("người"); };
+    HTMLMediaElement.prototype.play = async () => { heard.push("người"); };
     const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (...args) { (window as any).meow = { at: performance.now(), ms: this.buffer!.duration * 1000 }; start.apply(this, args); };
+    AudioBufferSourceNode.prototype.start = function (...args) { heard.push("mèo"); start.apply(this, args); };
   });
 }
-const said = (page: Page): Promise<{ text: string; at: number }[]> => page.evaluate(() => (window as any).said);
+const heard = (page: Page): Promise<string[]> => page.evaluate(() => (window as any).heard);
 const NOSE = [0.616, 0.42] as const;
 
-test("Momo nói tiếng Đức: có nghĩa bên dưới, kêu xong mới nói", async () => {
+test("câu tiếng Đức chỉ hiện chữ kèm nghĩa, còn Momo thì kêu tiếng mèo, không nói tiếng người", async () => {
   await alwaysGerman(an);
   await poke(an, ...NOSE);
   await expect(says(an).locator("[lang=de]")).toHaveText("Hatschi!"); // lang: để trình đọc màn hình đọc bằng giọng Đức
   await expect(says(an).locator("small").first()).toHaveText("Hắt xì!");
-  await expect.poll(async () => (await said(an)).map(({ text }) => text)).toEqual(["Hatschi!"]);
-  const meow = await an.evaluate(() => (window as any).meow as { at: number; ms: number });
-  expect((await said(an))[0]!.at - meow.at).toBeGreaterThan(meow.ms * 0.8);
+  await an.clock.fastForward(5000);
+  const all = await heard(an);
+  expect(all.length).toBeGreaterThan(0);
+  expect(new Set(all)).toEqual(new Set(["mèo"]));
   await shot(an, "momo-tieng-duc");
 });
 
-test("đang chờ nói mà rời màn, hoặc đã tắt tiếng, thì không câu nào bật lên", async () => {
-  await alwaysGerman(an);
-  await poke(an, ...NOSE);
-  await start(an).click();
-  await expect(an.locator(".study__card")).toBeVisible();
-  await an.clock.fastForward(5000);
-  expect((await said(an)).map(({ text }) => text)).not.toContain("Hatschi!");
-
+test("tắt tiếng thì im hẳn, vẫn có chữ để đọc", async () => {
   await alwaysGerman(an);
   await an.getByRole("button", { name: "Tắt âm thanh" }).click();
   await poke(an, ...NOSE);
-  await expect(says(an).locator("[lang=de]")).toHaveText("Hatschi!"); // vẫn có chữ để đọc
+  await expect(says(an).locator("[lang=de]")).toHaveText("Hatschi!");
+  await stroke(an);
   await an.clock.fastForward(5000);
-  expect(await said(an)).toEqual([]);
+  expect(await heard(an)).toEqual([]);
   await an.getByRole("button", { name: "Bật âm thanh" }).click();
 });
 

@@ -118,9 +118,9 @@ export function scheduleMeow(audio: BaseAudioContext, [up, down]: Note[], start:
 }
 
 /** Tiếng Momo thu từ mèo thật (scripts/make-meow.py), nằm chung gói với hình nên không thêm lượt tải nào. */
-export const CLIPS = ["mew", "call", "small", "trill", "soft", "sweet", "long", "purr", "shake"] as const;
+export const CLIPS = ["mew", "call", "small", "trill", "soft", "sweet", "long", "purr", "shake", "grr", "grumble", "tiny", "kitten", "chirp", "brr", "huff", "short"] as const;
 export type Clip = (typeof CLIPS)[number];
-const IN_LESSON: readonly Clip[] = ["mew", "call", "small"]; // đều ngắn hơn MEOW_MS
+const IN_LESSON: readonly Clip[] = ["mew", "call", "small", "short"]; // đều ngắn hơn MEOW_MS
 let clips: ReadonlyMap<string, AudioBuffer> = new Map();
 
 /** Giải mã sẵn lúc gói vừa về: chạm vào mới giải mã thì tiếng tới sau cú chạm. Hỏng đoạn nào thì đoạn đó im. */
@@ -148,33 +148,37 @@ function ready(): AudioContext {
   return audio;
 }
 
-/** Tiếng này kêu bao lâu; 0 nếu không kêu được. */
-export const clipMs = (clip: Clip, rate = 1): number => (soundOn() ? ((clips.get(clip)?.duration ?? 0) * 1000) / rate : 0);
-
 const FADE = 0.06;
 let hush: () => void = () => undefined;
-/**
- * Momo kêu. Một con mèo chỉ có một giọng: tiếng mới cắt tiếng cũ. `rate`: cao hay trầm hơn bản thu.
- * Trả về cách làm im, hay null nếu không kêu được.
- */
-export function voice(clip: Clip, { rate = 1, after = 0, loop = false } = {}): (() => void) | null {
-  const sound = clips.get(clip);
-  if (!sound || !soundOn()) return null;
+/** Một chuỗi tiếng kêu, ví dụ meow meow. Số là cao hay trầm hơn bản thu bao nhiêu lần. */
+export type Song = readonly (readonly [clip: Clip, rate?: number])[];
+const PAUSE = 0.07; // nghỉ một nhịp giữa hai tiếng
+/** Momo kêu. Một con mèo chỉ có một giọng: tiếng mới cắt tiếng cũ. Trả về cách làm im, hay null nếu không kêu được. */
+export function voice(song: Song, { rate = 1, after = 0, loop = false } = {}): (() => void) | null {
+  const notes = song.flatMap(([clip, own = 1]) => { const sound = clips.get(clip); return sound ? [{ sound, speed: own * rate }] : []; });
+  if (notes.length === 0 || !soundOn()) return null;
   try {
-    const audio = ready(), source = audio.createBufferSource(), level = audio.createGain();
+    const audio = ready(), level = audio.createGain(), sources: AudioBufferSourceNode[] = [];
     hush();
-    source.buffer = sound;
-    source.loop = loop;
-    source.playbackRate.value = rate;
-    source.connect(level).connect(audio.destination);
-    source.start(audio.currentTime + after);
-    const stop = () => {
+    level.connect(audio.destination);
+    let at = audio.currentTime + after, over = false;
+    for (const { sound, speed } of notes) {
+      const source = audio.createBufferSource();
+      source.buffer = sound;
+      source.loop = loop;
+      source.playbackRate.value = speed;
+      source.connect(level);
+      source.start(at);
+      sources.push(source);
+      at += sound.duration / speed + PAUSE;
+    }
+    sources.at(-1)!.onended = () => { over = true; };
+    return (hush = () => {
+      if (over) return;
+      over = true;
       level.gain.setTargetAtTime(0, audio.currentTime, FADE / 3); // tắt phụt thì nghe "bụp"
-      source.stop(audio.currentTime + FADE);
-    };
-    let over = false;
-    source.onended = () => { over = true; };
-    return (hush = () => { if (!over) { over = true; stop(); } });
+      for (const source of sources) source.stop(audio.currentTime + FADE);
+    });
   } catch {
     return null;
   }
@@ -183,8 +187,8 @@ export function voice(clip: Clip, { rate = 1, after = 0, loop = false } = {}): (
 /** Phải gọi trong lúc người dùng chạm, không thì iPhone không cho phát. Không phát được thì thôi. `after`: chờ bao nhiêu giây mới kêu. */
 export function play(sound: Sound, combo = 0, after = 0): void {
   if (!soundOn()) return;
-  if (sound === "meow" && voice(IN_LESSON[combo % IN_LESSON.length]!, { after })) return;
-  if (sound === "meowLong" && voice("long", { after })) return;
+  if (sound === "meow" && voice([[IN_LESSON[combo % IN_LESSON.length]!]], { after })) return;
+  if (sound === "meowLong" && voice([["long"]], { after })) return;
   try {
     const audio = ready();
     (sound.startsWith("meow") ? scheduleMeow : schedule)(audio, notes(sound, combo), audio.currentTime + 0.01 + after);
