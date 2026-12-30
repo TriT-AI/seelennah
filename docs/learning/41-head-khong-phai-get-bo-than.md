@@ -1,4 +1,4 @@
-# 33. HEAD không phải là "GET rồi vứt thân"
+# 41. HEAD không phải là "GET rồi vứt thân"
 
 - **Chuyện gì:** request HEAD hỏi "nếu GET thì header là gì?". Hono chạy luôn handler GET rồi bỏ thân câu trả lời. Trước 5.0.5, nó bỏ mà không `cancel()`.
 - **Mối đe dọa:** người đã đăng nhập gửi HEAD lặp lại tới `GET /api/ai/runs/:id` khi lượt AI đang chạy. Mỗi lần để lại một luồng không ai đọc, giữ tài nguyên của Durable Object, mà hạn mức gói miễn phí là của cả app.
