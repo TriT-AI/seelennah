@@ -10,10 +10,12 @@ export type Me = {
   frozen: { id: string; partnerId: string; deleteAt: number; iWantRestore: boolean; theyWantRestore: boolean }[];
 };
 
-export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+/** `owner`: việc này làm cho tài khoản nào. Cookie chung cho mọi tab, nên tab cũ có khi đang gọi bằng phiên của người khác. */
+export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, owner?: string): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
-    ...(body !== undefined && { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+    headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...(owner !== undefined && { "X-User": owner }) },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.error ?? "unknown");

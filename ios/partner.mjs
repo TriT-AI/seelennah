@@ -19,7 +19,7 @@ async function open() {
   process.on("exit", () => rmSync(profile, { recursive: true, force: true }));
   // Playwright mặc định nhận SIGTERM, đóng trình duyệt rồi để node sống tiếp và giữ cổng: tự thoát để run.sh dọn được.
   process.once("SIGTERM", () => process.exit(0));
-  const context = await chromium.launchPersistentContext(profile, { channel: "chromium", args: [`--ignore-certificate-errors-spki-list=${spki}`], viewport: { width: 402, height: 874 }, handleSIGTERM: false });
+  const context = await chromium.launchPersistentContext(profile, { channel: "chromium", args: [`--ignore-certificate-errors-spki-list=${spki}`, "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"], viewport: { width: 402, height: 874 }, handleSIGTERM: false });
   page = context.pages()[0] ?? (await context.newPage());
   const cdp = await context.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
@@ -49,7 +49,42 @@ const ACTIONS = {
   },
   // Đợi tin của iPhone tới được máy kia: chứng minh mã hóa hai chiều, không chỉ là bong bóng hiện ở máy gửi.
   async wait({ text }) {
-    await page.getByRole("log").getByText(text).waitFor();
+    const log = page.getByRole("log");
+    await log.getByText(text).or(log.getByAltText(text, { exact: true })).first().waitFor(); // sticker là hình, chữ nằm ở alt
+  },
+  // Trả lời câu hỏi hôm nay rồi để bảng mở: iPhone trả lời xong thì chữ phải tự hiện ở đây.
+  async answer({ text }) {
+    await button("Thêm").click();
+    await button("Câu hỏi mỗi ngày").click();
+    await page.getByLabel("Câu trả lời của bạn").fill(text);
+    await button("Gửi câu trả lời").click();
+    await page.getByText("trả lời để cùng mở").waitFor();
+  },
+  // Micro giả của Chromium (tiếng bíp): iPhone phải phát được bản ghi do Chromium tạo.
+  async speak() {
+    await button("Ghi tin thoại").click();
+    await page.getByRole("button", { name: "Dừng ghi", disabled: false }).waitFor();
+    await page.waitForTimeout(4_000);
+    await button("Dừng ghi").click();
+    await button("Gửi tin thoại").click();
+    await page.getByLabel("Tin nhắn mới").waitFor();
+  },
+  // Và ngược lại: bản ghi AAC của iPhone phải chạy được ở đây.
+  async hear() {
+    await page.getByRole("button", { name: /^Nghe tin thoại/ }).last().click();
+    await page.waitForFunction(() => [...document.querySelectorAll(".bubble audio")].at(-1).currentTime > 0.5);
+    const audio = page.locator(".bubble audio").last();
+    console.log("TIN THOAI TU IPHONE", await audio.evaluate(async (el) => {
+      const bytes = await (await fetch(el.src).catch(() => null))?.arrayBuffer();
+      return { duration: el.duration, bytes: bytes?.byteLength };
+    }).catch(String));
+  },
+  async love() {
+    await page.locator(".stage__love").waitFor(); // ngày yêu đặt ở iPhone tới được máy kia
+  },
+  async opened({ text }) {
+    await page.getByRole("dialog").getByText(text).waitFor();
+    await button("Đóng").click();
   },
 };
 

@@ -1,0 +1,5 @@
+stickers.bin: Noto Emoji Animation, Copyright Google LLC.
+Nguồn: https://googlefonts.github.io/noto-emoji-animation/
+Giấy phép: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Đã chỉnh sửa: thu về 160 px, giữ một phần ba số khung hình, nén lại, gộp thành một file, thêm một khung đứng yên cho mỗi hình
+(scripts/make-stickers.py). Google không tham gia hay bảo trợ Seelennah.

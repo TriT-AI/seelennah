@@ -1,7 +1,8 @@
 import { fromUtf8, utf8 } from "../crypto/encoding";
+import type { Love } from "./love";
 
-/** Tin chưa gửi xong, đã mã hóa bằng khóa cặp. */
-export type Outgoing = { id: string; box: string };
+/** Tin chưa gửi xong, đã mã hóa bằng khóa cặp. `drop`, `photo`: tin và ảnh server cần xóa, chỉ có ở lệnh thu hồi. */
+export type Outgoing = { id: string; box: string; drop?: string; photo?: string };
 
 /** Dữ liệu bí mật trên máy này. Không bao giờ gửi lên server ở dạng đọc được. */
 export type Vault = {
@@ -18,13 +19,16 @@ export type Vault = {
   codeConfirmed: boolean;
   /** Tin chưa gửi xong của mỗi phòng, để app có bị tắt cũng không mất. */
   outbox?: Record<string, Outgoing[]>;
+  /** Ngày yêu của mỗi phòng, bản mới nhất máy này biết. */
+  love?: Record<string, Love>;
   /** Lời nhớ tự viết. Để ở đây chứ không ở localStorage, vì đây là chữ riêng tư. */
   missPhrase?: string;
   /**
-   * Khóa Tìm việc (base64url). Có trong máy chưa chắc server đã nhận: chỉ ensureJobKey được
-   * quyết định khóa nào là thật, sau khi đã đọc bản sao trên server.
+   * Khóa Tìm việc và khóa tiến độ học (base64url). Có trong máy chưa chắc server đã nhận: chỉ ensureJobKey và
+   * ensureStudyKey được quyết định khóa nào là thật, sau khi đã đọc bản sao trên server.
    */
   jobKey?: string;
+  studyKey?: string;
   /**
    * Trường lạ trong bản sao, do bản app mới hơn ghi. Giữ để ghi lại nguyên vẹn mỗi lần ghi bản sao,
    * không thì máy chạy bản cũ xóa mất chúng. Bị thay (không cộng dồn) mỗi lần gộp bản sao mới hơn.

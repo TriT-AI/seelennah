@@ -1,5 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
-import { isObject, matches } from "./input";
+import { UNDO_MS } from "../chat/marks";
+import { shiftDay, utcDay } from "../chat/day";
+import { isDay } from "../study/days";
+import { PATTERN, isObject, matches } from "./input";
 import { notify } from "./push";
 import type { Bindings } from "./types";
 
@@ -12,6 +15,8 @@ const CONTROL_BURST = 120; // `got` và `locoff` đếm riêng: rộng hơn, má
 const STRIKES = 30; // bị từ chối vì quá tốc độ từng này lần trong 10 giây thì ngắt kết nối
 const AFTER_CLOSE = 100; // đã ngắt mà tin vẫn tới quá từng này trong 10 giây là máy bị sửa
 const MSG_ID = /^[\w-]{8,64}$/;
+const DAILY_BOX = /^[\w-]{4,2000}$/; // 300 ký tự, kể cả toàn emoji
+const DAILY_PAGE = 30;
 const BOX = /^[\w-]{4,12000}$/;
 /**
  * Hạn mức mỗi người mỗi ngày (UTC, cùng mốc Cloudflare đặt lại hạn mức), và trần dung lượng một phòng.
@@ -28,6 +33,13 @@ const PHOTO_LIMITS = { count: 60, bytes: 15_000_000, room: 60_000_000 };
 
 type Peer = { user: string; partner: string; origin: string; since: number };
 type Message = { seq: number; id: string; from: string; at: number; box: string };
+/** Câu hỏi mỗi ngày, nhìn từ một người. `theirs` là `null` chừng nào người này chưa trả lời; `locked`: người kia đã trả lời mà mình chưa. */
+type DailyView = { day: string; mine: string | null; theirs: string | null; locked: boolean };
+/** `drop`, `photo`: tin và ảnh cần xóa, chỉ có ở lệnh thu hồi (docs/protocol.md, "Thả tim, trả lời, thu hồi"). */
+type Incoming = { id: string; box: string; drop?: string; photo?: string };
+
+const isIncoming = (v: Record<string, unknown>): v is Record<string, unknown> & Incoming =>
+  matches(v.id, MSG_ID) && matches(v.box, BOX) && (v.drop === undefined ? v.photo === undefined : matches(v.drop, MSG_ID) && (v.photo === undefined || matches(v.photo, PATTERN.photoId)));
 
 /** Phòng riêng của một cặp. Chỉ chứa bản mã; server không có khóa để đọc. */
 export class RoomDO extends DurableObject<Bindings> {
@@ -58,6 +70,9 @@ export class RoomDO extends DurableObject<Bindings> {
       CREATE TABLE IF NOT EXISTS photos (
         id TEXT PRIMARY KEY, sender TEXT NOT NULL, at INTEGER NOT NULL, size INTEGER NOT NULL, data BLOB
       );
+      CREATE TABLE IF NOT EXISTS daily (
+        day TEXT NOT NULL, user TEXT NOT NULL, at INTEGER NOT NULL, box TEXT NOT NULL, PRIMARY KEY (day, user)
+      ) WITHOUT ROWID;
     `);
   }
 
@@ -121,8 +136,15 @@ export class RoomDO extends DurableObject<Bindings> {
         if (!this.spend(peer.user, "syncs")) return reply({ t: "error", code: "quota" });
         return reply(this.page(peer, input.after as number | undefined, input.before as number | undefined));
       case "msg":
-        if (!matches(input.id, MSG_ID) || !matches(input.box, BOX)) break;
-        return this.receive(peer, input.id, input.box, reply);
+        if (!isIncoming(input)) break;
+        return this.receive(peer, input, reply);
+      case "daily":
+        if (!isDay(input.day) || !matches(input.box, DAILY_BOX)) break;
+        return this.answer(peer, input.day, input.box, reply);
+      case "daily-old":
+        if (!isDay(input.before)) break;
+        if (!this.spend(peer.user, "syncs")) return reply({ t: "error", code: "quota" });
+        return reply({ t: "daily-old", days: this.dailyFor(peer, "0000", input.before, true) });
       case "loc":
       case "profile":
       case "streak":
@@ -143,7 +165,7 @@ export class RoomDO extends DurableObject<Bindings> {
     await this.webSocketClose(ws);
   }
 
-  private receive(peer: Peer, id: string, box: string, reply: (m: object) => void) {
+  private receive(peer: Peer, { id, box, drop, photo }: Incoming, reply: (m: object) => void) {
     const sql = this.ctx.storage.sql;
     const existing = sql.exec<{ seq: number; at: number }>("SELECT seq, at FROM messages WHERE sender = ? AND id = ?", peer.user, id).toArray()[0];
     if (existing) return reply({ t: "ack", id, seq: existing.seq, at: existing.at });
@@ -153,10 +175,22 @@ export class RoomDO extends DurableObject<Bindings> {
     if (!this.spend(peer.user, "msgs", box.length)) return reply({ t: "error", code: "quota", id });
     const at = Date.now();
     const { seq } = sql.exec<{ seq: number }>("INSERT INTO messages (id, sender, at, box) VALUES (?,?,?,?) RETURNING seq", id, peer.user, at, box).one();
+    const withdrew = drop !== undefined && this.withdraw(peer.user, drop, photo, seq, at);
     reply({ t: "ack", id, seq, at });
     const message: Message = { seq, id, from: peer.user, at, box };
     const online = this.sendTo(peer.partner, { t: "msg", m: message });
-    this.ctx.waitUntil(this.alertUnlessGot(peer, seq, online));
+    if (!withdrew) this.ctx.waitUntil(this.alertUnlessGot(peer, seq, online));
+  }
+
+  /**
+   * Xóa bản mã của tin (và ảnh) mà chính người này thu hồi. `false`: không đủ điều kiện, không đụng gì. Tin mang lệnh thì đã được nhận
+   * rồi: từ chối nó làm hụt số thứ tự của các tin xếp sau.
+   */
+  private withdraw(user: string, id: string, photo: string | undefined, before: number, at: number): boolean {
+    const found = this.ctx.storage.sql.exec("UPDATE messages SET box = '' WHERE sender = ? AND id = ? AND seq < ? AND at >= ? AND box <> '' RETURNING seq", user, id, before, at - UNDO_MS).toArray();
+    if (found.length === 0) return false;
+    if (photo) this.deletePhoto(user, photo);
+    return true;
   }
 
   /**
@@ -180,6 +214,8 @@ export class RoomDO extends DurableObject<Bindings> {
     if (online) {
       await new Promise((resolve) => setTimeout(resolve, this.confirmMs));
       if ((this.got.get(peer.partner) ?? 0) >= seq) return;
+      const kept = this.ctx.storage.sql.exec<{ box: string }>("SELECT box FROM messages WHERE seq = ?", seq).toArray()[0];
+      if (!kept?.box) return; // đã thu hồi trong lúc chờ
     }
     await this.alert(peer);
   }
@@ -192,6 +228,33 @@ export class RoomDO extends DurableObject<Bindings> {
     const at = Date.now();
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO blobs (user, kind, at, box) VALUES (?,?,?,?)", peer.user, kind, at, box);
     this.sendTo(peer.partner, { t: kind, from: peer.user, box });
+  }
+
+  /** Cất câu trả lời của hôm nay hay hôm qua. Câu gửi trước được giữ, nên không ai sửa được câu của mình sau khi đã xem câu kia. */
+  private answer(peer: Peer, day: string, box: string, reply: (m: object) => void) {
+    const sql = this.ctx.storage.sql;
+    const view = (who: Peer) => ({ t: "daily", ...this.dailyFor(who, day, shiftDay(day, 1))[0] });
+    if (sql.exec("SELECT 1 FROM daily WHERE day = ? AND user = ?", day, peer.user).toArray().length > 0) return reply(view(peer));
+    const refuse = (code: string) => reply({ t: "daily-error", day, code });
+    const today = utcDay(Date.now());
+    if (day !== today && day !== shiftDay(today, -1)) return refuse("closed");
+    if (sql.databaseSize >= this.limits.room) return refuse("room_full");
+    if (!this.spend(peer.user, "blobs")) return refuse("quota");
+    sql.exec("INSERT INTO daily (day, user, at, box) VALUES (?,?,?,?)", day, peer.user, Date.now(), box);
+    reply(view(peer));
+    this.sendTo(peer.partner, view({ ...peer, user: peer.partner, partner: peer.user }));
+  }
+
+  /**
+   * Đường DUY NHẤT đưa câu trả lời ra khỏi phòng, từ ngày `from` tới trước ngày `until`, mới nhất trước. Người ấy có khóa cặp, nên bản mã
+   * lọt ra sớm là đọc được: chỉ trả câu của người kia khi `peer` đã có câu cho đúng ngày đó.
+   */
+  private dailyFor(peer: Peer, from: string, until: string, complete = false): DailyView[] {
+    return this.ctx.storage.sql.exec<{ day: string; mine: string | null; theirs: string | null }>(
+      `SELECT day, max(CASE WHEN user = ?1 THEN box END) AS mine, max(CASE WHEN user = ?2 THEN box END) AS theirs FROM daily
+       WHERE day >= ?3 AND day < ?4 GROUP BY day HAVING count(*) >= ?5 ORDER BY day DESC LIMIT ?6`,
+      peer.user, peer.partner, from, until, complete ? 2 : 1, DAILY_PAGE,
+    ).toArray().map(({ day, mine, theirs }) => ({ day, mine, theirs: mine === null ? null : theirs, locked: mine === null && theirs !== null }));
   }
 
   private page(peer: Peer, after?: number, before?: number) {
@@ -208,6 +271,7 @@ export class RoomDO extends DurableObject<Bindings> {
       more: rows.length > PAGE,
       blobs: this.ctx.storage.sql.exec("SELECT user AS \"from\", kind, box FROM blobs").toArray(),
       online: this.ctx.getWebSockets(peer.partner).some((s) => s.readyState === WebSocket.OPEN && this.isAlive(s)),
+      ...(before === undefined && { now: Date.now(), daily: this.dailyFor(peer, shiftDay(utcDay(Date.now()), -1), "9999") }),
     };
   }
 

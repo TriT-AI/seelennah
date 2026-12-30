@@ -20,7 +20,9 @@ type Props = {
   onBack: () => void; onContact: () => void; onReview: () => void;
   /** Có khi đã ghép cặp. Thiếu thì không có nút gửi nào. */
   companion?: Companion | null;
-  /** Có khi đang soạn từ một tin trong phiên này và tin chưa được đánh dấu: chia sẻ xong thì hỏi "Đã nộp chưa?". */
+  /** Tin gốc, đã qua `adLink`: nơi để nộp. `null` khi tin do người dùng tự dán. */
+  link: string | null;
+  /** Có khi biết tin gốc và tin chưa được đánh dấu: chia sẻ xong thì hỏi "Đã nộp chưa?". */
   onApplied?: () => Promise<void>;
 };
 
@@ -32,7 +34,7 @@ const RESULT: Record<"shared" | "downloaded", string> = { shared: "Đã chia s�
  * vì iPhone: tạo xong mà share luôn thì cú chạm đã hết hạn và bị từ chối. File được chia sẻ là đúng `File` đang hiện, không tạo lại.
  * Không có request nào khi tạo file. Thư viện PDF và Word chỉ tải ở đây (import động), nên chunk chính không nặng thêm.
  */
-export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onContact, onReview, companion, onApplied }: Props) {
+export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onContact, onReview, companion, link, onApplied }: Props) {
   const [pdfs, setPdfs] = useState<Partial<Record<Kind, File>>>({});
   const [word, setWord] = useState<{ file: File; name: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -114,6 +116,7 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
       <Header title="Xuất file" onBack={onBack} />
       <div className="stack">
         <p className="jobs__text"><strong>{draft.role}</strong>{draft.company ? `, ${draft.company}` : ""}</p>
+        {link && <a className="jobs__open" href={link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Mở tin gốc</a>}
         <JobsBrief made draft={draft} cv={cv} qa={qa} profile={profile} />
         <p className="hint">File tạo trên máy bạn. Chia sẻ rồi thì app không còn bảo vệ được.</p>
         {all.length > 0 && (
@@ -168,13 +171,14 @@ export function JobsExport({ jobs, draft, contact, cv, qa, profile, onBack, onCo
         {(files.length > 0 || note || out) && (
           <div className="jobs__bar">
             {note && <p role="status" className="note">{note}</p>}
+            {out && link && <a className="button" href={link} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Mở tin gốc để nộp</a>}
             {out && onApplied ? (
               <div className="jobs__row" role="group" aria-label="Đã nộp chưa?">
-                <button type="button" disabled={jobs.busy} onClick={() => void applied()}>Đã nộp</button>
+                <button type="button" className={link ? "secondary" : ""} disabled={jobs.busy} onClick={() => void applied()}>Đã nộp</button>
                 <button type="button" className="secondary" onClick={() => { setOut(false); setNote(null); }}>Chưa nộp</button>
               </div>
             ) : files.length > 0 && (
-              <button type="button" disabled={files.length < ready.length && jobs.error === null} onClick={() => void share(...files)}>
+              <button type="button" className={out && link ? "secondary" : ""} disabled={files.length < ready.length && jobs.error === null} onClick={() => void share(...files)}>
                 {files.length === 2 ? "Chia sẻ cả hai" : `Chia sẻ ${pdfs.letter ? "thư" : "CV"}`}
               </button>
             )}

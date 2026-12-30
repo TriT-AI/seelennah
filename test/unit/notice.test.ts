@@ -32,6 +32,7 @@ test.each([
   ["tin thường không lộ ra màn hình khóa", { n: 1, text: "BÍ MẬT" }],
   ["câu lạ", { n: 1, text: "BÍ MẬT", miss: "BÍ MẬT" }],
   ["tên thuộc tính có sẵn của JS", { n: 1, text: "BÍ MẬT", miss: "constructor" }],
+  ["tin thoại kèm lời nhớ (hai thứ một tin)", { n: 1, text: "BÍ MẬT", miss: "em", voice: { id: "x", s: 1 } }],
   ["ảnh kèm lời nhớ (hai thứ một tin)", { n: 1, text: "BÍ MẬT", miss: "em", photo: { id: "x", w: 1, h: 1 } }],
   ["thẻ link không lộ tên trang", { n: 1, text: "https://a.vn", link: { title: "BÍ MẬT" } }],
   ["không phải chữ", { n: 1, text: "BÍ MẬT", miss: ["em", "BÍ MẬT"] }],
@@ -56,6 +57,8 @@ test.each<[string, object]>([
   ["miss và cheer", { miss: "anh", cheer: { kind: "tuhao", day: "2026-12-21" } }],
   ["miss và draft hỏng", { miss: "em", draft: "<script>" }],
   ["miss và draft null", { miss: "em", draft: null }],
+  ["miss và react", { miss: "em", react: { from: "an", id: "tin-0001", e: "❤️" } }],
+  ["miss và undo", { miss: "em", undo: { id: "tin-0001", n: 1 } }],
   ["miss và prank", { miss: "em", prank: { kind: "meo", level: 1, back: false, fire: false } }],
 ])("tin có hai trường (%s): màn hình khóa chỉ báo chung chung", async (_name, extra) =>
   expect(await noticeFor(await last({ n: 1, text: "BÍ MẬT", ...extra }), vault)).toEqual(GENERIC));

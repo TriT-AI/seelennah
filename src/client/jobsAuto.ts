@@ -49,7 +49,7 @@ export const AUTO_TEXT: Record<string, string> = {
   tampered: "Dữ liệu trên server không khớp. Tắt rồi bật lại.",
   bad_secret: "Dữ liệu trên server bị hỏng. Tắt rồi bật lại.",
   ai_auth: "AI từ chối token. Kiểm tra rồi bật lại.",
-  invalid_url: "Địa chỉ AI chưa đúng. Sửa rồi bật lại.",
+  invalid_url: "AI Base URL chưa đúng. Sửa rồi bật lại.",
   ai_busy: "AI bận hoặc hết hạn mức. Mai thử lại.",
   ai_failed: "AI trả lời lỗi. Mai thử lại.",
   ai_timeout: "AI trả lời quá lâu. Mai thử lại.",

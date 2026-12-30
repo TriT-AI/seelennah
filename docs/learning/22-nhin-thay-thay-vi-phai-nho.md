@@ -46,6 +46,6 @@ Màn Chi tiết đếm "3 chỗ từ CV, 1 chỗ AI viết thêm". Nếu đếm 
 ## Giới hạn
 
 - Word không xem trước được trong app.
-- Không lưu link tin gốc trong bản soạn: thêm trường mới thì máy còn chạy bản app cũ sẽ báo "không đọc được".
+- Không lưu link tin gốc trong bản soạn: thêm trường mới thì máy còn chạy bản app cũ sẽ báo "không đọc được". Bài 26 để link ở ô khác.
 - Chi tiết nói AI được đưa những gì, không nói được yêu cầu nào khớp câu nào trong CV.
 - Chưa thử trên iPhone thật: bộ nhớ canvas với CV hai trang, và lần đầu xem phải tải khoảng 1,75 MB (chưa nén).

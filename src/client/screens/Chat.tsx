@@ -1,16 +1,19 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { dayOf, runOf } from "../../study/days";
 import type { DraftShare, Win } from "../../jobs/share";
 import { type Companion, cheeredDays, feedbackStart, gatedSend } from "../companion";
 import type { Me } from "../api";
+import { emojiOnly } from "../emoji";
 import { type Point, ageText, distanceMeters, distanceText, orbGap } from "../distance";
 import { geoErrorText, isSharing, setSharing } from "../location";
-import { CUSTOM, MISS, type Miss, cleanPhrase, missText, saveMiss, savedMiss } from "../miss";
+import { CUSTOM, MISS, type Miss, cleanPhrase, missLine, missText, saveMiss, savedMiss } from "../miss";
 import { type Tab, TabBar, Tabbed } from "../TabBar";
 import { FaceIdPrompt } from "../FaceId";
 import { Icon } from "../Icon";
 import { Orbs, type Tone, other, toneOf } from "../Orbs";
 import { isActive, subscribe } from "../lock";
+import { loveText } from "../love";
 import { PrankPlay, PrankSheet } from "../PrankScene";
 import { type Prank, nextPrank, prankText, pranksOn, savePrankSeen, seenPrank } from "../prank";
 import { PushPrompt } from "../PushPrompt";
@@ -19,10 +22,21 @@ import { Sheet } from "../Sheet";
 import { useHour, useStudy } from "../study";
 import { useAction } from "../useAction";
 import { type Vault, updateVault } from "../vault";
-import { PHOTO_TEXT } from "../../chat/media";
+import type { Ref } from "../../chat/marks";
+import { PHOTO_TEXT, VOICE_TEXT } from "../../chat/media";
+import { MAX_HINTS, stickerOf } from "../../chat/stickers";
+import { type Clip, canRecord } from "../recorder";
+import { hintsOn, loadStickers } from "../stickerPack";
 import { useLinkPreview } from "../useLinkPreview";
+import { useSwipeReply } from "../swipeReply";
+import { useLongPress } from "../useLongPress";
+import { DailySheet, DailyStrip, LoveSheet, useDaily } from "./ChatDaily";
 import { LinkCardBody, LinkStrip, type Opened, PhotoBody, PhotoSheet, PhotoViewer } from "./ChatMedia";
+import { MessageMenu, Quote, Reactions, ReplyBar, WITHDRAWN, canReplyTo } from "./ChatMessageMenu";
+import { MoreSheet } from "./ChatMore";
 import { CheerSheet, ShareBody } from "./ChatShare";
+import { StickerArt, StickerSheet, StickerStrip } from "./ChatSticker";
+import { VoiceBody, VoiceComposer, hush, useRecorder } from "./ChatVoice";
 import { SettingsScreen } from "./Settings";
 import { StudyScreen, todayFor } from "./Study";
 import { Form, Header } from "./Welcome";
@@ -38,9 +52,6 @@ type Props = {
 
 const LOCATION_MS = 60_000;
 const MAX_LENGTH = 2000;
-const MISS_PAUSE_MS = 3_000; // chặn bấm liền tay
-const HOLD_MS = 500; // nhấn giữ tym bao lâu thì mở bảng đổi lời nhớ
-const MISS_TIP = "miss-tip";
 const GROUP_MS = 5 * 60_000;
 const FRESH_MS = 3_600_000; // vị trí cũ hơn thì không kèm khoảng cách
 
@@ -62,6 +73,8 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
           void updateVault((v) => (v.rooms[room.id] ? { ...v, seen: { ...v.seen, [room.id]: seen } } : v)).catch(() => undefined);
         }, 500);
       },
+      love: vault.love?.[room.id],
+      onLove: (love) => void updateVault((v) => (v.rooms[room.id] ? { ...v, love: { ...v.love, [room.id]: love } } : v)).catch(() => undefined),
       onClosed: () => void reloadRef.current(),
     });
   }, [room.id]);
@@ -72,6 +85,7 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   }, [connection]);
 
   useEffect(() => connection.rename(vault.name), [connection, vault.name]);
+  useEffect(loadStickers, []); // luôn tải, kể cả khi đã tắt gợi ý: không để việc tải nói lên điều gì
 
   const state = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
   const location = useLocationSharing(connection, room.id);
@@ -84,14 +98,13 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   useEffect(() => connection.setRun(run), [connection, run?.from, run?.to]);
   const [askLocation, setAskLocation] = useState(false);
   const [draft, setDraft] = useState(""); // để ở đây thì mở Cài đặt không mất tin đang soạn
-  const [sheet, setSheet] = useState<"none" | "distance" | "miss" | "changeMiss" | "tampered" | "prank" | "revenge">("none");
+  const [sheet, setSheet] = useState<"none" | "more" | "sticker" | "distance" | "miss" | "changeMiss" | "tampered" | "prank" | "revenge" | "love">("none");
   const [phrase, setPhrase] = useState(vault.missPhrase ?? "");
   const [writing, setWriting] = useState<"no" | "save" | "send">("no"); // đang tự viết lời nhớ
-  const [missTip, setMissTip] = useState(false);
   const [tooBig, setTooBig] = useState(false); // tin vừa soạn quá lớn để gửi (`sendText` ném `too_big`): trả lại ô soạn và báo
-  const [missPaused, setMissPaused] = useState(false);
   const reading = useRef<Reading | null>(null); // chỗ đang đọc, để mở Học hay Cài đặt rồi quay lại vẫn ở đó
   const partner = state.partnerName ?? "Người ấy";
+  const daily = useDaily(room.id, state.daily);
   const theirs = state.partnerLocation;
   const tone = toneOf(me.userId, room.partnerId);
   // Tìm việc chỉ được mở từ đây, nên luôn có người ấy. Mọi tin chia sẻ đi qua `send`, gọi từ nút xác nhận.
@@ -105,10 +118,19 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [cheering, setCheering] = useState<Win | null>(null); // tin vui đang chọn lời động viên
   const [playing, setPlaying] = useState<Prank | null>(null);
+  const [menu, setMenu] = useState<Ref | null>(null); // đang mở bảng của tin nào
+  const [reply, setReply] = useState<Ref | null>(null); // tin soạn dở đang trả lời tin nào
+  const messageAt = (ref: Ref | null) => (ref ? state.messages.find((m) => m.id === ref.id && m.from === ref.from) : undefined);
+  const menuFor = messageAt(menu), replyTo = messageAt(reply);
+  const openedGone = opened !== null && messageAt({ from: opened.from, id: opened.message })?.withdrawn === true;
+  useEffect(() => { if (openedGone) setOpened(null); }, [openedGone]);
+  const re = replyTo && reply ? { re: reply } : {};
+  const away = tab !== "chat" || settings || askLocation || writing !== "no";
+  const [recorder, rec] = useRecorder(away);
   const sendPrank = (prank: Prank) => send(prankText(prank), { prank });
   // Cú quậy tự bày ra khi đang nhìn màn chat và tay đang rảnh: không cắt ngang lúc gõ, đọc bảng, hay lúc app khóa.
   const active = useSyncExternalStore(subscribe, isActive);
-  const idle = ready && active && tab === "chat" && !settings && !askLocation && writing === "no" && sheet === "none" && !cheering && !picked && !opened && !playing && !draft;
+  const idle = ready && active && tab === "chat" && !settings && !askLocation && writing === "no" && sheet === "none" && !cheering && !picked && !opened && !playing && !menu && !reply && !draft && !daily.open && rec.at === "idle";
   useEffect(() => {
     if (!ready) return;
     const seen = seenPrank(room.id);
@@ -133,36 +155,38 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
       setLinking(false);
     }
     setDraft("");
+    setReply(null);
     try {
       // Tin dài cộng thẻ có thể vượt trần hộp: bỏ thẻ, giữ tin.
-      await (link ? connection.sendText(text, { link }).catch(() => connection.sendText(text)) : connection.sendText(text));
+      await (link ? connection.sendText(text, { link, ...re }).catch(() => connection.sendText(text, re)) : connection.sendText(text, re));
     } catch {
       setDraft(text);
+      setReply(reply);
       setTooBig(true);
     }
   };
 
-  const closeTip = () => {
-    localStorage.setItem(MISS_TIP, "seen");
-    setMissTip(false);
-  };
-  const changeMiss = () => {
-    closeTip();
-    setSheet("changeMiss");
+  // Rời màn chat thì không còn thấy nút Hoàn tác: gửi luôn lời nhớ đang giữ.
+  useEffect(() => { if (away) connection.releaseHeld(); }, [away, connection]);
+
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [quiet, setQuiet] = useState(""); // chữ lúc vừa gửi sticker: thôi gợi ý tới khi chữ đổi
+  const sendSticker = (emoji: string, whole = false) => {
+    void send(emoji, re).catch(() => undefined);
+    setReply(null);
+    if (whole) setDraft("");
+    else setQuiet(draft);
   };
 
   const sendMiss = (miss: Miss, custom = phrase) => {
-    if (localStorage.getItem(MISS_TIP) === null) setMissTip(true);
-    setMissPaused(true);
-    window.setTimeout(() => setMissPaused(false), MISS_PAUSE_MS);
     const fresh = location.point && theirs && Date.now() - theirs.t < FRESH_MS;
     const far = fresh ? distanceText(distanceMeters(location.point!, theirs)) : undefined;
-    void connection.sendText(missText(miss, far, custom), { miss, ...(far && { far }) });
+    connection.hold(missText(miss, far, custom), { miss, ...(far && { far }) });
   };
 
   if (settings) {
     return <SettingsScreen vault={vault} me={me} reload={reload} onBack={() => setSettings(false)} onNewCode={onNewCode}
-      pair={{ partner, location, changeMiss: () => { setSettings(false); changeMiss(); } }} />;
+      pair={{ partner, location, changeMiss: () => { setSettings(false); setSheet("changeMiss"); } }} />;
   }
 
   const runs = { myRun: state.myRun, partnerRun: state.partnerRun };
@@ -177,9 +201,10 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     );
   }
 
+  const sendVoice = async (clip: Clip, extra: { re?: Ref } = {}) => { await connection.sendText(VOICE_TEXT, { voice: await connection.uploadVoice(clip), ...extra }); };
   if (tab === "study") {
     return <StudyScreen store={store} unread={unread} tabs={tabs} onBack={() => setTab("chat")}
-      couple={{ ...runs, me: vault.name, partner, tone, ready: state.ready, onPrank: sendPrank, onShare: (text) => void connection.sendText(text) }} />;
+      couple={{ ...runs, me: vault.name, partner, tone, ready: state.ready, onPrank: sendPrank, onShare: (text) => void connection.sendText(text), onVoice: sendVoice }} />;
   }
 
   if (askLocation) {
@@ -196,16 +221,16 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
     }} />;
   }
 
+  const chosen = savedMiss(phrase);
   return (
     <Tabbed tabs={tabs}>
       <main className={`chat chat--${tone}`}>
         <header className="chat__header">
-          <button type="button" className="icon" aria-label={`Quậy máy ${partner}`} disabled={!ready || status === "replaced"} onClick={() => setSheet("prank")}><Icon name="paw" /></button>
-          <Stage tone={tone} myName={vault.name} partner={partner} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
+          <Stage tone={tone} myName={vault.name} partner={partner} love={loveText(state.love, new Date())} online={state.status === "online" && state.partnerOnline} last={state.messages.at(-1)} me={me.userId}
             mine={location.point} theirs={state.partnerLocation} sharing={location.sharing} ready={state.ready} onOpen={() => (location.sharing ? setSheet("distance") : setAskLocation(true))}>
             {/* Vòng tròn sáng hay mờ đã cho biết người ấy có đang mở app; chữ dành cho trình đọc màn hình. */}
             <p className={state.status === "online" ? "visually-hidden" : "hint"} role="status">
-              {state.status === "replaced" ? "Đã mở ở nơi khác" : state.status !== "online" ? "Đang kết nối…" : state.partnerOnline ? "Đang mở app" : "Không hoạt động"}
+              {state.status === "replaced" ? "Đã mở ở nơi khác" : state.status !== "online" ? "Đang nối…" : state.partnerOnline ? "Đang mở app" : "Không hoạt động"}
             </p>
           </Stage>
           <button type="button" className="icon" aria-label="Cài đặt" onClick={() => push(() => setSettings(true))}><Icon name="settings" /></button>
@@ -214,18 +239,48 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         {state.status === "replaced" && (
           <p className="banner">Seelennah đang mở ở nơi khác. <button type="button" className="link" onClick={() => window.location.reload()}>Dùng ở đây</button></p>
         )}
-        <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))} />} />
+        <PushPrompt roomId={room.id} otherwise={<FaceIdPrompt me={me} onOpen={() => push(() => setSettings(true))}
+          otherwise={daily.nudge && ready && status !== "replaced" && <DailyStrip kind={daily.nudge.kind} partner={partner} onOpen={daily.show} onHide={daily.hide} />} />} />
         {location.error && <p className="banner" role="alert">{location.error}</p>}
         {state.limited && <p className="banner" role="alert">Đã chạm giới hạn gửi trong ngày. Tin chưa gửi vẫn được giữ, thử lại sau {quotaReset()} nhé.</p>}
         {tooBig && <p className="banner" role="alert">Tin quá dài. Rút gọn rồi gửi lại. <button type="button" className="link" onClick={() => setTooBig(false)}>Đã hiểu</button></p>}
         <MessageList room={connection} gone={state.gone} onPhoto={setOpened} reading={reading} partner={partner} messages={state.messages} me={me.userId} ready={state.ready} hasMore={state.hasMore}
-          onFeedback={feedback} onCheer={setCheering} onPrank={setPlaying} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} />
-        {missTip && (
-          <p className="tip" role="status">Nhấn giữ 💗 để đổi câu. <button type="button" className="link" onClick={closeTip}>Đã hiểu</button></p>
+          onFeedback={feedback} onCheer={setCheering} onPrank={setPlaying} onOlder={() => connection.loadOlder()} onRetry={() => connection.retry()} onMenu={setMenu}
+          onReply={ready && status !== "replaced" ? (to) => { flushSync(() => setReply(to)); area.current?.focus(); } : undefined} />
+        {state.held !== null && (
+          <div className="held" role="status"><span>Sắp gửi “{state.held}”</span><button type="button" className="plain" onClick={() => connection.undoHeld()}>Hoàn tác</button></div>
         )}
+        {replyTo && <ReplyBar to={replyTo} me={me.userId} partner={partner} onCancel={() => {
+          setReply(null);
+          // Đang gõ thì gõ tiếp: iPhone đóng bàn phím khi chạm nút. Bàn phím đang đóng thì đừng mở nó ra.
+          if (document.documentElement.classList.contains("keyboard")) area.current?.focus();
+        }} />}
         <LinkStrip preview={preview} sending={linking} />
-        <Composer text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onPhoto={setPicked}
-          missPaused={missPaused} onMiss={() => { const miss = savedMiss(phrase); if (miss) sendMiss(miss); else setSheet("miss"); }} onHoldMiss={changeMiss} />
+        {ready && status !== "replaced" && preview.state === "none" && draft !== quiet && hintsOn() && <StickerStrip text={draft} onSend={(emoji, whole) => { sendSticker(emoji, whole); area.current?.focus(); }} />}
+        {rec.at === "idle" && rec.error && <p className="banner" role="alert">{rec.error} <button type="button" className="link" onClick={() => recorder.drop()}>Đã hiểu</button></p>}
+        {rec.at !== "idle" ? <VoiceComposer recorder={recorder} state={rec} disabled={!ready || status === "replaced"}
+          onSend={async (clip) => { await sendVoice(clip, re); setReply(null); }} />
+        : <Composer onVoice={canRecord() ? () => { hush(); void recorder.start(); } : undefined} area={area} text={draft} setText={setDraft} disabled={!state.ready || state.status === "replaced"} sending={linking} onSend={(text) => void sendDraft(text)} onMore={() => setSheet("more")} onSticker={() => setSheet("sticker")} />}
+        {menuFor && !menuFor.withdrawn && menu && ready && status !== "replaced" && (
+          <MessageMenu m={menuFor} me={me.userId} onClose={() => setMenu(null)}
+            onReact={(e) => { setMenu(null); void connection.react(menuFor, e).catch(() => undefined); }}
+            // Gỡ bảng xong mới focus được, và phải ngay trong cú chạm này thì iPhone mới mở bàn phím.
+            onReply={() => { flushSync(() => { setMenu(null); setReply(menu); }); area.current?.focus(); }}
+            onUndo={() => { setMenu(null); void connection.undo(menuFor).catch(() => undefined); }}
+            onCopy={() => { setMenu(null); void navigator.clipboard.writeText(menuFor.text!).catch(() => undefined); }} />
+        )}
+        {sheet === "sticker" && <StickerSheet onClose={() => setSheet("none")} onSend={(emoji) => { setSheet("none"); sendSticker(emoji); }} />}
+        {sheet === "more" && (
+          <MoreSheet partner={partner} line={chosen && missLine(chosen, phrase)} held={state.held !== null} onClose={() => setSheet("none")}
+            onPhoto={(file) => { setSheet("none"); setPicked(file); }}
+            onMiss={() => { if (chosen) { setSheet("none"); sendMiss(chosen); } else setSheet("miss"); }}
+            daily={state.daily !== null} onDaily={() => { setSheet("none"); daily.show(); }}
+            love={loveText(state.love, new Date())} onLove={() => setSheet("love")}
+            onChangeMiss={() => setSheet("changeMiss")} onPrank={() => setSheet("prank")} />
+        )}
+        {sheet === "love" && <LoveSheet love={state.love} onClose={() => setSheet("none")} onSave={(day) => { connection.setLove(day); setSheet("none"); }} />}
+        {daily.open && daily.today && <DailySheet room={connection} date={daily.open} today={daily.today} day={daily.day} partner={partner} draft={daily.drafts[daily.open] ?? ""} setDraft={daily.draft}
+          nudging={daily.on} onToggle={daily.toggle} onClose={daily.close} />}
         {sheet === "tampered" && (
           <Sheet title="Vì sao có cảnh báo này?" onClose={() => setSheet("none")}>
             <p>Máy bạn thấy tin bị thiếu, lặp hoặc không giải mã được.</p>
@@ -239,11 +294,11 @@ export function ChatScreen({ vault, me, room, reload, onNewCode }: Props) {
         )}
         {playing && <PrankPlay prank={playing} partner={partner} onClose={(revenge) => { setPlaying(null); if (revenge) setSheet("revenge"); }} />}
         {sheet === "distance" && <DistanceSheet partner={partner} location={location} theirs={theirs} onClose={() => setSheet("none")} />}
-        {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Chạm để gửi. Lần sau bấm 💗 là gửi luôn câu này." phrase={phrase} onClose={() => setSheet("none")}
+        {sheet === "miss" && <MissSheet title="Lời nhớ" hint="Chạm để gửi. Lần sau bấm Lời nhớ là gửi câu này." phrase={phrase} onClose={() => setSheet("none")}
           onWrite={() => { setSheet("none"); push(() => setWriting("send")); }}
           onPick={(miss) => { saveMiss(miss); setSheet("none"); sendMiss(miss); }} />}
         {picked && <PhotoSheet file={picked} partner={partner} onClose={() => setPicked(null)}
-          onSend={async (image) => { const photo = await connection.uploadPhoto(image); await connection.sendText(PHOTO_TEXT, { photo }); }} />}
+          onSend={async (image) => { const photo = await connection.uploadPhoto(image); await connection.sendText(PHOTO_TEXT, { photo, ...re }); setReply(null); }} />}
         {opened && <PhotoViewer photo={opened} onClose={() => setOpened(null)} onDelete={(id) => connection.deletePhoto(id)} />}
         {cheering && <CheerSheet win={cheering} onClose={() => setCheering(null)}
           onSend={async ({ text, cheer }) => { await send(text, { cheer }); setCheering(null); }} />}
@@ -440,15 +495,15 @@ function useLocationSharing(connection: Room, roomId: string): LocationSharing {
 }
 
 type StageProps = {
-  tone: Tone; myName: string; partner: string; online: boolean; last: Message | undefined; me: string;
+  tone: Tone; myName: string; partner: string; love: string | null; online: boolean; last: Message | undefined; me: string;
   mine: Point | null; theirs: (Point & { t: number }) | null; sharing: boolean; ready: boolean; onOpen: () => void; children: React.ReactNode;
 };
 
 const STALE_MS = 5 * 60_000; // vị trí cũ hơn mức này mới đáng ghi tuổi
 const FLY_MS = 10_000;
 
-/** Hai vòng tròn: mỗi người một màu, càng xa càng cách nhau. Chạm vào để xem khoảng cách. */
-function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing, ready, onOpen, children }: StageProps) {
+/** Hai vòng tròn: mỗi người một màu, càng xa càng cách nhau. Chỉ nhãn khoảng cách là bấm được: chạm vào tên không được mở việc chia sẻ vị trí. */
+function Stage({ tone, myName, partner, love, online, last, me, mine, theirs, sharing, ready, onOpen, children }: StageProps) {
   useTick();
   const meters = sharing && ready && mine && theirs ? distanceMeters(mine, theirs) : null;
   const age = theirs ? Date.now() - theirs.t : 0;
@@ -458,18 +513,23 @@ function Stage({ tone, myName, partner, online, last, me, mine, theirs, sharing,
       <Orbs gap={meters === null ? 0.75 : orbGap(meters)} left={{ tone, name: myName }} right={{ tone: other(tone), name: partner, state: online ? "on" : "off" }}>
         {fly && <span key={last.from + last.id} className={`orbs__heart ${last.from === me ? "" : "orbs__heart--in"}`}>💗</span>}
       </Orbs>
+      <div className="stage__text">
+      <div className="stage__name">
+        <h1>{partner}</h1>
+        {love && <span className="stage__love"><span aria-hidden="true">💛 </span><span className="visually-hidden">Bên nhau: </span>{love}</span>}
+      </div>
       <div className="stage__row">
-      <h1>{partner}</h1>
       {children}
       <button type="button" className="stage__label" onClick={onOpen} data-testid={meters === null ? undefined : "distance"}
         aria-label={sharing ? undefined : "Bật khoảng cách"}>
-        {!sharing ? <><Icon name="pin" />Khoảng cách</> /* chữ ngắn: chỗ này chung hàng với tên người ấy, tên không được bị cắt vì nó */
+        {!sharing ? <><Icon name="pin" />Khoảng cách</> /* chữ ngắn: chung hàng với trạng thái kết nối */
           // Chưa tải xong thì chưa biết, đừng nói là người ấy chưa bật.
           : !ready ? <><span className="stage__dots" aria-hidden="true">•••</span><span className="visually-hidden">Đang tải…</span></>
           : !theirs ? <><Icon name="pin" /><span className="visually-hidden">Bạn đang chia sẻ</span><small>Người ấy chưa bật</small></>
           : meters === null ? <><span className="stage__dots" aria-hidden="true">•••</span><span className="visually-hidden">Đang tìm vị trí…</span></>
           : <><span>{meters < 50 ? "Cạnh nhau" : distanceText(meters)}</span><small className={age < STALE_MS ? "visually-hidden" : ""}>{ageText(age)}</small></>}
       </button>
+      </div>
       </div>
     </div>
   );
@@ -482,9 +542,15 @@ type ListProps = {
   reading: React.RefObject<Reading | null>;
   partner: string; messages: Message[]; me: string; ready: boolean; hasMore: boolean; onOlder: () => void; onRetry: () => void;
   onFeedback: (share: DraftShare) => void; onCheer: (win: Win) => void; onPrank: (prank: Prank) => void;
+  onMenu: (ref: Ref) => void;
+  /** Kéo ngang một tin. Không có thì đang chưa gửi được gì. */
+  onReply: ((ref: Ref) => void) | undefined;
 };
 
-const keyOf = (m: Message) => m.from + m.id;
+/** Chữ của tin thường; tin mang thẻ hay lời nhớ thì `null`. */
+const plainText = (m: Message) => (m.miss || m.draft || m.win || m.cheer || m.photo || m.voice || m.link || m.prank ? null : m.text);
+const stickerIn = (m: Message) => stickerOf(plainText(m) ?? "");
+const keyOf = (m: Ref) => m.from + m.id;
 const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
 
 /*
@@ -497,7 +563,7 @@ const NEAR_PX = 60; // cách đáy ít hơn thế thì coi như đang ở đáy
  */
 const fromBottom = (el: HTMLElement) => Math.max(0, -el.scrollTop);
 
-function MessageList({ room, gone, onPhoto, reading, partner, messages, me, ready, hasMore, onOlder, onRetry, onFeedback, onCheer, onPrank }: ListProps) {
+function MessageList({ room, gone, onPhoto, reading, partner, messages, me, ready, hasMore, onOlder, onRetry, onFeedback, onCheer, onPrank, onMenu, onReply }: ListProps) {
   const box = useRef<HTMLDivElement>(null);
   const saved = reading.current;
   const atBottom = useRef(saved?.atBottom ?? true);
@@ -509,8 +575,27 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
   const lastMine = last?.from === me && last.state === "sending";
   // Tin đã có lúc mở danh sách thì không nảy lên như tin mới tới.
   const cheered = cheeredDays(messages, me);
+  // Người kia gửi hàng trăm sticker thì cũng chỉ vài hình mới nhất chuyển động, không làm nóng máy này.
+  const moving = new Set(messages.filter(stickerIn).slice(-MAX_HINTS).map(keyOf));
   const old = useRef<Set<string>>(null);
   old.current ??= new Set(messages.map(keyOf));
+
+  const byKey = useMemo(() => new Map(messages.map((m) => [keyOf(m), m])), [messages]);
+  const hold = useLongPress((bubble) => {
+    const m = byKey.get(bubble.closest<HTMLElement>("[data-key]")?.dataset.key ?? "");
+    if (m && !m.withdrawn && m.text !== null) onMenu({ from: m.from, id: m.id });
+  });
+  const arrow = useRef<HTMLSpanElement>(null);
+  useSwipeReply(box, arrow, (key) => { const m = byKey.get(key); if (m) onReply?.({ from: m.from, id: m.id }); },
+    (key) => { const m = byKey.get(key); return onReply !== undefined && m !== undefined && canReplyTo(m); });
+  const [goal, setGoal] = useState(""); // tin gốc vừa được chạm tới từ khung trích
+  const jump = async (ref: Ref) => { if (await room.find(ref)) setGoal(ref.from + ref.id); };
+  useLayoutEffect(() => {
+    if (!goal) return;
+    box.current!.querySelector(`[data-key="${CSS.escape(goal)}"]`)?.scrollIntoView({ block: "center" });
+    const timer = window.setTimeout(() => setGoal(""), 1_200);
+    return () => clearTimeout(timer);
+  }, [goal]);
 
   // Quay lại từ màn khác: về đúng chỗ đang đọc.
   useLayoutEffect(() => {
@@ -550,35 +635,44 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
       // Còn một màn hình nữa là tới tin cũ nhất thì tải thêm, để cuộn tới nơi là đã có sẵn.
       if (el.scrollHeight - el.clientHeight - from < el.clientHeight && hasMore) onOlder();
     }}>
-      <div className="messages__list">
+      <div className="messages__list" {...hold}>
         {hasMore && <button type="button" className="plain" onClick={onOlder}>Xem tin cũ hơn</button>}
         {!ready && messages.length === 0 && <p className="hint messages__empty">Đang mở tin nhắn…</p>}
         {ready && messages.length === 0 && <p className="hint messages__empty">Gửi lời chào đầu tiên nhé.</p>}
         {messages.map((m, i) => {
           const newDay = i === 0 || day(messages[i - 1]!.at) !== day(m.at);
           const mine = m.from === me;
+          const sticker = stickerIn(m);
           const next = messages[i + 1];
           // Tin liền nhau của một người thì gộp lại, chỉ tin cuối mới hiện giờ.
           const end = !next || next.from !== m.from || next.at - m.at > GROUP_MS || day(next.at) !== day(m.at);
           return (
-            <div key={keyOf(m)} data-key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"}`}>
+            <div key={keyOf(m)} data-key={keyOf(m)} className={`messages__row ${end ? "messages__row--end" : ""} ${old.current!.has(keyOf(m)) ? "" : "messages__row--new"} ${goal === keyOf(m) ? "messages__row--goal" : ""}`}>
               {newDay && <p className="messages__day">{day(m.at)}</p>}
-              <div className={`bubble ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""} ${m.photo ? "bubble--photo" : ""} ${m.link ? "bubble--link" : ""}`}>
+              {m.re && <Quote mine={mine} m={m} target={byKey.get(keyOf(m.re))} hasMore={hasMore} me={me} partner={partner} onJump={() => void jump(m.re!)} />}
+              <div className={`bubble ${m.withdrawn ? "bubble--gone" : ""} ${mine ? "bubble--mine" : ""} ${m.miss ? "bubble--miss" : ""} ${m.draft ? "bubble--share" : ""} ${m.photo ? "bubble--photo" : ""} ${m.link ? "bubble--link" : ""} ${sticker || emojiOnly(plainText(m) ?? "") ? "bubble--emoji" : ""}`}>
                 <span className="visually-hidden">{mine ? "Bạn" : partner}: </span>
-                {m.photo
-                  ? <PhotoBody m={m} room={room} mine={mine} gone={gone.includes(m.photo.id)} onOpen={onPhoto} />
+                {m.withdrawn ? <p>{WITHDRAWN}</p>
+                  : m.photo ? <PhotoBody m={m} room={room} mine={mine} gone={gone.includes(m.photo.id)} onOpen={onPhoto} />
+                  : m.voice ? <VoiceBody m={m} room={room} />
+                  : sticker ? <StickerArt emoji={sticker} moving={moving.has(keyOf(m))} />
                   : <ShareBody m={m} mine={mine} cheered={cheered} onFeedback={onFeedback} onCheer={onCheer} onPrank={onPrank} />}
                 {m.link && <LinkCardBody m={m} room={room} gone={m.link.photo !== undefined && gone.includes(m.link.photo.id)} />}
               </div>
-              {m.state === "sending"
-                ? <time><Icon name="clock" /><span className="visually-hidden">Đang gửi…</span></time>
+              {m.reactions && <Reactions list={m.reactions} me={me} partner={partner} />}
+              {!m.withdrawn && m.text !== null && <button type="button" className="secondary bubble__menu" onClick={() => onMenu({ from: m.from, id: m.id })}>Tùy chọn tin nhắn</button>}
+              {m.state === "sending" || m.undoing === "sending"
+                ? <time><Icon name="clock" /><span className={m.undoing ? "" : "visually-hidden"}>{m.undoing ? "Đang thu hồi…" : "Đang gửi…"}</span></time>
                 : <time className={end ? "" : "visually-hidden"} dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</time>}
-              {m.state === "failed" && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa gửi, thử lại</button>}
+              {(m.state === "failed" || m.reactFailed) && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa gửi, thử lại</button>}
+              {m.undoing === "failed" && <button type="button" className="bubble__retry" onClick={onRetry}>Chưa thu hồi, thử lại</button>}
+              {m.undoing === "late" && <small className="hint bubble__note">Quá 24 giờ, không thu hồi được</small>}
             </div>
           );
         })}
       </div>
     </div>
+    <span className="messages__reply" ref={arrow} aria-hidden="true"><Icon name="reply" /></span>
     {unseen && <button type="button" className="messages__new" onClick={() => {
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
       box.current!.scrollTo({ top: 0, behavior: calm ? "instant" : "smooth" });
@@ -587,13 +681,21 @@ function MessageList({ room, gone, onPhoto, reading, partner, messages, me, read
   );
 }
 
-function Composer({ text, setText, disabled, sending, onSend, onPhoto, missPaused, onMiss, onHoldMiss }: { text: string; setText: (text: string) => void; disabled: boolean; sending: boolean; onSend: (text: string) => void; onPhoto: (file: File) => void; missPaused: boolean; onMiss: () => void; onHoldMiss: () => void }) {
-  const area = useRef<HTMLTextAreaElement>(null);
-  const holdTimer = useRef(0);
-  const held = useRef(false);
-  const release = () => clearTimeout(holdTimer.current);
-  useEffect(() => release, []);
+type ComposerProps = { area: RefObject<HTMLTextAreaElement | null>; text: string; setText: (text: string) => void; disabled: boolean; sending: boolean; onSend: (text: string) => void; onMore: () => void; onSticker: () => void;
+  /** Không có thì máy này không ghi được. */
+  onVoice: (() => void) | undefined;
+};
 
+const SETTLE_MS = 600;
+
+function Composer({ area, text, setText, disabled, sending, onSend, onMore, onSticker, onVoice }: ComposerProps) {
+  const empty = !text.trim();
+  const cleared = useRef(-Infinity); // lúc nút Gửi vừa đổi thành micro
+  const typed = useRef(!empty);
+  useLayoutEffect(() => {
+    if (empty && typed.current) cleared.current = performance.now();
+    typed.current = !empty;
+  }, [empty]);
   useLayoutEffect(() => {
     const el = area.current!;
     el.style.height = "auto";
@@ -608,33 +710,21 @@ function Composer({ text, setText, disabled, sending, onSend, onPhoto, missPause
   };
   return (
     <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
-      <button type="button" className="composer__miss" aria-label="Gửi lời nhớ" disabled={disabled} aria-disabled={missPaused}
-        onPointerDown={(e) => {
-          e.preventDefault(); // như nút gửi: đang gõ mà bấm tym thì bàn phím không bị đóng
-          release();
-          held.current = false;
-          if (e.button !== 0) return;
-          holdTimer.current = window.setTimeout(() => { held.current = true; onHoldMiss(); }, HOLD_MS);
-        }}
-        onPointerUp={release} onPointerCancel={release} onPointerLeave={release} onContextMenu={(e) => e.preventDefault()}
-        onClick={() => { if (!held.current && !missPaused) onMiss(); }}>💗</button>
-      {/* Đang gõ thì nhường chỗ cho chữ. */}
-      {!text && (
-        <label className={`composer__photo ${disabled ? "composer__photo--off" : ""}`}>
-          <Icon name="photo" /><span className="visually-hidden">Gửi ảnh</span>
-          <input type="file" accept="image/*" className="visually-hidden" disabled={disabled} onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = ""; // chọn lại đúng ảnh đó vẫn phải có tác dụng
-            if (file) onPhoto(file);
-          }} />
-        </label>
-      )}
+      {/* Luôn ở đây, kể cả lúc đang gõ: nút tự biến mất thì ô nhập nhảy và người dùng phải tìm lại. */}
+      <button type="button" className="composer__more" aria-label="Thêm" disabled={disabled} onClick={onMore}><Icon name="plus" /></button>
+      <div className="composer__box">
       <textarea ref={area} value={text} readOnly={sending} rows={1} maxLength={MAX_LENGTH} placeholder="Nhắn gì đó…" aria-label="Tin nhắn mới" onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !("ontouchstart" in window)) { e.preventDefault(); send(); }
         }} />
+      <button type="button" className="composer__sticker" aria-label="Chọn sticker" disabled={disabled} onClick={onSticker}><Icon name="smile" /></button>
+      </div>
       {/* Giữ bàn phím không bị đóng khi bấm gửi. */}
-      <button type="submit" aria-label="Gửi" aria-busy={sending} disabled={disabled || !text.trim()} onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>
+      {empty && onVoice
+        // Chạm Gửi hai lần liền thì lần sau rơi đúng vào micro: bỏ qua, không ai được bị ghi âm vì lỡ tay.
+        ? <button key="voice" type="button" className="composer__more" aria-label="Ghi tin thoại" disabled={disabled} onPointerDown={(e) => e.preventDefault()}
+            onClick={() => { if (performance.now() - cleared.current > SETTLE_MS) onVoice(); }}><Icon name="mic" /></button>
+        : <button key="send" type="submit" className="composer__go" aria-label="Gửi" aria-busy={sending} disabled={disabled || empty} onPointerDown={(e) => e.preventDefault()}><Icon name="send" /></button>}
     </form>
   );
 }

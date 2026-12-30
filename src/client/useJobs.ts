@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Draft } from "../jobs/draft";
+import { withoutOrigin } from "../jobs/origin";
 import { addWritten, discarded, withoutDraft, type WrittenItem } from "../jobs/written";
 import { deleteDraft, discardUnreadable, forgetDraft, type JobData, type JobStore, loadJobs, saveDraft, saveJob, sweepOrphans, wipeJobs } from "./jobs";
 import { STALE_NOTE } from "./jobsFlow";
@@ -127,11 +128,13 @@ export function useJobs(userId: string): Jobs {
     await saveDraftBound(after);
   }, [keep, saveDraftBound]);
   // Xóa bản soạn là xóa mọi thứ viết cho công việc đó: bản trong kho và phần viết dở trong máy cũng đi theo.
+  const origins = store?.data.settings?.origins;
   const deleteDraftBound = useCallback(async (id: string) => {
     if (written?.items.some((item) => item.draft === id) && !writtenBad) await save("written", withoutDraft(written, id));
+    if (origins?.some((o) => o.draft === id)) await save("settings", { origins: withoutOrigin(origins, id) });
     await mutate(() => deleteDraft(userId, id));
     await forgetWork(userId, id);
-  }, [userId, mutate, save, written, writtenBad]);
+  }, [userId, mutate, save, written, writtenBad, origins]);
   const forgetDraftBound = useCallback((id: string) => mutate(() => forgetDraft(userId, id)), [userId, mutate]);
 
   const discard = useCallback((name: DiscardName) => mutate(() => discardUnreadable(userId, name)), [userId, mutate]);

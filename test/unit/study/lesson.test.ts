@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Lesson, answer, begin, levelAfter, pickWords, progress, seen, spread } from "../../../src/study/lesson";
+import { type Drill, type Lesson, answer, begin, drilled, isDrill, levelAfter, pickWords, progress, seen, spread } from "../../../src/study/lesson";
 import { type States, grade } from "../../../src/study/schedule";
 
 const now = new Date(2026, 11, 11, 10, 0);
@@ -80,13 +80,14 @@ test("thanh tiến độ: thẻ nào xong cũng nhích lên, kể cả sai, và 
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let round = 0; round < 200; round++) {
-    let state = lesson(1 + Math.floor(random() * 10));
+    const drills = ["s1", "s2"].map((id): Drill => ({ kind: "order", id, again: false }));
+    let state = begin([...lesson(1 + Math.floor(random() * 10)).queue, ...drills]);
     let last = progress(state);
     expect(last.value).toBe(0);
     for (let steps = 0; state.queue.length > 0 && steps < 400; steps++) {
       const head = state.queue[0]!;
       const remembered = random() < 0.7;
-      state = head.kind === "meet" ? seen(state, random) : answer(state, remembered, !remembered, random);
+      state = isDrill(head) ? drilled(state, remembered, random) : head.kind === "meet" ? seen(state, random) : answer(state, remembered, !remembered, random);
       const next = progress(state);
       expect(next.value / next.max).toBeGreaterThan(last.value / last.max);
       last = next;
@@ -103,4 +104,14 @@ test("độ nhớ: tự chấm chỉ tới Quen mặt, kiểm tra đúng mới l
   expect(levelAfter(3, "right")).toBe(3);
   expect(levelAfter(3, "wrong")).toBe(0);
   expect(levelAfter(2, "forgot")).toBe(0);
+});
+
+test("từ phải hỏi lại thì vẫn đứng trước bài luyện, để đủ từ rồi mới tới luyện", () => {
+  const drills = ["s1", "s2"].map((id): Drill => ({ kind: "order", id, again: false }));
+  for (const random of [() => 0, () => 0.99]) {
+    const start = begin([...lesson(2).queue, ...drills]);
+    for (const { queue } of [answer(start, false, true, random), seen(start, random)]) {
+      expect(queue.map(isDrill)).toEqual([false, false, true, true]);
+    }
+  }
 });

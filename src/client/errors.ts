@@ -14,8 +14,12 @@ const CODES: Record<string, string> = {
   conflict: "Lời mời này đã có người dùng.",
   stale: "Dữ liệu vừa đổi ở máy khác. Thử lại nhé.",
   reauth: "Đã quá 5 phút. Hãy nhập lại mã khôi phục.",
-  photo_quota: "Hôm nay gửi đủ ảnh rồi. Mai gửi tiếp nhé.",
-  photo_full: "Hết chỗ giữ ảnh. Xóa bớt ảnh cũ của bạn rồi gửi lại.",
+  photo_quota: "Hôm nay gửi đủ ảnh và tin thoại rồi. Mai gửi tiếp nhé.",
+  photo_full: "Hết chỗ giữ ảnh và tin thoại. Xóa bớt ảnh cũ của bạn rồi gửi lại.",
+  daily_closed: "Câu này đã đóng. Trả lời câu hôm nay nhé.",
+  daily_quota: "Đã chạm giới hạn trong ngày. Mai thử lại nhé.",
+  daily_room_full: "Hết chỗ lưu trong phòng chat.",
+  daily_offline: "Chưa gửi được. Thử lại nhé.",
   unauthorized: "Phiên đăng nhập đã hết. Đăng nhập lại nhé.",
 };
 

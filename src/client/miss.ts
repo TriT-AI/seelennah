@@ -22,6 +22,9 @@ function farText(far: unknown): string {
 export const missText = (miss: Miss, far?: unknown, custom = "Đang nhớ bạn"): string =>
   `${miss === CUSTOM ? custom : MISS[miss]} 💗${farText(far)}`;
 
+/** Câu đang chọn, để cho thấy trước khi gửi. */
+export const missLine = (miss: Miss, phrase: string): string => (miss === CUSTOM ? phrase : MISS[miss]);
+
 const SAVED = "miss";
 export function savedMiss(phrase: string): Miss | null {
   const value = localStorage.getItem(SAVED);

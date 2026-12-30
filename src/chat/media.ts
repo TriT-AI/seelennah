@@ -5,15 +5,23 @@ import { isPublicHost } from "../net/publicHost";
 
 /** `id` trỏ tới bản mã trên server; ảnh mở bằng khóa phòng, và phải do chính người gửi tin này gửi (nằm trong AAD). */
 export type Photo = { id: string; w: number; h: number };
+/** `s`: số giây, để hiện trước khi tải. `id` như ảnh, nhưng bản mã mang loại `voice`. */
+export type Voice = { id: string; s: number };
 /** Không có URL trong thẻ: máy nhận tự lấy link đầu tiên trong `text`, nên thẻ không thể nói một đằng mà mở một nẻo. */
 export type LinkCard = { title: string; desc?: string; site?: string; photo?: Photo };
 
 /** Chữ hiện trên máy cũ chưa biết `photo`. */
 export const PHOTO_TEXT = "📷 Ảnh";
+export const VOICE_TEXT = "🎤 Tin thoại";
 export const PHOTO_ID = /^[\w-]{22}$/; // 16 byte base64url
 export const MAX_SIDE = 4096;
-/** Trần bản mã một ảnh, server cũng dùng. */
+/** Trần bản mã một ảnh hay một bản ghi, server cũng dùng. */
 export const MAX_PHOTO_BYTES = 700_000;
+/** AAC trong MP4: định dạng cả iPhone lẫn Chromium cùng ghi và cùng phát được. */
+export const VOICE_MIME = "audio/mp4;codecs=mp4a.40.2";
+export const MAX_VOICE_S = 120;
+/** Trước khi đệm và mã hóa: 42 khối 16 KB trừ byte đệm, cộng nonce và tag vẫn dưới `MAX_PHOTO_BYTES`. */
+export const MAX_VOICE_BYTES = 688_000;
 export const LINK_MAX = { title: 120, desc: 180, site: 40 } as const;
 const MAX_URL = 2_048;
 
@@ -24,6 +32,18 @@ export function parsePhoto(value: unknown): Photo | null {
   const { id, w, h } = value;
   return typeof id === "string" && PHOTO_ID.test(id) && side(w) && side(h) ? { id, w, h } : null;
 }
+
+export function parseVoice(value: unknown): Voice | null {
+  if (!isPlainObject(value) || Object.keys(value).length !== 2) return null;
+  const { id, s } = value;
+  return typeof id === "string" && PHOTO_ID.test(id) && typeof s === "number" && Number.isSafeInteger(s) && s >= 1 && s <= MAX_VOICE_S ? { id, s } : null;
+}
+
+/** Đúng là MP4. Trình phát tự đoán loại tệp từ nội dung, nên tệp lạ (nhất là danh sách phát trỏ ra ngoài) phải bị chặn trước nó. */
+export const isMp4 = (b: Uint8Array) => b.length > 8 && String.fromCharCode(...b.subarray(4, 8)) === "ftyp";
+
+/** 75 → "1:15" */
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 const line = (v: unknown, max: number): v is string =>
   typeof v === "string" && v.trim() !== "" && [...v].length <= max && v.replace(HIDDEN, "") === v;

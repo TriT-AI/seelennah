@@ -108,7 +108,7 @@ export const back = (page: Page) => page.getByRole("button", { name: "Quay lại
 export async function connectAi(page: Page) {
   await expect(page.getByRole("heading", { name: "Kết nối AI" })).toBeVisible();
   await page.getByRole("button", { name: "Nơi khác" }).click();
-  await page.getByLabel("Địa chỉ AI").fill(AI_URL);
+  await page.getByLabel("AI Base URL").fill(AI_URL);
   await page.getByLabel("Token").fill(TOKEN);
   await page.getByLabel("Tên model").fill("model-gia");
   await page.getByRole("button", { name: "Thử kết nối" }).click();

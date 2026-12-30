@@ -85,7 +85,7 @@ export function JobsAuto({ ai, profile, status, onStatus, onBack }: Props) {
             <section className="card" aria-labelledby="auto-keeps">
               <h2 id="auto-keeps">Server sẽ giữ gì</h2>
               <ul className="jobs__issues">
-                <li>Địa chỉ AI, token, model: mã hóa bằng khóa của server, server mở ra mỗi lần chạy.</li>
+                <li>AI Base URL, token, model: mã hóa bằng khóa của server, server mở ra mỗi lần chạy.</li>
                 <li>Hồ sơ gọn của bạn{canEnable ? ", đúng từng chữ như bên dưới" : ""}. Không gửi CV, câu trả lời, tóm tắt.</li>
                 <li>Kết quả chấm: niêm phong bằng khóa của bạn, server không đọc lại được.</li>
               </ul>

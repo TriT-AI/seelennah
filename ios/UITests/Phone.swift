@@ -38,8 +38,18 @@ class Phone: XCTestCase {
         return hints.exists && hints.frame.height > 0 ? min(hints.frame.minY, keys.frame.minY) : keys.frame.minY
     }
 
+    func keyboardOpen() -> Bool { web.buttons["Done"].firstMatch.exists || keyboardTop() != nil }
+
+    /// iPhone mới thỉnh thoảng phủ lời mách "vuốt để gõ" lên cả bàn phím: bấm Continue như người dùng.
+    func skipKeyboardTip() {
+        guard keyboardTop() != nil else { return }
+        let tip = find(input, "Continue")
+        if tip.exists { tip.tap(); sleep(1) }
+    }
+
     /// Bấm ✓ như người dùng: bàn phím che nút bên dưới, không đóng thì cú chạm trúng phím.
     func hideKeyboard(file: StaticString = #filePath, line: UInt = #line) {
+        skipKeyboardTip()
         let done = web.buttons["Done"].firstMatch
         if done.exists { done.tap() }
         else if let top = keyboardTop() {
@@ -47,7 +57,7 @@ class Phone: XCTestCase {
             web.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: web.frame.width - 40, dy: top - 34)).tap()
         }
         sleep(2)
-        if done.exists || keyboardTop() != nil { XCTFail("bàn phím không đóng", file: file, line: line) }
+        if keyboardOpen() { XCTFail("bàn phím không đóng", file: file, line: line) }
     }
 
     /// Phần tử đầu tiên có nhãn bắt đầu bằng `label` (chữ trên nút, tiêu đề, dòng chữ).

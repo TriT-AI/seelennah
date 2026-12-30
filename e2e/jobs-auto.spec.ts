@@ -155,7 +155,7 @@ test("màn Tự động nói rõ server giữ gì, đúng từng chữ hồ sơ 
   await openAuto(an);
   const page = an.locator("main");
   await expect(page.getByText("Mỗi ngày server tìm tin mới, AI của bạn chấm điểm", { exact: false })).toBeVisible();
-  await expect(page.getByText("Địa chỉ AI, token, model:", { exact: false })).toBeVisible();
+  await expect(page.getByText("AI Base URL, token, model:", { exact: false })).toBeVisible();
   await expect(page.getByText("Không gửi CV, câu trả lời, tóm tắt.", { exact: false })).toBeVisible();
   await expect(page.getByText("server không đọc lại được", { exact: false })).toBeVisible();
   await expect(page.getByText("3–7 giờ sáng giờ Đức", { exact: false })).toBeVisible();
@@ -198,10 +198,11 @@ test("bật: token chỉ nằm trong thân PUT, hồ sơ gửi đi là hồ sơ 
   expect(body.aiToken).toBe(TOKEN);
   expect(body.dailyCap).toBe(7);
   expect(body.profile).toEqual(ANALYSIS.profile); // hồ sơ gọn, không thêm gì
-  for (const secret of ["BIMATTOMTAT", "BIMATCV", "BIMATTRALOI", "Nguyễn Bí Mật", CV.slice(0, 20), "summary", "cv", "answers"]) {
-    expect(puts[0]!.body, `PUT chứa ${secret}`).not.toContain(secret);
-  }
   boxPublicKey = body.boxPublicKey as string;
+  const sent = puts[0]!.body.replace(boxPublicKey, ""); // khóa là 43 ký tự ngẫu nhiên: khoảng 1% số lần có sẵn chữ "cv"
+  for (const secret of ["BIMATTOMTAT", "BIMATCV", "BIMATTRALOI", "Nguyễn Bí Mật", CV.slice(0, 20), "summary", "cv", "answers"]) {
+    expect(sent, `PUT chứa ${secret}`).not.toContain(secret);
+  }
   expect(fromBase64Url(boxPublicKey)).toHaveLength(32);
 
   // Token ở đúng một chỗ. Mọi thứ khác (URL, thân, header của yêu cầu; thân của phản hồi) không có token.

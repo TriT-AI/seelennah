@@ -1,5 +1,6 @@
 /** Ngày học đổi lúc 4 giờ sáng. Đổi lúc nửa đêm thì bài học khuya rơi sang hôm sau, hôm nay trống và chuỗi đứt. */
 export const DAY_START = 4;
+export const DAY_GOAL = 10; // xong chừng này từ thì tính là một ngày có học
 
 /** Ngày học theo giờ trên máy, dạng 2026-12-31. */
 export function dayOf(date: Date): string {
@@ -9,7 +10,7 @@ export function dayOf(date: Date): string {
 
 const DAY_MS = 86_400_000;
 // Tính theo UTC để ngày đổi giờ mùa hè (23 hoặc 25 tiếng) không làm lệch.
-const shift = (day: string, by: number) => new Date(Date.parse(day) + by * DAY_MS).toISOString().slice(0, 10);
+export const shift = (day: string, by: number) => new Date(Date.parse(day) + by * DAY_MS).toISOString().slice(0, 10);
 
 /** Một chuỗi ngày học liền nhau: ngày đầu và ngày cuối. So sánh được như chữ, vì viết năm trước. */
 export type Run = { from: string; to: string };

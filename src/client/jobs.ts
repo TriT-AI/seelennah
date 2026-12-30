@@ -1,5 +1,6 @@
 import { type FixedSlotName, jobSlot, type JobSlotName, openJobSlot, sealJobSlot } from "../crypto/jobs";
 import { type Contact, type Draft, type DraftIndex, MAX_DRAFTS, parseContact, parseDraft, parseDraftIndex } from "../jobs/draft";
+import { type Origin, parseOrigins } from "../jobs/origin";
 import type { Analysis, Qa } from "../jobs/prompts";
 import { parseLeanProfile } from "../jobs/profile";
 import { readTracker, type Tracker } from "../jobs/tracker";
@@ -14,7 +15,8 @@ export type JobData = {
   cv?: string;
   profile?: Analysis;
   answers?: { qa: Qa[]; done: boolean };
-  settings?: {};
+  /** `origins`: tin gốc của từng bản soạn (src/jobs/origin.ts). */
+  settings?: { origins?: Origin[] };
   contact?: Contact;
   /** Mục lục bản soạn. Từng bản nằm ở ô `draft:<id>` riêng, và ở `JobStore.drafts`. */
   drafts?: DraftIndex;
@@ -101,7 +103,11 @@ const SHAPES: { [K in FixedSlotName]: (value: unknown) => JobData[K] | undefined
     const profile = parseLeanProfile(v.profile);
     return profile ? { summary: v.summary, profile } : undefined;
   },
-  settings: (v) => (isObject(v) ? {} : undefined),
+  settings: (v) => {
+    if (!isObject(v)) return undefined;
+    const origins = parseOrigins(v.origins);
+    return origins.length > 0 ? { origins } : {};
+  },
   contact: (v) => parseContact(v) ?? undefined,
   drafts: (v) => parseDraftIndex(v) ?? undefined,
   tracker: (v) => readTracker(v)?.tracker,
@@ -168,7 +174,7 @@ async function fetchStore(userId: string, key: Key, probe: string[] = []): Promi
 
   const data: Record<string, unknown> = {};
   for (const name of NAMES) {
-    const result = await open(name, SHAPES[name]);
+    const result = await open<unknown>(name, SHAPES[name]);
     if (typeof result === "object") data[name] = result.value;
   }
   store.data = data as JobData;

@@ -1,8 +1,7 @@
-/* Hai người, hai màu: --warm và --cool. Cả app chỉ có hai màu này trên nền trung tính. */
-:root {
-  color-scheme: light dark;
+/* Hai người, hai màu: --warm và --cool. Cả app chỉ có hai màu này trên nền trung tính. Các bộ màu khác: styles/themes.css. */
+:root, [data-theme="macdinh"] {
   --bg: light-dark(#f7f4f8, #100e1c);
-  --top: light-dark(#eadff3, #2c2542); /* màu thanh trạng thái; đổi thì sửa cả theme-color trong index.html */
+  --top: light-dark(#eadff3, #2c2542); /* màu thanh trạng thái; đổi thì sửa cả theme-color trong index.html và theme.ts */
   --surface: light-dark(#ffffff, #1d1a2e);
   --soft: light-dark(#ece7f0, #2a2640);
   --text: light-dark(#1a1730, #f6f1f7);
@@ -17,6 +16,13 @@
   --der: light-dark(#1d5fa8, #8fc0ff);
   --die: light-dark(#b3261e, #ff9d94);
   --das: light-dark(#23703c, #8fd6a3);
+  --flame-warm: light-dark(#ff8f70, #ff9d85);
+  --flame-cool: light-dark(#8aa4ff, #93aaff);
+  --days-warm: light-dark(#f0744f, #ff9d85);
+  --days-cool: light-dark(#5f7df0, #93aaff);
+}
+:root {
+  color-scheme: light dark;
   --aurora:
     radial-gradient(85% 24% at 0% 25%, color-mix(in srgb, var(--warm) 28%, transparent), transparent),
     radial-gradient(85% 28% at 100% 29%, color-mix(in srgb, var(--cool) 30%, transparent), transparent),
@@ -42,7 +48,7 @@ html, body { height: 100%; overscroll-behavior: none; }
 /* Chạm không lóe xám, nhấn giữ không hiện menu Sao chép/Tra cứu. Hai thuộc tính này kế thừa, nên đặt một lần ở gốc. */
 html { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 /* Tin nhắn để chép lại, mã khôi phục để chép ra chỗ khác. Ô nhập phải chọn được, không thì iPhone cũ không gõ được. */
-input, textarea, .bubble p, .code, .code * { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
+input, textarea, .share__body, .code, .code * { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 /* ui-rounded: font bo tròn có sẵn trong iPhone. Đặt ở body, vì `font` phía trên ghi đè font của :root. */
 body { margin: 0; font-family: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; font-size: var(--f); line-height: 1.45; background: var(--bg); color: var(--text); overflow: hidden; }
 h1, h2, p, ol { margin: 0; }
@@ -79,12 +85,16 @@ button.link { background: none; color: inherit; text-decoration: underline; padd
 input, textarea { font-size: max(16px, var(--f)); /* nhỏ hơn 16px là Safari tự phóng to */ }
 input, textarea { width: 100%; min-height: 54px; padding: 14px 18px; background: var(--surface); border: 1px solid transparent; resize: none;
   scroll-margin-block: 64px 16px; /* cuộn tới ô nhập thì chừa thanh tiêu đề ở trên và một khoảng với bàn phím ở dưới */ }
+/* iPhone vẽ ô ngày bằng kiểu riêng: cộng thêm lề vào bề ngang nên tràn mép phải, và đặt chữ ở giữa. */
+input[type="date"] { appearance: none; min-width: 0; max-width: 100%; text-align: start; }
+input[type="date"]::-webkit-date-and-time-value { text-align: start; margin: 0; }
 /* Ô cao theo chữ (AutoText): bản sao vô hình và ô thật nằm chồng nhau, cùng kiểu chữ và lề, nên cùng chiều cao. */
 .autotext { display: grid; min-width: 0; font-weight: 400; }
 .autotext > textarea, .autotext::after { grid-area: 1 / 1; min-width: 0; overflow: hidden; }
 .autotext::after { content: attr(data-text); visibility: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; min-height: 54px; padding: 14px 18px; border: 1px solid transparent; font-size: max(16px, var(--f)); }
 label { display: grid; gap: 8px; font-weight: 700; }
 label input, label textarea { font-weight: 400; }
+.host { color: var(--text); overflow-wrap: anywhere; }
 .mono { font-family: ui-monospace, Menlo, monospace; }
 
 .hint { color: var(--muted); font-size: calc(var(--f) * 0.88); }
@@ -193,6 +203,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .row > .svg:first-child { box-sizing: content-box; padding: 8px; border-radius: 13px; background: var(--soft); font-size: calc(var(--f) * 0.88); }
 .row > .svg:last-child:not(:first-child) { margin-left: auto; color: var(--muted); font-size: calc(var(--f) * 0.8); }
 .row__state { margin-left: auto; color: var(--muted); }
+.row > .row__state + .svg:last-child:not(:first-child) { margin-left: 0; }
 .row--danger { color: var(--danger); }
 .switch { margin-left: auto; flex: none; width: 50px; height: 30px; border-radius: 15px; padding: 3px; background: var(--soft); transition: background 0.2s; }
 .switch::after { content: ""; display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); transition: transform 0.25s var(--spring); }
@@ -242,7 +253,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .chat { --mine: var(--warm); --theirs: var(--cool); height: var(--height); display: flex; flex-direction: column; }
 .chat--cool { --mine: var(--cool); --theirs: var(--warm); }
 .chat__header {
-  display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center;
   /* Vùng an toàn (59–62pt ở máy có Dynamic Island) còn dư vài điểm dưới Island (đáy ở khoảng 48pt): lấn lên 6px cho header gọn.
      Máy cũ chỉ có thanh trạng thái 20pt thì không lấn, kẻo đè lên giờ. */
   padding: calc(2px + max(env(safe-area-inset-top) - 6px, min(env(safe-area-inset-top), 20px))) 10px 6px;
@@ -254,21 +265,23 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
     linear-gradient(var(--top), var(--bg)),
     var(--top);
 }
-.stage { --orb: 40px; position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
-.stage .orbs { --orb: 40px; }
+.stage { min-width: 0; display: flex; align-items: center; gap: 12px; padding-left: 8px; }
+.stage .orbs { --orb: 32px; flex: none; margin: 0; width: calc(48px + var(--gap) * 56px); transition: width 0.9s var(--spring), scale 0.25s var(--spring); }
+.stage .orbs__line { left: calc(var(--orb) + 6px); right: calc(var(--orb) + 6px); }
 .stage .orb--on { box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 60%, transparent); }
-.stage:active .orbs { scale: 0.96; }
-.stage__row { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; white-space: nowrap; }
-.stage__row h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--f); line-height: 24px; letter-spacing: -0.01em; }
-.stage__row p { font-size: calc(var(--f) * 0.76); }
-.stage__label { flex: none; min-height: 24px; gap: 5px; padding: 0; background: none; color: var(--text); font-size: calc(var(--f) * 0.82); font-weight: 600; }
-.stage__label::after { content: ""; position: absolute; inset: 0; } /* chạm chỗ nào ở giữa header cũng được */
+.stage:has(.stage__label:active) .orbs { scale: 0.96; }
+.stage__text { flex: 1; min-width: 0; display: grid; }
+.stage__text h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--f); line-height: 24px; letter-spacing: -0.01em; }
+.stage__name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.stage__name h1 { min-width: 0; }
+.stage__love { flex: none; white-space: nowrap; color: var(--muted); font-size: calc(var(--f) * 0.76); font-weight: 600; }
+.stage__row { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.stage__row p { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--f) * 0.76); }
+.stage__label { position: relative; flex: none; min-height: 32px; gap: 5px; padding: 0; background: none; color: var(--text); font-size: calc(var(--f) * 0.82); font-weight: 600; }
+.stage__label::after { content: ""; position: absolute; inset: -6px -10px; } /* chữ nhỏ nhưng vùng chạm đủ 44; không phủ lên giữa dòng tên */
 .stage__label:active { transform: none; } /* co lại thì vùng chạm co theo, cú chạm bị hụt */
 .stage__label small { color: var(--muted); font-weight: 500; font-size: calc(var(--f) * 0.71); }
 .stage__dots { animation: breathe 1.2s infinite; color: var(--muted); }
-/* Đang gõ thì nhường chỗ cho tin nhắn. Thu dần chứ không biến mất, để header không giật cùng lúc với bàn phím. */
-.stage .orbs { transition: width 0.9s var(--spring), scale 0.25s var(--spring), height 0.2s ease-out, opacity 0.15s; }
-.keyboard .stage .orbs { height: 0; opacity: 0; }
 .chip { display: grid; place-items: center; min-height: 44px; padding: 4px 14px; border-radius: 22px; background: var(--surface); color: var(--text); font-size: calc(var(--f) * 0.88); font-weight: 600; line-height: 1.2; }
 .banner { margin: 0 12px 8px; padding: 10px 16px; border-radius: 22px; background: var(--surface); font-size: calc(var(--f) * 0.88); }
 .banner--ask { display: flex; align-items: center; gap: 10px; padding-right: 6px; }
@@ -283,7 +296,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .messages__new { position: absolute; bottom: 12px; left: 50%; translate: -50% 0; min-height: 44px; border-radius: 22px; box-shadow: 0 4px 20px rgb(0 0 0 / 0.3); white-space: nowrap; }
 /* column-reverse với một lớp con duy nhất: mốc cuộn ở đáy, nên tin cũ chèn lên trên không làm xê dịch chỗ đang đọc (xem MessageList).
    Thứ tự trong trang vẫn theo thời gian, nên trình đọc màn hình đọc đúng chiều. overflow-anchor: tắt bù tự động của Chrome để không bù hai lần. */
-.messages { flex: 1; min-width: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overflow-anchor: none; padding: 8px 14px 14px; display: flex; flex-direction: column-reverse; }
+.messages { flex: 1; min-width: 0; overflow: hidden auto; -webkit-overflow-scrolling: touch; overflow-anchor: none; padding: 8px 14px 14px; display: flex; flex-direction: column-reverse; }
 .messages__list { flex: 1 0 auto; display: flex; flex-direction: column; gap: 3px; }
 .messages:focus-visible { outline-offset: -3px; }
 .messages__empty { margin: auto; text-align: center; }
@@ -302,6 +315,9 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .messages__row time { align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 1.4em; padding: 2px 6px 0; color: var(--muted); font-size: calc(var(--f) * 0.71); }
 .messages__row .bubble--mine ~ time { align-self: flex-end; }
 .bubble__retry { align-self: flex-end; min-height: 44px; background: none; color: var(--danger); font-size: calc(var(--f) * 0.82); padding: 0 4px; }
+.bubble__note { align-self: flex-end; padding: 2px 6px 0; }
+.messages__row .bubble--emoji { padding: 2px 4px; background: none; }
+.bubble--emoji p { font-size: calc(var(--f) * 2.8); line-height: 1.2; }
 .bubble--miss { padding: 14px 20px; border-radius: 28px; background: linear-gradient(100deg, var(--warm), var(--cool)); }
 .bubble--miss p { font-size: calc(var(--f) * 1.24); font-weight: 800; letter-spacing: -0.01em; line-height: 1.3; }
 /* Thẻ chia sẻ (bản nháp, tin vui): chữ thuần, không tràn ngang ở 375 px. */
@@ -313,6 +329,37 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .share__btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; justify-self: start; min-height: 44px; margin-top: 4px; padding: 0 16px; border-radius: 22px; background: var(--surface); color: var(--text); font-size: calc(var(--f) * 0.88); font-weight: 600; }
 .share__done { margin-top: 4px; color: var(--ink); opacity: 0.7; font-size: calc(var(--f) * 0.82); }
 
+/* Nhấn giữ là mở bảng của app (useLongPress): không để iPhone nhấc link hay ảnh lên để kéo. */
+.bubble a, .bubble img { -webkit-user-drag: none; }
+.messages__row .bubble--gone { background: none; box-shadow: inset 0 0 0 1px var(--muted); color: var(--muted); font-size: calc(var(--f) * 0.88); }
+.reactions { position: relative; align-self: flex-start; margin: -8px 0 0 12px; padding: 2px 8px; border: 2px solid var(--bg); border-radius: 16px; background: var(--surface); font-size: calc(var(--f) * 0.88); line-height: 1.3; animation: pop 0.25s var(--spring); }
+.bubble--mine ~ .reactions { align-self: flex-end; margin: -8px 12px 0 0; }
+.messages__row:has(.reactions) { margin-bottom: 6px; }
+/* Đường vào cho bàn phím và VoiceOver, vốn không nhấn giữ được. */
+.bubble__menu:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.bubble__menu { align-self: flex-start; min-height: 44px; }
+.bubble--mine ~ .bubble__menu { align-self: flex-end; }
+.quote { display: flex; gap: 6px; max-width: 80%; min-height: 44px; align-items: center; align-self: flex-start; margin-bottom: 2px; padding: 6px 14px; border-radius: 16px; background: var(--surface); color: var(--muted); font-size: calc(var(--f) * 0.82); font-weight: 400; text-align: left; }
+.quote--mine { align-self: flex-end; }
+.quote b { flex: none; max-width: 40%; }
+.quote b, .quote > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote:disabled { opacity: 1; }
+/* Kéo ngang để trả lời (swipeReply.ts): tin đi theo ngón tay, mũi tên đậm lên khi đã đủ xa. */
+.messages__row[data-pull] > :is(.bubble, .quote, .reactions) { transform: translateX(var(--pull)); }
+.messages__row[data-pull="back"] > :is(.bubble, .quote, .reactions) { transition: transform 0.18s ease-out; }
+.messages__reply { position: absolute; top: calc(var(--at, 0px) - 18px); left: 14px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface); color: var(--muted); opacity: var(--shown, 0); scale: calc(0.6 + 0.4 * var(--shown, 0)); pointer-events: none; }
+.messages__reply[data-side="right"] { left: auto; right: 14px; }
+.messages__reply[data-armed] { background: var(--mine); color: var(--ink); }
+.messages__row--goal .bubble { animation: goal 1.2s; }
+@keyframes goal { 25%, 60% { box-shadow: 0 0 0 4px var(--muted); } }
+.replying { display: flex; align-items: center; gap: 8px; margin: 0 12px; padding: 4px 4px 4px 18px; border-radius: 22px; background: var(--surface); font-size: calc(var(--f) * 0.82); }
+.replying p { flex: 1; min-width: 0; display: grid; line-height: 1.35; }
+.replying p > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replying span { color: var(--muted); }
+.react { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.react button { min-height: 52px; padding: 0; border-radius: 18px; font-size: calc(var(--f) * 1.7); color: var(--text); }
+.react button[aria-pressed="true"] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--muted); }
+
 .bubble a { color: inherit; text-underline-offset: 2px; }
 .bubble--photo { padding: 4px; }
 .bubble--link { width: 268px; padding: 9px 4px 4px; }
@@ -321,7 +368,7 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .picture { display: grid; place-items: center; aspect-ratio: var(--ratio); width: min(260px, 320px * var(--ratio)); max-width: 100%; overflow: hidden; border-radius: 18px; background: color-mix(in srgb, var(--ink) 12%, transparent); text-align: center; font-size: calc(var(--f) * 0.88); }
 .picture button { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 0; background: none; color: var(--ink); font-weight: 600; }
 .picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.bubble .linkcard { display: block; width: 260px; max-width: 100%; overflow: hidden; border-radius: 18px; background: var(--surface); color: var(--text); text-decoration: none; -webkit-touch-callout: default; }
+.bubble .linkcard { display: block; width: 260px; max-width: 100%; overflow: hidden; border-radius: 18px; background: var(--surface); color: var(--text); text-decoration: none; }
 /* Ảnh YouTube tỉ lệ 4:3 có viền đen trên dưới; khung 16:9 cắt đúng phần đó. */
 .linkcard .picture { width: 100%; aspect-ratio: 16 / 9; border-radius: 0; }
 .linkcard__text { display: grid; gap: 2px; min-width: 0; padding: 10px 14px 12px; font-size: calc(var(--f) * 0.88); line-height: 1.3; overflow-wrap: anywhere; }
@@ -339,18 +386,51 @@ details.card:not([open]) { padding-block: 6px; gap: 0; }
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
 .keyboard .composer { padding-bottom: 8px; }
 .composer textarea { min-height: 50px; padding: 12px 18px; border-radius: 25px; max-height: 132px; }
+.composer__box { position: relative; flex: 1; min-width: 0; display: grid; }
+.composer .composer__box textarea { padding-right: 52px; }
 .composer button { width: 50px; min-height: 50px; padding: 0; border-radius: 50%; font-size: calc(var(--f) * 1.18); flex: none; }
-.composer button[type="submit"] { background: var(--mine); color: var(--ink); }
+.composer .composer__go { background: var(--mine); color: var(--ink); }
 /* Con trỏ nhấp nháy đã cho biết đang gõ ở đâu; viền dày của trình duyệt trông như lỗi. */
 .composer textarea:focus-visible { outline: none; border-color: var(--mine); }
-/* Nhấn giữ để đổi câu, nên tắt bảng chọn chữ và menu sẵn có của iPhone. */
-.composer .composer__miss { background: linear-gradient(135deg, var(--warm), var(--cool)); font-size: calc(var(--f) * 1.4); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
-.composer__photo { position: relative; display: grid; place-items: center; flex: none; width: 50px; height: 50px; border-radius: 50%; background: var(--surface); font-size: calc(var(--f) * 1.18); }
-.composer__photo:focus-within { outline: 3px solid var(--cool); outline-offset: 2px; }
-.composer__photo--off { opacity: 0.45; }
-.composer__miss:active { transform: scale(0.82); }
-.composer__miss[aria-disabled="true"] { opacity: 0.5; }
-.tip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 20px; color: var(--muted); font-size: calc(var(--f) * 0.88); }
+.composer .composer__more { background: var(--surface); color: var(--text); font-size: calc(var(--f) * 1.4); }
+.composer .composer__sticker { position: absolute; right: 0; bottom: 0; background: none; color: var(--muted); font-size: calc(var(--f) * 1.4); }
+.sticker { display: grid; place-items: center; width: 88px; height: 88px; font-size: 68px; line-height: 1; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sticker-btn { padding: 4px; min-height: 0; border-radius: 18px; background: none; }
+.sticker-strip { display: flex; gap: 4px; padding: 4px 12px 0; animation: pop 0.25s var(--spring); }
+.sticker-strip .sticker { width: 52px; height: 52px; font-size: 40px; }
+.sticker-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; max-height: 50vh; overflow-y: auto; justify-items: center; }
+.sticker-grid .sticker { width: 52px; height: 52px; font-size: 40px; }
+/* Tin thoại */
+.voice { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.bubble .voice { width: min(230px, 60vw); }
+.voice button, .composer .voice button { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; font-size: calc(var(--f) * 1.18); }
+.voice__bar { flex: 1; height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 25%, transparent); }
+.voice__bar i { display: block; height: 100%; background: currentColor; transform-origin: left; transition: transform 0.25s linear; }
+.voice__time { flex: none; min-width: 2.4em; text-align: right; font-size: calc(var(--f) * 0.88); font-variant-numeric: tabular-nums; }
+.recording { flex: 1; min-width: 0; min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 3px 16px 3px 4px; border-radius: 25px; background: var(--surface); }
+.recording > .hint { padding-left: 14px; }
+.recording__dot { flex: none; width: 10px; height: 10px; margin-left: 14px; border-radius: 50%; background: var(--danger); }
+.recording__wave { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; justify-content: space-between; }
+.recording__wave i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transition: transform 0.1s linear; }
+.composer .recording__stop { background: var(--danger); color: var(--bg); }
+.recording__error { margin: 0 20px; }
+.held { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 12px; padding: 0 6px 0 18px; border-radius: 22px; background: var(--surface); font-size: calc(var(--f) * 0.88); animation: pop 0.35s var(--spring); }
+.held span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.held button { flex: none; min-height: 44px; padding: 0 12px; color: var(--text); text-decoration: underline; }
+.more { display: grid; gap: 4px; }
+.more .row { position: relative; min-width: 0; }
+label.row:focus-within { outline: 3px solid var(--cool); outline-offset: 2px; }
+.more__pair { display: flex; align-items: center; }
+.more__pair > .plain { flex: none; min-height: 44px; padding: 0 14px; color: var(--text); text-decoration: underline; }
+.more__text { min-width: 0; overflow-wrap: anywhere; }
+.more__text small { display: block; color: var(--muted); font-weight: 500; }
+.question { font-size: calc(var(--f) * 1.18); font-weight: 650; line-height: 1.35; text-wrap: balance; }
+.said { display: grid; gap: 2px; padding: 12px 16px; border-radius: 20px; background: var(--surface); }
+.said p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.said b, .said small { color: var(--muted); font-size: calc(var(--f) * 0.82); }
+.past { display: grid; gap: 8px; padding-bottom: 12px; }
+.past > small { color: var(--muted); }
+.past .question { font-size: var(--f); }
 .choice { overflow-wrap: anywhere; }
 button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--warm), var(--cool)); color: var(--ink); }
 .preview { justify-self: end; max-width: 100%; }
@@ -360,6 +440,9 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
   width: 100%; max-width: 480px; margin: auto auto 0; border: 0; border-radius: 36px 36px 0 0; background: var(--bg); color: var(--text);
   padding: 0; animation: rise 0.4s var(--ease-ios); /* trượt trọn từ đáy như bảng của iOS, đà dừng mềm */
 }
+/* iPhone không thu trang khi bàn phím mở, nên đáy màn nằm sau bàn phím: nhấc bảng lên phần còn thấy (--height, viewport.ts), dài quá thì cuộn trong bảng. */
+.keyboard .sheet { inset-block: auto calc(100% - var(--height)); max-height: calc(var(--height) - 12px); }
+.keyboard .sheet > .stack { padding-bottom: 22px; }
 .sheet--closing { animation: sink 0.2s var(--ease-ios) forwards; }
 .sheet--closing::backdrop { animation: fade 0.2s forwards; }
 .sheet > .stack { padding: 18px 22px calc(22px + env(safe-area-inset-bottom)); }
@@ -378,8 +461,8 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 
 /* Bé Lửa */
 .flame { display: block; width: 1em; height: 1.15em; overflow: visible; transform-origin: 50% 100%; animation: sway 2.6s ease-in-out infinite; }
-.flame__warm { stop-color: light-dark(#ff8f70, #ff9d85); }
-.flame__cool { stop-color: light-dark(#8aa4ff, #93aaff); }
+.flame__warm { stop-color: var(--flame-warm); }
+.flame__cool { stop-color: var(--flame-cool); }
 .flame__heart { fill: #ffe6da; transform-box: fill-box; transform-origin: 50% 100%; animation: lick 1.4s ease-in-out infinite; }
 .flame__face { fill: none; stroke: var(--ink); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 .flame__eyes { fill: var(--ink); stroke: none; transform-box: fill-box; transform-origin: center; animation: blink 4s infinite; }
@@ -407,7 +490,7 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 .hero__flame { position: relative; font-size: calc(var(--f) * 7.2); animation: pop 0.5s var(--spring); }
 .hero__flame .flame { font-size: calc(1em * var(--grow, 1)); }
 .hero--end .hero__flame { font-size: calc(var(--f) * 9.5); }
-.hero__days { font-size: calc(var(--f) * 3.5); font-weight: 800; letter-spacing: -0.04em; line-height: 1; padding-inline: 0.05em; background: linear-gradient(100deg, light-dark(#f0744f, var(--warm)), light-dark(#5f7df0, var(--cool))); -webkit-background-clip: text; background-clip: text; color: transparent; animation: pop 0.5s var(--spring); }
+.hero__days { font-size: calc(var(--f) * 3.5); font-weight: 800; letter-spacing: -0.04em; line-height: 1; padding-inline: 0.05em; background: linear-gradient(100deg, var(--days-warm), var(--days-cool)); -webkit-background-clip: text; background-clip: text; color: transparent; animation: pop 0.5s var(--spring); }
 .hero__days--cold { background: none; color: var(--muted); }
 .hero__pair { width: 100px; }
 .hero__pair .orbs { --orb: 38px; }
@@ -432,6 +515,7 @@ button.choice[aria-pressed="true"] { background: linear-gradient(100deg, var(--w
 .path__name { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .path__name small { color: var(--muted); font-weight: 500; }
 .path__note { text-align: center; }
+.copy { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .share { display: grid; gap: 10px; }
 .share__words { display: flex; flex-wrap: wrap; gap: 6px; }
 .share__words button { min-height: 44px; padding: 0 14px; }

@@ -131,7 +131,7 @@ export function mergeInbox(jobs: readonly { id: string; ad: JobAd; score: number
 
 /**
  * Tin đã chọn để soạn CV và thư: chữ điền sẵn vào màn dán tin, một câu nói rõ nó đủ tới đâu, và link tin gốc (đã kiểm).
- * `complete`: có đủ mô tả nên AI đọc luôn được. `job`: chính tin đó, để hỏi "Đã nộp chưa?" sau khi chia sẻ; chỉ ở bộ nhớ, không vào bản soạn.
+ * `complete`: có đủ mô tả nên AI đọc luôn được. `job`: chính tin đó, để biết tin gốc của bản soạn (xem `originOf`): link nộp và "Đã nộp chưa?".
  */
 export type Seed = { ad: string; note: string; link: string | null; complete: boolean; job: JobAd };
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Chạy hành trình trên iPhone giả lập, trên máy Mac có Xcode. Không chạy trên GitHub (docs/tu-dong/iphone.md).
-# Dùng: npm run iphone. Ảnh, cây giao diện và log nằm ở test-results/iphone.
+# Dùng: npm run iphone. Chỉ vài bước: npm run iphone -- test1_Install test2_SignUp test5_Xtheme (hai bước đầu luôn cần). Ảnh, cây giao diện và log nằm ở test-results/iphone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if ! xcrun --find simctl >/dev/null 2>&1; then
@@ -56,6 +56,8 @@ else
   UDID=$(xcrun simctl create "$NAME" "${PICK% *}" "${PICK#* }")
 fi
 xcrun simctl bootstatus "$UDID" -b
+# Sáng hay tối: LOOK=dark npm run iphone. Phải mở lại màn hình chính thì iOS 27 mới đổi hẳn.
+if [ "${LOOK:-light}" = dark ]; then xcrun simctl ui "$UDID" appearance dark; sleep 2; xcrun simctl spawn "$UDID" launchctl stop com.apple.SpringBoard; sleep 10; fi
 xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
 xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit.enrollmentChanged
 
@@ -76,7 +78,8 @@ xcrun simctl openurl "$UDID" https://localhost:4173/ || true
 (while sleep 4; do xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match; done) >/dev/null 2>&1 & PIDS+=($!)
 
 TEST=(-project ios/Seelennah.xcodeproj -scheme UITests -destination "id=$UDID" -derivedDataPath "$PWD/test-results/derived")
+ONLY=(); for name in "$@"; do ONLY+=("-only-testing:UITests/Journey/$name"); done
 xcodebuild build-for-testing -quiet "${TEST[@]}"
 # Quay cả lượt, để xem được chuyển động mà ảnh tĩnh không cho thấy. recordVideo chỉ đóng file đúng khi nhận SIGINT.
 xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$SHOTS/hanh-trinh.mp4" >/dev/null 2>&1 & VIDEO=$!
-TEST_RUNNER_SHOTS="$SHOTS" xcodebuild test-without-building "${TEST[@]}" 2>&1 | tee "$SHOTS/xcode.log" | grep -E "Test Case|error:|\*\* "
+TEST_RUNNER_SHOTS="$SHOTS" xcodebuild test-without-building "${TEST[@]}" ${ONLY[@]+"${ONLY[@]}"} 2>&1 | tee "$SHOTS/xcode.log" | grep -E "Test Case|error:|\*\* "

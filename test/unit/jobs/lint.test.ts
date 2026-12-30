@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { type Issue, lintCv, lintLetter, type RuleId, sentences, wordCount } from "../../../src/jobs/lint";
 import { WRITING } from "../../../src/jobs/writing";
 import { sampleCv } from "./sample";
+import { expectFast } from "../fast";
 
 // Mối đe dọa: AI không làm theo lời dặn. Luật văn phong phải là CODE chạy sau mỗi lần AI viết, không phải một câu trong prompt.
 
@@ -150,9 +151,7 @@ describe("lintCv", () => {
 
 test("chữ khổng lồ không làm treo máy (không có regex lồng lượng từ)", () => {
   const nasty = [`${"(".repeat(5000)}${"*".repeat(5000)}${", a und ".repeat(2000)}${"_".repeat(5000)}${"- ".repeat(5000)}`];
-  const start = performance.now();
-  lintLetter(nasty, de);
-  expect(performance.now() - start).toBeLessThan(500);
+  expectFast(() => lintLetter(nasty, de), 500);
 });
 
 describe("sentences: chữ viết tắt nhiều mảnh", () => {

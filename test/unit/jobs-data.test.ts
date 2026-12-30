@@ -135,6 +135,17 @@ test("dữ liệu rỗng: chưa có ô nào, và ô settings rỗng không làm 
   expect(store).toEqual({ data: { settings: {}, cv: "" }, unreadable: [], ...NO_DRAFTS });
 });
 
+test("tin gốc của bản soạn nằm trong settings: đọc lại được, mục hỏng không khóa Tìm việc", async () => {
+  const { loadJobs, saveJob } = await openApp();
+  const good = { draft: "A".repeat(22), id: "arbeitnow:a", source: "arbeitnow", title: "Entwickler", company: "", location: "", url: "https://www.arbeitnow.com/a" };
+  await saveJob("u1", "settings", { origins: [good, { ...good, draft: "B".repeat(22), url: "https://evil.example/" }] } as never);
+  const store = await loadJobs("u1");
+  expect(store.unreadable).toEqual([]);
+  expect(store.data.settings).toEqual({ origins: [good] });
+  await saveJob("u1", "settings", { origins: "hỏng" } as never);
+  expect(await loadJobs("u1")).toMatchObject({ unreadable: [], data: { settings: {} } });
+});
+
 test("ô lạ (tên không biết) bị bỏ qua, không thành unreadable", async () => {
   const { loadJobs, saveJob } = await openApp();
   await saveJob("u1", "cv", "CV");
