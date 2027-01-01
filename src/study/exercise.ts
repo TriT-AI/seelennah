@@ -16,9 +16,35 @@ export function cloze(card: Card): { before: string; answer: string; after: stri
   return { before: card.example.slice(0, found.index), answer: found[0], after: card.example.slice(found.index + found[0].length) };
 }
 
-/** Nhớ càng chắc thì bài càng khó: nhận ra, rồi nhớ lại, rồi tự viết ra. `framed`: động từ này có khuôn, và người học đủ ngữ pháp để được hỏi. */
-export function exerciseFor(card: Card, level: Level, hear: boolean, random: Random = Math.random, framed = false): Exercise {
-  const kinds: Exercise[] = level === 0 ? [] : level === 1
+type Example = Pick<Card, "example" | "exampleMeaning">;
+/**
+ * Các câu có từ này: câu của chính thẻ đứng đầu, rồi câu của thẻ khác. Chỉ mượn cho danh từ, và không lấy chữ đứng đầu câu: danh từ
+ * viết hoa nên nhận ra chắc, còn từ khác hay trùng mặt chữ mà khác nghĩa (meinen là "nghĩ", cũng là "của tôi").
+ */
+export function examplesOf(card: Card, all: Card[]): Example[] {
+  const own = { example: card.example, exampleMeaning: card.exampleMeaning };
+  if (!card.article || !canWrite(card)) return [own];
+  const inside = new RegExp(`(?<![\\p{L}-])(?<!(?:^|[.!?–„]\\s*))${card.word}(?![\\p{L}-])`, "u");
+  return [own, ...all.filter((other) => other.id !== card.id && other.example !== card.example && inside.test(other.example))
+    .map(({ example, exampleMeaning }) => ({ example, exampleMeaning }))];
+}
+
+/** Thẻ với câu ví dụ của lần gặp này. `asked`: từ đã được chấm mấy lần, nên mỗi lần một câu và hoàn tác thì ra lại câu cũ. */
+export function withExample(card: Card, asked: number, all: Card[]): Card {
+  const examples = examplesOf(card, all);
+  return { ...card, ...examples[asked % examples.length]! };
+}
+
+/**
+ * Nhớ càng chắc thì bài càng khó: nhận ra, rồi nhớ lại, rồi tự viết ra. `framed`: động từ này có khuôn, và người học đủ ngữ pháp để được hỏi.
+ * Từ vừa quên về lại mức đầu: ở đó đổi kiểu hỏi lần lượt theo `asked` (từ đã được chấm mấy lần), để sai hai lần liền không gặp đúng một câu hỏi.
+ */
+export function exerciseFor(card: Card, level: Level, hear: boolean, random: Random = Math.random, framed = false, asked = 0): Exercise {
+  if (level === 0) {
+    const easy: Exercise[] = ["choice", ...(hear ? ["listen" as const] : []), ...(cloze(card) ? ["cloze" as const] : [])];
+    return easy[asked % easy.length]!;
+  }
+  const kinds: Exercise[] = level === 1
     ? ["recall", "choice", ...(hear ? ["listen" as const] : [])]
     : [...(canWrite(card) ? ["write" as const, "write" as const] : []), ...(cloze(card) ? ["cloze" as const] : []), ...(framed ? ["frame" as const] : [])];
   return kinds[Math.floor(random() * kinds.length)] ?? "choice";

@@ -94,6 +94,34 @@ g và d là độ lớn của hiệu quả: khoảng 0,2 là nhỏ, 0,5 là vừ
 
 **Rút ra:** lộ trình phải tự chỉnh mỗi tuần. Hỏi mục tiêu một lần rồi thôi thì gần như vô ích.
 
+### 8. Người hay quên bị kẹt ở từ cũ (thêm ngày 2027-01-01)
+
+Luật cũ: nợ ôn quá 20 từ thì ngừng hẳn từ mới, từ sai thì hỏi lại tới khi đúng, từ vừa sai chỉ có một kiểu hỏi. Người hay quên vì vậy chỉ gặp từ cũ, và ngữ pháp ở cuối bài thì không tới nơi.
+
+| Nghiên cứu | Kết quả | Đã đọc |
+|---|---|---|
+| [Johansson, "Three strikes"](https://ann1ejohansson.github.io/files/three-strikes-preprint.pdf), bản thảo, hơn 200.000 học sinh tiểu học học toán | Nguy cơ thoát so với lúc chưa sai: khoảng 6 lần sau một câu sai, 15 lần sau hai câu liền. Mỗi người chịu sai khác nhau nhiều. Dữ liệu quan sát, trẻ em, môn toán | Bài (một phần) |
+| [Kornell & Bjork 2008](https://bjorklab.psych.ucla.edu/wp-content/uploads/sites/13/2016/07/Kornell_Bjork_2008_Memory.pdf), thẻ từ | Ai tự bỏ hẳn từ khó thì nhớ 52%, không bỏ thì 70% (thí nghiệm 2) | Bài (một phần) |
+| [Butowska-Buczyńska 2024](https://doi.org/10.1073/pnas.2413511121), 6 thí nghiệm | Mỗi lượt tự nhớ lại dùng một câu khác thì nhớ nghĩa tốt hơn dùng mãi một câu | Tóm tắt |
+| [Chán và kết quả học ngoại ngữ](https://www.cambridge.org/core/journals/studies-in-second-language-acquisition/article/relationship-between-boredom-and-second-language-achievement-a-multilevel-metaanalysis/8DBF552BDE74CC6BF1DF9ED4BB68895D), phân tích gộp | Có liên hệ nhưng nhỏ, r = -0,24. Không nói cái nào gây ra cái nào | Tóm tắt |
+| [Spada 2014](https://doi.org/10.1177/1362168813519883), người lớn, 12 giờ | Ngữ pháp lồng vào bài hay tách riêng không khác nhau rõ; lồng vào nhỉnh hơn khi nói, tách riêng nhỉnh hơn khi viết | Tóm tắt |
+
+**Rút ra:** đừng bỏ từ khó, nhưng cũng đừng ép trong một buổi. Cho nghỉ rồi hỏi lại hôm sau, bằng kiểu khác và câu khác.
+
+**Phần là phỏng đoán:** không tìm thấy nghiên cứu nào chốt tỉ lệ từ mới trên từ cũ, hay chốt số lần sai rồi mới nghỉ. Các số 3, 2, 1 từ mới và hai lần sai là lựa chọn của thiết kế. "Quy tắc 85%" ([Wilson 2019](https://doi.org/10.1038/s41467-019-12552-4)) dựa trên mô hình máy học, nên không dùng làm chuẩn.
+
+Mô phỏng 90 ngày, bài 10 từ, chạy bằng chính `pickWords`, `answer` và FSRS của app, 200 lượt mỗi loại. "Hay quên" là người nhớ được 35% so với FSRS dự đoán, đây là giả định, không phải số đo:
+
+| | Luật cũ | Luật mới |
+|---|---|---|
+| Buổi không có từ mới, người hay quên | 66% | 0% |
+| Buổi không có từ mới, người nhớ tốt | 37% | 0% |
+| Một từ bị hỏi nhiều nhất trong một buổi | 13 lần | 4 lần |
+| Số từ còn nhớ sau 90 ngày, người hay quên | 84 | 118 |
+| Từ đang nợ ôn, người hay quên | 25 | 64 |
+
+Cái giá là nợ ôn lớn hơn, nên từ cũ quay lại chậm hơn lịch. Kiểm bằng "còn nhớ sau 7 ngày" mà app đã ghi sẵn: nếu số đó tụt thì giảm từ mới lại.
+
 ## Kế hoạch đổi gì
 
 | Trước | Bằng chứng | Sau |
@@ -107,6 +135,10 @@ g và d là độ lớn của hiệu quả: khoảng 0,2 là nhỏ, 0,5 là vừ
 | Mèo luôn ở cạnh bài | Mục 6 | Mèo chỉ hiện khi phản hồi và ở màn ngoài |
 | Lập lộ trình một lần | Mục 7 | Xem lại mỗi tuần, tự chia lại |
 | Đếm từ đã gặp | Mục 1 | Đếm thứ còn nhớ sau 7 ngày |
+| Nợ quá 20 từ thì ngừng từ mới | Mục 8 | Bớt còn 2 rồi 1 từ, không bao giờ về 0 |
+| Sai thì hỏi lại tới khi đúng | Mục 8 | Sai hai lần thì nghỉ, mai hỏi đầu tiên |
+| Từ vừa sai chỉ có một kiểu hỏi, một câu ví dụ | Mục 8 | Lần lượt chọn nghĩa, nghe, điền câu; câu ví dụ đổi theo lần gặp |
+| Bài từ không mở điểm ngữ pháp mới | Mục 8 | Một quy tắc và hai câu ở giữa bài |
 
 ## Những điều chưa biết
 

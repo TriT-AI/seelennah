@@ -1,3 +1,4 @@
+import { DAY_GOAL } from "./days";
 import { type Random, shuffled } from "./random";
 import { type States, isDue, isLearning } from "./schedule";
 
@@ -10,6 +11,8 @@ export type Word = {
   fresh: boolean;
   /** Luyện thêm: không đổi lịch ôn. */
   practice: boolean;
+  /** Đã sai mấy lần trong bài này. Vắng: chưa sai. */
+  missed?: number;
 };
 /**
  * Bài luyện, không đụng tới lịch ôn của từ. order: xếp lại câu ví dụ của thẻ `id`. pairs: nối các từ `ids` với nghĩa.
@@ -26,10 +29,10 @@ export type Lesson = { queue: Item[]; answered: number; words: number };
 export type Level = 0 | 1 | 2 | 3;
 export type Answer = "knew" | "forgot" | "right" | "wrong";
 
-/** Từ ôn chiếm tối đa chừng này của bài, để ngày thường vẫn có từ mới. */
-const DUE_SHARE = 0.7;
-/** Nợ ôn quá chừng này thì tạm ngừng từ mới, không thì nợ cứ dồn mãi. */
-export const DEBT = 20;
+/** Sai chừng này lần trong một bài thì từ đó nghỉ tới mai: vừa xem đáp án xong mà đúng thì chỉ là nhớ tạm. */
+export const REST_AFTER = 2;
+/** Nợ ôn gấp mấy lần một bài thì từ mới còn bao nhiêu phần. Bớt chứ không ngừng: người hay quên sẽ nợ mãi, và chỉ gặp từ cũ thì chán mà bỏ. */
+const NEW_SHARE = [[4, 0.1], [2, 0.2], [0, 0.3]] as const;
 const GAP = 3;
 const BLOCK = 30;
 const STRIDE = 5;
@@ -49,6 +52,12 @@ export function spread<T>(cards: T[]): T[] {
   return out;
 }
 
+/** Nợ gấp mấy lần một bài. Học nốt vài từ thì vẫn tính theo bài đủ. */
+const debt = (due: number, size: number) => due / Math.max(size, DAY_GOAL);
+const newWords = (due: number, size: number) => Math.max(1, Math.round(size * NEW_SHARE.find(([over]) => debt(due, size) > over || over === 0)![1]));
+/** Đang nợ nhiều nên bài này ít từ mới hơn thường lệ. */
+export const isBehind = (due: number, size: number): boolean => debt(due, size) > NEW_SHARE[1][0];
+
 export const dueCount = (states: States, now: Date): number => Object.values(states).filter((state) => isDue(state, now)).length;
 
 /**
@@ -61,11 +70,12 @@ export function pickWords(
   const met = all.map((card) => card.id).filter((id) => states[id]);
   const urgency = (id: string) => (isLearning(states[id]!) ? 0 : states[id]!.due); // học dở thì học tiếp trước
   const due = met.filter((id) => isDue(states[id]!, now)).sort((a, b) => urgency(a) - urgency(b));
-  const room = due.length > DEBT ? 0 : Math.max(size - due.length, size - Math.ceil(size * DUE_SHARE));
+  const room = Math.max(size - due.length, newWords(due.length, size));
   const fresh = topic.map((card) => card.id).filter((id) => !states[id]).slice(0, room);
   const review = due.slice(0, size - fresh.length);
   const here = new Set(topic.map((card) => card.id));
-  const rest = shuffled(met.filter((id) => !isDue(states[id]!, now)), random).sort((a, b) => Number(here.has(b)) - Number(here.has(a)));
+  // Chưa tới hạn mà còn đang học là từ đang nghỉ tới mai: đừng lôi ra luyện thêm.
+  const rest = shuffled(met.filter((id) => !isDue(states[id]!, now) && !isLearning(states[id]!)), random).sort((a, b) => Number(here.has(b)) - Number(here.has(a)));
   const extra = rest.slice(0, size - fresh.length - review.length);
   return [
     ...review.map((id): Word => ({ id, kind: "check", fresh: false, practice: false })),
@@ -79,10 +89,17 @@ export const begin = (queue: Item[]): Lesson => ({ queue, answered: 0, words: 0 
 /** Từ này xong chưa, sau câu trả lời này? `soon`: lịch ôn còn muốn hỏi lại ngay. */
 export const finishes = (remembered: boolean, soon: boolean): boolean => remembered && !soon;
 
-/** Từ thì chen trước mọi bài luyện: học đủ từ rồi mới luyện, để ai thoát sớm vẫn giữ được lửa. */
+/** Sai câu này nữa thì từ nghỉ tới mai? */
+export const rests = ({ missed = 0 }: Word, remembered: boolean): boolean => !remembered && missed + 1 >= REST_AFTER;
+
+/**
+ * Từ thì chen trước các bài luyện cuối bài: học đủ từ rồi mới luyện, để ai thoát sớm vẫn giữ được lửa.
+ * Ngữ pháp giữa bài thì từ được đứng sau nó, nhưng không chen vào trong, vì câu hỏi phải đi liền quy tắc.
+ */
 function later(rest: Item[], again: Item, random: Random): Item[] {
-  const words = rest.filter((item) => !isDrill(item)).length;
-  const at = Math.min(GAP + Math.floor(random() * GAP), isDrill(again) ? rest.length : words);
+  const end = isDrill(again) ? rest.length : rest.findLastIndex((item) => !isDrill(item)) + 1;
+  let at = Math.min(GAP + Math.floor(random() * GAP), end);
+  if (!isDrill(again)) while (at > 0 && at < end && isDrill(rest[at - 1]!) && isDrill(rest[at]!)) at++;
   return [...rest.slice(0, at), again, ...rest.slice(at)];
 }
 
@@ -93,12 +110,12 @@ export function seen({ queue, answered, words }: Lesson, random: Random = Math.r
   return { queue: later(rest, { ...item, kind: "check" }, random), answered: answered + 1, words };
 }
 
-/** Trả lời xong thẻ đầu. Chưa xong thì từ đó chen lại vào sau vài thẻ, ở chỗ ngẫu nhiên. */
+/** Trả lời xong thẻ đầu. Chưa xong thì từ đó chen lại vào sau vài thẻ, ở chỗ ngẫu nhiên. Sai đủ số lần thì nghỉ, và vẫn tính là một từ. */
 export function answer({ queue, answered, words }: Lesson, remembered: boolean, soon: boolean, random: Random = Math.random): Lesson {
   const [item, ...rest] = queue;
   if (!item || isDrill(item)) return { queue, answered, words };
-  if (finishes(remembered, soon)) return { queue: rest, answered: answered + 1, words: words + 1 };
-  return { queue: later(rest, { ...item, fresh: false }, random), answered: answered + 1, words };
+  if (finishes(remembered, soon) || rests(item, remembered)) return { queue: rest, answered: answered + 1, words: words + 1 };
+  return { queue: later(rest, { ...item, fresh: false, ...(!remembered && { missed: (item.missed ?? 0) + 1 }) }, random), answered: answered + 1, words };
 }
 
 /** Xong một bài luyện. Không tính là một từ. Sai lần đầu thì chen lại một lần, sai nữa thì thôi: đã xem đáp án hai lần rồi. */

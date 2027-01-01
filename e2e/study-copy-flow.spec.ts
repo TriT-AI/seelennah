@@ -32,7 +32,7 @@ test("học xong một bài: bản sao đã lên server ngay ở màn chúc mừ
   await expect(saved(one)).toBeVisible(); // chưa học gì thì không có ô nào
   expect(await slots(one)).toEqual([]);
   await learn(one);
-  await expect.poll(async () => (await slots(one)).length, { timeout: 15_000 }).toBe(2); // một chủ đề, và ô ngày
+  await expect.poll(async () => (await slots(one)).length, { timeout: 15_000 }).toBe(3); // một chủ đề, ô ngữ pháp, và ô ngày
   await expect(one.getByRole("button", { name: "Hoàn tác" }), "đã lên bản sao thì không hoàn tác được nữa").toHaveCount(0);
   await tap(one, "Xong");
   await expect(saved(one)).toBeVisible();
@@ -96,18 +96,19 @@ test("Review Focus 2: phần kéo về tới giữa bài không đổi bài đan
 });
 
 test("hoàn tác ở màn chúc mừng rồi thoát ngay: câu đó không quay lại từ bản sao", async () => {
-  const id = deck.grammar[0]!.id;
+  // Câu cuối bài có thể là câu ôn của một điểm khác, nên đếm số câu đã trả lời của mọi điểm.
+  const answers = async () => Object.values((await secret(two, "study")).grammar as Record<string, { n: number }>).reduce((sum, { n }) => sum + n, 0);
   await two.getByRole("button", { name: /^Ngữ pháp/ }).click();
   await two.locator(".grammar__point").first().click();
   await finishLesson(two);
   await expect(two.locator(".hero--end")).toBeVisible();
-  const full = (await secret(two, "study")).grammar[id].n as number;
+  const full = await answers();
   await tap(two, "Hoàn tác");
-  await expect.poll(async () => (await secret(two, "study")).grammar[id].n).toBe(full - 1);
+  await expect.poll(answers).toBe(full - 1);
   await two.getByRole("button", { name: "Dừng học" }).click();
   await two.getByRole("button", { name: "Quay lại" }).click(); // về danh sách ngữ pháp trước, rồi mới về màn Học
   await expect(saved(two)).toBeVisible();
-  expect((await secret(two, "study")).grammar[id].n).toBe(full - 1);
+  expect(await answers()).toBe(full - 1);
 });
 
 test("tắt app ngay ở màn chúc mừng: bản sao lên luôn, không chờ hết giờ hoàn tác", async () => {

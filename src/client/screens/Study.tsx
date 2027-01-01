@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type Run, covers, dayOf, lengthOf, runOf, sharedStreak } from "../../study/days";
 import { DECKS } from "../../study/decks";
 import { type FlameState, flameState } from "../../study/flame";
-import { pickDrills } from "../../study/drills";
 import { type Point, grammarLesson, nextPoint, skillsOf } from "../../study/grammar";
-import { DEBT, type Item, dueCount, isDrill, pickWords, spread } from "../../study/lesson";
+import { type Item, dueCount, isBehind, isDrill, pickWords, spread } from "../../study/lesson";
 import { spoken } from "../../study/audio";
 import type { CheckResult } from "../../study/copy";
-import { type Skill, pickSkills } from "../../study/skill";
+import type { Skill } from "../../study/skill";
 import { passed } from "../../study/checks";
 import { type Plan, edited, reviewOf, sessionsIn, weekOf, whenShort, whenText, wordsIn } from "../../study/plan";
 import { planLesson } from "../../study/planLesson";
+import { wordLesson } from "../../study/wordLesson";
 import { talkLesson } from "../../study/talk";
 import { shuffled } from "../../study/random";
 import type { Card, Deck, Lesson } from "../../study/types";
@@ -116,16 +116,16 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
   const news = unread > 0 && <button type="button" className="chip" aria-label={`${unread} tin mới, về chat`} onClick={() => pop(onBack)}>💬 {unread}</button>;
 
   // Không chọn chủ đề thì từ mới đi theo lộ trình, từ chủ đề đầu.
-  const start = (topic?: Card[]) => {
+  const start = (topic?: Lesson) => {
     const now = new Date();
     const all = deck.lessons.flatMap((lesson) => lesson.cards);
-    const fresh = topic ? spread(topic) : deck.lessons.flatMap((lesson) => spread(lesson.cards));
+    const fresh = topic ? spread(topic.cards) : deck.lessons.flatMap((lesson) => spread(lesson.cards));
     extra.current = doneToday(study, now);
     stopRestart.current();
     const words = pickWords(fresh, study.cards, now, wordsLeft(study, now) || DAY_GOAL, Math.random, all);
-    // Nút Cứu lửa đã hứa còn mấy từ, nên lúc đó không thêm bài luyện.
-    const drills = todayFor(study, couple, now).action === "rescue" ? [] : pickDrills(words, deck.sentences, new Map(all.map((card) => [card.id, card])), study.cards, Math.random, pickSkills(skillsOf(deck.grammar, study.grammar), now, 2));
-    push(() => { setChecking(null); setTopic(null); setItems([...words, ...drills]); });
+    // Nút Cứu lửa đã hứa còn mấy từ, nên lúc đó không thêm gì.
+    const items = todayFor(study, couple, now).action === "rescue" ? words : wordLesson(deck, study, words, now, topic?.id);
+    push(() => { setChecking(null); setTopic(null); setItems(items); });
   };
   /** Một buổi của lộ trình. Đã xong 10 từ hôm nay thì "Học thêm" vẫn là bài ngắn như cũ. */
   const startPlan = (plan: Plan) => {
@@ -156,7 +156,7 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
   if (checking) {
     const close = () => pop(() => setChecking(null));
     return <StudyCheck lesson={checking} checks={deck.checks.get(checking.id)!} lang={deck.speech} speech={speech} problem={problem} before={study.checks[checking.id]} onBack={close}
-      onReview={() => start(checking.cards)}
+      onReview={() => start(checking)}
       onDone={(right) => {
         const old = study.checks[checking.id], total = deck.checks.get(checking.id)!.length;
         save({ ...study, checks: { ...study.checks, [checking.id]: { right, total, n: (old?.n ?? 0) + 1, at: Date.now() } } });
@@ -179,7 +179,7 @@ export function StudyScreen({ store, couple, unread = 0, tabs, onBack }: Props) 
 
 const SHORT = 14; // từ dài hơn thì không vừa bóng nói của Momo
 
-type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Card[]) => void; onPlanned: (plan: Plan) => void; onPlan: () => void; savePlan: (plan: Plan) => void; onCheck: (lesson: Lesson) => void; onGrammar: () => void; onTalk: (() => void) | undefined; copy: CopyState | null; onRestart: () => void };
+type HomeProps = { deck: Deck; study: Study; couple: Couple | undefined; problem: React.ReactNode; onStart: (topic?: Lesson) => void; onPlanned: (plan: Plan) => void; onPlan: () => void; savePlan: (plan: Plan) => void; onCheck: (lesson: Lesson) => void; onGrammar: () => void; onTalk: (() => void) | undefined; copy: CopyState | null; onRestart: () => void };
 
 const COPY_TEXT: Record<CopyState, string> = {
   saved: "Đã lưu bản sao",
@@ -197,10 +197,10 @@ function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, s
   const today = todayFor(study, couple);
   // Chủ đề đang học: chủ đề đầu tiên còn từ chưa gặp.
   const current = deck.lessons.findIndex((lesson) => lesson.cards.some((card) => !study.cards[card.id]));
-  const behind = dueCount(study.cards, new Date()) > DEBT;
   const left = wordsLeft(study, new Date());
   const upcoming = nextPoint(deck.grammar, study.grammar);
   const plan = study.plan?.on ? study.plan : null;
+  const behind = isBehind(dueCount(study.cards, new Date()), plan ? wordsIn(plan.minutes) : DAY_GOAL);
   const says = saying(today, couple?.partner);
   const known = deck.lessons.flatMap((lesson) => lesson.cards).filter((card) => study.cards[card.id]).map((card) => ({ text: spoken(card), meaning: card.meaning })).filter(({ text }) => text.length <= SHORT);
   return (
@@ -226,7 +226,7 @@ function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, s
           {copy !== "stale" && copy !== "signedOut" && <button type="button" className="secondary" onClick={onRestart}>Tạo bản sao mới</button>}
         </section>
       )}
-      {behind && <p className="hint path__note">Đang ôn từ cũ trước, rồi mới thêm từ mới.</p>}
+      {behind && <p className="hint path__note">Đang có nhiều từ cũ cần ôn, nên bớt từ mới một chút.</p>}
       {plan && <WeekReview deck={deck} study={study} plan={plan} onSave={savePlan} />}
       {plan && <PlanRow deck={deck} study={study} plan={plan} onOpen={onPlan} />}
       <button type="button" className="lesson" onClick={onGrammar}>
@@ -255,7 +255,7 @@ function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, s
           const state = met === total ? "Đã gặp hết" : i === current ? `Đang học · ${met}/${total}` : met ? `${met}/${total}` : `${total} từ`;
           return (
             <li key={lesson.id} className={met === total ? "path__done" : i === current ? "path__now" : ""}>
-              <button type="button" className="lesson" aria-current={i === current ? "step" : undefined} onClick={() => onStart(lesson.cards)}>
+              <button type="button" className="lesson" aria-current={i === current ? "step" : undefined} onClick={() => onStart(lesson)}>
                 <span className="path__dot" aria-hidden="true">{met === total ? "✓" : i + 1}</span>
                 <span className="path__name">
                   <b lang={deck.speech}>{lesson.title}</b>
@@ -277,8 +277,9 @@ function StudyHome({ deck, study, couple, problem, onStart, onPlanned, onPlan, s
         <summary>Học thế nào?</summary>
         <p>Từ mới: xem trước, vài thẻ sau mới hỏi.</p>
         <p>Nhớ càng chắc, câu hỏi càng khó: chọn nghĩa, nghe, rồi tự gõ tiếng Đức.</p>
+        <p>Sai một từ hai lần thì từ đó nghỉ, mai gặp lại.</p>
         <p>Cuối bài: xếp câu và nối cặp. Sai không ảnh hưởng lịch ôn.</p>
-        <p>Ngữ pháp: mỗi điểm bốn bậc. Điểm đã học tự trộn vào các bài sau.</p>
+        <p>Ngữ pháp: mỗi điểm bốn bậc. Giữa bài từ có một điểm ngắn, điểm đã học tự trộn vào các bài sau.</p>
         <p>Lộ trình: chọn nhịp học và xem khoảng nào xong A1.</p>
         <p>Mỗi ngày {DAY_GOAL} từ, kèm ôn từ cũ của mọi chủ đề.{couple && ` Cả hai học xong: lửa thêm một ngày.`}</p>
         <p>Tiến độ có bản sao mã hóa. Chỉ bạn mở được.</p>

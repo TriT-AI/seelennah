@@ -614,7 +614,7 @@ test("lửa chung: chọc người kia, cả hai học xong thì lửa cháy ở
   await shot(an, "11-home-both");
 });
 
-test("học thêm: nhớ hơn thì lật thẻ, chọn sai mạo từ thì làm lại, đang học vẫn thấy tin mới", async () => {
+test("học thêm: nhớ hơn thì lật thẻ, chọn sai mạo từ thì thấy đáp án, đang học vẫn thấy tin mới", async () => {
   // Cố định may rủi: từ quen mặt sẽ ra thẻ lật, từ thân quen sẽ phải gõ.
   await an.evaluate(() => { Math.random = () => 0; });
   await an.getByRole("button", { name: /Familie/ }).click();
@@ -630,7 +630,8 @@ test("học thêm: nhớ hơn thì lật thẻ, chọn sai mạo từ thì làm 
   await expect(an.getByText("Nhớ lại nè")).toBeVisible();
   await expect(an.getByText("die Familie", { exact: true })).toBeVisible();
   await shot(an, "13-article-wrong");
-  await tap(an, "Tiếp");
+  await tap(an, "Hoàn tác"); // để sai thì lần sau hỏi kiểu khác (rest-flow.spec.ts), ở đây cần đúng thẻ này
+  await expect(an.getByText("Nhớ lại nè")).toHaveCount(0);
 
   // Trả lời đúng một lần thì lần sau là thẻ lật, đố cả số nhiều.
   for (let i = 0; i < 40 && !((await familie()) && !(await isQuiz(an)) && !(await isMeet(an))); i++) { await doCard(an); }
@@ -677,7 +678,7 @@ test("học thêm: nhớ hơn thì lật thẻ, chọn sai mạo từ thì làm 
   // Từ đã thân quen thì phải tự gõ. Bài nào ra từ nào tùy may rủi của các bài trước, nên cố định may rủi
   // (chọn nghĩa đúng thì lên bậc) và đi tiếp vài đợt cách nhau 10 ngày cho tới khi gặp ô gõ.
   await an.evaluate(() => { Math.random = () => 0.5; });
-  const typing = an.getByLabel("Câu trả lời");
+  const typing = an.getByLabel("Câu trả lời", { exact: true });
   for (let round = 1; round <= 4; round++) {
     await an.clock.setSystemTime(now + round * 10 * 86_400_000);
     await an.clock.fastForward(31_000);
@@ -694,13 +695,13 @@ test("học thêm: nhớ hơn thì lật thẻ, chọn sai mạo từ thì làm 
   const size = an.viewportSize()!;
   // Đợi app đo xong đúng cỡ này (vừa đổi bề ngang ở trên), rồi thấp đi mới được tính là bàn phím.
   await expect.poll(() => an.evaluate(() => document.documentElement.style.getPropertyValue("--height"))).toBe(`${size.height}px`);
-  await an.getByLabel("Câu trả lời").focus();
+  await an.getByLabel("Câu trả lời", { exact: true }).focus();
   await an.setViewportSize({ width: size.width, height: 440 });
   await expect(an.locator("html")).toHaveClass(/keyboard/);
-  await expect(an.getByLabel("Câu trả lời")).toBeInViewport({ ratio: 1 });
+  await expect(an.getByLabel("Câu trả lời", { exact: true })).toBeInViewport({ ratio: 1 });
   await expect(an.getByRole("button", { name: "Kiểm tra", exact: true })).toBeInViewport({ ratio: 1 });
   await shot(an, "15c-write-keyboard");
-  await an.getByLabel("Câu trả lời").blur();
+  await an.getByLabel("Câu trả lời", { exact: true }).blur();
   await an.setViewportSize(size);
   await an.getByRole("button", { name: "Dừng học" }).click();
   await an.clock.setSystemTime(now);

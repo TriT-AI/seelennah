@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { deck } from "../../../src/study/decks/de";
-import { canWrite, cloze, clozeChoices, exerciseFor, judge } from "../../../src/study/exercise";
+import { canWrite, cloze, clozeChoices, examplesOf, exerciseFor, judge, withExample } from "../../../src/study/exercise";
 
 const cards = deck.lessons.flatMap((lesson) => lesson.cards);
 const noun = cards.find((card) => card.article === "die" && card.word === "Familie")!;
@@ -40,4 +40,32 @@ test("điền câu: chỗ trống đúng là từ đang học, và bốn lựa c
 
 test("từ có dấu ngoặc hay gạch chéo thì không bắt gõ", () => {
   expect(canWrite({ ...noun, word: "die (Frau) / Mann" })).toBe(false);
+});
+
+test("từ vừa quên: lần sau đổi kiểu hỏi, không hỏi mãi một kiểu", () => {
+  const kinds = (hear: boolean) => [0, 1, 2, 3, 4, 5].map((asked) => exerciseFor(noun, 0, hear, Math.random, false, asked));
+  expect(kinds(true)).toEqual(["choice", "listen", "cloze", "choice", "listen", "cloze"]);
+  expect(kinds(false)).toEqual(["choice", "cloze", "choice", "cloze", "choice", "cloze"]); // máy không đọc được
+  expect(exerciseFor({ ...noun, example: "Ohne das Wort." }, 0, false, Math.random, false, 3)).toBe("choice");
+});
+
+test("câu ví dụ khác: lần đầu là câu của thẻ, sau đó lần lượt các câu khác có đúng từ này", () => {
+  const list = examplesOf(noun, cards);
+  expect(list.length).toBeGreaterThan(1);
+  expect(withExample(noun, 0, cards)).toEqual(noun);
+  expect(new Set(list.map((_, asked) => withExample(noun, asked, cards).example)).size).toBe(list.length);
+  expect(withExample(noun, list.length, cards)).toEqual(noun);
+});
+
+test("câu mượn thì đục được đúng từ, và chỉ mượn cho danh từ: từ khác hay trùng mặt chữ mà khác nghĩa", () => {
+  let borrowed = 0;
+  for (const card of cards) for (const [i, { example, exampleMeaning }] of examplesOf(card, cards).entries()) {
+    if (i === 0) continue;
+    borrowed++;
+    expect(card.article).toBeDefined();
+    const gap = cloze({ ...card, example, exampleMeaning })!;
+    expect(gap.answer).toBe(card.word);
+    expect(gap.before).not.toMatch(/(^|[.!?–„]\s*)$/); // đầu câu thì "Essen wir?" cũng viết hoa
+  }
+  expect(borrowed).toBeGreaterThan(100);
 });
