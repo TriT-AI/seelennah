@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { type Drill, type Lesson, answer, begin, drilled, isDrill, levelAfter, pickWords, progress, seen, spread } from "../../../src/study/lesson";
-import { type States, grade } from "../../../src/study/schedule";
+import { type Drill, type Lesson, answer, begin, drilled, isDrill, isBehind, levelAfter, pickWords, progress, rests, seen, spread } from "../../../src/study/lesson";
+import { type States, grade, isDue, restUntilTomorrow } from "../../../src/study/schedule";
 
 const now = new Date(2026, 11, 11, 10, 0);
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
@@ -21,10 +21,20 @@ test("ôn chưa nhiều thì vẫn có từ mới", () => {
   expect(words.filter((w) => w.fresh)).toHaveLength(3);
 });
 
-test("nợ ôn quá 20 thì ngừng từ mới, để nợ không dồn mãi", () => {
-  const words = pickWords(ids(1, 80), due(ids(1, 21)), now, 10);
-  expect(words).toHaveLength(10);
-  expect(words.filter((w) => w.fresh)).toEqual([]);
+test("nợ ôn nhiều thì bớt từ mới, nhưng buổi nào cũng còn ít nhất một", () => {
+  const fresh = (owed: number, size: number) => pickWords(ids(1, 300), due(ids(1, owed)), now, size).filter((w) => w.fresh).length;
+  expect([20, 21, 40, 41, 200].map((owed) => fresh(owed, 10))).toEqual([3, 2, 2, 1, 1]);
+  expect([40, 41, 80, 81].map((owed) => fresh(owed, 20))).toEqual([6, 4, 4, 2]); // buổi dài thì trả nợ nhanh hơn, nên ngưỡng cũng xa hơn
+  for (let size = 1; size <= 20; size++) for (const owed of [0, 5, 30, 200]) {
+    expect(fresh(owed, size)).toBeGreaterThanOrEqual(1);
+    expect(pickWords(ids(1, 300), due(ids(1, owed)), now, size)).toHaveLength(size);
+  }
+  expect([isBehind(20, 10), isBehind(21, 10), isBehind(40, 20), isBehind(3, 1)]).toEqual([false, true, false, false]);
+});
+
+test("bấm vào chủ đề mới lúc đang nợ nhiều thì vẫn có từ của chủ đề đó", () => {
+  const words = pickWords(ids(201, 230), due(ids(1, 90)), now, 10, Math.random, ids(1, 230));
+  expect(words.filter((w) => w.fresh).map((w) => w.id)).toEqual(["w201"]);
 });
 
 test("học chủ đề sau vẫn ôn từ tới hạn của chủ đề trước, từ mới thì lấy ở chủ đề đang học", () => {
@@ -113,5 +123,52 @@ test("từ phải hỏi lại thì vẫn đứng trước bài luyện, để đ
     for (const { queue } of [answer(start, false, true, random), seen(start, random)]) {
       expect(queue.map(isDrill)).toEqual([false, false, true, true]);
     }
+  }
+});
+
+const old = { id: "cu", kind: "check", fresh: false, practice: false } as const;
+
+test("sai hai lần trong một buổi thì từ đó nghỉ, và vẫn tính là một từ của hôm nay", () => {
+  const once = answer(begin([old]), false, true);
+  expect(once).toMatchObject({ queue: [{ id: "cu", missed: 1 }], words: 0 });
+  const right = answer(once, true, true); // đúng xen giữa mà lịch còn muốn hỏi lại thì không xóa lần sai trước
+  expect(right.queue).toMatchObject([{ id: "cu", missed: 1 }]);
+  for (const lesson of [once, right]) {
+    expect(rests(lesson.queue[0] as typeof old, false)).toBe(true);
+    expect(answer(lesson, false, true)).toMatchObject({ queue: [], words: 1 });
+  }
+  expect(rests(old, false)).toBe(false);
+  expect(rests({ ...old, missed: 1 }, true)).toBe(false);
+});
+
+test("sai mãi thì bài vẫn kết thúc", () => {
+  let state = lesson(10), asked = 0;
+  while (state.queue.length > 0 && asked < 100) {
+    state = state.queue[0]!.kind === "meet" ? seen(state) : answer(state, false, true);
+    asked++;
+  }
+  expect(asked).toBe(30); // mỗi từ: xem, sai, sai
+  expect(state.words).toBe(10);
+});
+
+test("từ đang nghỉ: hôm nay không gặp lại dù học thêm, mai được hỏi đầu tiên", () => {
+  for (const hour of [0, 4, 10, 23]) {
+    const at = new Date(2026, 11, 11, hour, 58), tomorrow = new Date(2026, 11, 12, 8);
+    const state = restUntilTomorrow(grade(grade(undefined, 1, at), 1, at), at);
+    expect([isDue(state, at), isDue(state, tomorrow)]).toEqual([false, true]);
+    const states = { ...due(ids(1, 30)), w40: state };
+    expect(pickWords(ids(1, 40), states, at, 40).map((w) => w.id)).not.toContain("w40"); // kể cả làm từ luyện thêm
+    expect(pickWords(ids(1, 80), states, tomorrow, 10)[0]!.id).toBe("w40");
+  }
+});
+
+test("từ chen lại không xé rời quy tắc khỏi câu hỏi của nó", () => {
+  const block: Drill[] = [{ kind: "rule", id: "g", again: false }, { kind: "grammar", id: "g", again: false }, { kind: "grammar", id: "g", again: false }];
+  const words = ids(1, 6).map(({ id }) => ({ ...old, id })), end: Drill = { kind: "order", id: "s", again: false };
+  for (let cut = 1; cut < 6; cut++) for (const random of [() => 0, () => 0.5, () => 0.99]) {
+    const { queue } = answer(begin([...words.slice(0, cut), ...block, ...words.slice(cut), end]), false, true, random);
+    const at = queue.findIndex(({ kind }) => kind === "rule");
+    expect(queue.slice(at, at + 3)).toEqual(block);
+    expect(queue.at(-1)).toEqual(end); // từ vẫn đứng trước bài luyện cuối
   }
 });

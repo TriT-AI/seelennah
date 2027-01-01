@@ -12,7 +12,7 @@ test.setTimeout(60_000);
 
 let an: Page;
 const sent: { url: string; body: string }[] = [];
-const [first, second] = deck.grammar as [typeof deck.grammar[number], typeof deck.grammar[number]];
+const [first, second, third] = deck.grammar as [typeof deck.grammar[number], typeof deck.grammar[number], typeof deck.grammar[number]];
 const kind = () => an.locator("[data-drill]").getAttribute("data-drill");
 const row = () => an.getByRole("button", { name: /^Ngữ pháp/ });
 const point = (title: string) => an.locator(".grammar__point").filter({ has: an.getByText(title, { exact: true }) });
@@ -137,15 +137,17 @@ test("thoát giữa bài: câu đã trả lời vẫn được giữ sau khi m�
   await an.getByRole("button", { name: "Quay lại" }).click();
 });
 
-test("bài mỗi ngày: điểm đã học tự trộn vào, không đọc lại quy tắc, và đủ 10 từ vẫn giữ được lửa", async () => {
+test("bài mỗi ngày: giữa bài có điểm mới, điểm đã học tự trộn vào mà không đọc lại quy tắc, và đủ 10 từ vẫn giữ được lửa", async () => {
   await start(an);
-  const met: string[] = [];
+  const met: string[] = [], rules: string[] = [];
   for (let i = 0; i < 100 && await an.locator(".study__card").isVisible(); i++) {
-    expect(await an.locator('[data-drill="rule"]').count()).toBe(0);
-    if (await an.locator("[data-drill]").isVisible() && await kind() !== "pairs") met.push((await pointOf(an))?.id ?? "từ vựng");
+    if (await an.locator('[data-drill="rule"]').isVisible()) rules.push(await an.locator(".study__card").innerText());
+    else if (await an.locator("[data-drill]").isVisible() && await kind() !== "pairs") met.push((await pointOf(an))?.id ?? "từ vựng");
     await doCard(an);
   }
-  expect(met.sort()).toEqual([first.id, second.id].sort());
+  expect(rules).toHaveLength(1);
+  expect(rules[0]).toContain(third.title);
+  expect(met).toEqual([third.id, third.id, first.id, second.id]);
   await tap(an, "Xong");
   await expect(an.getByRole("button", { name: "Học thêm" })).toBeVisible();
 });
@@ -153,7 +155,7 @@ test("bài mỗi ngày: điểm đã học tự trộn vào, không đọc lại
 test("ra mạng chỉ có bản sao đã mã hóa: không lượt nào có tên điểm hay câu trả lời", async () => {
   const puts = sent.filter(({ url }) => url.includes("/api/study"));
   expect(puts.some(({ body }) => body.length > 0), "phải thật sự có bản sao đi lên").toBe(true);
-  for (const { url, body } of sent) for (const { id, title } of [first, second]) {
+  for (const { url, body } of sent) for (const { id, title } of [first, second, third]) {
     expect(url + body).not.toContain(id);
     expect(url + body).not.toContain(title);
     expect(url + body).not.toContain("falscheswort");

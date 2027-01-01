@@ -1,13 +1,13 @@
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { spoken, spokenPlural } from "../../study/audio";
-import { type Exercise, cloze, clozeChoices, exerciseFor, judge } from "../../study/exercise";
+import { type Exercise, cloze, clozeChoices, exerciseFor, judge, withExample } from "../../study/exercise";
 import { exerciseOf, judgeTyped } from "../../study/grammar";
-import { type Answer, type Item, type Lesson, type Level, answer, begin, drilled, finishes, isDrill, levelAfter, progress, seen } from "../../study/lesson";
+import { type Answer, type Item, type Lesson, type Level, answer, begin, drilled, finishes, isDrill, levelAfter, progress, rests, seen } from "../../study/lesson";
 import type { Verdict } from "../../study/order";
 import { pluralChoices } from "../../study/plural";
 import { quizChoices } from "../../study/quiz";
 import { shuffled } from "../../study/random";
-import { grade, isSoon } from "../../study/schedule";
+import { grade, isSoon, restUntilTomorrow } from "../../study/schedule";
 import { practised } from "../../study/skill";
 import type { Card, Deck, GrammarSentence } from "../../study/types";
 import { cheer } from "../cheer";
@@ -83,15 +83,17 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
   const card = item && cards.get(item.id);
   const turn = `${lesson.answered}-${item?.id}`;
   // Dạng bài và các đáp án chọn một lần cho mỗi thẻ, không đổi khi vẽ lại.
-  const { exercise, choices, gap } = useMemo(() => {
-    if (!card || item.kind !== "check") return { exercise: null as Exercise | null, choices: [] as string[], gap: null };
+  const { exercise, choices, gap, shown } = useMemo(() => {
+    if (!card || item.kind !== "check") return { exercise: null as Exercise | null, choices: [] as string[], gap: null, shown: card };
+    const asked = study.cards[card.id]?.reps ?? 0;
+    const shown = withExample(card, asked, [...cards.values()]); // mỗi lần gặp một câu ví dụ
     const frame = deck.frameNeeds.every((id) => study.grammar[id]) ? deck.frames.get(card.id) : undefined;
-    const exercise = exerciseFor(card, levelOf(study, card.id), speech.can(card.word), Math.random, frame !== undefined);
-    if (frame && exercise === "frame") return { exercise, choices: shuffled([frame.text, ...frame.wrong]), gap: null };
-    const gap = exercise === "cloze" ? cloze(card) : null;
+    const exercise = exerciseFor(shown, levelOf(study, card.id), speech.can(card.word), Math.random, frame !== undefined, asked);
+    if (frame && exercise === "frame") return { exercise, choices: shuffled([frame.text, ...frame.wrong]), gap: null, shown };
+    const gap = exercise === "cloze" ? cloze(shown) : null;
     const choices = gap ? clozeChoices(card, gap.answer, pools.get(card.id)!)
       : exercise === "choice" || exercise === "listen" ? quizChoices(card, pools.get(card.id)!) : [];
-    return { exercise, choices, gap };
+    return { exercise, choices, gap, shown };
   }, [turn]);
   const say = (text: string) => { if (text && soundOn()) speech.say(text); };
   // Từ mới và bài nghe thì đọc ngay khi thẻ hiện.
@@ -153,10 +155,12 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
     if (next.current || !item || isDrill(item)) return;
     const now = new Date();
     const remembered = how === "knew" || how === "right";
-    const state = item.practice ? undefined : grade(study.cards[item.id], remembered ? 3 : 1, now);
+    const resting = rests(item, remembered);
+    const graded = item.practice ? undefined : grade(study.cards[item.id], remembered ? 3 : 1, now);
+    const state = graded && resting ? restUntilTomorrow(graded, now) : graded;
     const level = item.practice ? undefined : levelAfter(levelOf(study, item.id), how);
     const soon = state !== undefined && isSoon(state, now);
-    const finished = finishes(remembered, soon);
+    const finished = finishes(remembered, soon) || resting;
     combo.current = how === "right" ? combo.current + 1 : how === "wrong" ? 0 : combo.current;
     setUndo({ study, lesson });
     setFlash(flashText(how, finished, level, combo.current));
@@ -420,6 +424,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
         {tested && <p className="study__kind">Kiểm tra nhanh ⚡</p>}
         {result === true && <><Burst />{mood && <Momo size="peek" mood={mood} />}<p className="visually-hidden">Đúng rồi</p></>}
         {wrong && <div className="study__said">{mood && <Momo size="inline" mood={mood} />}<p className="study__wrong">Nhớ lại nè</p></div>}
+        {wrong && !item.practice && rests(item, false) && <p className="hint">Từ này nghỉ, mai gặp lại</p>}
         {recall && flipped && guess !== null && <div className="study__said">{mood && <Momo size="inline" mood={mood} />}<p className={right ? "study__right" : "study__wrong"}>{right ? "Đúng rồi ✓" : `Chưa đúng, là ${wrongText}`}</p></div>}
         {hidden && exercise === "write" && (
           <>
@@ -430,7 +435,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
         {hidden && gap && (
           <>
             <p className="study__gap" lang={deck.speech}>{gap.before}<span>_____</span>{gap.after}</p>
-            <p className="hint">{card.exampleMeaning}</p>
+            <p className="hint">{shown!.exampleMeaning}</p>
           </>
         )}
         {hidden && exercise === "listen" && (
@@ -448,7 +453,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
         {open && card.forms && <Forms label="Nghe các dạng" text={card.forms} deck={deck} speech={speech} />}
         {open && framing && <p className="frame"><b>{framing.text}</b></p>}
         {framing && !answered && <p className="drill__ask">{framing.meaning}</p>}
-        {open && <Meaning card={framing ? { ...card, ...framing } : card} deck={deck} speech={speech} />}
+        {open && <Meaning card={framing ? { ...card, ...framing } : shown!} deck={deck} speech={speech} />}
         {open && frame && !framing && <p className="frame"><b>{frame.text}</b><small>{frame.meaning}</small></p>}
         {canFlip && (
           <>
@@ -501,7 +506,7 @@ export function StudySession({ deck, study, items, speech, save, news, problem, 
 
 function flashText(how: Answer, finished: boolean, level: Level | undefined, combo: number): string | null {
   if (how === "wrong") return null; // thẻ đang hiện đáp án đúng rồi
-  if (how === "forgot") return "Không sao, lát nữa gặp lại";
+  if (how === "forgot") return !finished ? "Không sao, lát nữa gặp lại" : level === undefined ? "Không sao, bữa khác gặp lại" : "Cho từ này nghỉ, mai gặp lại";
   if (how === "knew") return finished ? "Ngon, nhớ tốt đó ✨" : "Oke, lát hỏi lại nha";
   if (combo >= 3) return `${combo} câu liền 🔥`;
   return level === undefined ? "Chuẩn luôn ✨" : `${LEVELS[level]} rồi ✨`;

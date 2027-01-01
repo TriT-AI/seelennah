@@ -4,7 +4,7 @@ import { pickPairs } from "./pairs";
 import type { States } from "./schedule";
 import type { Card, Sentence } from "./types";
 
-const FULL = 5; // bài ngắn hơn chừng này thì chỉ một câu, để phần luyện không dài hơn phần học
+export const FULL = 5; // bài ngắn hơn chừng này thì chỉ một câu, để phần luyện không dài hơn phần học
 
 /**
  * Bài luyện cho các từ của một bài. Xếp câu: ưu tiên câu của chính các từ đó, thiếu thì lấy câu của từ đã gặp.

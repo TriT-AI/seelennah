@@ -27,6 +27,10 @@ export const isSoon = (state: CardState, now: Date): boolean => state.due - now.
 /** Mới học hoặc vừa quên, chưa vào lịch ôn dài ngày. */
 export const isLearning = (state: CardState): boolean => state.state !== State.Review;
 
+/** Cho một từ nghỉ: hôm nay thôi hỏi, mai hỏi đầu tiên. Từ vẫn ở trạng thái đang học, nên không bị coi là đã thuộc. */
+export const restUntilTomorrow = (state: CardState, now: Date): CardState =>
+  ({ ...state, due: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() });
+
 /** Tới hạn trong hôm nay. Tính theo ngày, vì tính theo phút thì cứ lát lát lại thêm một từ. */
 export const isDue = (state: CardState, now: Date): boolean =>
   state.due < new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();

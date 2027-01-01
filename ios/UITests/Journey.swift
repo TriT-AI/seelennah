@@ -529,6 +529,10 @@ final class Journey: Phone {
         let quiz = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'Nghĩa là gì?'")).firstMatch
         if next.exists { learn(); next.tap(); return }
         if knew.exists { knew.tap(); return }
+        // Giữa bài có một điểm ngữ pháp ngắn: đọc quy tắc rồi bấm đại một đáp án, sai thì lượt sau bấm Tiếp.
+        let rule = find(web, "Luyện thử", .button), asked = web.descendants(matching: .any).matching(NSPredicate(format: "label == 'Chọn câu trả lời'")).firstMatch
+        if rule.exists { rule.tap(); return }
+        if asked.exists { asked.buttons.element(boundBy: 0).tap(); return }
         let shown = texts()
         let card = Journey.met.first { met in met.prefix(2).contains { word in shown.contains { $0 == word || word.hasSuffix(" " + $0) } } } ?? []
         if web.buttons["der"].exists {

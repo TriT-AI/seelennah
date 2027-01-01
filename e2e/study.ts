@@ -2,7 +2,7 @@
 import { type Page, expect } from "@playwright/test";
 import { deck } from "../src/study/decks/de";
 import { spoken } from "../src/study/audio";
-import { cloze } from "../src/study/exercise";
+import { cloze, examplesOf } from "../src/study/exercise";
 import type { Sentence } from "../src/study/order";
 
 const cardsAll = deck.lessons.flatMap((lesson) => lesson.cards);
@@ -81,10 +81,10 @@ export async function arrange(page: Page, tiles: string[]) {
   for (const tile of tiles) await place(page, tile);
   await tap(page, "Kiểm tra");
 }
-/** Học tới một bài xếp câu có câu như `like`. Hết bài thì mở bài mới bằng `again`. */
+/** Học tới một bài xếp câu của từ vựng có câu như `like`. Câu ngữ pháp thì làm rồi đi qua: sai là sang câu khác, không gặp lại. Hết bài thì mở bài mới bằng `again`. */
 export async function toDrill(page: Page, again: () => Promise<void>, like: (sentence: Sentence) => boolean = () => true) {
   for (let i = 0; i < 200; i++) {
-    if (await drill(page).isVisible() && like(await sentenceOf(page))) return sentenceOf(page);
+    if (await drill(page).isVisible() && !(await pointOf(page)) && like(await sentenceOf(page))) return sentenceOf(page);
     if (await page.locator(".study__card").isVisible()) await doCard(page);
     else await again();
   }
@@ -127,8 +127,9 @@ export async function answerCard(page: Page) {
     await tap(page, "Kiểm tra");
   } else if (await page.locator(".study__gap").isVisible()) {
     const hint = await page.locator(".study__card .hint").innerText();
-    const card = cardsAll.find((c) => c.exampleMeaning === hint && cloze(c))!;
-    await tap(page, cloze(card)!.answer);
+    const asked = (await page.locator(".study__gap").innerText()).split("_____"); // một câu có thể là ví dụ của nhiều từ
+    const gaps = cardsAll.flatMap((card) => examplesOf(card, cardsAll).filter((e) => e.exampleMeaning === hint).map((e) => cloze({ ...card, ...e })));
+    await tap(page, gaps.find((gap) => gap && gap.before.trim() === asked[0]!.trim() && gap.after.trim() === asked[1]!.trim())!.answer);
   } else if (await isQuiz(page)) {
     if (!(await page.locator(".study__word").isVisible())) { // bài nghe
       await page.clock.fastForward(350);
