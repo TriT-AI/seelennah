@@ -1,4 +1,4 @@
-# 44. Giới hạn mà không khóa cửa
+# 45. Giới hạn mà không khóa cửa
 
 Người hay quên bị kẹt ở từ cũ: nợ ôn quá 20 từ là app ngừng hẳn từ mới, và một từ sai thì hỏi lại mãi.
 
