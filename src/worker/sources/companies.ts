@@ -1,17 +1,17 @@
 // Danh sách công ty IT/tech có tuyển ở Đức mà ta đọc tin thẳng từ hệ thống tuyển dụng của họ. Thuần dữ liệu: thêm, bớt công ty là sửa file này.
 //
-// Chỉ bốn hệ thống có đường đọc công khai, có tài liệu, không cần key: Greenhouse (Job Board API), Ashby (Job Postings API),
-// Lever (Postings API), Personio (feed XML của trang tuyển dụng). SmartRecruiters (Scalable Capital, Delivery Hero, sennder...)
-// KHÔNG có ở đây vì tài liệu Posting API của họ đòi key. Công ty tự dựng trang (SAP, Siemens, BMW...) cũng không: không crawl HTML.
+// Chỉ năm hệ thống có đường đọc công khai, có tài liệu, không cần key: Greenhouse (Job Board API), Ashby (Job Postings API),
+// Lever (Postings API), Personio (feed XML của trang tuyển dụng), SmartRecruiters (public Posting API; lệnh mẫu trong tài liệu không có key).
+// Công ty dùng hệ thống khác hay tự dựng trang (SAP, Siemens, BMW...) thì không có ở đây: không crawl HTML, không gọi API nội bộ.
 //
 // Mã bảng tin đối chiếu với sổ "Employer registry" của career-ops (github.com/career-ops-hq/career-ops, CC BY 4.0), ngày 2027-01-02.
 // Công ty đổi hệ thống thì bảng cũ trả 404: công ty đó chỉ vắng mặt, không làm hỏng công ty khác.
 
-export type Ats = "greenhouse" | "ashby" | "lever" | "personio";
-/** `region`: Greenhouse và Lever có máy chủ EU riêng; Personio có đuôi `.de` (mặc định) và `.com`. */
-export type Company = { ats: Ats; name: string; board: string; region?: "eu" | "com" };
+export type Ats = "greenhouse" | "ashby" | "lever" | "personio" | "smartrecruiters";
+/** `region`: Greenhouse và Lever có máy chủ EU riêng; Personio có đuôi `.de` (mặc định) và `.com`. `pages`: chỉ SmartRecruiters, xem `SMART`. */
+export type Company = { ats: Ats; name: string; board: string; region?: "eu" | "com"; pages?: number };
 
-const LIST: Record<Ats, ReadonlyArray<readonly [name: string, board: string, region?: "eu" | "com"]>> = {
+const LIST: Record<Exclude<Ats, "smartrecruiters">, ReadonlyArray<readonly [name: string, board: string, region?: "eu" | "com"]>> = {
   greenhouse: [
     ["Celonis", "celonis"], ["N26", "n26"], ["Helsing", "helsing"], ["HelloFresh", "hellofresh"], ["Trade Republic", "traderepublicbank"],
     ["SumUp", "sumup"], ["Raisin", "raisin", "eu"], ["Contentful", "contentful"], ["commercetools", "commercetools"], ["Flix", "flix"],
@@ -75,17 +75,32 @@ const LIST: Record<Ats, ReadonlyArray<readonly [name: string, board: string, reg
   ],
 };
 
-export const COMPANIES: readonly Company[] = (Object.keys(LIST) as Ats[]).flatMap((ats) =>
-  LIST[ats].map(([name, board, region]) => ({ ats, name, board, ...(region && { region }) })));
+/**
+ * SmartRecruiters trả mỗi trang 100 tin, mới nhất trước. `pages` là số trang đọc: Bosch có hơn nghìn tin ở Đức nên cần nhiều trang, công ty
+ * khác thì một trang là đủ hay gần đủ. Danh sách không kèm mô tả (muốn có phải gọi thêm một lần cho TỪNG tin), nên tin chỉ có vài dòng tóm tắt.
+ */
+const SMART: ReadonlyArray<readonly [name: string, board: string, pages?: number]> = [
+  ["Bosch", "BoschGroup", 12], ["Delivery Hero", "DeliveryHero", 2], ["Continental", "Continental", 2], ["AUMOVIO", "Aumovio", 2],
+  ["Scalable Capital", "ScalableGmbH"], ["sennder", "SennderGmbH"], ["SIXT", "Sixt"], ["Schwarz IT", "SchwarzITKG1"], ["Haufe Group", "HaufeGroup"],
+  ["Brainlab", "Brainlab"], ["ABOUT YOU", "AboutYouGmbH"], ["The Stepstone Group", "StepStoneGroup"], ["Omio", "Omio"], ["Kaia Health", "KaiaHealth"],
+  ["Hitachi Solutions", "HitachiSolutions"], ["Ubisoft", "Ubisoft2"], ["Sportradar", "sportradar"], ["Tipico", "tipico"],
+];
+const PAGE_SIZE = 100;
+
+export const COMPANIES: readonly Company[] = [
+  ...(Object.keys(LIST) as (keyof typeof LIST)[]).flatMap((ats) => LIST[ats].map(([name, board, region]) => ({ ats, name, board, ...(region && { region }) }))),
+  ...SMART.map(([name, board, pages]) => ({ ats: "smartrecruiters" as const, name, board, pages: pages ?? 1 })),
+];
 
 const personioHost = ({ board, region }: Company): string => `${board}.jobs.personio.${region === "com" ? "com" : "de"}`;
 
-/** Địa chỉ đọc tin của một công ty. Dựng từ hằng số, không bao giờ từ dữ liệu. */
-export function feedUrl(company: Company): string {
+/** Địa chỉ đọc tin của một công ty (`page` chỉ cho SmartRecruiters). Dựng từ hằng số, không bao giờ từ dữ liệu. */
+export function feedUrl(company: Company, page = 0): string {
   const { ats, board, region } = company;
   if (ats === "greenhouse") return `https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true`;
   if (ats === "ashby") return `https://api.ashbyhq.com/posting-api/job-board/${board}`;
   if (ats === "lever") return `https://api${region === "eu" ? ".eu" : ""}.lever.co/v0/postings/${board}?mode=json`;
+  if (ats === "smartrecruiters") return `https://api.smartrecruiters.com/v1/companies/${board}/postings?country=de&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`;
   return `https://${personioHost(company)}/xml`;
 }
 
@@ -96,15 +111,21 @@ export function jobUrl(company: Company, id: string): string {
   if (ats === "greenhouse") return `https://job-boards${eu}.greenhouse.io/${board}/jobs/${id}`;
   if (ats === "ashby") return `https://jobs.ashbyhq.com/${board}/${id}`;
   if (ats === "lever") return `https://jobs${eu}.lever.co/${board}/${id}`;
+  if (ats === "smartrecruiters") return `https://jobs.smartrecruiters.com/${board}/${id}`;
   return `https://${personioHost(company)}/job/${id}`;
 }
 
+/** Mọi trang của một công ty. */
+export const feedUrls = (company: Company): string[] => Array.from({ length: company.pages ?? 1 }, (_, page) => feedUrl(company, page));
+
 /** Mọi địa chỉ được phép gọi của nguồn này: khớp nguyên chuỗi, nên thêm công ty không nới gì khác. */
-export const COMPANY_FEEDS: ReadonlySet<string> = new Set(COMPANIES.map(feedUrl));
+export const COMPANY_FEEDS: ReadonlySet<string> = new Set(COMPANIES.flatMap(feedUrls));
 
 /**
  * Số nhóm. Mỗi nhóm là một khóa đệm và được tải trong MỘT lượt gọi Durable Object: gói miễn phí cho 50 lệnh gọi ra ngoài mỗi lượt,
- * mà một lượt còn cần khoảng 9 lệnh D1. Chia xen kẽ để công ty lớn không dồn vào một nhóm.
+ * mà một lượt còn cần khoảng 10 lệnh D1. Chia xen kẽ để công ty lớn không dồn vào một nhóm; SmartRecruiters đứng riêng ở nhóm cuối vì có công ty nhiều trang.
  */
-export const COMPANY_GROUPS = 6;
-export const companiesOf = (group: number): Company[] => COMPANIES.filter((_, i) => i % COMPANY_GROUPS === group);
+export const COMPANY_GROUPS = 7;
+const SMART_GROUP = COMPANY_GROUPS - 1;
+export const companiesOf = (group: number): Company[] =>
+  COMPANIES.filter(({ ats }, i) => (ats === "smartrecruiters" ? SMART_GROUP : i % SMART_GROUP) === group);

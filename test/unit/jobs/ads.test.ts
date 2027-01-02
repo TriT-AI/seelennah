@@ -166,7 +166,7 @@ describe("isSafeAdUrl", () => {
 
   it("danh sách host đúng như kế hoạch", () => {
     expect(AD_HOSTS).toEqual({ arbeitnow: ["www.arbeitnow.com", "www.arbeitnow.fr", "www.arbeitnow.nl"], adzuna: ["www.adzuna.de", "adzuna.de"],
-      company: ["job-boards.greenhouse.io", "job-boards.eu.greenhouse.io", "jobs.ashbyhq.com", "jobs.lever.co", "jobs.eu.lever.co"] });
+      company: ["job-boards.greenhouse.io", "job-boards.eu.greenhouse.io", "jobs.ashbyhq.com", "jobs.lever.co", "jobs.eu.lever.co", "jobs.smartrecruiters.com"] });
   });
 });
 

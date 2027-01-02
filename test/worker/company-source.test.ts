@@ -6,7 +6,7 @@ import type { SearchResult } from "../../src/jobs/search";
 import { isSafeAdUrl, parseJobAd } from "../../src/jobs/ads";
 import worker from "../../src/worker/index";
 import { SOURCES_CRON } from "../../src/worker/scheduled";
-import { COMPANIES, COMPANY_FEEDS, COMPANY_GROUPS, companiesOf, feedUrl, jobUrl, type Ats, type Company } from "../../src/worker/sources/companies";
+import { COMPANIES, COMPANY_FEEDS, COMPANY_GROUPS, companiesOf, feedUrl, feedUrls, jobUrl, type Ats, type Company } from "../../src/worker/sources/companies";
 import { company as source, COMPANY_KEYS, loadCompany } from "../../src/worker/sources/company";
 import { isAllowedSourceUrl } from "../../src/worker/sources/fetch";
 import { germanPlaces } from "../../src/worker/sources/germany";
@@ -29,6 +29,7 @@ const DAY = "2026-12-01T10:00:00+00:00";
 const gh = (over: object = {}) => ({ id: 123, title: "Data Engineer (m/f/d)", location: { name: "Munich, Germany" }, first_published: DAY, content: "&lt;p&gt;Wir &amp;amp; ihr&lt;/p&gt;", absolute_url: "javascript:alert(1)", ...over });
 const ash = (over: object = {}) => ({ id: UUID, title: "ML Engineer", location: "Berlin", address: { postalAddress: { addressCountry: "Germany" } }, isListed: true, isRemote: true, workplaceType: "Hybrid", publishedAt: DAY, employmentType: "FullTime", descriptionHtml: "<p>Hallo</p>", jobUrl: "https://evil.test", ...over });
 const lev = (over: object = {}) => ({ id: UUID, text: "Backend Developer", country: "DE", categories: { location: "Hamburg", allLocations: ["Hamburg", "Paris"], commitment: "Full-time" }, workplaceType: "remote", createdAt: Date.parse(DAY), description: "<p>Erst</p>", lists: [{ text: "Aufgaben", content: "<li>Bauen</li>" }], additional: "<p>Ende</p>", hostedUrl: "https://evil.test", ...over });
+const smart = (over: object = {}) => ({ id: "744000163658158", name: "Werkstudent KI (m/w/div.)", releasedDate: DAY, location: { city: "Renningen", country: "de", remote: false }, typeOfEmployment: { label: "Intern" }, department: { label: "Forschung" }, ref: "https://evil.test", ...over });
 const position = (inner = "", office = "Karlsruhe") => `<position><id>77</id><office>${office}</office><department>IT</department><name>Werkstudent KI (m/w/d)</name><jobDescriptions><jobDescription><name><![CDATA[Aufgaben]]></name><value><![CDATA[<p>Modelle <b>bauen</b></p>]]></value></jobDescription></jobDescriptions><employmentType>working_student</employmentType><createdAt>${DAY}</createdAt>${inner}</position>`;
 const feed = (...positions: string[]) => `<?xml version="1.0"?><workzag-jobs>${positions.join("")}</workzag-jobs>`;
 
@@ -36,7 +37,8 @@ const feed = (...positions: string[]) => `<?xml version="1.0"?><workzag-jobs>${p
 
 describe("danh sách công ty", () => {
   test("không trùng, mã bảng tin chỉ có ký tự an toàn, mọi địa chỉ đều là https và được phép", () => {
-    expect(COMPANY_FEEDS.size).toBe(COMPANIES.length);
+    expect(new Set(COMPANIES.map((c) => feedUrl(c))).size).toBe(COMPANIES.length);
+    expect(COMPANY_FEEDS.size).toBe(COMPANIES.flatMap(feedUrls).length);
     for (const c of COMPANIES) {
       expect(c.board).toMatch(/^[A-Za-z0-9][A-Za-z0-9._-]*$/);
       expect(c.board).not.toContain("..");
@@ -50,7 +52,7 @@ describe("danh sách công ty", () => {
     const groups = Array.from({ length: COMPANY_GROUPS }, (_, i) => companiesOf(i));
     expect(groups.flat()).toHaveLength(COMPANIES.length);
     // Ngoài các công ty: tới COMPANY_GROUPS lần hỏi giờ đệm, một lần đọc và hai lô ghi D1.
-    for (const group of groups) expect(group.length + COMPANY_GROUPS + 3).toBeLessThanOrEqual(50);
+    for (const group of groups) expect(group.flatMap(feedUrls).length + COMPANY_GROUPS + 3).toBeLessThanOrEqual(50);
   });
 
   test.each([
@@ -59,6 +61,8 @@ describe("danh sách công ty", () => {
     "https://boards-api.greenhouse.io/v1/boards/celonis/jobs?content=true&x=1",
     "https://boards-api.greenhouse.io/v1/boards/celonis/../evil/jobs?content=true",
     "https://api.ashbyhq.com/posting-api/job-board/evil",
+    "https://api.smartrecruiters.com/v1/companies/BoschGroup/postings?country=de&limit=100&offset=1200",
+    "https://api.smartrecruiters.com/v1/companies/evil/postings?country=de&limit=100&offset=0",
     "https://evil.jobs.personio.de/xml",
     "https://codecentric.jobs.personio.de/xml?x=http://169.254.169.254",
     "http://codecentric.jobs.personio.de/xml",
@@ -74,6 +78,7 @@ describe("đọc tin", () => {
     ["Ashby", pick("ashby"), () => json({ jobs: [ash()] }), { title: "ML Engineer", location: "Berlin", remote: null, tags: ["Full-time"] }, "Hallo"],
     ["Lever", pick("lever"), () => json([lev()]), { title: "Backend Developer", location: "Hamburg", remote: true, tags: ["Full-time"] }, "Erst\n\nAufgaben\n\n- Bauen\n\nEnde"],
     ["Personio", pick("personio"), () => xml(feed(position())), { title: "Werkstudent KI (m/w/d)", location: "Karlsruhe", remote: null, tags: ["Werkstudent", "Working Student"] }, "Aufgaben\n\nModelle bauen"],
+    ["SmartRecruiters", pick("smartrecruiters"), () => json({ totalFound: 1, content: [smart()] }), { title: "Werkstudent KI (m/w/div.)", location: "Renningen", remote: null, tags: ["Werkstudent", "Working Student"], text: "Forschung" }, ""],
   ] as const)("%s: đúng trường, link do ta dựng chứ không lấy trong tin", async (_name, c, res, want, full) => {
     const got = await loadCompany(c, from(res));
     expect(got).toHaveLength(1);
@@ -94,6 +99,31 @@ describe("đọc tin", () => {
   test("Ashby: tin không niêm yết thì bỏ; 'Remote' thật mới là từ xa", async () => {
     const jobs = [ash({ isListed: false }), ash({ id: "a2", workplaceType: "Remote" })];
     expect(await loadCompany(pick("ashby"), from(() => json({ jobs })))).toMatchObject([{ ad: { remote: true } }]);
+  });
+
+  // Mối đe dọa: `totalFound` là số của người khác. Khai láo thì không được thành vòng lặp hay địa chỉ ngoài danh sách.
+  test.each([
+    ["thật", 250, 3, 250],
+    ["khai láo rất lớn", 1e9, 12, 1200],
+    ["không phải số", "x", 12, 1200],
+  ])("Bosch nhiều trang, totalFound %s: không quá 12 lần gọi, mọi địa chỉ đều trong danh sách", async (_name, totalFound, calls, ads) => {
+    const bosch = COMPANIES.find((c) => c.board === "BoschGroup")!;
+    const urls: string[] = [];
+    const send = (async (url: string) => {
+      urls.push(url);
+      const offset = Number(new URL(url).searchParams.get("offset"));
+      const count = typeof totalFound === "number" ? Math.min(100, totalFound - offset) : 100;
+      return json({ totalFound, content: Array.from({ length: count }, (_, n) => smart({ id: String(offset + n + 1) })) });
+    }) as unknown as typeof fetch;
+    expect(await loadCompany(bosch, send)).toHaveLength(ads);
+    expect(urls).toHaveLength(calls);
+    for (const url of urls) expect(COMPANY_FEEDS.has(url)).toBe(true);
+  });
+
+  test("trang sau bị lỗi: giữ các trang đã có", async () => {
+    const bosch = COMPANIES.find((c) => c.board === "BoschGroup")!;
+    const send = (async (url: string) => (url.endsWith("offset=0") ? json({ totalFound: 500, content: [smart()] }) : new Response("", { status: 429 }))) as unknown as typeof fetch;
+    expect(await loadCompany(bosch, send)).toHaveLength(1);
   });
 
   test("tối đa 60 tin mỗi công ty, giữ tin mới nhất; tin trùng mã chỉ một", async () => {
@@ -186,6 +216,7 @@ const internet = (broken: (url: string) => boolean = () => false) => vi.spyOn(gl
   if (url.includes("greenhouse")) return json({ jobs: [gh()] });
   if (url.includes("ashby")) return json({ jobs: [ash()] });
   if (url.includes("lever")) return json([lev()]);
+  if (url.includes("smartrecruiters")) return json({ totalFound: 1, content: [smart()] });
   return xml(feed(position()));
 });
 const toCompanies = (spy: ReturnType<typeof internet>) => spy.mock.calls.map(([input]) => urlOf(input)).filter((url) => !url.includes("arbeitnow"));
@@ -210,7 +241,7 @@ afterEach(async () => {
 
 test("một công ty lỗi chỉ vắng mặt; quá nửa nhóm lỗi thì báo lỗi để giữ đệm cũ", async () => {
   const group = companiesOf(0);
-  const failing = (count: number) => { const bad = new Set(group.slice(0, count).map(feedUrl)); return (url: string) => bad.has(url); };
+  const failing = (count: number) => { const bad = new Set(group.slice(0, count).map((c) => feedUrl(c))); return (url: string) => bad.has(url); };
   internet(failing(1));
   expect(await source.load(COMPANY_KEYS[0]!, null)).toHaveLength(group.length - 1);
   vi.restoreAllMocks();
@@ -220,7 +251,7 @@ test("một công ty lỗi chỉ vắng mặt; quá nửa nhóm lỗi thì báo 
 
 test("khóa lạ: source_bad và không gọi gì", async () => {
   const spy = internet();
-  for (const key of ["company:g6", "company:g", "company:g00", "arbeitnow:p1"]) expect(await source.load(key, null)).toEqual({ error: "source_bad" });
+  for (const key of ["company:g7", "company:g", "company:g00", "arbeitnow:p1"]) expect(await source.load(key, null)).toEqual({ error: "source_bad" });
   expect(spy).not.toHaveBeenCalled();
 });
 
@@ -228,7 +259,7 @@ test("tải lại: mỗi lượt một nhóm, mỗi công ty đúng một lần;
   const spy = internet();
   const t = Date.now();
   expect(await refreshAll(t)).toBe(COMPANY_GROUPS);
-  expect(toCompanies(spy).sort()).toEqual([...COMPANY_FEEDS].sort());
+  expect(toCompanies(spy).sort()).toEqual(COMPANIES.map((c) => feedUrl(c)).sort());
   expect(await refreshAll(t + 4 * 3_600_000)).toBe(0);
   expect(await refreshAll(t + 5.5 * 3_600_000)).toBe(COMPANY_GROUPS);
 });

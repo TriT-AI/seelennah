@@ -33,7 +33,7 @@ export const AD_HOSTS: Record<SourceName, readonly string[]> = {
   adzuna: ["www.adzuna.de", "adzuna.de"],
   // Trang tuyển dụng của công ty. Personio cho mỗi công ty một tên miền con, xem `PERSONIO`. Ở đây chỉ kiểm host, không kiểm tên công ty:
   // bỏ một công ty khỏi danh sách thì tin đã lưu trong bảng theo dõi vẫn phải đọc được.
-  company: ["job-boards.greenhouse.io", "job-boards.eu.greenhouse.io", "jobs.ashbyhq.com", "jobs.lever.co", "jobs.eu.lever.co"],
+  company: ["job-boards.greenhouse.io", "job-boards.eu.greenhouse.io", "jobs.ashbyhq.com", "jobs.lever.co", "jobs.eu.lever.co", "jobs.smartrecruiters.com"],
 };
 const PERSONIO = /^[a-z0-9][a-z0-9-]{0,62}\.jobs\.personio\.(?:de|com)$/;
 

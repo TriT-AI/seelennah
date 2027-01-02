@@ -1,6 +1,6 @@
 import { AD_LIMITS, cleanFull, cleanLine, cleanText, decodeEntities, parseJobAd, type JobAd } from "../../jobs/ads";
 import type { SearchQuery } from "../../jobs/search";
-import { COMPANY_GROUPS, companiesOf, feedUrl, jobUrl, type Company } from "./companies";
+import { COMPANY_GROUPS, companiesOf, feedUrl, feedUrls, jobUrl, type Company } from "./companies";
 import { fetchSourceJson, fetchSourceText, type SourceError } from "./fetch";
 import { germanPlaces } from "./germany";
 import type { Loaded, Source } from "./index";
@@ -10,7 +10,7 @@ import type { Loaded, Source } from "./index";
 
 const MAX_BYTES = 6 * 1024 * 1024; // mỗi công ty
 const MAX_RAW = 1500; // tin thô đọc của mỗi công ty
-const MAX_PER_COMPANY = 60; // tin giữ lại, mới nhất trước: một công ty lớn không được chiếm hết hàng đệm
+const MAX_PER_COMPANY = 60; // tin giữ lại, mới nhất trước: một công ty lớn không được chiếm hết hàng đệm (SmartRecruiters: theo số trang, vì tin không kèm mô tả nên rất nhỏ)
 const EXCERPT = 400; // đoạn trích trong hàng đệm; mô tả đầy đủ nằm ở `job_text`
 const MAX_HTML = 200_000;
 /** Số công ty tải cùng lúc. Một bảng tin có thể vài MB và DO chỉ có 128 MB. */
@@ -21,8 +21,8 @@ const MIN_TIME = Date.UTC(2000, 0, 1);
 const FUTURE_SLACK = 3_600_000;
 
 type Place = { text: string; country?: string };
-/** Một tin đã đọc khỏi khuôn riêng của từng hệ thống, chưa làm sạch. `html` là hàm để không dựng mô tả của tin sẽ bị bỏ. */
-type Raw = { id: string; title: string; places: Place[]; remote: boolean; at: unknown; kind: string; html: () => string };
+/** Một tin đã đọc khỏi khuôn riêng của từng hệ thống, chưa làm sạch. `html` là hàm để không dựng mô tả của tin sẽ bị bỏ. `brief`: chỉ có tóm tắt, không phải mô tả. */
+type Raw = { id: string; title: string; places: Place[]; remote: boolean; at: unknown; kind: string; html: () => string; brief?: boolean };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -36,7 +36,7 @@ function posted(value: unknown): string {
   return new Date(time).toISOString().slice(0, 10);
 }
 
-// ---------- Bốn khuôn ----------
+// ---------- Năm khuôn ----------
 
 function greenhouse(json: unknown): Raw[] | null {
   if (!isObject(json) || !Array.isArray(json.jobs)) return null;
@@ -94,6 +94,24 @@ function lever(json: unknown): Raw[] | null {
         ...list(job.lists).filter(isObject).map((part) => `<h3>${str(part.text)}</h3><ul>${str(part.content)}</ul>`),
         str(job.additional),
       ].join("\n"),
+    };
+  });
+}
+
+function smartrecruiters(json: unknown): Raw[] | null {
+  if (!isObject(json) || !Array.isArray(json.content)) return null;
+  const label = (value: unknown) => (isObject(value) ? str(value.label) : "");
+  return json.content.slice(0, MAX_RAW).filter(isObject).map((job) => {
+    const place = isObject(job.location) ? job.location : {};
+    return {
+      id: str(job.id),
+      title: str(job.name),
+      places: [{ text: str(place.city), country: str(place.country) }],
+      remote: place.remote === true,
+      at: job.releasedDate,
+      kind: label(job.typeOfEmployment),
+      html: () => [label(job.department), label(job.function), label(job.experienceLevel)].filter(Boolean).join("<br>"),
+      brief: true,
     };
   });
 }
@@ -159,7 +177,8 @@ function tagsOf(raw: Raw): string[] {
   return kind ? [kind] : [];
 }
 
-function toAd(company: Company, raw: Raw): { ad: JobAd; html: string } | null {
+type Hit = { ad: JobAd; html: string; brief: boolean };
+function toAd(company: Company, raw: Raw): Hit | null {
   if (!JOB_ID.test(raw.id)) return null;
   const places = germanPlaces(raw.places, company.ats === "personio");
   if (places === null) return null;
@@ -176,7 +195,7 @@ function toAd(company: Company, raw: Raw): { ad: JobAd; html: string } | null {
     tags: tagsOf(raw),
     text: cleanText(html.slice(0, MAX_HTML), EXCERPT),
   });
-  return ad && { ad, html };
+  return ad && { ad, html, brief: raw.brief === true };
 }
 
 const newestFirst = (a: { ad: JobAd }, b: { ad: JobAd }) => (a.ad.posted < b.ad.posted ? 1 : a.ad.posted > b.ad.posted ? -1 : 0);
@@ -192,15 +211,23 @@ export async function loadCompany(company: Company, send?: typeof fetch): Promis
   } else {
     const result = await fetchSourceJson(url, { maxBytes: MAX_BYTES }, send);
     if ("error" in result) return result;
-    raws = { greenhouse, ashby, lever }[company.ats](result.json);
+    raws = { greenhouse, ashby, lever, smartrecruiters }[company.ats](result.json);
+    // Trang kế: địa chỉ do ta dựng. Dừng ở trang không đầy hay trang lỗi, và giữ các trang đã có (mới nhất trước nên chỉ mất tin cũ).
+    for (const next of feedUrls(company).slice(1)) {
+      if (!raws || !isObject(result.json) || raws.length >= Number(result.json.totalFound)) break;
+      const more = await fetchSourceJson(next, { maxBytes: MAX_BYTES }, send);
+      const page = "error" in more ? null : smartrecruiters(more.json);
+      if (!page || page.length === 0) break;
+      raws.push(...page);
+    }
   }
   if (!raws) return { error: "source_bad" };
   const seen = new Set<string>();
   return raws.map((raw) => toAd(company, raw))
-    .filter((hit): hit is { ad: JobAd; html: string } => hit !== null && !seen.has(hit.ad.id) && Boolean(seen.add(hit.ad.id)))
+    .filter((hit): hit is Hit => hit !== null && !seen.has(hit.ad.id) && Boolean(seen.add(hit.ad.id)))
     .sort(newestFirst)
-    .slice(0, MAX_PER_COMPANY)
-    .map(({ ad, html }) => ({ ad, full: cleanFull(html) }));
+    .slice(0, company.pages ? company.pages * 100 : MAX_PER_COMPANY)
+    .map(({ ad, html, brief }) => ({ ad, full: brief ? "" : cleanFull(html) }));
 }
 
 /**
