@@ -319,7 +319,9 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
   - Link và tên công ty do **ta dựng** từ danh sách; từ tin chỉ lấy mã, và mã phải đúng khuôn.
   - Arbeitnow cũng gom tin của vài công ty này: trùng công ty và chức danh thì giữ bản của công ty.
   - SmartRecruiters không trả mô tả trong danh sách (phải gọi thêm một lần cho từng tin), nên các tin này chỉ có tóm tắt; muốn soạn hồ sơ thì mở tin gốc và dán mô tả.
-  - Công ty dùng hệ thống khác hay tự dựng trang (SAP, Siemens, BMW...) không có ở đây: không đọc HTML, không gọi API nội bộ.
+  - **SmartRecruiters có hai tín hiệu trái nhau** (xem ngày 2027-01-02): tài liệu gọi đây là "public Posting API" và lệnh mẫu không có key, nhưng `robots.txt` của `api.smartrecruiters.com` chặn máy đọc nói chung. Ta gọi ít (tối đa 32 lần mỗi 6 giờ), nhưng nếu họ phản đối thì bỏ bảng `SMART` trong `companies.ts`.
+  - **SAP: không dùng.** Điều khoản trang SAP (mục 4) cấm trích dữ liệu tự động nếu không được cho phép rõ ràng. Sitemap công khai không phải là sự cho phép đó.
+  - Công ty dùng hệ thống khác hay tự dựng trang (Siemens, BMW...) không có ở đây: không đọc HTML, không gọi API nội bộ.
   - Tự động (mục dưới) chưa dùng nguồn này.
 - **Bundesagentur für Arbeit Jobsuche: không dùng.** Điều khoản của BA (§ 2a Abs. 3) cấm dùng robot hay giao diện lập trình không được phép, và BA không có API công khai chính thức. Chỉ thêm khi có văn bản cho phép.
 - Không crawl LinkedIn, Indeed, StepStone hay trang nào cấm trong điều khoản.
