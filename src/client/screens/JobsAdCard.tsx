@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { countryOf } from "../../jobs/ads";
 import type { TrackStatus } from "../../jobs/tracker";
 import { Icon } from "../Icon";
@@ -13,9 +14,14 @@ export function SourceCredit({ sources }: { sources: readonly ListedAd["source"]
   return (
     <span className="jobs__source">
       Nguồn:{" "}
-      {[...new Set(sources)].map((source) => {
-        const credit = sourceCredit(source);
-        return <a key={source} className="jobs__link" href={credit.href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{credit.label}</a>;
+      {[...new Set(sources)].map((source, i) => {
+        const { label, href } = sourceCredit(source);
+        return (
+          <Fragment key={source}>
+            {i > 0 && " · "}
+            {href ? <a className="jobs__link" href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{label}</a> : label}
+          </Fragment>
+        );
       })}
     </span>
   );

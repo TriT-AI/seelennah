@@ -265,3 +265,19 @@ describe("matchAds", () => {
     expect(matchAds(ads, q({ title: "AI Engineer" }))).toHaveLength(2);
   });
 });
+
+describe("tin trùng giữa Arbeitnow và trang công ty", () => {
+  const find = (ads: JobAd[]) => matchAds(ads, { title: "Engineer", region: "", remoteOnly: false }).map((a) => a.id);
+  const own = ad({ id: "company:greenhouse.celonis.1", source: "company", company: "Celonis", title: "AI Engineer (m/f/d)", url: "https://job-boards.greenhouse.io/celonis/jobs/1" });
+
+  it("cùng công ty, cùng chức danh: giữ bản của công ty, dù tên pháp nhân hay cách viết khác", () => {
+    expect(find([ad({ id: "arbeitnow:x", company: "Celonis SE", title: "KI Engineer (m/w/d)" }), own])).toEqual([own.id]);
+  });
+  it("khác công ty hay khác chức danh thì giữ cả hai", () => {
+    expect(find([ad({ id: "arbeitnow:x", company: "Celo", title: "AI Engineer" }), ad({ id: "arbeitnow:y", company: "Celonis", title: "Data Engineer" }), own])).toHaveLength(3);
+  });
+  it("hai tin Arbeitnow giống nhau thì không đụng, và tin công ty ở hai thành phố đều còn", () => {
+    expect(find([ad({ id: "arbeitnow:x", title: "AI Engineer" }), ad({ id: "arbeitnow:y", title: "AI Engineer" })])).toHaveLength(2);
+    expect(find([own, { ...own, id: "company:greenhouse.celonis.2" }])).toHaveLength(2);
+  });
+});

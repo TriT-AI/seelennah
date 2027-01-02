@@ -13,6 +13,8 @@ export default defineConfig({
             wrangler: { configPath: "./wrangler.jsonc" },
             miniflare: {
               bindings: {
+                // Mặc định chỉ một nguồn: test của nguồn nào tự bật nguồn đó.
+                JOBS_SOURCES: "arbeitnow",
                 MIGRATIONS: await readD1Migrations("./migrations"),
               },
             },

@@ -1,3 +1,4 @@
+import { refreshSources } from "./refreshSources";
 import type { Bindings } from "./types";
 
 const DAY = 86_400_000;
@@ -106,8 +107,12 @@ export async function runWeekly(env: Bindings, now: number): Promise<{ rearmed: 
   return { rearmed, failed };
 }
 
-/** Cron tuần (`triggers.crons` trong wrangler.jsonc). Không bao giờ ném: cron ném lỗi thì chỉ phí một lần ghi log lỗi, không ai sửa gì được. */
+/** Cron tải tin công ty; phải đúng từng chữ với `triggers.crons` trong wrangler.jsonc (có test). */
+export const SOURCES_CRON = "23 */6 * * *";
+
+/** Hai cron (`triggers.crons` trong wrangler.jsonc): việc hằng tuần, và tải tin công ty. Mỗi cron một lượt riêng, không chung hạn mức. Không bao giờ ném: cron ném lỗi thì chỉ phí một lần ghi log lỗi, không ai sửa gì được. */
 export async function scheduled(controller: ScheduledController, env: Bindings, _ctx?: ExecutionContext): Promise<void> {
+  if (controller.cron === SOURCES_CRON) return refreshSources(env);
   try {
     await runWeekly(env, controller.scheduledTime);
   } catch (err) {

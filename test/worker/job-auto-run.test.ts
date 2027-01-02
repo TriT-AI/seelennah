@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type AutoSecrets, openAuto, sealAuto } from "../../src/crypto/autoBox";
 import { type Bytes, randomBytes, toBase64Url } from "../../src/crypto/encoding";
-import type { JobAd } from "../../src/jobs/ads";
+import type { JobAd, SourceName } from "../../src/jobs/ads";
 import { inflateText } from "../../src/jobs/pack";
 import { scoreMessages } from "../../src/jobs/scoring";
 import { dayOf, nextRunAt } from "../../src/worker/autoSchedule";
@@ -57,7 +57,7 @@ const aiOk = () => vi.fn(async (input: AiInput, _ownHost?: string) => ({ text: r
 const aiText = (text: string) => vi.fn(async (_input: AiInput, _ownHost?: string) => ({ text }));
 const aiError = (error: "ai_auth" | "ai_busy" | "ai_failed" | "ai_timeout" | "ai_too_big" | "invalid_url") => vi.fn(async (_input: AiInput, _ownHost?: string) => ({ error }));
 const adsFake = (list: JobAd[], state: "fresh" | "stale" | "down" = "fresh") =>
-  vi.fn(async (source: "arbeitnow" | "adzuna", _key: string, _maxAge: number) => ({ ads: list, status: { source, state, fetchedAt: NOW } }));
+  vi.fn(async (source: SourceName, _key: string, _maxAge: number) => ({ ads: list, status: { source, state, fetchedAt: NOW } }));
 
 type Fixture = { user: User; jobKey: Bytes; keys: BoxKeys; secrets: AutoSecrets };
 type EnableOver = { version?: number; kek?: Bytes; secrets?: Record<string, unknown>; row?: Record<string, unknown>; userId?: User };

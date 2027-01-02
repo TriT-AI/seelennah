@@ -312,6 +312,17 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
   - Khóa đệm là 32 hex đầu của **HMAC-SHA256** (khóa HMAC là `app_key`, secret của Worker) trên `chức danh đã chuẩn hóa \n nơi đã chuẩn hóa`. Chuỗi gửi tới Adzuna (`what`, `where`) là **đúng chuỗi đã chuẩn hóa đó**, không phải chuỗi người dùng gõ, nên nội dung đệm là hàm thuần của khóa: không ai đầu độc được khóa của người khác bằng chữ giả dạng (dấu ghép, chữ toàn chiều rộng...). `load` tự tính lại khóa từ truy vấn và từ chối nếu lệch.
   - Không có truy vấn (cron của PR 4 chỉ có khóa) thì Adzuna bị **bỏ qua lần đó**, không tính là lỗi (không lùi 5 phút, không ghi đệm). Truy vấn mà URL mã hóa vượt 1000 ký tự cũng bị bỏ qua như vậy.
   - **Ngân sách**: tối đa 20 lần gọi Adzuna không có đệm mỗi phút và 500 mỗi ngày, chung cho mọi người (đếm trong bộ nhớ của `JobSourceDO`, hằng `METERED_BUDGET`). Hết thì Adzuna hiện là `down` (hay `stale` nếu còn bản cũ), Arbeitnow vẫn trả tin.
+- **Trang tuyển dụng của công ty** (nguồn `company`): hơn 220 công ty IT/tech có tuyển ở Đức, gồm Bosch, danh sách trong `src/worker/sources/companies.ts`. Chỉ năm hệ thống tuyển dụng có đường đọc công khai, có tài liệu, không cần key: Greenhouse (Job Board API), Ashby (Job Postings API), Lever (Postings API), Personio (feed XML), SmartRecruiters (public Posting API). Server tải hết tin rồi tự lọc, nên **không công ty nào thấy truy vấn**.
+  - **Lượt tìm không gọi công ty**, chỉ đọc đệm. Cron 6 giờ một lần tải lại (`JobSourceDO.refresh`, mỗi lượt gọi một nhóm vì gói miễn phí cho 50 lệnh gọi ra ngoài mỗi lượt). Đệm chưa đủ (mới deploy, cron lỡ nhịp) thì lượt tìm trả lời ngay với tin đang có và việc tải chạy tiếp sau đó.
+  - Chỉ giữ tin ở Đức (đoán từ chữ địa điểm, `germany.ts`) và tin từ xa toàn châu Âu, tối đa 60 tin mới nhất mỗi công ty (SmartRecruiters: 100 tin mỗi trang, Bosch 12 trang). Bảy khóa đệm `company:g0` đến `company:g6`.
+  - Công ty lỗi thì vắng mặt tới lượt sau. Quá nửa nhóm lỗi thì coi là nguồn lỗi và giữ đệm cũ.
+  - Link và tên công ty do **ta dựng** từ danh sách; từ tin chỉ lấy mã, và mã phải đúng khuôn.
+  - Arbeitnow cũng gom tin của vài công ty này: trùng công ty và chức danh thì giữ bản của công ty.
+  - SmartRecruiters không trả mô tả trong danh sách (phải gọi thêm một lần cho từng tin), nên các tin này chỉ có tóm tắt; muốn soạn hồ sơ thì mở tin gốc và dán mô tả.
+  - **SmartRecruiters có hai tín hiệu trái nhau** (xem ngày 2027-01-02): tài liệu gọi đây là "public Posting API" và lệnh mẫu không có key, nhưng `robots.txt` của `api.smartrecruiters.com` chặn máy đọc nói chung. Ta gọi ít (tối đa 32 lần mỗi 6 giờ), nhưng nếu họ phản đối thì bỏ bảng `SMART` trong `companies.ts`.
+  - **SAP: không dùng.** Điều khoản trang SAP (mục 4) cấm trích dữ liệu tự động nếu không được cho phép rõ ràng. Sitemap công khai không phải là sự cho phép đó.
+  - Công ty dùng hệ thống khác hay tự dựng trang (Siemens, BMW...) không có ở đây: không đọc HTML, không gọi API nội bộ.
+  - Tự động (mục dưới) chưa dùng nguồn này.
 - **Bundesagentur für Arbeit Jobsuche: không dùng.** Điều khoản của BA (§ 2a Abs. 3) cấm dùng robot hay giao diện lập trình không được phép, và BA không có API công khai chính thức. Chỉ thêm khi có văn bản cho phép.
 - Không crawl LinkedIn, Indeed, StepStone hay trang nào cấm trong điều khoản.
 
@@ -329,13 +340,14 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
 
 - Arbeitnow: đúng `https://www.arbeitnow.com/api/job-board-api?page=N` với N từ 1 đến 3.
 - Adzuna: origin `https://api.adzuna.com`, đường dẫn `/v1/api/jobs/de/search/1`, và chỉ các tham số `app_id`, `app_key`, `what`, `where`, `results_per_page`, `max_days_old`, `content-type`.
+- Trang công ty: đúng một trong các địa chỉ dựng từ danh sách công ty, khớp nguyên chuỗi (`COMPANY_FEEDS`). Không cho phép theo host: ai cũng mở được một bảng tin trên các host đó.
 - Không theo chuyển hướng (3xx là lỗi) và không bao giờ đi theo `links.next` hay URL nào nằm trong trả lời.
-- Hết giờ sau 10 giây. Trả lời tối đa 6 MB (Arbeitnow) hoặc 512 KB (Adzuna), và `Content-Type` phải là `application/json`.
+- Hết giờ sau 10 giây. Trả lời tối đa 6 MB (Arbeitnow, mỗi công ty) hoặc 512 KB (Adzuna), và `Content-Type` phải là `application/json` (Personio: `text/xml` hay `application/xml`).
 - Lỗi chỉ được phân loại, không chép nguyên văn.
 
 **`job_cache`** (D1, dùng chung cho mọi người): `cache_key`, `fetched_at`, `failed_at`, `payload`. Không có cột nào chứa hay suy ra được người dùng, phiên, IP hay lúc một người cụ thể tìm.
 
-- Còn mới trong 1 giờ. Hết hạn mà nguồn lỗi thì vẫn trả bản cũ (giữ tới 14 ngày), ghi rõ "có thể đã cũ". Nguồn lỗi thì ít nhất 5 phút sau mới thử lại.
+- Còn mới trong 1 giờ (trang công ty: 24 giờ). Hết hạn mà nguồn lỗi thì vẫn trả bản cũ (giữ tới 14 ngày), ghi rõ "có thể đã cũ". Nguồn lỗi thì ít nhất 5 phút sau mới thử lại.
 - `fetched_at` và `failed_at` (và `sources[].fetchedAt` trong phản hồi) luôn làm tròn **xuống** bội của 10 phút. Lượt tìm của một người kích hoạt tải lại, nên giờ chính xác chính là giờ người đó bấm; làm tròn để người khác không đọc được. Vì giờ lỗi bị làm tròn xuống, chờ thử lại tính từ giờ đã làm tròn cộng 5 phút cộng một bậc 10 phút (không bao giờ sớm hơn 5 phút sau lỗi thật, nhiều nhất 15 phút).
 - Tối đa 1.000 hàng, `payload` tối đa 1.000.000 byte. Dọn ngay khi ghi, không cần cron.
 - Chỉ chứa tin công khai đã làm sạch (xem dưới).

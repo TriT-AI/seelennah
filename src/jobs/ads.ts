@@ -7,7 +7,8 @@
 
 import { HIDDEN } from "./frame";
 
-export type SourceName = "arbeitnow" | "adzuna";
+export type SourceName = "arbeitnow" | "adzuna" | "company";
+export const SOURCE_NAMES: readonly SourceName[] = ["arbeitnow", "adzuna", "company"];
 
 export type JobAd = {
   id: string;
@@ -30,7 +31,11 @@ export const AD_HOSTS: Record<SourceName, readonly string[]> = {
   arbeitnow: ["www.arbeitnow.com", "www.arbeitnow.fr", "www.arbeitnow.nl"],
   // TODO(owner): verify against a live response when a key exists (host of `redirect_url`).
   adzuna: ["www.adzuna.de", "adzuna.de"],
+  // Trang tuyển dụng của công ty. Personio cho mỗi công ty một tên miền con, xem `PERSONIO`. Ở đây chỉ kiểm host, không kiểm tên công ty:
+  // bỏ một công ty khỏi danh sách thì tin đã lưu trong bảng theo dõi vẫn phải đọc được.
+  company: ["job-boards.greenhouse.io", "job-boards.eu.greenhouse.io", "jobs.ashbyhq.com", "jobs.lever.co", "jobs.eu.lever.co", "jobs.smartrecruiters.com"],
 };
+const PERSONIO = /^[a-z0-9][a-z0-9-]{0,62}\.jobs\.personio\.(?:de|com)$/;
 
 export type Country = "de" | "fr" | "nl";
 
@@ -56,7 +61,7 @@ const ENTITIES: Record<string, string> = {
 // Mọi nhánh có độ dài giới hạn và kết thúc bằng `;`, nên mỗi vị trí `&` tốn tối đa vài chục bước: không backtracking.
 const ENTITY = /&(?:#[xX]([0-9a-fA-F]{1,8})|#(\d{1,8})|([A-Za-z]{2,10}));/g;
 
-const decodeEntities = (text: string): string =>
+export const decodeEntities = (text: string): string =>
   text.replace(ENTITY, (whole, hex: string | undefined, dec: string | undefined, name: string | undefined) => {
     if (name !== undefined) return Object.hasOwn(ENTITIES, name) ? ENTITIES[name]! : whole; // tên lạ để nguyên
     const code = hex !== undefined ? parseInt(hex, 16) : parseInt(dec!, 10);
@@ -172,13 +177,13 @@ export function isSafeAdUrl(source: SourceName, url: unknown): url is string {
   if (!URL.canParse(url)) return false;
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" || parsed.port !== "" || parsed.username !== "" || parsed.password !== "") return false;
-  return (AD_HOSTS[source] ?? []).includes(parsed.hostname);
+  return (AD_HOSTS[source] ?? []).includes(parsed.hostname) || (source === "company" && PERSONIO.test(parsed.hostname));
 }
 
 // ---------- Kiểm khuôn ----------
 
 const KEYS = ["id", "source", "title", "company", "location", "remote", "url", "posted", "tags", "text"];
-const ID = /^(arbeitnow|adzuna):[A-Za-z0-9][\w.-]{0,119}$/; // không bắt đầu bằng dấu chấm ("..")
+const ID = /^(arbeitnow|adzuna|company):[A-Za-z0-9][\w.-]{0,119}$/; // không bắt đầu bằng dấu chấm ("..")
 const POSTED = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -221,17 +226,17 @@ export function parseJobAd(value: unknown): JobAd | null {
   const keys = Object.keys(value);
   if (keys.length !== KEYS.length || keys.some((key) => !KEYS.includes(key))) return null;
   const { id, source, title, company, location, remote, url, posted, tags, text } = value;
-  if (source !== "arbeitnow" && source !== "adzuna") return null;
+  if (!SOURCE_NAMES.includes(source as SourceName)) return null;
   if (typeof id !== "string" || !ID.test(id) || !id.startsWith(`${source}:`)) return null;
   if (!cleanLineOk(title, 1, AD_LIMITS.title) || !cleanLineOk(company, 0, AD_LIMITS.company) || !cleanLineOk(location, 0, AD_LIMITS.location)) return null;
   if (remote !== null && typeof remote !== "boolean") return null;
-  if (!isSafeAdUrl(source, url) || !validDate(posted)) return null;
+  if (!isSafeAdUrl(source as SourceName, url) || !validDate(posted)) return null;
   const href = new URL(url).href; // dạng chuẩn: host hạ chữ thường, bỏ "./" trong đường dẫn
   if (href.length > AD_LIMITS.url) return null;
   if (!Array.isArray(tags) || tags.length > AD_LIMITS.tags) return null;
   if (!tags.every((tag) => cleanLineOk(tag, 1, AD_LIMITS.tag))) return null;
   if (!cleanTextOk(text, AD_LIMITS.text)) return null;
-  return { id, source, title, company, location, remote, url: href, posted, tags: [...tags] as string[], text };
+  return { id, source: source as SourceName, title, company, location, remote, url: href, posted, tags: [...tags] as string[], text };
 }
 
 // ---------- Mô tả đầy đủ (để soạn hồ sơ) ----------

@@ -163,6 +163,14 @@ function regionFilter({ region, remoteOnly }: SearchQuery): (ad: JobAd) => boole
 const SAME_WORD = new Map([["ki", "ai"], ["ia", "ai"], ["engineering", "engineer"]]);
 const titleWords = (text: string): string[] => tokens(text).map((word) => SAME_WORD.get(word) ?? word);
 
+// Arbeitnow gom lại tin của nhiều công ty mà ta cũng đọc thẳng. Cùng công ty, cùng chức danh thì chỉ giữ bản của chính công ty.
+const LEGAL = new Set(["gmbh", "se", "ag", "kg", "kgaa", "co", "ug", "inc", "ltd", "group", "deutschland"]);
+const copyKey = (ad: JobAd): string => `${tokens(ad.company).filter((part) => !LEGAL.has(part)).join(" ")}\n${titleWords(ad.title).join(" ")}`;
+function dropCopies(ads: JobAd[]): JobAd[] {
+  const own = new Set(ads.filter((ad) => ad.source === "company").map(copyKey));
+  return own.size === 0 ? ads : ads.filter((ad) => ad.source === "company" || !own.has(copyKey(ad)));
+}
+
 export const matchAds = (ads: JobAd[], query: SearchQuery): JobAd[] => {
   const words = titleWords(query.title);
   if (words.length === 0) return [];
@@ -177,7 +185,7 @@ export const matchAds = (ads: JobAd[], query: SearchQuery): JobAd[] => {
     return inRegion(ad);
   });
   // Mới trước; tin không có ngày xuống cuối. `sort` của JS ổn định nên tin cùng ngày giữ thứ tự nguồn.
-  return hits
+  return dropCopies(hits)
     .map((ad, index) => ({ ad, index }))
     .sort((a, b) => {
       if (a.ad.posted !== b.ad.posted) {

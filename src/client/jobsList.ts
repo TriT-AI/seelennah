@@ -49,7 +49,7 @@ export function formatPosted(posted: string, today: string): string {
 /** Ngày theo giờ của máy, "YYYY-MM-DD" (cùng khuôn với `at` của bảng theo dõi). */
 export const localDay = (now: Date): string => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 
-const NAMES: Record<SourceName, string> = { arbeitnow: "Arbeitnow", adzuna: "Adzuna" };
+const NAMES: Record<SourceName, string> = { arbeitnow: "Arbeitnow", adzuna: "Adzuna", company: "trang công ty" };
 
 /**
  * Lời báo về một nguồn: `null` khi tin còn mới. Giờ tự định dạng (giờ của máy), không nhờ ICU. `fetchedAt` từ server đã
@@ -58,6 +58,7 @@ const NAMES: Record<SourceName, string> = { arbeitnow: "Arbeitnow", adzuna: "Adz
 export function sourceNote(status: SourceStatus): string | null {
   const name = NAMES[status.source];
   if (status.state === "fresh") return null;
+  if (status.source === "company") return "Tin từ trang công ty chưa tải đủ. Thử tìm lại sau một phút.";
   if (status.state === "down") return `${name} đang lỗi.`;
   if (status.fetchedAt === null || !Number.isFinite(status.fetchedAt)) return `Tin từ ${name} có thể đã cũ vì nguồn đang lỗi.`;
   const at = new Date(status.fetchedAt);
@@ -71,9 +72,10 @@ export const adLink = (ad: Pick<JobAd, "source" | "url">): string | null => (isS
 /**
  * Ghi công nguồn: chữ (không ảnh, không logo tải từ ngoài; CSP `img-src 'self' data:` giữ nguyên) và link về trang chủ nguồn.
  * Hằng số của app, không lấy từ tin. Arbeitnow đòi nêu nguồn kèm link (điều khoản mục 11); Adzuna đòi ghi công "Adzuna"
- * kèm link tới adzuna.de.
+ * kèm link tới adzuna.de. Tin lấy thẳng từ công ty thì không có trang chung: link nằm ở "Mở tin gốc" của từng tin.
  */
-export function sourceCredit(source: SourceName): { label: string; href: string } {
+export function sourceCredit(source: SourceName): { label: string; href?: string } {
+  if (source === "company") return { label: "Trang tuyển dụng của công ty" };
   return source === "adzuna" ? { label: "Adzuna", href: "https://www.adzuna.de" } : { label: "Arbeitnow.com", href: "https://www.arbeitnow.com" };
 }
 

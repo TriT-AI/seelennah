@@ -74,6 +74,7 @@ describe("sourceNote", () => {
   test("down", () => {
     expect(sourceNote({ source: "arbeitnow", state: "down", fetchedAt: null })).toBe("Arbeitnow đang lỗi.");
     expect(sourceNote({ source: "adzuna", state: "down", fetchedAt: null })).toBe("Adzuna đang lỗi.");
+    expect(sourceNote({ source: "company", state: "down", fetchedAt: null })).toBe("Tin từ trang công ty chưa tải đủ. Thử tìm lại sau một phút.");
   });
 });
 
@@ -102,9 +103,12 @@ describe("sourceCredit", () => {
   test("Arbeitnow: link về Arbeitnow.com", () => {
     expect(sourceCredit("arbeitnow")).toEqual({ label: "Arbeitnow.com", href: "https://www.arbeitnow.com" });
   });
+  test("trang công ty: chỉ có chữ, link nằm ở từng tin", () => {
+    expect(sourceCredit("company")).toEqual({ label: "Trang tuyển dụng của công ty" });
+  });
   test("link ghi công luôn https và đúng host của nguồn (không thành đường thoát)", () => {
     for (const source of ["arbeitnow", "adzuna"] as const) {
-      const url = new URL(sourceCredit(source).href);
+      const url = new URL(sourceCredit(source).href!);
       expect(url.protocol).toBe("https:");
       expect(AD_HOSTS[source]).toContain(url.hostname);
     }
