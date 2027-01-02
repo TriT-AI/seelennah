@@ -114,6 +114,7 @@
 .jobs__source { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; color: var(--muted); font-size: calc(var(--f) * 0.88); }
 .jobs__open { border-radius: 20px; background: var(--surface); text-decoration: none; }
 .jobs__ad .jobs__open { background: var(--soft); }
+.jobs__big { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--soft); color: inherit; font-weight: 600; text-decoration: none; }
 .jobs__ad .jobs__row > .jobs__open, .jobs__ad .jobs__row > button.danger { grid-column: 1 / -1; }
 .jobs__ai { display: grid; gap: 10px; }
 .jobs__found { scroll-margin-top: 64px; outline: none; }

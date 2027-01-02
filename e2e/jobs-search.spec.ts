@@ -236,6 +236,22 @@ test("link: Mở tin gốc an toàn; tin từ Adzuna có chữ ghi công Adzuna 
   await back(an);
 });
 
+// Mối đe dọa: hãng biết người dùng tìm gì dù họ chưa bấm (app gọi trước, tải ảnh hay preload), hoặc link đưa đi chỗ khác.
+test("hãng lớn: link mang chức danh đang tìm, và chưa bấm thì không có gì rời app", async () => {
+  const outside: string[] = [];
+  const watch = (r: { url(): string }) => { if (new URL(r.url()).hostname !== "localhost") outside.push(r.url()); };
+  an.on("request", watch);
+  await searchButton(an).click();
+  const sap = an.getByRole("link", { name: "SAP", exact: true });
+  await expect(sap).toBeVisible();
+  const title = await an.getByLabel("Chức danh muốn tìm").locator("visible=true").inputValue();
+  expect(new URL((await sap.getAttribute("href"))!).searchParams.get("search")).toBe(title.trim());
+  await expect(sap).toHaveAttribute("referrerpolicy", "no-referrer");
+  expect(await sap.getAttribute("rel")).toMatch(/noopener/);
+  expect(outside).toEqual([]);
+  an.off("request", watch);
+});
+
 test("Quan tâm một tin, Bỏ qua tin khác; tải lại vẫn còn, tin bỏ qua bị ẩn khi tìm lại", async () => {
   search.reply = ok(MAIN);
   await searchButton(an).click();

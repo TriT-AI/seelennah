@@ -6,6 +6,7 @@ import { type Tracker, type TrackStatus, track, untrack } from "../../jobs/track
 import { scoresSchema } from "../../jobs/schemas";
 import { AiWaiting, useAiWait } from "../AiWait";
 import { liveScores } from "../aiPreview";
+import { BIG_EMPLOYERS, employerLink } from "../bigEmployers";
 import { userError } from "../errors";
 import type { AiConfig } from "../jobs";
 import { type AdOrder, type ListedAd, localDay, rankAds, scoreNotice, type Seed, seedFor, sourceNote, visibleAds } from "../jobsList";
@@ -210,6 +211,15 @@ export function JobsSearch({ userId, jobs, ai, profile, tracker, info, rank, onR
         )}
         {shown.map((ad) => <JobsAdCard key={ad.id} ad={ad} today={today} busy={jobs.busy || trackerBad} score={live?.get(ad.id)?.score ?? scores.get(ad.id)?.score} draft={live?.has(ad.id)} onOpen={() => onOpen(ad.id)} onLike={() => void mark(ad, "interested")} />)}
         {shown.length > 0 && <SourceCredit sources={shown.map((ad) => ad.source)} />}
+        {result && query && (
+          <section className="card jobs__ad" aria-labelledby="jobs-big">
+            <h2 id="jobs-big" className="jobs__title">Tìm tiếp ở hãng lớn</h2>
+            <p className="hint">App chưa đọc được tin của các hãng này. Bấm là mở trang của họ, và họ thấy chức danh bạn tìm. Tin hợp thì chép về để soạn CV.</p>
+            <div className="jobs__chips">
+              {BIG_EMPLOYERS.map((employer) => <a key={employer.name} className="jobs__big" href={employerLink(employer, query)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{employer.name}</a>)}
+            </div>
+          </section>
+        )}
         {undo.bar}
       </div>
     </form>

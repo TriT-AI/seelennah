@@ -322,6 +322,7 @@ Người dùng bấm tìm thì máy gửi một truy vấn ngắn, server lọc 
   - **SmartRecruiters có hai tín hiệu trái nhau** (xem ngày 2027-01-02): tài liệu gọi đây là "public Posting API" và lệnh mẫu không có key, nhưng `robots.txt` của `api.smartrecruiters.com` chặn máy đọc nói chung. Ta gọi ít (tối đa 32 lần mỗi 6 giờ), nhưng nếu họ phản đối thì bỏ bảng `SMART` trong `companies.ts`.
   - **SAP: không dùng.** Điều khoản trang SAP (mục 4) cấm trích dữ liệu tự động nếu không được cho phép rõ ràng. Sitemap công khai không phải là sự cho phép đó.
   - Công ty dùng hệ thống khác hay tự dựng trang (Siemens, BMW...) không có ở đây: không đọc HTML, không gọi API nội bộ.
+  - **Hãng lớn không đọc được** (`src/client/bigEmployers.ts`): dưới kết quả có link mở trang tìm của hãng, chức danh điền sẵn trong link. App và server không gọi gì tới hãng; chỉ khi người dùng bấm thì hãng thấy chức danh đó cùng IP của họ. Màn hình nói rõ điều này.
   - Tự động (mục dưới) chưa dùng nguồn này.
 - **Bundesagentur für Arbeit Jobsuche: không dùng.** Điều khoản của BA (§ 2a Abs. 3) cấm dùng robot hay giao diện lập trình không được phép, và BA không có API công khai chính thức. Chỉ thêm khi có văn bản cho phép.
 - Không crawl LinkedIn, Indeed, StepStone hay trang nào cấm trong điều khoản.
