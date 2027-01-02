@@ -56,7 +56,7 @@ Tuần ISO 53 của năm 2026 (`date +%V` = 53), 53 chia 4 dư 1, nên vùng tu�
 
 - `npm run typecheck`: đạt.
 - `npm test`: 152 file, 3465 test đạt (chạy lại toàn bộ sau khi sửa). 8 test mới trong `signup-cap.test.ts`: 4 tấn công mới đỏ trên code cũ, xanh sau khi sửa; 4 test còn lại xanh ngay (khẳng định phòng thủ đang có).
-- `npm run e2e`: Chromium, xem PR (kết quả cuối). Các spec đi qua đăng ký (`onboarding-flow`, `setup-flow`) đạt 10/10. WebKit không chạy được trên cloud.
+- `npm run e2e` (Chromium, một server cho cả bộ): 247 đạt, 8 đỏ, 37 không chạy. Cả 45 test đỏ và không chạy đều từ lần đăng ký thứ 51 trở đi: màn báo "Hôm nay hết lượt đăng ký", và D1 của server e2e có đúng 50 tài khoản. Chạy lại riêng 8 file đó trên server mới: 56/56 đạt. CI không gặp chuyện này vì chia e2e Chromium ra ba máy, mỗi máy một server (`.github/workflows/ci.yml`). Trên `main`, chạy cả bộ trên một server cũng bị chặn đúng chỗ đó, vì `workers: 1` nên lúc xin challenge và lúc hoàn tất số đếm bằng nhau (khá chắc, suy từ code, chưa chạy lại cả bộ trên `main`). WebKit không chạy được trên cloud.
 - Thử phá ở bài học 44: nới trần (`< ?6 + 1000`) thì 3 test đỏ, đúng như bài ghi.
 
 ## 6. Chưa kịp xem
