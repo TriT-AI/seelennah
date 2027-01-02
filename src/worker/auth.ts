@@ -9,6 +9,7 @@ import { endSession, requireRecent, requireUser, startSession } from "./session"
 import type { AppEnv } from "./types";
 
 const CHALLENGE_MS = 5 * 60_000;
+const DAY_MS = 86_400_000;
 type Kind = "signup" | "login" | "recover" | "passkey";
 type Ctx = Context<AppEnv>;
 
@@ -17,6 +18,8 @@ const site = (c: Ctx) => {
   return { origin: url.origin, rpID: url.hostname };
 };
 const invalid = (c: Ctx) => c.json({ error: "invalid" }, 400);
+/** Đóng đăng ký là cần gạt khẩn cấp: phải chặn cả những challenge đã phát trước lúc đóng (sống thêm tới 5 phút). */
+const signupClosed = (c: Ctx) => (c.env.SIGNUP_OPEN as string) !== "true";
 
 async function saveChallenge(c: Ctx, kind: Kind, challenge: string, userId: string | null = null): Promise<string> {
   const id = crypto.randomUUID();
@@ -71,9 +74,9 @@ const insertPasskey = (c: Ctx, userId: string, p: { id: string; publicKey: Uint8
 
 export const auth = new Hono<AppEnv>()
   .post("/auth/signup/options", async (c) => {
-    if ((c.env.SIGNUP_OPEN as string) !== "true") return c.json({ error: "signup_closed" }, 403);
+    if (signupClosed(c)) return c.json({ error: "signup_closed" }, 403);
     const today = await c.env.DB.prepare("SELECT count(*) AS n FROM users WHERE created_at > ?")
-      .bind(Date.now() - 86_400_000).first<{ n: number }>();
+      .bind(Date.now() - DAY_MS).first<{ n: number }>();
     if (today!.n >= Number(c.env.DAILY_SIGNUPS)) return c.json({ error: "signup_full" }, 429);
     const userId = crypto.randomUUID();
     const options = await registrationOptions(c, userId);
@@ -84,13 +87,20 @@ export const auth = new Hono<AppEnv>()
     const body = await readBody(c);
     const flow = await takeChallenge(c, "signup", body.flowId);
     if (!flow?.user_id || !matches(body.recoveryPublicKey, PATTERN.key) || !matches(body.backup, PATTERN.backup)) return invalid(c);
+    if (signupClosed(c)) return c.json({ error: "signup_closed" }, 403);
     const passkey = await checkRegistration(c, body.response, flow.challenge);
     if (!passkey) return invalid(c);
-    await c.env.DB.batch([
-      c.env.DB.prepare("INSERT INTO users (id, recovery_public_key, backup, created_at) VALUES (?,?,?,?)")
-        .bind(flow.user_id, body.recoveryPublicKey, body.backup, Date.now()),
-      insertPasskey(c, flow.user_id, passkey),
+    // Kiểm trần LẦN NỮA, trong chính câu ghi: bước xin challenge chỉ là báo sớm. Kẻ xin trước nhiều challenge lúc còn dưới trần
+    // rồi mới hoàn tất cả thì vượt trần nếu chỉ kiểm ở đó. D1 chạy batch như một giao dịch, nên hai lần hoàn tất cùng lúc không cùng lọt.
+    const now = Date.now();
+    const [added] = await c.env.DB.batch([
+      c.env.DB.prepare(`INSERT INTO users (id, recovery_public_key, backup, created_at) SELECT ?1, ?2, ?3, ?4
+                        WHERE (SELECT count(*) FROM users WHERE created_at > ?4 - ?5) < ?6`)
+        .bind(flow.user_id, body.recoveryPublicKey, body.backup, now, DAY_MS, Number(c.env.DAILY_SIGNUPS)),
+      c.env.DB.prepare("INSERT INTO passkeys (id, user_id, public_key, counter) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2)")
+        .bind(passkey.id, flow.user_id, toBase64Url(passkey.publicKey), passkey.counter),
     ]);
+    if (added!.meta.changes === 0) return c.json({ error: "signup_full" }, 429);
     await startSession(c, flow.user_id);
     return c.json({ userId: flow.user_id });
   })
