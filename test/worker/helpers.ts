@@ -9,7 +9,7 @@ const unlimited = { limit: async () => ({ success: true }) };
 export const ORIGIN = "https://app.test";
 export type User = { id: string; cookie: string };
 
-export function request(method: string, path: string, opts: { user?: User; body?: unknown; headers?: Record<string, string>; env?: object } = {}) {
+export function request(method: string, path: string, opts: { user?: User; body?: unknown; headers?: Record<string, string>; env?: object; ctx?: ExecutionContext } = {}) {
   return app.request(`${ORIGIN}${path}`, {
     method,
     headers: {
@@ -19,7 +19,7 @@ export function request(method: string, path: string, opts: { user?: User; body?
       ...opts.headers,
     },
     ...(opts.body !== undefined && { body: JSON.stringify(opts.body) }),
-  }, { ...env, AUTH_LIMIT: unlimited, API_LIMIT: unlimited, AI_LIMIT: unlimited, RUN_LIMIT: unlimited, SEARCH_LIMIT: unlimited, SEARCH_GLOBAL_LIMIT: unlimited, AUTO_LIMIT: unlimited, INBOX_LIMIT: unlimited, LINK_LIMIT: unlimited, PHOTO_LIMIT: unlimited, ...opts.env } as never, createExecutionContext());
+  }, { ...env, AUTH_LIMIT: unlimited, API_LIMIT: unlimited, AI_LIMIT: unlimited, RUN_LIMIT: unlimited, SEARCH_LIMIT: unlimited, SEARCH_GLOBAL_LIMIT: unlimited, AUTO_LIMIT: unlimited, INBOX_LIMIT: unlimited, LINK_LIMIT: unlimited, PHOTO_LIMIT: unlimited, ...opts.env } as never, opts.ctx ?? createExecutionContext());
 }
 
 export const b64 = (length: number) =>

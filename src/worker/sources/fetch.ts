@@ -1,4 +1,5 @@
 import { readCapped } from "../capped";
+import { COMPANY_FEEDS } from "./companies";
 
 // Gọi nguồn tin bên ngoài, theo khuôn của `callAi` (src/worker/ai.ts) nhưng chặt hơn: URL không do người dùng nhập mà do
 // CHÚNG TA dựng, nên danh sách là danh sách ĐƯỢC PHÉP (khớp chính xác), không phải danh sách chặn.
@@ -39,14 +40,13 @@ function isAllowedAdzuna(url: string): boolean {
 export function isAllowedSourceUrl(url: string): boolean {
   if (typeof url !== "string" || url.length > MAX_URL) return false;
   if (/[^\x21-\x7E]|\\|#/.test(url)) return false;
-  return ARBEITNOW.test(url) || isAllowedAdzuna(url);
+  return ARBEITNOW.test(url) || COMPANY_FEEDS.has(url) || isAllowedAdzuna(url);
 }
 
-const isJson = (res: Response): boolean =>
-  (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase() === "application/json";
+const typeOf = (res: Response): string => (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
 
 /**
- * Tải một trang JSON từ nguồn. Không ghi, không log, không lưu gì. Lỗi chỉ được PHÂN LOẠI: thân trả lời và URL có thể
+ * Tải một trang chữ (JSON hay XML) từ nguồn. Không ghi, không log, không lưu gì. Lỗi chỉ được PHÂN LOẠI: thân trả lời và URL có thể
  * chứa key (Adzuna đặt key trong URL), nên không bao giờ chép chúng vào kết quả hay `console`.
  *
  * Chặn:
@@ -55,13 +55,13 @@ const isJson = (res: Response): boolean =>
  *    169.254.169.254); `links.next` hay URL nào trong trả lời cũng không bao giờ được gọi, vì ta chỉ gọi URL do ta dựng;
  *  - treo: hết giờ sau 10 giây;
  *  - thân khổng lồ: dừng đọc ngay khi vượt `maxBytes`, kể cả khi `Content-Length` nói dối hay không có;
- *  - trang chắn bot (HTTP 200 nhưng HTML): phải có `Content-Type: application/json`.
+ *  - trang chắn bot (HTTP 200 nhưng HTML): phải có `Content-Type` nằm trong `types`.
  */
-export async function fetchSourceJson(
+export async function fetchSourceText(
   url: string,
-  opts: { maxBytes: number; headers?: Record<string, string> },
+  opts: { maxBytes: number; types: readonly string[]; headers?: Record<string, string> },
   send: typeof fetch = fetch,
-): Promise<{ json: unknown } | { error: SourceError }> {
+): Promise<{ text: string } | { error: SourceError }> {
   if (!isAllowedSourceUrl(url)) return { error: "source_bad" };
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
@@ -69,14 +69,14 @@ export async function fetchSourceJson(
       method: "GET",
       redirect: "manual",
       signal,
-      headers: { ...opts.headers, Accept: "application/json", "User-Agent": "seelennah-jobs" },
+      headers: { ...opts.headers, Accept: opts.types.join(", "), "User-Agent": "seelennah-jobs" },
     });
     if (!res.ok) {
       // Bỏ thân lỗi, không đọc. 3xx cũng rơi vào đây, vì `ok` chỉ đúng với 2xx.
       await res.body?.cancel().catch(() => {});
       return { error: "source_down" };
     }
-    if (!isJson(res) || !res.body) {
+    if (!opts.types.includes(typeOf(res)) || !res.body) {
       await res.body?.cancel().catch(() => {});
       return { error: "source_bad" };
     }
@@ -86,17 +86,27 @@ export async function fetchSourceJson(
       return { error: "source_too_big" };
     }
     const raw = await readCapped(res.body, opts.maxBytes, signal);
-    if (raw === "too_big") return { error: "source_too_big" };
-    try {
-      return { json: JSON.parse(raw) as unknown };
-    } catch {
-      return { error: "source_bad" };
-    }
+    return raw === "too_big" ? { error: "source_too_big" } : { text: raw };
   } catch (error) {
     // Không log `error`: thông báo lỗi có thể chứa địa chỉ hay một phần thân trả lời.
     if (signal.aborted || (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))) {
       return { error: "source_timeout" };
     }
     return { error: "source_down" };
+  }
+}
+
+/** Như trên, cho nguồn trả JSON. */
+export async function fetchSourceJson(
+  url: string,
+  opts: { maxBytes: number; headers?: Record<string, string> },
+  send?: typeof fetch,
+): Promise<{ json: unknown } | { error: SourceError }> {
+  const result = await fetchSourceText(url, { ...opts, types: ["application/json"] }, send);
+  if ("error" in result) return result;
+  try {
+    return { json: JSON.parse(result.text) as unknown };
+  } catch {
+    return { error: "source_bad" };
   }
 }

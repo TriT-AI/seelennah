@@ -5,6 +5,8 @@ import { parseJobAd, type JobAd } from "../jobs/ads";
 
 export const CACHE = {
   freshMs: 3_600_000, // Arbeitnow cập nhật hằng giờ
+  backgroundMs: 5 * 3_600_000, // nguồn `background`: cron 6 giờ một lần, nên 5 giờ là đã tới lượt tải lại
+  backgroundFreshMs: 86_400_000, // và trong một ngày thì vẫn gọi là mới
   keepMs: 14 * 86_400_000, // giữ bản cũ để trả khi nguồn sập
   retryMs: 300_000, // nguồn vừa lỗi thì ít nhất 5 phút sau mới thử lại
   bucketMs: 600_000, // mọi giờ trong đệm và trong phản hồi làm tròn XUỐNG bội của 10 phút (xem `quantise`)

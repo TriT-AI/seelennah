@@ -165,8 +165,20 @@ describe("isSafeAdUrl", () => {
   });
 
   it("danh sách host đúng như kế hoạch", () => {
-    expect(AD_HOSTS).toEqual({ arbeitnow: ["www.arbeitnow.com", "www.arbeitnow.fr", "www.arbeitnow.nl"], adzuna: ["www.adzuna.de", "adzuna.de"] });
+    expect(AD_HOSTS).toEqual({ arbeitnow: ["www.arbeitnow.com", "www.arbeitnow.fr", "www.arbeitnow.nl"], adzuna: ["www.adzuna.de", "adzuna.de"],
+      company: ["job-boards.greenhouse.io", "job-boards.eu.greenhouse.io", "jobs.ashbyhq.com", "jobs.lever.co", "jobs.eu.lever.co"] });
   });
+});
+
+describe("link của trang công ty", () => {
+  test.each(["https://codecentric.jobs.personio.de/job/1", "https://ailylabs.jobs.personio.com/job/1", "https://jobs.ashbyhq.com/DeepL/x"])("nhận %s", (url) => {
+    expect(isSafeAdUrl("company", url)).toBe(true);
+    expect(isSafeAdUrl("arbeitnow", url)).toBe(false); // host của nguồn này không dùng được cho nguồn kia
+  });
+  test.each([
+    "http://codecentric.jobs.personio.de/job/1", "https://jobs.personio.de/job/1", "https://a.b.jobs.personio.de/", "https://jobs.personio.de.evil.test/",
+    "https://evil.test/x.jobs.personio.de", "https://x.jobs.personio.de:8443/", "https://u@x.jobs.personio.de/", "https://xjobs.personio.de/", "https://x.jobs.personio.eu/", "https://jobs.ashbyhq.com.evil.test/",
+  ])("từ chối %s", (url) => expect(isSafeAdUrl("company", url)).toBe(false));
 });
 
 describe("parseJobAd", () => {

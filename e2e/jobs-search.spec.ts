@@ -33,6 +33,8 @@ const POISON = [
   ad("js", { title: "TIN-LINK-JAVASCRIPT", url: "javascript:window.__pwned=1" }),
   ad("rlo", { title: "TIN-KY-TU-DAO-CHIEU", company: "Evil‮Firma" }),
   ad("adzuna", { id: "adzuna:az-1", source: "adzuna", title: "Tin từ Adzuna", url: "https://www.adzuna.de/details/az-1" }),
+  ad("company", { id: "company:personio.codecentric.77", source: "company", title: "Tin từ công ty", url: "https://codecentric.jobs.personio.de/job/77" }),
+  ad("fake", { id: "company:personio.codecentric.78", source: "company", title: "TIN-CONG-TY-GIA", url: "https://jobs.personio.de.evil.test/job/78" }),
 ];
 
 type Search = { bodies: unknown[]; reply: { status: number; json: unknown } };
@@ -201,6 +203,7 @@ test("tin độc: chữ trơ, không gì chạy, tin có link hay ký tự xấu
   // Link javascript: và ký tự đảo chiều: tin bị bỏ hẳn ở máy, không vẽ.
   await expect(an.getByText("TIN-LINK-JAVASCRIPT")).toHaveCount(0);
   await expect(an.getByText("TIN-KY-TU-DAO-CHIEU")).toHaveCount(0);
+  await expect(an.getByText("TIN-CONG-TY-GIA")).toHaveCount(0);
   expect(await an.locator('a[href^="javascript:"]').count()).toBe(0);
 });
 
@@ -224,6 +227,12 @@ test("link: Mở tin gốc an toàn; tin từ Adzuna có chữ ghi công Adzuna 
   await expect(an.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", "https://www.adzuna.de/details/az-1");
   await expect(credit).toBeVisible();
   expect(await an.locator('img[src*="adzuna"]').count()).toBe(0); // chữ, không ảnh
+  await back(an);
+
+  // Tin thẳng từ công ty: link tới đúng trang của công ty, ghi nguồn bằng chữ.
+  await expect(an.getByText("Trang tuyển dụng của công ty").locator("visible=true")).toBeVisible();
+  await openAd(an, "Tin từ công ty");
+  await expect(an.getByRole("link", { name: "Mở tin gốc" })).toHaveAttribute("href", "https://codecentric.jobs.personio.de/job/77");
   await back(an);
 });
 

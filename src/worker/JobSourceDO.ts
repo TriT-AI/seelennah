@@ -15,7 +15,7 @@ import type { Bindings } from "./types";
 export const METERED_BUDGET = { perMinute: 20, perDay: 500 };
 
 type Known = { fetchedAt: number; failedAt: number | null; ads: JobAd[] };
-const MAX_KNOWN = 16; // Arbeitnow 3 trang x ~1,5 MB + các khóa Adzuna nhỏ: tối đa khoảng 25 MB trong 128 MB của DO
+const MAX_KNOWN = 16; // Arbeitnow 3 trang x ~1,5 MB + 6 nhóm công ty x tối đa 1 MB + các khóa Adzuna nhỏ: tối đa khoảng 30 MB trong 128 MB của DO
 
 /** Bản mới hơn trong hai bản biết về cùng một khóa; hòa thì bản trong bộ nhớ (DO là bên ghi duy nhất). */
 function newer(stored: Pick<CacheRow, "fetchedAt" | "failedAt"> | null, mem: Known | undefined): Pick<CacheRow, "fetchedAt" | "failedAt"> | null {
@@ -79,7 +79,9 @@ export class JobSourceDO extends DurableObject<Bindings> {
 
   private async fromSource(source: Source, query: SearchQuery, now: number | undefined): Promise<{ keys: string[]; list: JobAd[]; status: SourceStatus }> {
     const keys = await source.keys(query);
-    const parts = await Promise.all(keys.map((key) => this.exclusive(`${source.name}|${key}`, () => this.load(source, key, CACHE.freshMs, now, query))));
+    const parts = await Promise.all(keys.map((key) => source.background
+      ? this.peek(source, key, now)
+      : this.exclusive(`${source.name}|${key}`, () => this.load(source, key, CACHE.freshMs, now, query))));
     const states = parts.map((part) => part.status.state);
     // "down" chỉ khi mọi khóa đều "down"; còn một phần có tin mà không phải tất cả mới thì là "stale".
     const state: SourceState = states.every((s) => s === "fresh") ? "fresh" : states.every((s) => s === "down") ? "down" : "stale";
@@ -89,6 +91,32 @@ export class JobSourceDO extends DurableObject<Bindings> {
       list: parts.flatMap((part) => part.ads),
       status: { source: source.name, state, fetchedAt: times.length > 0 ? Math.min(...times) : null },
     };
+  }
+
+  /** Chỉ đọc đệm, không bao giờ gọi nguồn: cho nguồn `background`. */
+  private async peek(source: Source, key: string, now: number | undefined): Promise<{ ads: JobAd[]; status: SourceStatus }> {
+    const t = now ?? Date.now();
+    const row = newer(await this.guarded("read", () => readMeta(this.env.DB, key), null), this.known.get(key));
+    if (!usable(row, t)) return { ads: [], status: { source: source.name, state: "down", fetchedAt: null } };
+    const state: SourceState = t - row!.fetchedAt < CACHE.backgroundFreshMs ? "fresh" : "stale";
+    return { ads: await this.adsOf(key, row!), status: { source: source.name, state, fetchedAt: quantise(row!.fetchedAt) } };
+  }
+
+  /**
+   * Tải lại MỘT khóa đã tới hạn của các nguồn `background`; trả `false` khi không còn khóa nào tới hạn. Người gọi lặp lại tới khi `false`.
+   * Vì sao mỗi lần một khóa: mỗi lượt gọi Durable Object có hạn mức 50 lệnh gọi ra ngoài riêng (gói miễn phí), mà một khóa đã tốn hơn nửa.
+   * Gọi chồng nhau (cron và người dùng) vẫn an toàn: `exclusive` cho lượt sau thấy đệm mới, và khóa vừa lỗi thì `decide` bắt chờ.
+   */
+  async refresh(now?: number): Promise<boolean> {
+    for (const source of enabledSources(this.env).filter((s) => s.background)) {
+      for (const key of await source.keys({ title: "", region: "", remoteOnly: false })) {
+        const row = newer(await this.guarded("read", () => readMeta(this.env.DB, key), null), this.known.get(key));
+        if (decide(row, now ?? Date.now(), CACHE.backgroundMs) !== "refresh") continue;
+        await this.exclusive(`${source.name}|${key}`, () => this.load(source, key, CACHE.backgroundMs, now, null));
+        return true;
+      }
+    }
+    return false;
   }
 
   private async load(source: Source, key: string, maxAgeMs: number, now: number | undefined, query: SearchQuery | null): Promise<{ ads: JobAd[]; status: SourceStatus }> {
@@ -111,7 +139,7 @@ export class JobSourceDO extends DurableObject<Bindings> {
     const ticket = source.metered ? this.spend(t) : null;
     if (source.metered && ticket === null) return fallback();
 
-    // Đây là lệnh gọi ra ngoài duy nhất của mọi lượt tìm. Không truyền `send`: `fetch` toàn cục được tra lúc chạy.
+    // Đây là chỗ gọi ra ngoài duy nhất của mọi lượt tìm. Không truyền `send`: `fetch` toàn cục được tra lúc chạy.
     const full = new Map<string, string>();
     const result = await source.load(key, query, undefined, full);
     if (!Array.isArray(result) && "skipped" in result) {

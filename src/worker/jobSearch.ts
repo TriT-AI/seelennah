@@ -5,6 +5,7 @@ import { readBody } from "./input";
 import { searchGlobalLimit, searchLimit } from "./security";
 import { requireUser } from "./session";
 import { enabledSources } from "./sources";
+import { refreshSources } from "./refreshSources";
 import type { AppEnv } from "./types";
 
 /**
@@ -28,6 +29,8 @@ export const jobSearch = new Hono<AppEnv>()
     if (enabledSources(c.env).length === 0) return c.json({ error: "no_source" }, 503);
 
     const result = await c.env.JOB_SOURCES.getByName("v1").search(query);
+    // Trang công ty chưa tải đủ (mới deploy, hay cron lỡ nhịp): tải tiếp sau khi trả lời, người dùng không phải chờ hơn 200 địa chỉ.
+    if (result.sources.some((source) => source.source === "company" && source.state !== "fresh")) c.executionCtx.waitUntil(refreshSources(c.env));
     // Mọi nguồn đều "down" nghĩa là không nguồn nào có tin (kể cả bản cũ): báo lỗi thay vì trả danh sách rỗng như thể "không có việc".
     if (result.sources.every((source) => source.state === "down")) return c.json({ error: "source_down" }, 502);
     return c.json(result);

@@ -3,6 +3,7 @@ import type { SearchQuery } from "../../jobs/search";
 import type { Bindings } from "../types";
 import { adzuna } from "./adzuna";
 import { arbeitnow } from "./arbeitnow";
+import { company } from "./company";
 import type { SourceError } from "./fetch";
 
 export type { SourceError } from "./fetch";
@@ -26,6 +27,8 @@ export type Loaded = JobAd[] | { error: SourceError } | { skipped: "needs_query"
 export type Source = {
   name: SourceName;
   metered?: boolean;
+  /** Lượt tìm chỉ đọc đệm, không bao giờ gọi nguồn; cron và `JobSourceDO.refresh` lo việc tải. Cho nguồn có quá nhiều địa chỉ để bắt người dùng chờ. */
+  background?: boolean;
   keys(query: SearchQuery): Promise<string[]>;
   /** `full`: nguồn có mô tả đầy đủ thì ghi vào đây theo `id` tin. */
   load(key: string, query: SearchQuery | null, send?: typeof fetch, full?: Map<string, string>): Promise<Loaded>;
@@ -37,7 +40,7 @@ export type Source = {
  */
 export function enabledSources(env: Bindings): Source[] {
   const wanted = new Set(String(env.JOBS_SOURCES ?? "").split(",").map((name) => name.trim()));
-  const known: Source[] = [arbeitnow];
+  const known: Source[] = [arbeitnow, company];
   const id = typeof env.ADZUNA_APP_ID === "string" ? env.ADZUNA_APP_ID.trim() : "";
   const key = typeof env.ADZUNA_APP_KEY === "string" ? env.ADZUNA_APP_KEY.trim() : "";
   if (id !== "" && key !== "") known.push(adzuna(id, key));
